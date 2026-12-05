@@ -10,9 +10,10 @@ const slots = [
   { slot: 'dxfFiles', label: '镭射 DXF 文件', accept: undefined, icon: FileCode2 },
 ] as const
 
-export function ProductionAssignmentAttachments({ draft, detail, busy }: { draft: ReturnType<typeof useProductionAssignmentDetails>; detail: ProductionDetail; busy: boolean }) {
+export function ProductionAssignmentAttachments({ draft, detail, busy, productOnly = false }: { draft: ReturnType<typeof useProductionAssignmentDetails>; detail: ProductionDetail; busy: boolean; productOnly?: boolean }) {
   const preview = useImagePreview()
-  return <div className="space-y-3"><div className="grid min-w-0 gap-3 md:grid-cols-2">{slots.map(({ slot, label, accept, icon: Icon }) => <div key={slot} className={`min-w-0 space-y-2 rounded-xl border p-3.5 ${slot === 'productImages' ? 'border-[#a9d7c8] bg-[#f8fdfb] md:col-span-2' : 'border-[#dfe9e5] bg-[#fbfdfc]'}`}>
+  const visibleSlots = productOnly ? slots.filter((item) => item.slot === 'productImages') : slots
+  return <div className="space-y-3"><div className="grid min-w-0 gap-3 md:grid-cols-2">{visibleSlots.map(({ slot, label, accept, icon: Icon }) => <div key={slot} className={`min-w-0 space-y-2 rounded-xl border p-3.5 ${slot === 'productImages' ? 'border-[#a9d7c8] bg-[#f8fdfb] md:col-span-2' : 'border-[#dfe9e5] bg-[#fbfdfc]'}`}>
     <div className="flex min-w-0 items-center justify-between gap-2"><h4 className="flex items-center gap-2 text-sm font-semibold text-[#30434a]"><Icon size={16} className="text-[#087f68]" />{label}</h4><span className="text-xs text-[#607078]">{(detail[slot]?.length ?? 0) + draft.files[slot].length}/10</span></div>
     
     <ProductionTaskUpload label={label} accept={accept} files={draft.files[slot]} disabled={busy} onAdd={(files) => draft.addFiles(slot, files)} onRemove={(index) => draft.removeFile(slot, index)} />

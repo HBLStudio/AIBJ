@@ -51,18 +51,22 @@ function jobReferencesSql(alias: string) {
 }
 
 /** Timeline membership is typed; a quotation and a production source may share an external number. */
-export function adminJobRecordMatchSql(alias: string, kind: 'quote' | 'labor' | 'contract', localId: string) {
+export function adminJobRecordMatchSql(alias: string, kind: 'quote' | 'production' | 'labor' | 'contract', localId: string) {
   const ref = 'timeline_ref'
   const quote = sourceRecordMatchSql('quote', 'timeline_q', `${ref}.id`, `${ref}.table_id`, `${ref}.app_token`)
+  const productionOrder = sourceRecordMatchSql('production_order', 'timeline_po', `${ref}.id`, `${ref}.table_id`, `${ref}.app_token`)
   const production = sourceRecordMatchSql('production_quote', 'timeline_pq', `${ref}.id`, `${ref}.table_id`, `${ref}.app_token`)
   const match = kind === 'quote'
     ? `(${ref}.kind = 'quote' AND EXISTS (SELECT 1 FROM quotes timeline_q
         WHERE timeline_q.id::text = ${localId} AND ${quote}))`
-    : `(${ref}.kind = '${kind === 'labor' ? 'labor_fee_confirmation' : 'supplier_contract'}' AND ${ref}.id = ${localId})
-      OR (${ref}.kind = 'production_quote' AND EXISTS (
-        SELECT 1 FROM ${kind === 'labor' ? 'labor_fee_confirmations' : 'supplier_contracts'} timeline_record
-        JOIN production_quotes timeline_pq ON timeline_pq.id = timeline_record.production_quote_id
-        WHERE timeline_record.id::text = ${localId} AND ${production}))`
+    : kind === 'production'
+      ? `(${ref}.kind = 'production_order' AND EXISTS (SELECT 1 FROM production_orders timeline_po
+          WHERE timeline_po.id::text = ${localId} AND ${productionOrder}))`
+      : `(${ref}.kind = '${kind === 'labor' ? 'labor_fee_confirmation' : 'supplier_contract'}' AND ${ref}.id = ${localId})
+        OR (${ref}.kind = 'production_quote' AND EXISTS (
+          SELECT 1 FROM ${kind === 'labor' ? 'labor_fee_confirmations' : 'supplier_contracts'} timeline_record
+          JOIN production_quotes timeline_pq ON timeline_pq.id = timeline_record.production_quote_id
+          WHERE timeline_record.id::text = ${localId} AND ${production}))`
   return `EXISTS (SELECT 1 FROM (${jobReferencesSql(alias)}) ${ref} WHERE ${match})`
 }
 

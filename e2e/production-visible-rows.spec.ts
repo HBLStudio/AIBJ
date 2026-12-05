@@ -243,8 +243,8 @@ for (const pageScroll of [true, false]) {
     await expect(table(page).locator('[data-production-window-spacer]')).toHaveCount(0)
     await page.evaluate(() => window.dispatchEvent(new Event('afterprint')))
     await expect.poll(() => rows(page).count()).toBeLessThan(30)
-    await page.getByRole('combobox', { name: '每页条数' }).selectOption('20')
-    await expect(rows(page)).toHaveCount(20)
+    await page.getByRole('combobox', { name: '每页条数' }).selectOption('10')
+    await expect(rows(page)).toHaveCount(10)
     await expect(table(page).locator('[data-production-window-spacer]')).toHaveCount(0)
   })
 

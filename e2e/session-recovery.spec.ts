@@ -51,7 +51,7 @@ async function fixture(page: Page, options: { workflow?: boolean; admin?: boolea
   await page.getByLabel('客户名称', { exact: true }).fill('未保存的新客户')
   state.expired = true
   if (options.workflow) {
-    await page.getByRole('button', { name: '处理报价', exact: true }).click()
+    await page.getByRole('button', { name: '审核报价', exact: true }).click()
     await page.getByRole('button', { name: '确认通过', exact: true }).click()
   } else if (!options.autoSave) await page.getByRole('button', { name: '保存', exact: true }).click()
   await expect(page.getByRole('dialog', { name: '登录已失效' })).toBeVisible()
@@ -142,7 +142,7 @@ test('approval saves first even with timer saving off, and login recovery never 
   await page.getByRole('button', { name: '我已登录，重新检查' }).click()
   await expect(page.getByRole('dialog', { name: '登录已失效' })).toHaveCount(0)
   expect(state.approvals).toBe(0)
-  await page.getByRole('button', { name: '处理报价', exact: true }).click()
+  await page.getByRole('button', { name: '审核报价', exact: true }).click()
   await page.getByRole('button', { name: '确认通过', exact: true }).click()
   await expect.poll(() => state.approvals).toBe(1)
   expect(state.savedCustomer).toBe('未保存的新客户')

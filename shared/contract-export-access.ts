@@ -1,11 +1,16 @@
 export type ContractFileOperation = 'export' | 'issue'
 
 export const CONTRACT_PENDING_CHANGE_LABEL = '待提交变更'
-export const contractStatusOptions = ['未下发供应商', '已下发供应商', '已变更未下发', '已变更已下发', CONTRACT_PENDING_CHANGE_LABEL, '已作废']
+export const contractStatusOptions = ['待下发', '已下发', '变更待下发', '变更已重发', CONTRACT_PENDING_CHANGE_LABEL, '已作废']
 
 export function normalizeContractStatusFilterValue(value: string) {
-  if (value === '已撤回' || value === '撤回工费审核') return CONTRACT_PENDING_CHANGE_LABEL
-  return value === '合同已变更' ? '已变更未下发' : value
+  const trimmed = value.trim()
+  if (trimmed === '未下发' || trimmed === '未下发供应商' || trimmed === '待下发') return '待下发'
+  if (trimmed === '已下发' || trimmed === '已下发供应商') return '已下发'
+  if (trimmed === '已变更' || trimmed === '合同已变更' || trimmed === '已变更未下发' || trimmed === '变更待下发') return '变更待下发'
+  if (trimmed === '已变更已下发' || trimmed === '变更已重发') return '变更已重发'
+  if (trimmed === '已撤回' || trimmed === '撤回工费审核' || trimmed === CONTRACT_PENDING_CHANGE_LABEL) return CONTRACT_PENDING_CHANGE_LABEL
+  return trimmed
 }
 
 export const CONTRACT_EXPORTABLE_STATUSES = new Set(['未下发', '已下发', '已变更', '已变更已下发'])

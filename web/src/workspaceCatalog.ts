@@ -9,14 +9,14 @@ export type WorkspaceItem = {
 }
 
 export const workspaceCatalog: WorkspaceItem[] = [
-  { id: 'quotation', name: '珠宝报价', group: 'business' },
-  { id: 'production', name: '生产数据', group: 'business' },
-  { id: 'labor', name: '工费审核', group: 'business' },
-  { id: 'contract', name: '合同下单', group: 'business' },
-  { id: 'data', name: '数据管理', group: 'admin' },
+  { id: 'quotation', name: '报价管理', group: 'business' },
+  { id: 'production', name: '生产管理', group: 'business' },
+  { id: 'labor', name: '工费管理', group: 'business' },
+  { id: 'contract', name: '合同管理', group: 'business' },
+  { id: 'data', name: '基础数据', group: 'admin' },
   { id: 'operations', name: '运维管理', group: 'admin' },
-  { id: 'overview', name: '仪表盘', group: 'admin' },
-  { id: 'settings', name: '操作设置', group: 'admin' },
+  { id: 'overview', name: '经营概览', group: 'admin' },
+  { id: 'settings', name: '个人设置', group: 'admin' },
   { id: 'workflow', name: '流程', group: 'admin' },
 ]
 

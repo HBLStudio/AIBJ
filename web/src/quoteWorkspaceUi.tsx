@@ -9,6 +9,7 @@ import { QuoteCadPreview } from './QuoteCadPreview'
 import { QuoteLegacySystemIdLink } from './QuoteLegacySystemIdLink'
 import { QuoteMaterialStyleCell, formatQuoteListMoney, formatQuoteListNumber, type QuoteColumnId } from './QuoteListControls'
 import { HighlightedText } from './SearchHighlight'
+import { displayQuoteStatus } from '../../shared/workspace-status-labels'
 
 export { downloadBlob } from './downloadFile'
 
@@ -49,7 +50,7 @@ export function renderQuoteCell(columnId: QuoteColumnId, quote: QuoteRow, nowMs:
     return <p className="line-clamp-3 whitespace-normal leading-5" title={quote.description}>{quote.description ? <HighlightedText text={quote.description} field="description" snippet /> : '未填写'}</p>
   }
   if (columnId === 'customer') return quote.customer ? <HighlightedText text={quote.customer} field="customer" /> : '未填写'
-  if (columnId === 'status') return <WorkspaceStatusCell workflow={quote.status} order={quote.orderStatus} />
+  if (columnId === 'status') return <WorkspaceStatusCell workflow={displayQuoteStatus(quote.status)} order={quote.orderStatus} tone={quote.status} />
   if (columnId === 'salesperson') return quote.salesperson ? <PersonBadge person={{ name: quote.salesperson, unionId: quote.salespersonUnionId, avatarUrl: quote.salespersonAvatarUrl }} highlightField="salesperson" /> : <span className="text-[#607078]">未分配</span>
   if (columnId === 'quoter') return quote.quoter ? <PersonBadge person={{ name: quote.quoter, unionId: quote.quoterUnionId, avatarUrl: quote.quoterAvatarUrl }} highlightField="quoter" /> : <span className="text-[#607078]">未分配</span>
   if (columnId === 'submittedAt') return <span className="whitespace-nowrap">{formatBeijingDateTime(quote.submittedAt) || '—'}</span>

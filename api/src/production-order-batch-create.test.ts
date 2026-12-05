@@ -80,7 +80,7 @@ async function fixture(grayEnabled = true, directory?: string, designDeveloper =
   return { app, orders, queries, post, setLockedCad: (value: unknown[]) => { lockedCad = value }, setAuthenticated: (value: boolean) => { authenticated = value }, setRole: (value: string) => { role = value } }
 }
 
-test('production uses the current locked CAD reference, including design work outside the local flow', async t => {
+test('production uses the current locked CAD reference on the local design flow', async t => {
   const f = await fixture(false, undefined, true)
   t.after(() => f.app.close())
   f.setLockedCad([{ file_token: 'current-cad-token', name: 'current.png' }])
@@ -92,8 +92,8 @@ test('production uses the current locked CAD reference, including design work ou
   assert.equal(created.statusCode, 200, created.body)
   const row = f.orders.get(created.json().orderId)!
   const saved = row.payload as Record<string, unknown>
-  assert.equal(row.sync_status, 'pending')
-  assert.equal(saved.designSourceSync, undefined)
+  assert.equal(row.sync_status, 'synced')
+  assert.equal(saved.designSourceSync, true)
   assert.deepEqual(saved.cadImages, [{ file_token: 'current-cad-token', name: 'current.png', inheritedQuoteCad: true }])
   assert.deepEqual(saved.finalConfirmationImages, saved.cadImages)
   f.setLockedCad([])
@@ -208,7 +208,7 @@ test('design auto assignment keeps existing user eligibility and quote access ch
   assert.equal((await f.post('/api/quotes/quote-1/production-orders', input)).statusCode, 403)
 })
 
-test('design empty source stays empty and disabled local rollout keeps the existing creation flow', async t => {
+test('design empty source stays empty on local flow regardless of legacy gray flag', async t => {
   for (const gray of [true, false]) {
     const f = await fixture(gray, undefined, true)
     t.after(() => f.app.close())
@@ -216,17 +216,10 @@ test('design empty source stays empty and disabled local rollout keeps the exist
     assert.equal(result.statusCode, 200, result.body)
     const row = f.orders.get(result.json().orderId)!
     const saved = row.payload as Record<string, unknown>
-    if (gray) {
-      assert.equal(saved.followerSku, '')
-      assert.equal(saved.followerRequirements, '')
-      assert.deepEqual(saved.finalConfirmationImages, [])
-      assert.equal(row.workflow_status, '待确认供应商')
-    } else {
-      assert.equal(saved.followerSku, undefined)
-      assert.deepEqual(saved.finalConfirmationImages, [])
-      assert.equal(saved.handlerId, null)
-      assert.equal(row.workflow_status, '待提交CAD')
-    }
+    assert.equal(saved.followerSku, '')
+    assert.equal(saved.followerRequirements, '')
+    assert.deepEqual(saved.finalConfirmationImages, [])
+    assert.equal(row.workflow_status, '待确认供应商')
   }
 })
 
@@ -327,7 +320,7 @@ for (const grayEnabled of [true, false]) {
         assert.equal(order.order_type, null)
         assert.equal(order.workflow_status, '待指派跟单员')
         assert.equal(order.salesperson_union_id, 'on-sales')
-        assert.equal(order.sync_status, grayEnabled ? 'synced' : 'pending')
+        assert.equal(order.sync_status, 'synced')
         assert.deepEqual(payload.orderType, [])
         assert.equal(payload.workflowChoicesDeferred, true)
         assert.equal(payload.needsCadConfirmation, undefined)

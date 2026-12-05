@@ -21,7 +21,8 @@ import { finalizeInboundJobSyncRecord, inboundSyncReadAction } from '../../api/s
 import { completeSiblingInboundSyncJobs, completeSiblingQuoteSyncJobs } from './inbound-sync-coalesce.js'
 import { applyContactDirectorySync, CONTACT_SYNC_JOB_TYPE, persistContactSyncResult, scheduleNextContactSync } from '../../api/src/contact-sync.js'
 import { ensureSupplierDuplicateSchedule, summarizeSupplierDuplicates, SUPPLIER_DUPLICATE_JOB } from '../../api/src/supplier-roster-duplicates.js'
-import { applyDiskRetention, DISK_RETENTION_JOB_TYPE, persistDiskRetentionResult, scheduleNextDiskRetention } from '../../api/src/disk-retention.js'
+import { withTransaction } from '../../shared/db.js'
+import { applyDiskRetention, DISK_RETENTION_JOB_TYPE, persistDiskRetentionResult, purgeExpiredAuthRecords, scheduleNextDiskRetention } from '../../api/src/disk-retention.js'
 import { handlePreRecognitionCreateJob, handlePreRecognitionSyncJob } from './pre-recognition-jobs.js'
 import { syncPearlPriceFromFeishu } from '../../api/src/pearl-price-sync.js'
 import { PROGRESS_SUMMARY_JOB, PROGRESS_DELIVERY_JOB, summarizeProductionProgress } from '../../api/src/production-progress-schedule.js'
@@ -182,6 +183,9 @@ export async function handleJob(pool: Pool, config: AppConfig, job: Job, log: Jo
   }
   if (job.job_type === DISK_RETENTION_JOB_TYPE) {
     const result = await applyDiskRetention(pool)
+    await purgeExpiredAuthRecords(pool).catch((error) => {
+      log.info('Expired auth session retention cleanup skipped', { err: error, jobId: job.id })
+    })
     await persistDiskRetentionResult(pool, job.id, result)
     await scheduleNextDiskRetention(pool)
     return
@@ -286,17 +290,7 @@ export async function handleJob(pool: Pool, config: AppConfig, job: Job, log: Jo
   }
   if (job.job_type === 'alert.aggregate.summary') {
     const aggregateId = requiredPayloadString(payload, 'aggregateId', 'alert_aggregate_id_missing')
-    const client = await pool.connect()
-    try {
-      await client.query('BEGIN')
-      await handleAlertAggregateSummary(client, aggregateId)
-      await client.query('COMMIT')
-    } catch (error) {
-      await client.query('ROLLBACK').catch(() => undefined)
-      throw error
-    } finally {
-      client.release()
-    }
+    await withTransaction(pool, (client) => handleAlertAggregateSummary(client, aggregateId))
     return
   }
   if (job.job_type.startsWith('feishu.access_request.')) {

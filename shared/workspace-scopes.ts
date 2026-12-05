@@ -1,8 +1,8 @@
 export const BUSINESS_WORKSPACES = [
-  { id: 'quotation', name: '珠宝报价' },
-  { id: 'production', name: '生产数据' },
-  { id: 'labor', name: '工费审核' },
-  { id: 'contract', name: '合同下单' },
+  { id: 'quotation', name: '报价管理' },
+  { id: 'production', name: '生产管理' },
+  { id: 'labor', name: '工费管理' },
+  { id: 'contract', name: '合同管理' },
 ] as const
 
 export type BusinessWorkspaceId = (typeof BUSINESS_WORKSPACES)[number]['id']

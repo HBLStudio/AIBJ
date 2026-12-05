@@ -75,7 +75,7 @@ export function OperationCenterProvider({ children }: { children: ReactNode }) {
     const stages = stageInput.map((stage, index) => ({ ...stage, status: index === 0 ? 'running' as const : 'pending' as const, ...(index === 0 ? { startedAt } : {}) }))
     const draft: Operation = { id, label, recordId, recordIds: recordIds ?? (recordId ? [recordId] : []), recordTitle, entityPath, links, status: 'running', progress: 8, startedAt, stages, currentStageId: stages[0]?.id }
     const submitting = operationSubmittingToast(label, operationRecordLabel(draft))
-    pushToast('info', submitting.title, submitting.detail, 0, toastId)
+    pushToast('loading', submitting.title, submitting.detail, 0, toastId)
     setOperations((current) => [draft, ...current].slice(0, 40))
     const setStage = (stageId: string) => setOperations((current) => current.map((item) => {
       if (item.id !== id || item.status !== 'running') return item

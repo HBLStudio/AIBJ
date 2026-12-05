@@ -1,6 +1,6 @@
 import { lazy, Suspense, useRef, useState } from 'react'
 import { Ban } from 'lucide-react'
-import { UiButton } from './UiButton'
+import { WorkspaceActionButton as UiButton } from './WorkspaceActionButton'
 
 const ProductionBatchVoidDialog = lazy(() => import('./ProductionBatchVoidDialog'))
 

@@ -1,4 +1,4 @@
-import { displayContractStatus } from './contractStatus'
+import { displayRelatedOrderStatus } from '../../shared/workspace-status-labels'
 import type { WorkspaceColumnFilter } from './workspaceListModel'
 
 export type WorkspaceStatusFilterDraft = { values: string[]; empty?: 'empty' | 'not_empty' }
@@ -34,15 +34,11 @@ export function workspaceStatusText(workflow?: string | null, order?: string | n
 }
 
 export function workspaceOrderStatusText(order?: string | null) {
-  const value = order?.trim()
-  if (!value) return '—'
-  if (value === '已变更' || value === '合同已变更' || value === '已变更未下发' || value === '已变更已下发') return '合同已变更'
-  if (value === '已撤回' || value === '撤回工费审核') return '撤回工费审核'
-  return displayContractStatus(value)
+  return displayRelatedOrderStatus(order)
 }
 
 export function workspaceStatusFilterLabel(field: string, workflowField = 'status') {
-  return field === workflowField ? '流程状态' : field === 'orderStatus' ? '下单状态' : null
+  return field === workflowField ? '流程状态' : field === 'orderStatus' ? '关联进度' : null
 }
 
 export function workspaceStatusFilterActive(filters: readonly { field: string }[], sortField: string, workflowField = 'status') {

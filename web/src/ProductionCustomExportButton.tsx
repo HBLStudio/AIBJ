@@ -17,6 +17,7 @@ import { downloadBlob } from './downloadFile'
 import { readableApiError } from './errorMessages'
 import { useOperationCenter } from './OperationCenter'
 import { UiButton } from './UiButton'
+import { WorkspaceActionButton } from './WorkspaceActionButton'
 import type { ProductionExportListOrder } from '../../shared/production-export-order'
 
 type Access = { canSeeSupplier: boolean; canSeeConfirmedLaborFee: boolean }
@@ -35,7 +36,7 @@ export function ProductionCustomExportButton({
   const [exportIds, setExportIds] = useState<string[]>([])
   const triggerRef = useRef<HTMLButtonElement>(null)
   return <>
-    <UiButton icon={FileOutput} disabled={!ready} title={ready ? '选择字段后导出所选生产单，字段和顺序按账号保存' : '列表加载完成后可以自定义导出'} onClick={(event) => { triggerRef.current = event.currentTarget; setExportIds([...selectedIds]); setOpen(true) }}>自定义导出</UiButton>
+    <WorkspaceActionButton icon={FileOutput} disabled={!ready} title={ready ? '选择字段后导出所选生产单，字段和顺序按账号保存' : '列表加载完成后可以自定义导出'} onClick={(event) => { triggerRef.current = event.currentTarget; setExportIds([...selectedIds]); setOpen(true) }}>自定义导出</WorkspaceActionButton>
     {open && <ProductionCustomExportDialog exportIds={exportIds} visibleFieldIds={visibleFieldIds} canSeeSupplier={canSeeSupplier} canSeeConfirmedLaborFee={canSeeConfirmedLaborFee} listOrder={listOrder} onClose={() => { setOpen(false); triggerRef.current?.focus({ preventScroll: true }) }} />}
   </>
 }

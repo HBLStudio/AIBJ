@@ -25,7 +25,7 @@ import {
 
 const sample = {
   page: 3,
-  pageSize: 20,
+  pageSize: 50,
   query: 'S925',
   status: '报价审核',
   category: '',
@@ -79,10 +79,10 @@ test('parseWorkspaceListViewState clamps page and pageSize', () => {
   assert.deepEqual(parsed.selectedIds, [])
 })
 
-test('larger page sizes survive URL, cached state and detail return paths in every paged workspace', () => {
+test('all page sizes survive URL, cached state and detail return paths in every paged workspace', () => {
   clearWorkspaceListViewStore()
   const fallback = emptyWorkspaceListView()
-  for (const pageSize of [100, 200, 500]) {
+  for (const pageSize of [10, 50, 100, 500]) {
     assert.equal(parseWorkspaceListViewState({ ...sample, pageSize }, fallback).pageSize, pageSize)
     assert.equal(parseWorkspaceListViewSearch(`?pageSize=${pageSize}`, fallback).pageSize, pageSize)
     for (const workspace of ['quotation', 'labor', 'contract', 'production'] as const) {
@@ -94,13 +94,23 @@ test('larger page sizes survive URL, cached state and detail return paths in eve
   }
 })
 
+test('legacy page sizes normalize in cached lists and URLs while preserving search conditions', () => {
+  clearWorkspaceListViewStore()
+  const fallback = emptyWorkspaceListView()
+  for (const [previousSize, pageSize] of [[20, 10], [200, 100]]) {
+    writeWorkspaceListView('quotation', { ...sample, pageSize: previousSize })
+    assert.deepEqual(resolveWorkspaceListView('quotation', '', fallback), { ...sample, pageSize })
+    assert.deepEqual(resolveWorkspaceListView('quotation', `?pageSize=${previousSize}`, fallback), { ...sample, pageSize })
+  }
+})
+
 test('parseWorkspaceListViewSearch overlays list params and keeps stored scroll and selection', () => {
   const parsed = parseWorkspaceListViewSearch(
-    '?page=2&pageSize=20&status=%E6%8A%A5%E4%BB%B7%E5%AE%A1%E6%A0%B8&columnFilters=%5B%7B%22field%22%3A%22materialStyle%22%2C%22values%22%3A%5B%22S925%22%5D%7D%5D&sortField=submittedAt&sortDirection=desc',
+    '?page=2&pageSize=50&status=%E6%8A%A5%E4%BB%B7%E5%AE%A1%E6%A0%B8&columnFilters=%5B%7B%22field%22%3A%22materialStyle%22%2C%22values%22%3A%5B%22S925%22%5D%7D%5D&sortField=submittedAt&sortDirection=desc',
     { ...emptyWorkspaceListView({ status: 'all' }), scrollLeft: 90, scrollTop: 30, selectedIds: ['keep-me'] },
   )
   assert.equal(parsed.page, 2)
-  assert.equal(parsed.pageSize, 20)
+  assert.equal(parsed.pageSize, 50)
   assert.equal(parsed.status, '报价审核')
   assert.deepEqual(parsed.filters, [{ field: 'materialStyle', values: ['S925'] }])
   assert.deepEqual(parsed.sort, { field: 'submittedAt', direction: 'desc' })
@@ -246,7 +256,7 @@ test('workspaceListViewReturnTo encodes page, status, filters and sort', () => {
   const params = new URL(path, 'http://localhost').searchParams
   assert.equal(path.startsWith('/quotes?'), true)
   assert.equal(params.get('page'), '3')
-  assert.equal(params.get('pageSize'), '20')
+  assert.equal(params.get('pageSize'), '50')
   assert.equal(params.get('query'), 'S925')
   assert.equal(params.get('status'), '报价审核')
   assert.equal(params.get('sortField'), 'submittedAt')

@@ -61,6 +61,9 @@ export async function applyAccessRequestDecision(
 ): Promise<AccessRequestRow | null> {
   const nextStatus = input.decision === 'approve' ? 'approved' : 'rejected'
   const client = await pool.connect()
+  let discard = false
+  const onError = () => { discard = true }
+  client.on?.('error', onError)
   try {
     await client.query('BEGIN')
     const result = await client.query<AccessRequestRow>(
@@ -77,7 +80,7 @@ export async function applyAccessRequestDecision(
     )
     const updated = result.rows[0] ?? null
     if (!updated) {
-      await client.query('ROLLBACK')
+      await client.query('ROLLBACK').catch(() => { discard = true })
       return null
     }
     const jobType = input.decision === 'approve' ? 'feishu.access_request.grant' : 'feishu.access_request.notify_decision'
@@ -85,10 +88,11 @@ export async function applyAccessRequestDecision(
     await client.query('COMMIT')
     return updated
   } catch (error) {
-    await client.query('ROLLBACK').catch(() => undefined)
+    await client.query('ROLLBACK').catch(() => { discard = true })
     throw error
   } finally {
-    client.release()
+    client.removeListener?.('error', onError)
+    client.release(discard)
   }
 }
 

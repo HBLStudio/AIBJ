@@ -1,6 +1,7 @@
 import { useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { ChevronLeft, ChevronRight, GripVertical, Search } from 'lucide-react'
 import { dataWorkspaceNavGroup, groupDataWorkspaceTables } from '../../shared/data-workspace-nav-order'
+import { referenceTableDisplayName } from '../../shared/reference-config'
 
 type DataTable = { category: string; total: number; pending: number }
 
@@ -100,8 +101,8 @@ export function DataWorkspaceNav({
                 <button
                   type="button"
                   draggable
-                  title={`拖拽调整${item.category}顺序`}
-                  aria-label={`调整${item.category}顺序；可用上下箭头移动`}
+                  title={`拖拽调整${referenceTableDisplayName(item.category)}顺序`}
+                  aria-label={`调整${referenceTableDisplayName(item.category)}顺序；可用上下箭头移动`}
                   onKeyDown={(event) => moveWithKeyboard(event, item.category)}
                   onDragStart={(event) => {
                     event.dataTransfer.effectAllowed = 'move'
@@ -123,7 +124,7 @@ export function DataWorkspaceNav({
                 onClick={() => onSelect(item.category)}
                 className={`flex min-w-0 flex-1 items-center justify-between py-1.5 pr-2 text-left text-[13px] ${canReorder ? 'pl-0' : 'pl-2'}`}
               >
-                <span className="truncate">{item.category}</span>
+                <span className="truncate">{referenceTableDisplayName(item.category)}</span>
                 <span className="ml-2 flex shrink-0 items-center gap-1 text-[11px] text-muted">
                   {item.total}
                   {item.pending > 0 && (

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
 import { editorFieldsFor } from '../../shared/reference-data-fields'
+import { referenceColumnDisplayLabel, referenceTableDisplayName } from '../../shared/reference-config'
 import { referenceIdRuleFor } from '../../shared/reference-ids'
 import { useImagePreview } from './ImagePreview'
 import { UiButton } from './UiButton'
@@ -89,7 +90,7 @@ export function DataRecordEditor({
       <section role="dialog" aria-modal="true" aria-labelledby="data-record-editor-title" className="ui-dialog flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-xl border border-[#dce5e6] bg-white shadow-2xl shadow-[#17352b]/20">
         <header className="flex items-center justify-between border-b border-[#edf1f2] px-5 py-3">
           <div>
-            <h2 id="data-record-editor-title" className="text-base font-semibold text-[#2a3c45]">{mode === 'create' ? `新增${category}记录` : (recordLabel ? `编辑 ${recordLabel}` : '编辑')}</h2>
+            <h2 id="data-record-editor-title" className="text-base font-semibold text-[#2a3c45]">{mode === 'create' ? `新增${referenceTableDisplayName(category)}记录` : (recordLabel ? `编辑 ${recordLabel}` : '编辑')}</h2>
             {status ? <p className="mt-1 text-xs text-[#607078]">{status}</p> : null}
           </div>
           <button type="button" aria-label="关闭记录编辑" title="关闭" disabled={busy} onClick={onClose} className="grid size-8 place-items-center rounded-md text-[#607078] hover:bg-[#f3f6f5] disabled:opacity-50"><X size={17} /></button>
@@ -117,7 +118,7 @@ export function DataRecordEditor({
             )}
             {writable.filter((field) => field.name !== idField).map((field, index) => (
               <label key={field.name} className="block">
-                <span className="mb-1 block text-xs font-medium text-[#40525b]">{field.name}</span>
+                <span className="mb-1 block text-xs font-medium text-[#40525b]">{referenceColumnDisplayLabel(category, field.name)}</span>
                 <input
                   ref={index === 0 ? firstInputRef : undefined}
                   value={values[field.name] ?? ''}

@@ -87,11 +87,11 @@ test('parseLaborColumnFilters accepts known fields and rejects unknown or invali
 
 test('parseContractColumnFilters accepts contract fields and rejects quote-only fields', () => {
   assert.deepEqual(parseContractColumnFilters(JSON.stringify([{ field: 'contractStatus', values: ['未下发供应商'] }])), [
-    { field: 'contractStatus', values: ['未下发供应商'] },
+    { field: 'contractStatus', values: ['待下发'] },
   ])
-  assert.deepEqual(contractColumnFilterExpressions.contractStatus.options, ['未下发供应商', '已下发供应商', '已变更未下发', '已变更已下发', '待提交变更', '已作废'])
+  assert.deepEqual(contractColumnFilterExpressions.contractStatus.options, ['待下发', '已下发', '变更待下发', '变更已重发', '待提交变更', '已作废'])
   assert.deepEqual(parseContractColumnFilters(JSON.stringify([{ field: 'contractStatus', values: ['合同已变更', '已变更未下发'] }])), [
-    { field: 'contractStatus', values: ['已变更未下发'] },
+    { field: 'contractStatus', values: ['变更待下发'] },
   ])
   assert.deepEqual(parseContractColumnFilters(JSON.stringify([{ field: 'sku', values: ['GZR'] }])), [
     { field: 'sku', values: ['GZR'] },

@@ -34,7 +34,7 @@ test('old and new business remark clipboard headers use the unchanged remark key
     assert.equal(row.remark, '业务说明')
     assert.equal(row.sku, 'REMARK-01')
   }
-  assert.equal(creationGridDisplayColumns('sales').find((column) => 'key' in column && column.key === 'remark')?.label, '生产单业务备注')
+  assert.equal(creationGridDisplayColumns('sales').find((column) => 'key' in column && column.key === 'remark')?.label, '业务备注')
   assert.equal(creationGridColumns('design_dev').find((column) => column.key === 'supplierNote')?.label, '供应商备注')
 })
 
@@ -82,7 +82,7 @@ test('handler names and union IDs paste to eligible IDs and fill down independen
 
 test('shows business SKU as optional while keeping material and style required', () => {
   assert.equal(gridColumns.find((column) => column.key === 'sku')?.label, '业务SKU')
-  assert.equal(gridColumns.find((column) => column.key === 'needsMold')?.label, '需要确认版种')
+  assert.equal(gridColumns.find((column) => column.key === 'needsMold')?.label, '需确认版种')
   assert.equal(requiredGridFields.has('sku'), false)
   assert.equal(requiredGridFields.has('needsMold'), true)
   assert.equal(requiredGridFields.has('style'), true)

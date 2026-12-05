@@ -1,9 +1,10 @@
 import { expect, test, type Page } from '@playwright/test'
 import { writeFile } from 'node:fs/promises'
-import type { DocumentDirection, DocumentKind, DocumentNode, DocumentRelationship } from '../shared/document-relationships'
-import { mockUiWorkspaces, uiWorkspaces } from './ui-workspace-fixtures'
+import type { DocumentKind, DocumentNode, DocumentRelationshipGraph } from '../shared/document-relationships'
+import { mockUiWorkspaces, uiAuditQuote, uiWorkspaces } from './ui-workspace-fixtures'
 
 test.setTimeout(60_000)
+test.use({ launchOptions: { ignoreDefaultArgs: ['--hide-scrollbars'] } })
 
 const quote: DocumentNode = { kind: 'quotation', id: 'ui-quote-001', businessId: 'BJ202611060001' }
 const production: DocumentNode = { kind: 'production', id: 'ui-production-001', businessId: 'SC202611060001' }
@@ -12,41 +13,38 @@ const contract: DocumentNode = { kind: 'contract', id: 'ui-contract-001', busine
 const otherQuote: DocumentNode = { kind: 'quotation', id: 'other-quote', businessId: 'BJ202611060002' }
 const otherOrder: DocumentNode = { kind: 'production', id: 'other-order', businessId: 'SC202611060002' }
 const extraOrder: DocumentNode = { kind: 'production', id: 'extra-order', businessId: 'SC202611060003' }
-const records = [quote, production, labor, contract, otherQuote, otherOrder, extraOrder]
-const relationships: Record<string, Partial<Record<DocumentDirection, DocumentRelationship[]>>> = {
-  [quote.id]: { downstream: [
-    { node: otherQuote, relations: ['quote_copy', 'quote_sync'] },
-    { node: production, relations: ['quote_order'] },
-    { node: otherOrder, relations: ['quote_order'] },
-  ] },
-  [otherQuote.id]: { downstream: [{ node: quote, relations: ['quote_sync'] }] },
-  [production.id]: { upstream: [{ node: quote, relations: ['quote_order'] }], downstream: [{ node: labor, relations: ['production_labor'] }] },
-  [otherOrder.id]: { downstream: [{ node: labor, relations: ['production_labor'] }] },
-  [labor.id]: { upstream: [{ node: production, relations: ['production_labor'] }], downstream: [{ node: contract, relations: ['labor_contract'] }] },
-  [contract.id]: { upstream: [{ node: labor, relations: ['labor_contract'] }] },
-}
+const deepOrder: DocumentNode = { kind: 'production', id: 'derived-order', businessId: 'SC202611060004' }
+const records = [quote, production, labor, contract, otherQuote, otherOrder, extraOrder, deepOrder]
+const edges: DocumentRelationshipGraph['edges'] = [
+  { from: quote, to: otherQuote, relations: ['quote_copy', 'quote_sync'] },
+  { from: otherQuote, to: quote, relations: ['quote_sync'] },
+  { from: quote, to: production, relations: ['quote_order'] },
+  { from: quote, to: otherOrder, relations: ['quote_order'] },
+  { from: quote, to: extraOrder, relations: ['quote_order'] },
+  { from: production, to: labor, relations: ['production_labor'] },
+  { from: otherOrder, to: labor, relations: ['production_labor'] },
+  { from: labor, to: contract, relations: ['labor_contract'] },
+  { from: labor, to: deepOrder, relations: ['labor_production_increase'] },
+]
 
 const relationshipKey = (record: DocumentNode) => `${record.kind}/${record.id}`
 const nodeSelector = (record: DocumentNode) => `[data-relationship-node="${relationshipKey(record)}"]`
 const edgeSelector = (from: DocumentNode, to: DocumentNode) => `[data-relationship-edge="${relationshipKey(from)}>${relationshipKey(to)}"]`
 
 async function installRelationships(page: Page) {
+  const requests: string[] = []
   await page.route('**/api/document-relationships/**', (route) => {
     const url = new URL(route.request().url())
-    const id = url.pathname.split('/').at(-1)
+    requests.push(url.pathname)
+    const id = url.pathname.split('/').at(-2)
     const root = records.find((node) => node.id === id)
-    const direction = url.searchParams.get('direction') as DocumentDirection
-    if (!root) return route.fulfill({ status: 404 })
-    const firstQuotePage = id === quote.id && direction === 'downstream' && url.searchParams.get('page') === '1'
-    const laterQuotePage = id === quote.id && direction === 'downstream' && !firstQuotePage
-    return route.fulfill({ json: {
-      root, hasMore: firstQuotePage,
-      items: laterQuotePage ? [{ node: extraOrder, relations: ['quote_order'] }] : relationships[id!]?.[direction] ?? [],
-    } })
+    if (!root || !url.pathname.endsWith('/graph')) return route.fulfill({ status: 404 })
+    return route.fulfill({ json: { root, nodes: records, edges } satisfies DocumentRelationshipGraph })
   })
   await page.route('**/api/production-workspace/*/history?*', (route) => route.fulfill({ json: { entries: [], hasMore: false } }))
   await page.route('**/api/supplier-contracts/*/history', (route) => route.fulfill({ json: { approvals: [], exports: [], changes: [] } }))
   await page.route('**/api/**/operation-records?*', (route) => route.fulfill({ json: { records: [], total: 0 } }))
+  return requests
 }
 
 const triggerLabels: Record<DocumentKind, string> = {
@@ -55,14 +53,108 @@ const triggerLabels: Record<DocumentKind, string> = {
 }
 
 for (const record of [quote, production, labor, contract]) {
+  test(`opens independent history and relationship entries from the ${record.kind} context menu`, async ({ page }) => {
+    const workspace = uiWorkspaces.find((entry) => entry.id === record.businessId)!
+    const state = await mockUiWorkspaces(page, workspace.api)
+    const graphRequests = await installRelationships(page)
+    const historyRequests: string[] = []
+    page.on('request', (request) => {
+      if (/\/(history|operation-records)(\?|$)/.test(request.url())) historyRequests.push(request.url())
+    })
+    await page.goto(workspace.path)
+    await expect(page.getByRole('button', { name: triggerLabels[record.kind], exact: true })).toBeVisible({ timeout: 25_000 })
+    await page.getByRole('link', { name: '操作设置', exact: true }).click()
+    await expect(page.getByRole('radio', { name: '点击按钮', exact: true })).toBeChecked()
+    await page.getByRole('radio', { name: '右键菜单', exact: true }).check()
+    await page.goBack()
+    const listTrigger = page.getByRole('button', { name: '右键菜单', exact: true })
+    await expect(listTrigger).toBeVisible()
+    await expect(page.getByRole('columnheader', { name: '操作', exact: true })).toHaveCount(0)
+    const rowTrigger = page.locator('[data-workspace-row-menu]').first()
+    const row = rowTrigger.locator('xpath=ancestor::tr')
+    const rowCheckbox = row.getByRole('checkbox', { name: /^选择/ })
+    await row.locator('td').nth(1).click({ button: 'right' })
+    const menu = page.getByRole('menu', { name: '单据操作', exact: true })
+    await expect(menu).toBeInViewport({ ratio: 1 })
+    await expect(rowCheckbox).not.toBeChecked()
+    await expect(menu.getByRole('menuitem', { name: '历史记录', exact: true })).toBeVisible()
+    await expect(menu.getByRole('menuitem', { name: '单据关系', exact: true })).toBeVisible()
+    await page.keyboard.press('End')
+    await expect(menu.locator('[role="menuitem"]:not(:disabled)').last()).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(rowTrigger).toBeFocused()
+    await page.keyboard.press('Shift+F10')
+    await expect(menu).toBeVisible()
+    await menu.getByRole('menuitem', { name: '单据关系', exact: true }).click()
+    const dialog = page.getByRole('dialog')
+    await expect(dialog.getByLabel('单据关系图').locator(nodeSelector(record))).toHaveAttribute('data-relationship-level', '0')
+    expect(historyRequests).toEqual([])
+    const loadedGraphRequests = [...graphRequests]
+    await page.keyboard.press('Escape')
+    await expect(dialog).toHaveCount(0)
+    await rowTrigger.click()
+    const historyRequest = page.waitForRequest((request) => /\/(history|operation-records)(\?|$)/.test(request.url()))
+    await menu.getByRole('menuitem', { name: '历史记录', exact: true }).click()
+    await historyRequest
+    await expect(dialog.getByRole('button', { name: '历史记录', exact: true })).toHaveAttribute('aria-pressed', 'true')
+    await expect(dialog.getByLabel('单据关系图')).toHaveCount(0)
+    expect(graphRequests).toEqual(loadedGraphRequests)
+    await page.keyboard.press('Escape')
+    await expect(dialog).toHaveCount(0)
+    await listTrigger.click()
+    const listMenu = page.getByRole('menu', { name: '列表操作', exact: true })
+    await expect(listMenu).toBeVisible()
+    await expect(listMenu.getByRole('menuitem', { name: '单据关系', exact: true })).toHaveCount(0)
+    await page.reload()
+    await expect(listTrigger).toBeVisible()
+    await page.getByRole('link', { name: '操作设置', exact: true }).click()
+    await expect(page.getByRole('radio', { name: '右键菜单', exact: true })).toBeChecked()
+    await page.getByRole('radio', { name: '点击按钮', exact: true }).check()
+    await page.goBack()
+    await expect(page.getByRole('button', { name: triggerLabels[record.kind], exact: true })).toBeVisible({ timeout: 25_000 })
+    expect(state.writes.filter((write) => write !== 'PUT /api/production-workspace/public-columns')).toEqual([])
+  })
+}
+
+test('the empty table opens list operations with a right-click', async ({ page }) => {
+  const workspace = uiWorkspaces[0]!
+  await mockUiWorkspaces(page, workspace.api, 'empty')
+  await page.addInitScript(() => localStorage.setItem('aibj.operation-settings.v1', JSON.stringify({ workspaceActionMode: 'context-menu' })))
+  await page.goto(workspace.path)
+  await page.getByText(workspace.empty, { exact: true }).click({ button: 'right' })
+  const menu = page.getByRole('menu', { name: '列表操作', exact: true })
+  await expect(menu.getByRole('menuitem', { name: '新建报价', exact: true })).toBeEnabled()
+  await expect(menu.getByRole('menuitem', { name: '导出Excel', exact: true })).toBeDisabled()
+  await expect(menu.getByRole('menuitem', { name: '历史记录', exact: true })).toHaveCount(0)
+  await page.getByRole('link', { name: '操作设置', exact: true }).click()
+  await expect(menu).toHaveCount(0)
+})
+
+for (const record of [quote, production, labor, contract]) {
   test(`opens and switches history and relationships from ${record.kind}`, async ({ page }, info) => {
     const workspace = uiWorkspaces.find((entry) => entry.id === record.businessId)!
     const state = await mockUiWorkspaces(page, workspace.api)
-    await installRelationships(page)
+    const requests = await installRelationships(page)
+    if (record.kind === 'quotation') {
+      await page.route(/\/api\/quotes\?/, (route) => route.fulfill({ json: {
+        quotes: [{ ...uiAuditQuote, status: '审核通过', productionOrderCount: 1 }], total: 1, page: 1, pageSize: 10,
+        summary: { all: 1, approved: 1 },
+      } }))
+    }
     await page.goto(workspace.path)
     const trigger = page.getByRole('button', { name: triggerLabels[record.kind], exact: true })
     await expect(trigger).toBeVisible({ timeout: 25_000 })
-    await expect(trigger.locator('xpath=ancestor::td[1]').getByRole('button', { name: /历史/ })).toHaveCount(1)
+    const actions = trigger.locator('xpath=ancestor::td[1]')
+    await expect(actions.getByRole('button', { name: /历史/ })).toHaveCount(1)
+    if (record.kind === 'quotation') {
+      const primary = actions.getByRole('button').first()
+      await expect(primary).toHaveAccessibleName('创建生产单')
+      await primary.focus()
+      await page.keyboard.press('Tab')
+      await expect(actions.getByRole('button', { name: /^复制/ })).toBeFocused()
+    }
+    if (record.kind === 'production') await expect(actions.getByRole('button').first()).toHaveAccessibleName(`提交 ${record.businessId}`)
+    await expect(actions.getByRole('button').last()).toHaveAccessibleName(triggerLabels[record.kind])
     await trigger.focus()
     await page.keyboard.press('Enter')
     const dialog = page.getByRole('dialog')
@@ -70,6 +162,11 @@ for (const record of [quote, production, labor, contract]) {
     const graph = dialog.getByLabel('单据关系图')
     const canvas = graph.getByRole('region', { name: '关系画布' })
     await expect(canvas.locator(nodeSelector(record))).toHaveAttribute('data-relationship-level', '0')
+    await expect(canvas.locator('[data-relationship-node]')).toHaveCount(records.length)
+    await expect(canvas.locator('[data-relationship-edge]')).toHaveCount(edges.length)
+    await expect(graph.getByRole('button', { name: /查上游|查下游|收起|更多.*单据/ })).toHaveCount(0)
+    await expect(canvas.locator(edgeSelector(quote, extraOrder))).toHaveCount(1)
+    await expect(canvas.locator(edgeSelector(labor, deepOrder))).toHaveCount(1)
     await expect(canvas.locator('svg path[data-relationship-edge]').first()).toHaveAttribute('marker-end', /^url\(#/)
     if (record.kind === 'quotation') {
       await expect(graph.getByText('复制报价、同步报价资料')).toBeVisible()
@@ -98,24 +195,18 @@ for (const record of [quote, production, labor, contract]) {
       expect(await canvas.evaluate((element) => element.scrollWidth <= element.clientWidth + 1 && element.scrollHeight <= element.clientHeight + 1)).toBe(true)
       await dialog.screenshot({ path: info.outputPath('relationship-tree.png') })
       await writeFile(info.outputPath('relationship-tree.txt'), await graph.innerText(), 'utf8')
-      await graph.getByRole('button', { name: `收起${production.businessId}的下游` }).click()
-      await expect(canvas.locator(edgeSelector(production, labor))).toHaveCount(0)
-      await expect(canvas.locator(nodeSelector(contract))).toHaveCount(1)
-      await graph.getByRole('button', { name: `收起${otherOrder.businessId}的下游` }).click()
-      await expect(canvas.locator(nodeSelector(contract))).toHaveCount(0)
-      await graph.getByRole('button', { name: `展开${production.businessId}的下游` }).click()
-      await expect(canvas.locator(edgeSelector(labor, contract))).toHaveCount(1)
-      await graph.getByRole('button', { name: '更多下游单据' }).click()
-      await expect(canvas.locator(edgeSelector(quote, extraOrder))).toHaveCount(1)
     } else {
       await expect(canvas.locator('[data-relationship-level="-1"]').first()).toBeVisible()
       if (record.kind === 'production') {
+        const requestsBeforeCentering = requests.length
         await graph.getByRole('button', { name: `以${quote.businessId}为中心` }).click()
         await expect(graph.getByText(otherOrder.businessId!)).toBeVisible()
         await graph.getByRole('button', { name: '返回上一单据' }).click()
         await expect(graph.getByRole('button', { name: `以${quote.businessId}为中心` })).toBeVisible()
+        expect(requests).toHaveLength(requestsBeforeCentering)
       }
     }
+    expect([...new Set(requests)]).toEqual([`/api/document-relationships/${record.kind}/${record.id}/graph`])
     await dialog.getByRole('button', { name: '历史记录', exact: true }).click()
     await expect(graph).toHaveCount(0)
     await page.keyboard.press('Escape')
@@ -135,20 +226,61 @@ test('the 320 pixel phone dialog keeps scrolling inside the canvas and can fit t
   const dialog = page.getByRole('dialog', { name: '报价单历史与关系' })
   const canvas = dialog.getByRole('region', { name: '关系画布' })
   await expect(canvas.locator(nodeSelector(contract))).toHaveCount(1)
-  expect(await canvas.evaluate((element) => element.scrollWidth > element.clientWidth)).toBe(true)
+  expect(await canvas.evaluate((element) => element.scrollWidth <= element.clientWidth + 1)).toBe(true)
   await dialog.getByRole('button', { name: '定位', exact: true }).click()
   await expect(canvas.locator(nodeSelector(quote))).toBeInViewport()
   await dialog.screenshot({ path: info.outputPath('relationship-tree-phone-readable.png') })
   const boundary = await canvas.boundingBox()
-  await page.mouse.move(boundary!.x + boundary!.width - 20, boundary!.y + 12)
+  const beforeDrag = await canvas.evaluate((element) => element.scrollLeft)
+  await page.mouse.move(boundary!.x + boundary!.width - 25, boundary!.y + 12)
   await page.mouse.down()
   await page.mouse.move(boundary!.x + 30, boundary!.y + 12, { steps: 5 })
   await page.mouse.up()
-  expect(await canvas.evaluate((element) => element.scrollLeft)).toBeGreaterThan(0)
+  expect(await canvas.evaluate((element) => element.scrollLeft)).toBeGreaterThan(beforeDrag + 100)
   await dialog.getByRole('button', { name: '全图', exact: true }).click()
   expect(await canvas.evaluate((element) => element.scrollWidth <= element.clientWidth + 1)).toBe(true)
   expect(await dialog.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true)
   await dialog.screenshot({ path: info.outputPath('relationship-tree-phone.png') })
   await dialog.getByRole('button', { name: '放大', exact: true }).click()
   expect(await canvas.evaluate((element) => element.scrollWidth > element.clientWidth)).toBe(true)
+})
+
+test('wheel zoom follows the current pointer and the scrollbar pans the canvas directly', async ({ page }) => {
+  await mockUiWorkspaces(page, '/api/quotes')
+  await installRelationships(page)
+  await page.goto('/quotes')
+  await page.addStyleTag({ content: '[data-relationship-canvas]::-webkit-scrollbar { width: 16px; height: 16px; } [data-relationship-canvas]::-webkit-scrollbar-thumb { background: #707070; }' })
+  await page.getByRole('button', { name: triggerLabels.quotation }).click()
+  const dialog = page.getByRole('dialog', { name: '报价单历史与关系' })
+  const canvas = dialog.getByRole('region', { name: '关系画布' })
+  const current = canvas.locator(nodeSelector(quote))
+  await expect(current).toBeVisible()
+  const worldPoint = ({ clientX, clientY }: { clientX: number; clientY: number }) => current.evaluate((element, point) => {
+    const bounds = element.getBoundingClientRect()
+    const scale = bounds.width / (element as HTMLElement).offsetWidth
+    return { x: (point.clientX - bounds.left) / scale, y: (point.clientY - bounds.top) / scale, scale }
+  }, { clientX, clientY })
+  const bounds = (await canvas.boundingBox())!
+  for (const [horizontal, vertical, delta] of [[0.25, 0.34, -140], [0.68, 0.7, -140], [0.61, 0.39, 100]] as const) {
+    const pointer = { clientX: bounds.x + bounds.width * horizontal, clientY: bounds.y + bounds.height * vertical }
+    const before = await worldPoint(pointer)
+    await page.mouse.move(pointer.clientX, pointer.clientY)
+    await page.mouse.wheel(0, delta)
+    await expect.poll(async () => ((await worldPoint(pointer)).scale - before.scale) * -Math.sign(delta)).toBeGreaterThan(0.01)
+    const after = await worldPoint(pointer)
+    expect(Math.abs(after.x - before.x) * after.scale).toBeLessThan(2)
+    expect(Math.abs(after.y - before.y) * after.scale).toBeLessThan(2)
+  }
+  const scrollbar = await canvas.evaluate((element) => {
+    const box = element.getBoundingClientRect()
+    const thumbCenter = (element.scrollLeft + element.clientWidth / 2) * element.clientWidth / element.scrollWidth
+    return { x: box.left + thumbCenter, y: box.top + (element.clientHeight + element.offsetHeight) / 2, left: element.scrollLeft, top: element.scrollTop, gutter: element.offsetHeight - element.clientHeight }
+  })
+  expect(scrollbar.gutter).toBeGreaterThan(0)
+  await page.mouse.move(scrollbar.x, scrollbar.y)
+  await page.mouse.down()
+  await page.mouse.move(scrollbar.x + 40, scrollbar.y, { steps: 8 })
+  await page.mouse.up()
+  await expect.poll(() => canvas.evaluate((element) => element.scrollLeft)).toBeGreaterThan(scrollbar.left + 40)
+  expect(await canvas.evaluate((element) => element.scrollTop)).toBe(scrollbar.top)
 })

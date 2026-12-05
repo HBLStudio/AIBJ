@@ -78,12 +78,107 @@ try {
   }
 })
 
+test('denied task registration uses the current-user startup entry, launches silently and cleans up', { skip: !windows }, async () => {
+  const f = await fixture()
+  const probe = path.join(f.sandbox, 'startup-fallback.ps1')
+  const root = f.source.replaceAll("'", "''")
+  await writeFile(path.join(f.source, 'Watch-AIBJWpsImageHelper.ps1'), `
+param([switch]$OpenManagement)
+if ($OpenManagement) { exit 7 }
+[IO.File]::WriteAllText((Join-Path $PSScriptRoot 'startup-probe.txt'), 'started silently')
+`)
+  await writeFile(probe, `\uFEFF
+$ErrorActionPreference = 'Stop'
+$root = '${root}'
+. (Join-Path $root 'WpsImageHelper.Common.ps1')
+Import-Module ScheduledTasks
+$script:HelperRunKey = 'HKCU:\\Software\\AIBJ-Installer-Test-' + [guid]::NewGuid().ToString('N')
+$script:taskName = 'AIBJ-Installer-Test-' + [guid]::NewGuid().ToString('N')
+function Get-HelperScheduledTaskName { return $script:taskName }
+function Register-ScheduledTask {
+  $failure = [System.Management.Automation.ErrorRecord]::new(
+    [UnauthorizedAccessException]::new('Access is denied.'), $script:registrationError,
+    [System.Management.Automation.ErrorCategory]::PermissionDenied, $script:taskName)
+  throw $failure
+}
+$context = @{ Root = $root; TestMode = $false }
+try {
+  New-Item -Path $script:HelperRunKey | Out-Null
+  New-ItemProperty -LiteralPath $script:HelperRunKey -Name 'OtherApp' -Value 'keep' | Out-Null
+  $script:registrationError = 'UnrelatedRegistrationFailure'
+  try { $null = Sync-HelperStartup $context $true; throw 'unexpected fallback' }
+  catch { if ($_.FullyQualifiedErrorId -notlike 'UnrelatedRegistrationFailure*') { throw } }
+  if (Get-HelperStartupValue $context) { throw 'unrelated error created a startup entry' }
+
+  $script:registrationError = 'HRESULT 0x80070005,Register-ScheduledTask'
+  $mode = Sync-HelperStartup $context $true
+  if ($mode -ne 'CurrentUser') { throw 'fallback was not selected' }
+  $command = Get-HelperStartupValue $context
+  if (-not $command.EndsWith(' -Background') -or (Get-HelperScheduledTaskValue $context)) { throw 'unexpected startup state' }
+  if ((Sync-HelperStartup $context $true) -ne 'CurrentUser' -or (Get-HelperStartupValue $context) -ne $command) { throw 'fallback update not idempotent' }
+  Start-HelperBackground $context $mode
+  $marker = Join-Path $root 'startup-probe.txt'
+  $deadline = [datetime]::UtcNow.AddSeconds(12)
+  while (-not (Test-Path -LiteralPath $marker) -and [datetime]::UtcNow -lt $deadline) { Start-Sleep -Milliseconds 250 }
+  if ((Get-Content -LiteralPath $marker -Raw) -ne 'started silently') { throw 'expected silent launch' }
+  Sync-HelperStartup $context $false
+  if (Get-HelperStartupValue $context) { throw 'fallback startup entry was not removed' }
+  if ((Get-ItemPropertyValue -LiteralPath $script:HelperRunKey -Name 'OtherApp') -ne 'keep') { throw 'unrelated value changed' }
+  'fallback passed'
+} finally {
+  if (Test-Path -LiteralPath $script:HelperRunKey) { Remove-Item -LiteralPath $script:HelperRunKey }
+  if (Get-ScheduledTask -TaskName $script:taskName -ErrorAction SilentlyContinue) { Unregister-ScheduledTask -TaskName $script:taskName -Confirm:$false }
+}
+`)
+  const result = await exec('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', probe], { timeout: 45_000 })
+  assert.match(result.stdout, /fallback passed/)
+})
+
 test('cancel creates no installation, settings, registry or menu', { skip: !windows }, async () => {
   const f = await fixture()
   const result = await install(f, ['-StartupChoice', 'Enabled', '-TrustOfficialSite'])
   assert.match(result.stdout, /已取消/)
   await assert.rejects(access(f.installed))
   await assert.rejects(access(f.registry))
+})
+
+test('installer logs the denied startup step and the rollback error separately', { skip: !windows }, async () => {
+  const original = await fixture('1.2.2')
+  const upgrade = await fixture('1.2.2')
+  await install(original, ['-ConfirmInstall', '-TrustOfficialSite'])
+  const previous = await readFile(path.join(original.installed, 'current.json'), 'utf8')
+  const commonName = 'WpsImageHelper.Common.ps1'
+  const source = path.join(upgrade.source, commonName)
+  const modified = Buffer.from(await readFile(source, 'utf8') + `
+function Set-HelperScheduledTaskValue($Context, [bool]$Enabled, [string]$PreviousXml = '') {
+  $script:taskWrites++
+  if ($script:taskWrites -gt 1) { throw 'isolated rollback failure' }
+}
+function Set-HelperStartupValue($Context, [string]$Value) {
+  if (-not $script:startupAttempted) {
+    $script:startupAttempted = $true
+    throw [UnauthorizedAccessException]::new('Access is denied.')
+  }
+}
+`)
+  await writeFile(source, modified)
+  const manifestFile = path.join(upgrade.source, 'manifest.json')
+  const manifest = await json(manifestFile)
+  Object.assign(manifest.files.find((entry: { path: string }) => entry.path === commonName), { sha256: sha(modified), size: modified.length })
+  await writeFile(manifestFile, JSON.stringify(manifest))
+  const attemptedUpgrade = exec('powershell.exe', [
+    '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', path.join(upgrade.source, 'Install-AIBJWpsImageHelper.ps1'),
+    '-InstallDirectory', original.installed, '-NoLaunch', '-NoShortcut', '-TestMode', '-TestRegistryFile', original.registry,
+    '-NonInteractive', '-ConfirmInstall',
+  ], { timeout: 30_000 })
+  await assert.rejects(attemptedUpgrade, (error: { stdout?: string }) => {
+    assert.match(error.stdout ?? '', /步骤：登记 Windows 登录后的后台启动\r?\n错误：Access is denied\./)
+    assert.match(error.stdout ?? '', /0x80070005/)
+    assert.match(error.stdout ?? '', /恢复启动设置时的错误：isolated rollback failure/)
+    return true
+  })
+  assert.equal(await readFile(path.join(original.installed, 'current.json'), 'utf8'), previous)
+  assert.deepEqual((await json(settings(original))).trustedOrigins, [official])
 })
 
 test('confirmed install requires startup and upgrades legacy disabled settings without restoring revoked trust', { skip: !windows }, async () => {
@@ -211,7 +306,7 @@ test('graphical update preserves displayed choices and running-helper prompt sup
   const f = await fixture()
   const probe = path.join(f.sandbox, 'graphical-probe.ps1')
   const dialog = path.join(f.source, 'WpsImageHelper.InstallDialog.ps1').replaceAll("'", "''")
-  const screenshots = path.resolve('outputs/wps-helper-setup').replaceAll("'", "''")
+  const screenshots = path.resolve('output/wps-helper-setup-dialog-review').replaceAll("'", "''")
   await writeFile(probe, `\uFEFF
 . '${dialog}'
 $script:HelperOfficialOrigin = '${official}'
@@ -220,13 +315,17 @@ New-Item -ItemType Directory -Path $output -Force | Out-Null
 $first = New-HelperInstallDialog $false
 $update = New-HelperInstallDialog $true @{ startAtLogin = $false; trustedOrigins = @() }
 $running = New-HelperRunningDialog
+$diagnostics = "步骤：登记 Windows 登录后的后台启动" + [Environment]::NewLine + "错误：Windows 拒绝访问（0x80070005）"
+$failure = New-HelperSetupFailureDialog '安装' 'Windows 拒绝访问' $diagnostics
 Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; public class SetupRender { [DllImport("user32.dll", EntryPoint="GetWindowLongW")] public static extern int GetStyle(IntPtr h, int index); [DllImport("user32.dll", EntryPoint="SetWindowLongW")] public static extern int SetStyle(IntPtr h, int index, int value); }'
 try {
   if (-not $update.Controls['StartupRequired'].Text.Contains('必备') -or $update.Controls['StartupRequired'] -is [Windows.Forms.CheckBox]) { throw 'update must show required startup, not a saved toggle' }
   if ($update.Controls['TrustOfficialSite'].Checked) { throw 'update must show saved site trust state' }
   if ($update.Controls['TrustOfficialSite'].Enabled) { throw 'update must preserve site trust' }
   if ($running.AcceptButton.DialogResult -ne 'Retry' -or $running.CancelButton.DialogResult -ne 'Cancel') { throw 'retry/cancel missing' }
-  foreach ($entry in @(@{ name='首次安装'; form=$first }, @{ name='保留设置更新'; form=$update }, @{ name='运行中引导'; form=$running })) {
+  $details = $failure.Controls['FailureDetails']
+  if (-not $details.ReadOnly -or $details.Text -ne $diagnostics -or $failure.Controls['CopyFailureDetails'].Text -ne '复制详情') { throw 'inline diagnostics and copy button are required' }
+  foreach ($entry in @(@{ name='首次安装'; form=$first }, @{ name='保留设置更新'; form=$update }, @{ name='运行中引导'; form=$running }, @{ name='安装失败详情'; form=$failure })) {
     $form = $entry.form
     # Render outside the desktop, with no activation, taskbar button or visible pixels.
     $form.StartPosition = 'Manual'
@@ -240,7 +339,7 @@ try {
     $bitmap = New-Object Drawing.Bitmap($form.Width, $form.Height)
     try { $form.DrawToBitmap($bitmap, (New-Object Drawing.Rectangle(0, 0, $form.Width, $form.Height))); $bitmap.Save((Join-Path $output ($entry.name + '.png'))) } finally { $bitmap.Dispose(); $form.Hide() }
   }
-} finally { $first.Dispose(); $update.Dispose(); $running.Dispose() }
+} finally { $first.Dispose(); $update.Dispose(); $running.Dispose(); $failure.Dispose() }
 $global:checks = 0
 $global:dialogs = 0
 function Assert-HelperStopped { $global:checks++; if ($global:checks -eq 1) { throw 'running' } }
@@ -371,6 +470,12 @@ try {
   if (-not $task.Settings.Enabled -or -not $task.Triggers[0].Enabled -or -not $task.Triggers[0].UserId) { throw 'per-user logon trigger must be enabled' }
   if ($task.Settings.DisallowStartIfOnBatteries -or $task.Settings.StopIfGoingOnBatteries) { throw 'startup and recovery must run on battery power' }
   if ($task.Settings.RestartCount -ne 999) { throw 'task restart policy missing' }
+  $startedFile = Join-Path '${installRoot}' 'started-probe.txt'
+  Set-Content -LiteralPath (Join-Path '${installRoot}' 'Watch-AIBJWpsImageHelper.ps1') -Value '[IO.File]::WriteAllText((Join-Path $PSScriptRoot "started-probe.txt"), "started")'
+  Start-HelperScheduledTask $context
+  $deadline = [DateTime]::UtcNow.AddSeconds(15)
+  while (-not (Test-Path -LiteralPath $startedFile) -and [DateTime]::UtcNow -lt $deadline) { Start-Sleep -Milliseconds 100 }
+  if (-not (Test-Path -LiteralPath $startedFile)) { throw 'Windows did not run the scoped test task launcher' }
   Sync-HelperStartup $context $false
   if (Get-ScheduledTask -TaskName '${taskName}' -ErrorAction SilentlyContinue) { throw 'task was not removed' }
   'scheduled task passed'

@@ -101,7 +101,7 @@ export function shouldBlockFormEnterSubmit(event: {
   return tag === 'SELECT'
 }
 
-export function ProductionOrderDialog({ quote, onClose, onSubmit, onSwitchToBulk, active = true, grayEnabled = false }: Props) {
+export function ProductionOrderDialog({ quote, onClose, onSubmit, onSwitchToBulk, active = true, grayEnabled = true }: Props) {
   const preview = useImagePreview()
   const [form, setForm] = useState(() => initial(quote))
   const [error, setError] = useState('')

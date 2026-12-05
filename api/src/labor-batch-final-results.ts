@@ -2,8 +2,10 @@ import crypto from 'node:crypto'
 import type { FastifyInstance } from 'fastify'
 import type { Pool } from 'pg'
 import type { AppConfig } from '../../shared/config.js'
-import { canBatchUpdateLaborFinalResults, contractStatusAfterFinalAmountChange, laborWithinJobScope } from '../../shared/labor-actions.js'
+import { canBatchUpdateLaborFinalResults, contractStatusAfterFinalAmountChange, laborEditAllowed, laborWithinJobScope } from '../../shared/labor-actions.js'
+import { diffLaborFinalAmountChanges, enqueueLaborContractChangeNotifications } from './contract-change-list.js'
 import { notifyContractFieldsChanged, type ContractFieldChangeSummary } from './contract-change-notifications.js'
+import { laborFollowerUnionId } from './labor-notifications.js'
 import { laborBatchResult, type LaborBatchResultItem } from './labor-batch-result.js'
 import { getSessionUser } from './feishu-auth.js'
 import { hasPolicyAction } from './permission-policies.js'
@@ -197,7 +199,8 @@ export async function applyLaborBatchFinalResult(
       return receipt
     }
     if (!canBatchUpdateLaborFinalResults(roles, current.labor_status)) throw new Error('labor_edit_forbidden')
-    if (change.supplier !== undefined && current.labor_type?.trim() === '涨价工费') {
+    if (change.supplier !== undefined && (current.labor_type?.trim() === '涨价工费'
+      || !laborEditAllowed(roles, current.labor_status, { actorUnionId: session.unionId, assignedQuoterUnionId: current.quoter_union_id }))) {
       throw new Error('labor_batch_supplier_forbidden')
     }
     const supplierBefore = current.supplier_name?.trim() || null
@@ -402,11 +405,39 @@ export async function registerLaborBatchFinalResultsRoutes(app: FastifyInstance,
             batchRequest ? { ...batchRequest, recordId: id } : undefined,
             (change) => { contractChange = change })
           if (contractChange) {
-            await notifyContractFieldsChanged(pool, config, {
-              change: contractChange,
-              operatorUnionId: session.unionId,
-              operatorName: session.name,
-            })
+            const finalChanges = diffLaborFinalAmountChanges(
+              { finalPrice: contractChange.beforeFinalPrice, finalPlateFee: contractChange.beforeFinalPlateFee },
+              { finalPrice: contractChange.afterFinalPrice, finalPlateFee: contractChange.afterFinalPlateFee },
+            )
+            if (finalChanges.length > 0) {
+              let followerUnionId: string | null = null
+              try { followerUnionId = await laborFollowerUnionId(pool, row.fields) } catch { followerUnionId = null }
+              await enqueueLaborContractChangeNotifications(pool, config, {
+                laborId: row.id,
+                productionQuoteId: contractChange.productionQuoteId,
+                feishuRecordId: contractChange.feishuRecordId ?? row.feishu_record_id,
+                sourceLabel: '老板已批量修改最终价格/最终版费',
+                changes: finalChanges,
+                operatorUnionId: session.unionId,
+                operatorName: session.name,
+                actedAt: contractChange.actedAt,
+                eventKey: `batch-final:${contractChange.auditId ?? row.id}`,
+                quoterUnionId: row.quoter_union_id,
+                followerUnionId,
+                purchaserUnionIds: [contractChange.afterPurchaserUnionId, contractChange.beforePurchaserUnionId],
+                supplierNames: [contractChange.afterSupplierName, contractChange.beforeSupplierName],
+                beforeContractStatus: contractChange.beforeContractStatus,
+                afterContractStatus: contractChange.afterContractStatus,
+              })
+            }
+            const supplierChanged = (contractChange.beforeSupplierName ?? '') !== (contractChange.afterSupplierName ?? '')
+            if (!finalChanges.length || supplierChanged) {
+              await notifyContractFieldsChanged(pool, config, {
+                change: contractChange,
+                operatorUnionId: session.unionId,
+                operatorName: session.name,
+              })
+            }
           }
           results.push({ ...result, recordId: id })
         } catch (error) {

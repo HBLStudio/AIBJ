@@ -10,7 +10,8 @@ import sharp from 'sharp'
 import { loadConfig } from '../shared/config.js'
 import { nextPurchaseBatchNo } from '../api/src/contract-export-commit.js'
 import { registerSupplierCollaborationRoutes } from '../api/src/supplier-collaboration-routes.js'
-import { dispatchSupplierCollaborationOutbox, enqueueSupplierCollaborationEvent, loadCollaborationConfig, sha256Hex, signCollaborationRequest } from '../api/src/supplier-collaboration-outbox.js'
+import { dispatchSupplierCollaborationOutbox, enqueueCollaborationFollowerUpdates, enqueueSupplierCollaborationEvent, loadCollaborationConfig, sha256Hex, signCollaborationRequest } from '../api/src/supplier-collaboration-outbox.js'
+import { pushCollaborationPersonnel } from '../api/src/supplier-collaboration-personnel.js'
 
 const url = new URL(process.env.DATABASE_URL ?? 'postgresql://invalid/invalid')
 if (process.env.AIBJ_TEST_MODE !== '1' || process.env.NODE_ENV !== 'test' || url.hostname !== '127.0.0.1'
@@ -23,7 +24,7 @@ const config = loadConfig({ ...process.env, AUTH_SESSION_COOKIE: 'isolated_sessi
 const collaboration = loadCollaborationConfig(config)!
 const pool = new Pool({ connectionString: url.href, statement_timeout: 15000 })
 const app = Fastify()
-const buyer = 'isolated_srm_buyer'
+const buyer = 'on_isolated_srm_buyer'
 const supplier = '隔离验收供应商'
 const contractId = randomUUID()
 const quoteId = randomUUID()
@@ -74,6 +75,7 @@ try {
 
   const admin = (await pool.query('INSERT INTO users(feishu_union_id,name) VALUES($1,$2) RETURNING id', [buyer, '隔离采购'])).rows[0]
   await pool.query("INSERT INTO role_assignments(user_id,role_id) SELECT $1,id FROM roles WHERE code='super_admin'", [admin.id])
+  await pool.query("INSERT INTO role_assignments(user_id,role_id) SELECT $1,id FROM roles WHERE code='purchaser'", [admin.id])
   await pool.query("INSERT INTO auth_sessions(id,union_id,name,expires_at) VALUES($1,$2,'隔离采购',now()+interval '1 hour')", [sessionId, buyer])
   const rosterPayload = { fields: { 供应商名称: supplier, 采购员: buyer } }
   const roster = (await pool.query("INSERT INTO reference_records(category, payload) VALUES('供应商花名册',$1) RETURNING supplier_code", [rosterPayload])).rows[0]
@@ -270,6 +272,31 @@ try {
       assert.equal((await peerDb.query('SELECT count(*)::int n FROM integration_receipts WHERE contract_id=$1', [contractId])).rows[0].n, 2)
       const beforeResend = (await pool.query('SELECT payload FROM supplier_collaboration_outbox WHERE event_id=$1', [saved.json().eventId])).rows[0].payload
       assert.deepEqual(beforeResend, saved.json().payload)
+
+      const followId = 'on_isolated_srm_follower'
+      const follower = (await pool.query('INSERT INTO users(feishu_union_id,name) VALUES($1,$2) RETURNING id', [followId,'隔离跟单'])).rows[0]
+      await pool.query("INSERT INTO role_assignments(user_id,role_id) SELECT $1,id FROM roles WHERE code='order_follower'", [follower.id])
+      await pushCollaborationPersonnel(pool, live)
+      assert.equal((await peerDb.query("SELECT id FROM app_users WHERE union_id=$1 AND role='buyer'", [buyer])).rows[0]?.id, 'isolated-buyer')
+      const peerFollower = (await peerDb.query("SELECT id FROM app_users WHERE union_id=$1 AND role='follower'", [followId])).rows[0]
+      assert.ok(peerFollower)
+      const followerCookie = await issueSession(peerDb, peerFollower, peerConfig, 'feishu')
+      const readAsFollower = () => peer.inject({ url: orderRoute, headers: { cookie: `session=${followerCookie}` } })
+      assert.equal((await readAsFollower()).statusCode, 404)
+      await pool.query('UPDATE production_orders SET handler_union_id=$2 WHERE id=$1',[productionId,followId])
+      await enqueueCollaborationFollowerUpdates(pool, live)
+      await dispatchSupplierCollaborationOutbox(pool, live)
+      assert.equal((await readAsFollower()).statusCode, 200)
+      const afterGrant = (await peerDb.query('SELECT execution,source_details_accepted_seq FROM orders WHERE id=$1', [first.id])).rows[0]
+      assert.deepEqual(afterGrant.execution,effective.execution)
+      assert.equal(Number(afterGrant.source_details_accepted_seq),3)
+      await pool.query('UPDATE production_orders SET handler_union_id=NULL WHERE id=$1',[productionId])
+      await enqueueCollaborationFollowerUpdates(pool, live)
+      await dispatchSupplierCollaborationOutbox(pool, live)
+      assert.equal((await readAsFollower()).statusCode, 404)
+      await pool.query('UPDATE role_assignments SET is_active=false WHERE user_id=$1',[follower.id])
+      await pushCollaborationPersonnel(pool, live)
+      assert.equal((await readAsFollower()).statusCode, 401)
       console.log('AIBJ and SRM HTTP routing, signed delivery, stable versioned image pulls, and duplicate receipt passed')
     } finally {
       await peer?.close()

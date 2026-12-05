@@ -81,7 +81,12 @@ try {
   Write-Output '已卸载：当前用户登录任务、旧启动项、菜单、网站信任与设置已移除。目录中其他文件予以保留；未强制关闭助手。'
   if (-not $NonInteractive) { [Windows.Forms.MessageBox]::Show('图片助手已卸载。网页中已保存的业务图片不受影响。', '卸载完成', 'OK', 'Information') | Out-Null }
 } catch {
-  Write-Output ('卸载未完成：' + $_.Exception.Message)
-  if (-not $NonInteractive) { Show-HelperSetupFailure '卸载' $_.Exception.Message }
+  $failure = $_
+  $diagnostics = '错误：' + $failure.Exception.Message
+  try { Exit-HelperSettingsLock $lock }
+  catch { $diagnostics += [Environment]::NewLine + '释放卸载锁时的错误：' + $_.Exception.Message }
+  finally { $lock = $null }
+  Write-Output ('卸载未完成：' + $failure.Exception.Message)
+  if (-not $NonInteractive) { Show-HelperSetupFailure '卸载' $failure.Exception.Message $diagnostics }
   exit 1
 } finally { Exit-HelperSettingsLock $lock }

@@ -43,7 +43,7 @@ async function loadTrustedExternalLaborUser(
     name: current.name,
     avatarUrl: current.avatar_url,
     actingAsRole: null,
-    grayEnabled: current.gray_enabled,
+    grayEnabled: true,
   }
 }
 

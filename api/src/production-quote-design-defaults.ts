@@ -11,8 +11,8 @@ export async function productionQuoteCreatorMode(pool: Pick<Pool, 'query'>, unio
     [unionId],
   )
   return {
-    localFlow: result.rows[0]?.gray_enabled === true,
-    designDeveloper: result.rows[0]?.gray_enabled === true && result.rows[0]?.is_design_developer === true,
+    localFlow: Boolean(result.rows[0]),
+    designDeveloper: result.rows[0]?.is_design_developer === true,
     hasDesignIdentity: result.rows[0]?.is_design_developer === true,
   }
 }

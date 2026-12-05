@@ -53,7 +53,9 @@ import { productionListConditions } from './productionListConditions'
 import { lazy, Suspense, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { useLocation } from 'react-router'
 import { MessageSquareText, Plus } from 'lucide-react'
-import { useListPageVerticalScroll, useSelectOnlyFromCheckboxColumn } from './operationSettings'
+import { useListPageVerticalScroll, useOperationSettings, useSelectOnlyFromCheckboxColumn } from './operationSettings'
+import { WorkspaceActionMenu } from './WorkspaceActionMenu'
+import { WorkspaceActionButton } from './WorkspaceActionButton'
 import { useProductionRowHeights } from './useProductionRowHeights'
 import { ProductionStatusFilters } from './ProductionStatusFilters'
 import { UiButton } from './UiButton'
@@ -245,7 +247,8 @@ function DesktopProductionWorkspace({
   const activeDraft = editing.active ? editing.drafts[editing.active] : undefined
   const focusedCell = activeDraft && records.some((record) => record.id === activeDraft.record.id) && visibleColumnIds.includes(activeDraft.field) ? activeDraft : undefined
   const frozenColumns = workspaceFrozenColumnLefts(visibleColumns.map((field) => field.id), (id) => columnWidths.widthOf(id, productionFieldById.get(id)?.width ?? 128), orderedFrozenFieldIds)
-  const actionColumnWidth = actionColumn.expanded ? Math.max(PRODUCTION_ACTION_COLUMN_WIDTH, columnWidths.widthOf('__actions', PRODUCTION_ACTION_COLUMN_WIDTH)) : PRODUCTION_COMPACT_ACTION_WIDTH
+  const contextMenu = useOperationSettings().workspaceActionMode === 'context-menu'
+  const actionColumnWidth = contextMenu ? 0 : actionColumn.expanded ? Math.max(PRODUCTION_ACTION_COLUMN_WIDTH, columnWidths.widthOf('__actions', PRODUCTION_ACTION_COLUMN_WIDTH)) : PRODUCTION_COMPACT_ACTION_WIDTH
   const tableMinWidth = 96 + actionColumnWidth + visibleColumns.reduce((sum, field) => sum + columnWidths.widthOf(field.id, field.width ?? 128), 0)
   const filterMetaById = useMemo(
     () => mergeWorkspaceFilterMeta([...availableFields, productionOrderStatusFilterField], data?.columnFilterFields ?? [], (field) => records.map((record) => productionFieldValue(field, record))),
@@ -306,7 +309,7 @@ function DesktopProductionWorkspace({
         <div className="production-workbench-controls shrink-0">
           <WorkspaceToolbar
             showRowHeight={false}
-            placeholder="搜索 SKU、马帮单号、记录编号、生产要求、人员或备注；多个关键词用空格分隔"
+            placeholder="搜索 SKU、马帮单号、单据编号、生产要求、人员或备注；多个关键词用空格分隔"
             query={query}
             searchScope={effectiveSearchScope}
             searchScopeOptions={workspaceSearchScopeOptions('production', { canSeeSupplier: canSearchSupplier })}
@@ -331,7 +334,7 @@ function DesktopProductionWorkspace({
             />}
             action={<div data-production-onboarding="fields" className="production-field-controls flex items-center gap-2"><WorkspaceFieldControls lockedFieldIds={['status']} fieldClassName={productionColumnHeaderClassName} fields={availableFields} columnOrder={availableColumnOrder} visibleFieldIds={visibleFieldIds} frozenFieldIds={frozenFieldIds} onToggle={toggleColumn} onToggleFrozen={toggleFrozenField} onLocate={locateColumn} onReorder={reorder} onReset={() => { setColumnOrder(defaultProductionColumnOrder); setVisibleFieldIds(defaultProductionVisibleFields); setFrozenFieldIds([...defaultProductionFrozenFieldIds]); columnWidths.reset() }} /></div>}
           />
-          <WorkspaceBatchBar label="批量生产单操作" end={<div className="flex shrink-0 items-center gap-2 self-end md:self-auto"><ProductionProcessGuide /><ProductionOnboarding unionId={currentUnionId} ready={Boolean(data) && !loading} />{showManualCreate && <UiButton variant="primary" icon={Plus} className="shrink-0" onClick={() => setCreateOpen(true)}>新建生产单</UiButton>}</div>}>
+          <WorkspaceBatchBar label="批量生产单操作" persistent={<ProductionDraftBar editing={editing} />} end={<div className={contextMenu ? 'border-t border-border pt-1' : 'flex shrink-0 items-center gap-2 self-end md:self-auto'}><ProductionProcessGuide /><ProductionOnboarding unionId={currentUnionId} ready={Boolean(data) && !loading} />{showManualCreate && <WorkspaceActionButton variant="primary" icon={Plus} className="shrink-0" onClick={() => setCreateOpen(true)}>新建生产单</WorkspaceActionButton>}</div>}>
             <ProductionToolbarActions selectedCount={selectedIds.size}>
             {canUseProductionCustomExport(roleCodes) && <div data-production-onboarding="custom-export"><ProductionCustomExportButton ready={Boolean(data)} selectedIds={selectedIds} visibleFieldIds={visibleColumns.map((field) => field.id)} canSeeSupplier={canSeeSupplier} canSeeConfirmedLaborFee={canSeeConfirmedLaborFee} listOrder={{ sorts, personalView: activePersonalViewId !== null }} /></div>}
             {canSeeSupplier && canExportProductionInventory(roleCodes) && <ProductionInventoryExportButton selectedIds={selectedIds} listOrder={{ sorts, personalView: activePersonalViewId !== null }} />}
@@ -339,7 +342,6 @@ function DesktopProductionWorkspace({
             <ProductionBatchVoidButton selectedIds={selectedIds} disabled={loading || editing.batchSaving || editing.saving > 0} onRequestOpen={run => transition.request(run, 'action')} onSaved={async () => { setCommentsRefreshKey(value => value + 1); await reload() }} />
             <WorkspaceSelectionStatus snapshot={headerSelection.snapshot} onClear={headerSelection.clear} />
             </ProductionToolbarActions>
-            <ProductionDraftBar editing={editing} />
           </WorkspaceBatchBar>
           <ProductionTableSaveStatus editing={editing} fill={fill} onLocate={issueNavigation.locate} />
           {issueNavigation.message && <p role="status" className="mt-2 text-xs text-brand">{issueNavigation.message}</p>}
@@ -353,12 +355,12 @@ function DesktopProductionWorkspace({
         </div>
         <div className={`mt-2 ${listLayout.tableCard}`}>
           <WorkspaceTableScroller scrollerRef={tableRef} pageVerticalScroll={listPageVerticalScroll} onScroll={onTableScroll}>
-            <table data-production-custom-frozen={hasCustomFrozenFieldSelection || undefined} className="production-workspace-table w-full table-fixed text-[13px]" style={{ width: tableMinWidth, minWidth: tableMinWidth }} onFocusCapture={(event) => { if (event.target instanceof HTMLTableCellElement) event.target.querySelector<HTMLElement>('[data-production-input-sink]')?.focus({ preventScroll: true }) }} onCopy={cellSelection.onCopy} onPaste={cellSelection.onPaste} onKeyDownCapture={cellSelection.onKeyDownCapture} onClickCapture={cellSelection.onClickCapture} onDoubleClick={cellSelection.onDoubleClick} onCompositionStartCapture={cellSelection.onCompositionStartCapture}>
+            <table data-production-custom-frozen={hasCustomFrozenFieldSelection || undefined} className="production-workspace-table w-full table-fixed text-[13px]" style={{ width: tableMinWidth, minWidth: tableMinWidth }} onFocusCapture={(event) => { if (event.target instanceof HTMLTableCellElement) event.target.querySelector<HTMLElement>('[data-production-input-sink]')?.focus({ preventScroll: true }) }} onCopy={cellSelection.onCopy} onPaste={cellSelection.onPaste} onKeyDownCapture={cellSelection.onKeyDownCapture} onClickCapture={(event) => { if (event.currentTarget.contains(event.target as Node)) cellSelection.onClickCapture(event) }} onDoubleClick={cellSelection.onDoubleClick} onCompositionStartCapture={cellSelection.onCompositionStartCapture}>
               <colgroup>
                 <col style={{ width: 44 }} />
                 <col style={{ width: 52 }} />
                 {visibleColumns.map((field) => <col key={field.id} style={{ width: columnWidths.widthOf(field.id, field.width ?? 128) }} />)}
-                <col style={{ width: actionColumnWidth }} />
+                {!contextMenu && <col style={{ width: actionColumnWidth }} />}
               </colgroup>
               <WorkspaceRecordTableHead fieldHeaderClassName={productionColumnHeaderClassName} columnAlignment={() => 'center'} wrapFieldLabels renderFieldLabel={(field) => <ProductionColumnHelpTooltip field={field} records={records} access={editAccess} wrap />} fields={visibleColumns} renderHeaderFilter={renderProductionHeaderFilter} onSelectColumn={selectColumn} focusedField={focusedCell?.field} checkbox={<WorkspaceSelectAllCheckbox snapshot={headerSelection.snapshot} noun="生产单" disabled={loading || !records.length} workspace="production" checkboxName="选择当前生产单" onToggle={selectAllRows} />} frozenColumns={frozenColumns} renderColumnResize={(field) => <ProductionColumnResizeHandle field={field.id} label={field.label} width={columnWidths.widthOf(field.id, field.width ?? 128)} onChange={columnWidths.change} onReset={columnWidths.reset} />} actionsLabel={<ProductionActionColumnToggle expanded={actionColumn.expanded} onToggle={actionColumn.toggle} />} actionsResizeHandle={actionColumn.expanded ? <ProductionColumnResizeHandle field="__actions" label="操作" width={actionColumnWidth} onChange={columnWidths.change} onReset={columnWidths.reset} /> : undefined} showActions />
               <SearchHighlightProvider query={query} scope={effectiveSearchScope} module="production">
@@ -383,5 +385,5 @@ function DesktopProductionWorkspace({
 export function ProductionWorkspace(props: ProductionWorkspaceProps) {
   const mobile = typeof navigator !== 'undefined' && isMobileProductionClient(navigator.userAgent, navigator.platform, navigator.maxTouchPoints)
   if (mobile) return <ProductionMobileMediaTasks canViewTestRecords={props.canViewTestRecords} />
-  return <DesktopProductionWorkspace {...props} />
+  return <WorkspaceActionMenu><DesktopProductionWorkspace {...props} /></WorkspaceActionMenu>
 }

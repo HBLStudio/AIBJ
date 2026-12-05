@@ -112,7 +112,7 @@ export const laborFields: WorkspaceField[] = [
   laborField('sku', 'SKU', 'text', 160),
   laborField('productionRequirements', '生产要求', 'text', 300),
   laborField('relatedQuoteId', '关联报价', 'text', 168),
-  laborField('legacyLaborId', '旧工费ID', 'text', 168),
+  laborField('legacyLaborId', '原工费单号', 'text', 168),
   laborField('supplier', '供应商', 'text', 140),
   laborField('supplierNotes', '供应商备注', 'text', 280),
   laborField('quantity', '下单数量', 'number', 96),
@@ -120,19 +120,19 @@ export const laborFields: WorkspaceField[] = [
   laborField('laborType', '工费类型', 'text', 128, { options: laborTypeOptions }),
   laborField('salesperson', '业务员', 'person', 128),
   laborField('quoter', '报价员', 'person', 128),
-  laborField('finalAmount', '最终价格', 'number', 128),
+  laborField('finalAmount', '核定工费', 'number', 128),
   laborField('purchaseCost', '采购成本', 'number', 128),
-  laborField('plateFee', '业务报给客户的版费', 'number', 128),
-  laborField('finalPlateFee', '最终版费', 'number', 128),
+  laborField('plateFee', '客户版费', 'number', 128),
+  laborField('finalPlateFee', '供应商版费', 'number', 128),
   laborField('createdAt', '创建时间', 'time', WORKSPACE_LIST_DATETIME_COLUMN_MIN_WIDTH),
   laborField('updatedAt', '更新时间', 'time', WORKSPACE_LIST_DATETIME_COLUMN_MIN_WIDTH),
-  laborField('recordId', '记录 ID', 'text', 168),
+  laborField('recordId', '单据编号', 'text', 168),
   laborField('syncStatus', '同步状态', 'status', 128, { options: ['synced', 'pending', 'failed'] }),
 ]
 
 export const defaultLaborColumnOrder = laborFields.map((field) => field.id)
 export const defaultLaborVisibleFields = ['laborStatus', 'image', 'materialStyle', 'sku', 'relatedQuoteId', 'legacyLaborId', 'productionRequirements', 'supplier', 'supplierNotes', 'orderType', 'laborType', 'salesperson', 'quoter', 'finalAmount', 'purchaseCost', 'plateFee', 'finalPlateFee', 'createdAt', 'updatedAt']
-export const laborFilterFields = [...laborFields, laborField('orderStatus', '下单状态', 'status', 128, { options: orderStatusOptions })]
+export const laborFilterFields = [...laborFields, laborField('orderStatus', '关联进度', 'status', 128, { options: orderStatusOptions })]
 export const laborColumnStorageKey = 'aibj.labor-table-columns.v2'
 export const laborFieldById = new Map(laborFields.map((field) => [field.id, field]))
 

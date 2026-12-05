@@ -1,5 +1,5 @@
 import { Download, LockKeyhole, Plus } from 'lucide-react'
-import { SUPPLIER_ROSTER_TABLE } from '../../shared/reference-config'
+import { referenceTableDisplayName, SUPPLIER_ROSTER_TABLE } from '../../shared/reference-config'
 import { SupplierRosterImport } from './SupplierRosterImport'
 import { UiButton } from './UiButton'
 
@@ -12,7 +12,7 @@ export function DataWorkspaceHeader({ category, loading, canEdit, onCreate, onIm
 }) {
   return <section aria-label="当前数据表" className="mb-3 flex shrink-0 flex-wrap items-center justify-between gap-3">
     <div className="flex min-w-0 items-center gap-3">
-      <h1 className="min-w-0 break-words text-xl font-semibold text-ink-strong">{category ?? (loading ? '正在加载数据表…' : '数据管理')}</h1>
+      <h1 className="min-w-0 break-words text-xl font-semibold text-ink-strong">{category ? referenceTableDisplayName(category) : (loading ? '正在加载基础数据…' : '基础数据')}</h1>
       {category && !canEdit && <span className="inline-flex shrink-0 items-center gap-1 rounded-control bg-surface px-2 py-1 text-xs text-muted"><LockKeyhole size={12} aria-hidden="true" />只读</span>}
     </div>
     <div className="flex shrink-0 flex-wrap items-center gap-2">

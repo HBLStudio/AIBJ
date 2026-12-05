@@ -119,8 +119,11 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
     if (!pool) return reply.code(503).send({ error: 'database_not_configured' })
     const roles = await getProductionWorkspaceRoles(pool, session)
     if (!hasProductionWorkspaceAccess(roles)) return reply.code(403).send({ error: 'production_workspace_forbidden' })
-    const actionKeys = await getPolicyActionKeys(pool, session, 'production')
-    const creationRoles = session.grayEnabled === true ? productionWorkspaceCreationRoles(roles, await getPolicyRoles(pool, session, ['production'], 'production.order.create', [...roles])) : []
+    const [actionKeys, policyCreationRoles] = await Promise.all([
+      getPolicyActionKeys(pool, session, 'production'),
+      getPolicyRoles(pool, session, ['production'], 'production.order.create', [...roles]),
+    ])
+    const creationRoles = productionWorkspaceCreationRoles(roles, policyCreationRoles)
     const sameOwnerPolicy = await getProductionSameOwnerPolicy(pool, session, roles, actionKeys)
     const baseCanSeeSupplier = roles.has('super_admin') || roles.has('workspace_reader') || roles.has('workspace_editor') || !roles.has('sales')
     const canUseSameOwnerFields = Boolean(sameOwnerPolicy) || canCreateProductionOrder(roles) && canFollowProductionOrder(roles)
@@ -155,7 +158,11 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
     const { page, pageSize } = parseListPage(query)
     const parsedFilters = parseColumnFilters(query.columnFilters, productionColumnFilterFieldTypes)
     if (!parsedFilters) return reply.code(400).send({ error: 'invalid_production_column_filters' })
-    const columnFilters = parsedFilters.map((filter) => filter.field === 'status' ? { ...filter, values: normalizeProductionStatusFilterValues(filter.values) } : filter)
+    const columnFilters = parsedFilters.map((filter) => filter.field === 'status'
+      ? { ...filter, values: normalizeProductionStatusFilterValues(filter.values) }
+      : filter.field === 'createMethod'
+        ? { ...filter, values: [...new Set(filter.values.map((value) => value === '人工创建' ? '手动新建' : value === '系统创建' || value === '来自报价单' || value === '由报价生成' ? '关联生成' : value))] }
+        : filter)
     const sortRules = parseColumnSortRules(query.sortRules, query.sortField, query.sortDirection, productionSortExpressions)
     if (sortRules === null) return reply.code(400).send({ error: 'invalid_production_sort_field' })
     const columnFilterLogic = parseColumnFilterLogic(query.columnFilterLogic)
@@ -299,7 +306,7 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
         WHERE ${filteredWhere} AND ${selectedViewSql}`,
       values,
     )
-    const [list, counts, categoryCounts, allCount, filteredTotal, columnFilterFields] = await Promise.all([
+    const [list, counts, categoryCounts, allCount, filteredTotal, columnFilterFields, testTotal] = await Promise.all([
       listPromise,
       pool.query<{ view: string; count: string }>(
         productionViewCountsSql({ todoSql: todoSql(), summaryWhere }),
@@ -335,14 +342,14 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
       extraConditions: [selectedViewSql],
         columnFilterLogic,
       }, filteredTotalPromise.then(result => productionCandidateVersionFromRow(result.rows[0]))),
+      loadWorkspaceTestTotal(pool, {
+        alias: 'po', unionId: session.unionId, scope: query.scope,
+        conditions: categorySummaryConditions, values: categorySummaryValues, fromSql: productionListFromSqlFor,
+      }),
     ])
     const byView = Object.fromEntries(counts.rows.map((row) => [row.view, Number(row.count)]))
     const byCategory = Object.fromEntries(categoryCounts.rows.map((row) => [row.view, Number(row.count)]))
     const records = list.rows.map((row) => mapProductionListRow(row, { roles, actionKeys, unionId: session.unionId, canSeeSupplier: baseCanSeeSupplier, canSeeConfirmedLaborFee, sameOwnerPolicy }))
-    const testTotal = await loadWorkspaceTestTotal(pool, {
-      alias: 'po', unionId: session.unionId, scope: query.scope,
-      conditions: categorySummaryConditions, values: categorySummaryValues, fromSql: productionListFromSqlFor,
-    })
     return {
       ...(testTotal === undefined ? {} : { testTotal }),
       view,
@@ -354,7 +361,7 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
         canSeeSupplier,
         canUseSameOwnerFields: records.some(record => Boolean(record.sameOwnerAccess)),
         canSeeConfirmedLaborFee,
-        createManual: session.grayEnabled === true && canCreateProductionOrder(roles) && creationRoles.length > 0,
+        createManual: canCreateProductionOrder(roles) && creationRoles.length > 0,
         creationRoles,
         editSalesFields: actionKeys.has('production.order.edit_sales'),
         editFollowerFields: actionKeys.has('production.order.edit_follower'),

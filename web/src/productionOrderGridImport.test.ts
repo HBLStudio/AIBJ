@@ -10,9 +10,9 @@ import { appendImportedProductionRows, GRID_MAX_ROWS, newGridRow, PRODUCTION_GRI
 import { parseProductionOrderGridBuffer, productionGridImportColumns as headers } from './productionOrderGridImport'
 
 const values: Record<string, string> = {
-  业务SKU: '000123', 订单类型: '大货', 需要确认CAD图: '是', 是否需要提供产品影像: '否', 需要确认版种: '否', 紧急程度: '正常交期',
+  业务SKU: '000123', 订单类型: '大货', 需确认CAD图: '是', 需要确认CAD图: '是', 需产品影像: '否', 是否需要提供产品影像: '否', 需确认版种: '否', 需要确认版种: '否', 紧急程度: '正常交期',
   下单数量: '2', 款式: '戒指', 材质: 'S925', 预计大货数量: '50', 马帮单号: 'MB-001', 马帮订单: 'MB-001',
-  售价: '12.5', 售价单位: 'EUR', 客户版费: '0', 生产要求: '第一行\n第二行', 报价明细: '工费说明', 业务备注: '客户备注', 备注: '客户备注', 生产单业务备注: '客户备注',
+  客户售价: '12.5', 售价: '12.5', 售价币种: 'EUR', 售价单位: 'EUR', 客户版费: '0', 生产要求: '第一行\n第二行', 报价明细: '工费说明', 业务备注: '客户备注', 备注: '客户备注', 生产单业务备注: '客户备注',
 }
 async function workbook(options: { headers?: string[]; count?: number; images?: boolean; overrides?: Record<string, string>; gap?: boolean; skipFirstImageColumn?: string } = {}) {
   const book = new ExcelJS.Workbook()
@@ -49,9 +49,9 @@ test('imports bead orders with blank or conflicting workflow choices and preserv
 })
 
 test('imports existing mold headers using the renamed business field', async () => {
-  for (const legacy of ['需要确认模具', '是否需要确认模具', '是否需要模具']) {
+  for (const legacy of ['需要确认版种', '需要确认模具', '是否需要确认模具', '是否需要模具']) {
     const [row] = await parseProductionOrderGridBuffer('legacy.xlsx', await workbook({
-      headers: headers.map((label) => label === '需要确认版种' ? legacy : label), overrides: { [legacy]: '否' },
+      headers: headers.map((label) => label === '需确认版种' ? legacy : label), overrides: { [legacy]: '否' },
     }))
     assert.equal(row!.needsMold, false)
   }
@@ -131,8 +131,8 @@ test('production workbooks are not rejected by the former 128MB file cap', async
 })
 
 test('historical boolean Excel headers stay compatible and mixed duplicate aliases are rejected', async () => {
-  for (const cad of ['是否需要确认CAD', '是否需要确认 CAD']) {
-    const columns = headers.map((header) => header === '需要确认CAD图' ? cad : header === '需要确认版种' ? '是否需要确认版种' : header)
+  for (const cad of ['需要确认CAD图', '是否需要确认CAD', '是否需要确认 CAD']) {
+    const columns = headers.map((header) => header === '需确认CAD图' ? cad : header === '需确认版种' ? '是否需要确认版种' : header)
     const [row] = await parseProductionOrderGridBuffer('legacy.xlsx', await workbook({ headers: columns, overrides: { [cad]: '是', 是否需要确认版种: '否' } }))
     assert.equal(row.needsCadConfirmation, true)
     assert.equal(row.needsMold, false)
@@ -181,7 +181,7 @@ test('imports a handler by exact name or union ID and keeps older templates comp
 
 test('keeps missing required data editable, defaults currency, and ignores DXF filenames', async () => {
   const [row] = await parseProductionOrderGridBuffer('orders.xlsx', await workbook({
-    headers: [...headers, 'DXF'], images: false, overrides: { 业务SKU: '', 售价单位: '', 订单类型: '样品', 需要确认版种: '', DXF: 'logo.dxf' },
+    headers: [...headers, 'DXF'], images: false, overrides: { 业务SKU: '', 售价币种: '', 订单类型: '样品', 需确认版种: '', DXF: 'logo.dxf' },
   }))
   assert.equal(row!.sku, '')
   assert.equal(row!.saleCurrency, 'USD')
@@ -240,13 +240,13 @@ test('replaces only the initial empty row and preserves drafts, files and submit
 test('download template uses the current grid headers and contains no sample orders or DXF column', async () => {
   const bytes = await readFile(new URL(`../public/${PRODUCTION_GRID_TEMPLATE}`, import.meta.url))
   const cells = await readSheet(Uint8Array.from(bytes).buffer)
-  assert.deepEqual(cells, [[...headers.filter((label) => !['跟单员', '是否需要提供产品影像'].includes(label)).flatMap((label) => label === '产品图' ? ['产品图1', '产品图2', '产品图3'] : [label]), '跟单员', '是否需要提供产品影像']])
+  assert.deepEqual(cells, [[...headers.filter((label) => !['跟单员', '需产品影像'].includes(label)).flatMap((label) => label === '产品图' ? ['产品图1', '产品图2', '产品图3'] : [label]), '跟单员', '需产品影像']])
   assert.ok(!headers.includes('DXF'))
   await assert.rejects(parseProductionOrderGridBuffer(PRODUCTION_GRID_TEMPLATE, Uint8Array.from(bytes).buffer), /没有可导入的生产单/)
 })
 
 test('old Excel templates import an unanswered choice for the salesperson to fill', async () => {
-  const [row] = await parseProductionOrderGridBuffer('old.xlsx', await workbook({ headers: headers.filter(label => label !== '是否需要提供产品影像') }))
+  const [row] = await parseProductionOrderGridBuffer('old.xlsx', await workbook({ headers: headers.filter(label => label !== '需产品影像') }))
   assert.equal(row.needsProductImages, null)
 })
 

@@ -1,9 +1,12 @@
 import type { Pool } from 'pg'
+import type { AppConfig } from '../../shared/config.js'
 import { jsonbParam } from '../../shared/json.js'
-import { laborEditAllowed } from '../../shared/labor-actions.js'
+import { laborDetailRowsEditAllowed } from '../../shared/labor-actions.js'
 import { calculateQuoteCost, normalizeQuoteCalculationRows, quoteCostFieldsWithDerivedWeight, validateQuoteCalculationInputs } from '../../shared/quote-calculation.js'
+import { diffLaborDetailRowsChanges, enqueueLaborContractChangeNotifications } from './contract-change-list.js'
 import { lockLaborDetailTarget } from './labor-detail-target.js'
 import { laborRelatedCalculationFields, laborWorkingMaterialStyle } from './labor-material.js'
+import { laborFollowerUnionId } from './labor-notifications.js'
 import { laborSpecFields, withSemiFinishedWeightPayload } from './labor-quote-details.js'
 import { insertLaborSaveRecord } from './labor-save-records.js'
 import { laborSyncNotesSource } from './labor-sync-notes.js'
@@ -17,14 +20,16 @@ import { allowedRowsForQuote } from './quote-detail-rows.js'
 import { parseRows, snapshotReferences } from './quote-details.js'
 import { copySyncNotes, loadSyncNotes } from './quote-sync-notes.js'
 import { assertLockedLaborSourceScope, lockLaborTransferRecords } from './labor-transfer-scope.js'
+import { enqueueIssuedContractsForQuoteIfEnabled } from './supplier-collaboration-outbox.js'
 
 export async function saveLaborDetailRows(pool: Pool, input: {
-  session: { userId: string | null; unionId: string; actingAsRole?: string | null }
+  session: { userId: string | null; unionId: string; name?: string; actingAsRole?: string | null }
   roles: Set<WorkspaceRole>
   row: LaborQueryRow
   body: { rows?: unknown; material?: string; style?: string; syncSourceRecordId?: unknown }
+  config?: Pick<AppConfig, 'PUBLIC_BASE_URL' | 'WEB_BASE_URL'> & Partial<AppConfig>
 }) {
-  const { row, session, body } = input
+  const { row, session, body, config } = input
   let { roles } = input
   const initialFields = payloadFields(row.fields)
   const initialRelatedId = laborRelatedQuoteId(initialFields)
@@ -49,7 +54,7 @@ export async function saveLaborDetailRows(pool: Pool, input: {
     roles = await getWorkspaceRoles(client as unknown as Pool, session)
     if (!await hasPolicyAction(client as unknown as Pool, session, 'labor', 'labor.save')) throw new Error('labor_status_changed')
     const actor = { actorUnionId: session.unionId, assignedQuoterUnionId: target.quoter_union_id, legacyLaborId: target.legacy_labor_id }
-    if (!laborEditAllowed(roles, target.labor_status, actor)
+    if (!laborDetailRowsEditAllowed(roles, target.labor_status, actor)
       || (noteSource && !laborCanSync(roles, target.labor_status, actor))) throw new Error('labor_status_changed')
     if (noteSource) await assertLockedLaborSourceScope(client, noteSource.id, target.payload, roles, session.unionId)
     const fields = payloadFields(target.payload)
@@ -76,6 +81,13 @@ export async function saveLaborDetailRows(pool: Pool, input: {
       'SELECT version, rows FROM labor_detail_sets WHERE labor_fee_confirmation_id = $1 FOR UPDATE', [row.id],
     )
     const version = Number(previous.rows[0]?.version ?? 0) + 1
+    const changeList = diffLaborDetailRowsChanges(
+      previous.rows[0]?.rows ?? [],
+      rows,
+      String(fields.半成品重量 ?? ''),
+      String(calculation.inputs.fields.半成品重量 ?? ''),
+    )
+    const contractWasChanged = changeList.length > 0 && target.contract_status?.trim() === '已下发'
     await client.query(
       `INSERT INTO labor_detail_sets (labor_fee_confirmation_id, version, rows, updated_by)
        VALUES ($1, $2, $3, $4) ON CONFLICT (labor_fee_confirmation_id) DO UPDATE
@@ -83,15 +95,57 @@ export async function saveLaborDetailRows(pool: Pool, input: {
       [row.id, version, jsonbParam(rows), session.userId],
     )
     const nextWeight = String(calculation.inputs.fields.半成品重量 ?? '')
-    const nextPayload = withSemiFinishedWeightPayload(target.payload, nextWeight)
-    await client.query('UPDATE production_quotes SET payload = $2 WHERE id = $1', [row.production_quote_id, nextPayload])
+    const basePayload = withSemiFinishedWeightPayload(target.payload, nextWeight)
+    const nextPayload = contractWasChanged
+      ? { ...basePayload, fields: { ...(basePayload.fields && typeof basePayload.fields === 'object' ? basePayload.fields : {}), 合同状态: '已变更' } }
+      : basePayload
+    if (contractWasChanged) {
+      await client.query(
+        `UPDATE production_quotes SET payload = $2, contract_status = '已变更' WHERE id = $1`,
+        [row.production_quote_id, nextPayload],
+      )
+      await client.query(
+        `UPDATE supplier_contracts SET status = '已变更',
+                payload = jsonb_set(COALESCE(payload, '{}'::jsonb), '{fields}', COALESCE(payload->'fields', '{}'::jsonb) || '{"合同状态":"已变更"}'::jsonb, true)
+          WHERE production_quote_id = $1 AND deleted_at IS NULL`,
+        [row.production_quote_id],
+      )
+      await enqueueIssuedContractsForQuoteIfEnabled(client, config, row.production_quote_id, '内容变化')
+    } else {
+      await client.query('UPDATE production_quotes SET payload = $2 WHERE id = $1', [row.production_quote_id, nextPayload])
+    }
     const copiedNotes = noteSource ? await copySyncNotes(client, { type: 'labor', id: row.id },
       await loadSyncNotes(client, { type: 'labor', id: noteSource.id }, noteSource.viewer, roles)) : 0
     await insertLaborSaveRecord(client, {
       laborId: row.id, actorId: session.userId, action: 'labor.detail.save',
       beforeValue: { rows: previous.rows[0]?.rows ?? [], 半成品重量: String(fields.半成品重量 ?? '') },
-      afterValue: { rows, 半成品重量: calculation.inputs.fields.半成品重量 ?? '', ...(noteSource ? { syncSourceId: noteSource.id, copiedNotes } : {}) },
+      afterValue: { rows, 半成品重量: calculation.inputs.fields.半成品重量 ?? '', ...(noteSource ? { syncSourceId: noteSource.id, copiedNotes } : {}), ...(changeList.length ? { _changeList: changeList } : {}) },
     })
+    if (changeList.length > 0 && config) {
+      let followerUnionId: string | null = null
+      try {
+        followerUnionId = await laborFollowerUnionId(client as unknown as Pool, fields)
+      } catch {
+        followerUnionId = null
+      }
+      await enqueueLaborContractChangeNotifications(client, config, {
+        laborId: row.id,
+        productionQuoteId: row.production_quote_id,
+        feishuRecordId: target.feishu_record_id ?? row.feishu_record_id,
+        productionOrderId: target.production_order_id ?? null,
+        sourceLabel: '报价员已修改工费明细',
+        changes: changeList,
+        operatorUnionId: session.unionId,
+        operatorName: session.name,
+        eventKey: `detail:v${version}`,
+        quoterUnionId: target.quoter_union_id ?? row.quoter_union_id,
+        followerUnionId,
+        purchaserUnionIds: [target.purchaser_union_id ?? row.purchaser_union_id],
+        supplierNames: [target.supplier_name ?? row.supplier_name],
+        beforeContractStatus: target.contract_status ?? row.contract_status,
+        afterContractStatus: contractWasChanged ? '已变更' : (target.contract_status ?? row.contract_status),
+      })
+    }
     await client.query('COMMIT')
     return { initialized: true, rows, calculation }
   } catch (error) {

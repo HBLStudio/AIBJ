@@ -56,8 +56,8 @@ for (const [status, action] of [['待确认供应商', 'confirm_supplier'], ['�
   })
 }
 
-test('design following remains subject to rollout, policies, record ownership and workflow', async () => {
-  for (const [options, statusCode] of [[{ gray: false }, 403], [{ denied: true }, 403], [{ handler: 'other' }, 404]] as const) {
+test('design following remains subject to policies, record ownership and workflow', async () => {
+  for (const [options, statusCode] of [[{ denied: true }, 403], [{ handler: 'other' }, 404]] as const) {
     const f = fixture('待提交CAD', options)
     await assert.rejects(f.run('submit_cad'), { statusCode })
     assert.ok(!f.calls.some(({ sql }) => sql.startsWith('UPDATE production_orders')))

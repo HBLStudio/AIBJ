@@ -64,12 +64,13 @@ export function ProductionDetailStatusProductInfo({
   canFollowAct = canFollowAct && !detail.designSourceSync
   const locked = busy || (detail.voided && !detail.canEditAcrossWorkflow)
   const editBusiness = detail.canEditAcrossWorkflow && canSalesAct && businessDraft
+  const editFollowerContract = !editBusiness && Boolean(detail.canEditFollowerContractFields) && canFollowAct && Boolean(businessDraft)
   const supplier = productionPayloadText(detail.payload, 'supplier')
   const followerFieldsRequired = detail.status === '待确认供应商' && canFollowAct
   return <section id="production-product-info" aria-label="生产资料" className="pt-2" style={{ scrollMarginTop: '88px' }}>
     <div className="mb-3 flex flex-wrap items-center justify-between gap-3"><ProductionProductInfoHeading detail={detail} /></div>
     <ProductionAttachmentStrip detail={detail} />
-    {detail.designSourceSync && <p className="mt-3 text-sm text-muted">跟单 SKU、跟单生产要求和最终确认图片自动同步，只读；请维护对应的业务 SKU、业务生产要求或CAD图。</p>}
+    {detail.designSourceSync && <p className="mt-3 text-sm text-muted">跟单SKU、跟单生产要求和合同确认图自动同步，只读；请维护对应的业务SKU、业务生产要求或CAD图。</p>}
     <div className="mt-4 space-y-4">
       <section aria-label="生产资料对比" className="space-y-4">
         <div className="grid gap-3 md:grid-cols-2">
@@ -81,25 +82,29 @@ export function ProductionDetailStatusProductInfo({
           </ComparisonField>
         </div>
         <div className="grid gap-3 md:grid-cols-2">
-          <ComparisonField owner="business" shortLabel="SKU" label="业务 SKU">
-            {canSalesAct ? <EditValue label="业务 SKU" value={sku} disabled={locked} onChange={onSkuChange} /> : <CompareReadValue value={detail.sku} owner="business" />}
+          <ComparisonField owner="business" shortLabel="SKU" label="业务SKU">
+            {canSalesAct ? <EditValue label="业务SKU" value={sku} disabled={locked} onChange={onSkuChange} /> : <CompareReadValue value={detail.sku} owner="business" />}
           </ComparisonField>
-          <ComparisonField owner="follower" shortLabel="SKU" label="跟单 SKU" required={followerFieldsRequired}>
-            {canFollowAct ? <EditValue label="跟单 SKU" value={followerSku} required={followerFieldsRequired} disabled={locked} onChange={onFollowerSkuChange} /> : <CompareReadValue value={detail.followerSkuVisible === false ? '待采购下单后显示' : followerSku} owner="follower" />}
+          <ComparisonField owner="follower" shortLabel="SKU" label="跟单SKU" required={followerFieldsRequired}>
+            {canFollowAct ? <EditValue label="跟单SKU" value={followerSku} required={followerFieldsRequired} disabled={locked} onChange={onFollowerSkuChange} /> : <CompareReadValue value={detail.followerSkuVisible === false ? '待采购下单后显示' : followerSku} owner="follower" />}
           </ComparisonField>
         </div>
       </section>
-      {editBusiness ? <ProductionDetailBusinessFields detail={detail} draft={businessDraft} busy={busy} /> : (!canSalesAct || detail.status !== '待指派跟单员') && <ProductionDetailSection title="业务补充资料">
+      {editBusiness
+        ? <ProductionDetailBusinessFields detail={detail} draft={businessDraft} busy={busy} />
+        : editFollowerContract && businessDraft
+          ? <ProductionDetailBusinessFields detail={detail} draft={businessDraft} busy={busy} followerOnly />
+          : (!canSalesAct || detail.status !== '待指派跟单员') && <ProductionDetailSection title="业务补充资料">
         <div className="grid gap-3 md:grid-cols-2">
           <ProductionMabangNumber key={detail.id} detail={detail} busy={busy} />
           <label className="block min-w-0 text-sm text-[#52645c]">预计大货数量<ReadValue value={productionPayloadText(detail.payload, 'expectedQuantity')} /></label>
-          <label className="block min-w-0 text-sm text-[#52645c]">售价<ReadValue value={detail.salePrice ? `${detail.salePrice.amount} ${detail.salePrice.currency}` : productionPayloadText(detail.payload, 'salePrice') ? `${productionPayloadText(detail.payload, 'salePrice')} ${productionPayloadText(detail.payload, 'saleCurrency') || 'CNY'}` : ''} /></label>
-          <label className="block min-w-0 text-sm text-[#52645c]">收取客户的版费（RMB）<ReadValue value={productionPayloadText(detail.payload, 'customerVersionFee')} /></label>
-          {productionPayloadText(detail.payload, 'remark') && <div className="md:col-span-2"><label className="block min-w-0 text-sm text-[#52645c]">生产单业务备注<ClampedTextarea value={productionPayloadText(detail.payload, 'remark')} readOnly placeholder="暂无备注" /></label></div>}
+          <label className="block min-w-0 text-sm text-[#52645c]">客户售价<ReadValue value={detail.salePrice ? `${detail.salePrice.amount} ${detail.salePrice.currency}` : productionPayloadText(detail.payload, 'salePrice') ? `${productionPayloadText(detail.payload, 'salePrice')} ${productionPayloadText(detail.payload, 'saleCurrency') || 'CNY'}` : ''} /></label>
+          <label className="block min-w-0 text-sm text-[#52645c]">客户版费（RMB）<ReadValue value={productionPayloadText(detail.payload, 'customerVersionFee')} /></label>
+          {productionPayloadText(detail.payload, 'remark') && <div className="md:col-span-2"><label className="block min-w-0 text-sm text-[#52645c]">业务备注<ClampedTextarea value={productionPayloadText(detail.payload, 'remark')} readOnly placeholder="暂无备注" /></label></div>}
         </div>
       </ProductionDetailSection>}
       {detail.canSeeSupplier && supplier && <ProductionDetailSection title="供应商"><ReadValue value={supplier} /></ProductionDetailSection>}
-      {!editBusiness && detail.quoteDetails && <ProductionDetailSection title="报价格明细"><ClampedTextarea value={detail.quoteDetails} readOnly placeholder="暂无报价格明细" /></ProductionDetailSection>}
+      {!editBusiness && detail.quoteDetails && <ProductionDetailSection title="报价明细"><ClampedTextarea value={detail.quoteDetails} readOnly placeholder="暂无报价明细" /></ProductionDetailSection>}
     </div>
   </section>
 }

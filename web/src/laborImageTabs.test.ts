@@ -10,7 +10,7 @@ const extraCad = { url: '/cad-2.png', name: 'cad-2.png' }
 
 test('labor image tabs append final confirmation pictures after cad', () => {
   assert.deepEqual(LABOR_IMAGE_TABS.map((tab) => tab.id), ['product', 'packaging', 'logo', 'cad', 'finalConfirmation'])
-  assert.deepEqual(LABOR_IMAGE_TABS.map((tab) => tab.label), ['产品图', '包装图', 'LOGO图', 'CAD图', '最终确认图片'])
+  assert.deepEqual(LABOR_IMAGE_TABS.map((tab) => tab.label), ['产品图', '包装图', 'LOGO图', 'CAD图', '合同确认图'])
 })
 
 test('final confirmation pictures support selection, warming and missing older responses', () => {

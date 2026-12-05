@@ -55,7 +55,7 @@ test('all export and create actions remain on the same row when editing', async 
   const secondary = page.getByRole('button', { name: '导出与批量', exact: true })
   if (await secondary.isVisible()) await secondary.click()
   await expect(selected).toBeChecked()
-  for (const name of ['自定义导出', '批量导出', '批量提交', '操作引导', '新建生产单', '保存修改']) {
+  for (const name of ['自定义导出', '模板导出', '批量提交', '操作引导', '新建生产单', '保存修改']) {
     await expect(page.getByRole('button', { name, exact: true })).toBeInViewport()
   }
   await expect(page.getByRole('button', { name: '批量提交', exact: true })).toBeEnabled()

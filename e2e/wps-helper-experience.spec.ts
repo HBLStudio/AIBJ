@@ -78,6 +78,7 @@ test('expired connection resumes once using remembered trust and retains the ori
   await follower(page)
   await page.evaluate(() => sessionStorage.setItem('aibj-wps-original-images', 'a'.repeat(64)))
   await page.reload()
+  await expect(cell(page, 'cadImages')).toBeVisible()
   const calls = await helper(page, { expired: true })
   await cell(page, 'cadImages').click({ position: { x: 3, y: 3 } })
   await paste(page)
@@ -125,6 +126,7 @@ for (const cached of [false, true]) {
     if (cached) {
       await page.evaluate(() => sessionStorage.setItem('aibj-wps-original-images', 'a'.repeat(64)))
       await page.reload()
+      await expect(cell(page, 'cadImages')).toBeVisible()
     }
     const options = { version: '1.0.0' }
     const calls = await helper(page, options)
@@ -260,10 +262,10 @@ test('changing target during helper response never writes pictures to either cel
   } finally { finish() }
 })
 
-test('settings owns helper management and does not probe local network before a user action', async ({ page }, info) => {
+test('opening personal settings does not repeat the sign-in check until helper management is opened', async ({ page }, info) => {
   await follower(page)
   const calls = await helper(page)
-  await page.getByRole('link', { name: '操作设置', exact: true }).click()
+  await page.getByRole('link', { name: '个人设置', exact: true }).click()
   const section = page.getByRole('region', { name: '图片助手设置' })
   await expect(section).toBeVisible()
   expect(calls).toEqual([])
@@ -284,6 +286,7 @@ test('an offline helper clears stale connected display and can recover without c
   await follower(page)
   await page.evaluate(() => sessionStorage.setItem('aibj-wps-original-images', 'a'.repeat(64)))
   await page.reload()
+  await expect(cell(page, 'cadImages')).toBeVisible()
   await page.route('http://127.0.0.1:8794/**', route => route.abort('connectionrefused'))
   const target = cell(page, 'cadImages')
   await target.click({ position: { x: 3, y: 3 } })

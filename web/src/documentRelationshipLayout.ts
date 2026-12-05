@@ -1,21 +1,11 @@
-import type { DocumentDirection, DocumentNode, DocumentRef, DocumentRelationship } from '../../shared/document-relationships'
+import type { DocumentRef, DocumentRelationship, DocumentRelationshipGraph, DocumentNode } from '../../shared/document-relationships'
 
-export const relationshipDirections = ['upstream', 'downstream'] as const
 export const relationshipCard = { width: 176, height: 104 }
 const columnStep = 332
 const rowStep = 142
 const padding = 40
 
 export const documentKey = (node: DocumentRef) => `${node.kind}/${node.id}`
-export const branchKey = (node: DocumentRef, direction: DocumentDirection) => `${documentKey(node)}/${direction}`
-
-export type RelationshipBranch = {
-  open: boolean
-  status: 'loading' | 'ready' | 'error'
-  page: number
-  items: DocumentRelationship[]
-  hasMore: boolean
-}
 
 export type RelationshipCard = {
   node: DocumentNode
@@ -31,36 +21,54 @@ type RelationshipEdge = {
   relations: DocumentRelationship['relations']
 }
 
-function collectGraph(root: DocumentNode, branches: ReadonlyMap<string, RelationshipBranch>) {
-  const rootKey = documentKey(root)
-  const cards = new Map<string, RelationshipCard>([[rootKey, { node: root, level: 0, x: 0, y: 0 }]])
-  const edges = new Map<string, RelationshipEdge>()
-  const visited = new Set<string>()
-  const queue = relationshipDirections.map((direction) => ({ node: root, direction, depth: 0 }))
-  for (let index = 0; index < queue.length; index += 1) {
-    const { node, direction, depth } = queue[index]
-    const key = branchKey(node, direction)
-    const branch = branches.get(key)
-    if (visited.has(key) || !branch?.open) continue
-    visited.add(key)
-    for (const item of branch.items) {
-      const currentKey = documentKey(node)
-      const neighborKey = documentKey(item.node)
-      if (currentKey === neighborKey) continue
-      const [from, to] = direction === 'upstream' ? [neighborKey, currentKey] : [currentKey, neighborKey]
-      const edgeKey = `${from}>${to}`
-      const previous = edges.get(edgeKey)
-      edges.set(edgeKey, { key: edgeKey, from, to, relations: [...new Set([...(previous?.relations ?? []), ...item.relations])] })
-      if (neighborKey === rootKey) continue
-      if (!cards.has(neighborKey)) cards.set(neighborKey, { node: item.node, level: (depth + 1) * (direction === 'upstream' ? -1 : 1), x: 0, y: 0 })
-      queue.push({ node: item.node, direction, depth: depth + 1 })
+export function layoutDocumentRelationships(graph: DocumentRelationshipGraph, center: DocumentNode) {
+  const incoming = new Map<string, string[]>()
+  const outgoing = new Map<string, string[]>()
+  const edges: RelationshipEdge[] = graph.edges.map((edge) => {
+    const from = documentKey(edge.from)
+    const to = documentKey(edge.to)
+    const predecessors = incoming.get(to) ?? []
+    const successors = outgoing.get(from) ?? []
+    predecessors.push(from)
+    successors.push(to)
+    incoming.set(to, predecessors)
+    outgoing.set(from, successors)
+    return { key: `${from}>${to}`, from, to, relations: edge.relations }
+  })
+  const centerKey = documentKey(center)
+  const levelsByNode = new Map([[centerKey, 0]])
+  function place(neighbors: ReadonlyMap<string, string[]>, step: number) {
+    const visited = new Set([centerKey])
+    const queue = [{ key: centerKey, level: 0 }]
+    for (const { key, level } of queue) {
+      for (const next of neighbors.get(key) ?? []) {
+        if (visited.has(next)) continue
+        visited.add(next)
+        if (!levelsByNode.has(next)) levelsByNode.set(next, level + step)
+        queue.push({ key: next, level: level + step })
+      }
     }
   }
-  return { cards, edges }
-}
-
-export function layoutDocumentRelationships(root: DocumentNode, branches: ReadonlyMap<string, RelationshipBranch>) {
-  const { cards, edges } = collectGraph(root, branches)
+  place(outgoing, 1)
+  place(incoming, -1)
+  const remaining = [...levelsByNode.keys()]
+  for (const key of remaining) {
+    for (const [neighbors, step] of [[outgoing, 1], [incoming, -1]] as const) {
+      for (const next of neighbors.get(key) ?? []) {
+        if (levelsByNode.has(next)) continue
+        let level = levelsByNode.get(key)! + step
+        if (level === 0) level += step
+        levelsByNode.set(next, level)
+        remaining.push(next)
+      }
+    }
+  }
+  const cards = new Map<string, RelationshipCard>()
+  for (const node of graph.nodes) {
+    const key = documentKey(node)
+    const level = levelsByNode.get(key)
+    if (level !== undefined) cards.set(key, { node, level, x: 0, y: 0 })
+  }
   const columns = new Map<number, RelationshipCard[]>()
   for (const card of cards.values()) {
     const column = columns.get(card.level) ?? []
@@ -78,7 +86,7 @@ export function layoutDocumentRelationships(root: DocumentNode, branches: Readon
       card.y = padding + (rows - column.length) * rowStep / 2 + index * rowStep
     }
   }
-  const routedEdges = [...edges.values()].sort((left, right) => {
+  const routedEdges = edges.sort((left, right) => {
     const leftSpan = Math.abs(cards.get(left.from)!.level - cards.get(left.to)!.level)
     const rightSpan = Math.abs(cards.get(right.from)!.level - cards.get(right.to)!.level)
     return leftSpan - rightSpan

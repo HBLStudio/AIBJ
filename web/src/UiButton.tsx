@@ -10,13 +10,13 @@ const sizeClass: Record<UiButtonSize, string> = {
   lg: 'h-10 px-4 text-sm',
 }
 
-const baseClass = 'inline-flex items-center justify-center gap-1.5 rounded-md disabled:cursor-not-allowed'
+const baseClass = 'inline-flex items-center justify-center gap-1.5 rounded-control transition-[color,background-color,border-color,transform] duration-150 active:not-disabled:scale-[0.985] disabled:cursor-not-allowed'
 
 const variantClass: Record<UiButtonVariant, string> = {
-  primary: `${baseClass} bg-brand font-semibold text-white transition-colors hover:bg-brand-hover disabled:opacity-50`,
-  secondary: `${baseClass} border border-border-strong bg-surface font-medium text-brand transition-colors disabled:border-border disabled:text-muted disabled:hover:bg-surface hover:bg-brand-surface`,
-  warning: `${baseClass} border border-warning-border bg-surface font-medium text-warning transition-colors disabled:border-border disabled:text-muted disabled:hover:bg-surface hover:bg-warning-surface`,
-  danger: `${baseClass} border border-danger-border bg-surface font-medium text-danger transition-colors disabled:border-border disabled:text-muted disabled:hover:bg-surface hover:bg-danger-surface`,
+  primary: `${baseClass} bg-brand font-semibold text-white shadow-xs hover:bg-brand-hover disabled:opacity-50`,
+  secondary: `${baseClass} border border-border-strong bg-surface font-medium text-brand disabled:border-border disabled:text-muted disabled:hover:bg-surface hover:bg-brand-surface`,
+  warning: `${baseClass} border border-warning-border bg-surface font-medium text-warning disabled:border-border disabled:text-muted disabled:hover:bg-surface hover:bg-warning-surface`,
+  danger: `${baseClass} border border-danger-border bg-surface font-medium text-danger disabled:border-border disabled:text-muted disabled:hover:bg-surface hover:bg-danger-surface`,
 }
 
 export function uiButtonClass(variant: UiButtonVariant, extra?: string, size: UiButtonSize = 'md') {

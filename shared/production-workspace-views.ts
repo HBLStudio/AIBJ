@@ -43,9 +43,9 @@ export function normalizeProductionStatus(status: string) {
 
 export function productionStatusDisplayLabel(status: string, orderType?: string | null, laborStatus?: string | null) {
   if (status === '工费确认中' && laborStatus !== undefined) {
-    if (laborStatus === '报价处理' || laborStatus === '退回报价') return '报价处理工费'
-    if (laborStatus === '老板审核') return '老板审核工费'
-    return '工费确认中'
+    if (laborStatus === '报价处理' || laborStatus === '退回报价') return '工费核算中'
+    if (laborStatus === '老板审核') return '工费终审中'
+    return '工费核算中'
   }
   const labels: Record<string, string> = {
     待指派跟单员: '业务指派跟单',
@@ -53,10 +53,14 @@ export function productionStatusDisplayLabel(status: string, orderType?: string 
     待确认CAD: '业务确认CAD图',
     待确认供应商: '跟单确认供应商',
     待跟单填写SKU: '跟单填写SKU',
-    工费确认中: '等待工费审核',
-    待合同下单: '等待合同下单',
+    工费确认中: '工费核算中',
+    待合同下单: '待下发合同',
     待重新做判断: '跟单确认是否重做',
     待确认作废: '跟单确认是否作废',
+    入库发货: '已入库发货',
+    流程完成: '已完成',
+    退货: '已退货',
+    作废: '已作废',
   }
   const product = orderType === '大货' ? '大货' : orderType === '样品' ? '样品' : '产品'
   if (normalizeProductionStatus(status) === '待提交样品图') return '跟单提交产品影像'

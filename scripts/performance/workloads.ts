@@ -17,7 +17,7 @@ async function loadImages(files: string[]) {
   return images
 }
 
-async function exportCase(options: MeasurementOptions, directory: string, name: string, uniqueImages: number) {
+export async function exportCase(options: MeasurementOptions, directory: string, name: string, uniqueImages: number) {
   const sampleDirectory = path.join(directory, name)
   await mkdir(sampleDirectory)
   const fixture = await createImageFixtures(sampleDirectory, uniqueImages, options.scenario === 'broken-image')

@@ -120,15 +120,15 @@ test('bead creation persists skipped workflow choices and waits only for assignm
 for (const testOnly of [true, false]) {
   for (const gray of [true, false]) {
     for (const policy of [true, false]) {
-      test(`manual create permission matches gray=${gray}, policy=${policy}, testOnly=${testOnly}`, async () => {
+      test(`manual create permission follows policy regardless of legacy gray=${gray}, policy=${policy}, testOnly=${testOnly}`, async () => {
         const f = await fixture({ gray, policy, testOnly })
         try {
           const list = await f.app.inject({ method: 'GET', url: '/api/production-workspace', headers })
           assert.equal(list.statusCode, 200)
-          assert.equal(list.json().permissions.createManual, gray && policy)
+          assert.equal(list.json().permissions.createManual, policy)
           const create = await f.app.inject({ method: 'POST', url: '/api/production-workspace', headers, payload: input })
-          assert.equal(create.statusCode, !gray ? 423 : !policy ? 403 : 400)
-          assert.equal(create.json().error, !gray ? 'production_gray_required' : !policy ? 'production_order_manual_sales_only' : 'production_order_product_image_required')
+          assert.equal(create.statusCode, !policy ? 403 : 400)
+          assert.equal(create.json().error, !policy ? 'production_order_manual_sales_only' : 'production_order_product_image_required')
           assert.equal(f.queries.some(({ sql }) => sql.includes('INSERT INTO production_orders')), false)
         } finally { await f.cleanup() }
       })

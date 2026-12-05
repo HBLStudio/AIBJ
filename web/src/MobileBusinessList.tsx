@@ -15,6 +15,7 @@ import { useWorkspaceSearch } from './useWorkspaceSearch'
 import { HighlightedText, SearchHighlightProvider } from './SearchHighlight'
 import { normalizeWorkspaceSearchScope, workspaceSearchScopeOptions } from '../../shared/workspace-search'
 import { CONTRACT_PENDING_CHANGE_LABEL } from '../../shared/contract-export-access'
+import { displayLaborStatus, displayQuoteStatus } from '../../shared/workspace-status-labels'
 import { CONTRACT_LIST_ENDPOINT } from './contractListRequest'
 import { workspaceRefreshMessage } from './workspaceRefreshMessage'
 import { DocumentHistoryButton } from './DocumentHistoryButton'
@@ -24,24 +25,24 @@ type MobileRecord = QuoteRow | LaborListRecord | ContractListRecord
 
 const workspaceConfig: Record<MobileWorkspace, { title: string; searchPlaceholder: string; empty: string; statuses: Array<{ value: string; label: string }>; endpoint: string }> = {
   quotation: {
-    title: '报价工作台',
-    searchPlaceholder: '搜记录、SKU、客户',
+    title: '报价管理',
+    searchPlaceholder: '搜单据编号、SKU、客户',
     empty: '当前没有符合条件的报价记录。',
-    statuses: [{ value: 'all', label: '全部' }, { value: '业务确认', label: '业务确认' }, { value: '报价审核', label: '报价审核' }, { value: '审核通过', label: '审核通过' }, { value: '退回业务', label: '退回业务' }],
+    statuses: [{ value: 'all', label: '全部' }, { value: '业务确认', label: '业务审核中' }, { value: '报价审核', label: '报价核算中' }, { value: '审核通过', label: '报价已通过' }, { value: '退回业务', label: '退回提交' }],
     endpoint: '/api/quotes',
   },
   labor: {
-    title: '工费审核',
-    searchPlaceholder: '搜记录、SKU、供应商',
+    title: '工费管理',
+    searchPlaceholder: '搜单据编号、SKU、供应商',
     empty: '当前没有符合条件的工费记录。',
-    statuses: [{ value: '', label: '全部' }, { value: '报价处理', label: '报价处理' }, { value: '老板审核', label: '老板审核' }, { value: '审核通过', label: '审核通过' }, { value: '退回报价', label: '退回报价' }],
+    statuses: [{ value: '', label: '全部' }, { value: '报价处理', label: '工费核算中' }, { value: '老板审核', label: '工费终审中' }, { value: '审核通过', label: '工费已通过' }, { value: '退回报价', label: '已退回核算' }, { value: '退回跟单', label: '已退回跟单' }],
     endpoint: '/api/labor-fee-confirmations',
   },
   contract: {
-    title: '合同下单',
-    searchPlaceholder: '搜记录、SKU、供应商',
+    title: '合同管理',
+    searchPlaceholder: '搜单据编号、SKU、供应商',
     empty: '当前没有符合条件的合同记录。',
-    statuses: [{ value: '', label: '全部' }, { value: '未下发', label: '未下发' }, { value: '已下发', label: '已下发' }, { value: '已变更', label: '已变更未下发' }, { value: '已变更已下发', label: '已变更已下发' }, { value: '已撤回', label: CONTRACT_PENDING_CHANGE_LABEL }, { value: '已作废', label: '已作废' }],
+    statuses: [{ value: '', label: '全部' }, { value: '未下发', label: '待下发' }, { value: '已下发', label: '已下发' }, { value: '已变更', label: '变更待下发' }, { value: '已变更已下发', label: '变更已重发' }, { value: '已撤回', label: CONTRACT_PENDING_CHANGE_LABEL }, { value: '已作废', label: '已作废' }],
     endpoint: CONTRACT_LIST_ENDPOINT,
   },
 }
@@ -99,7 +100,7 @@ export function MobileBusinessList({ workspace, canCreateQuote = false, canViewT
         <Search size={18} aria-hidden="true" className="shrink-0 text-muted" />
         <input type="search" aria-label={`搜索${config.title}`} value={search.draftQuery} onChange={(event) => search.setDraftQuery(event.target.value)} onCompositionStart={search.onCompositionStart} onCompositionEnd={(event) => search.onCompositionEnd(event.currentTarget.value)} onKeyDown={search.onKeyDown} placeholder={config.searchPlaceholder} className="min-w-0 flex-1 bg-transparent text-base text-ink outline-none" />
       </div>
-      {canViewTestRecords && <div role="group" aria-label="资料范围" className="mt-3 grid grid-cols-2 gap-2">{[{ value: '', label: '全部' }, { value: 'test', label: `测试 ${testTotal ?? '—'}` }].map(item => <button key={item.value} type="button" aria-pressed={scope === item.value} onClick={() => changeScope(item.value)} className={`min-h-11 rounded-control px-3 text-sm font-medium ${scope === item.value ? 'bg-brand text-white' : 'border border-border bg-surface text-muted'}`}>{item.label}</button>)}</div>}
+      {canViewTestRecords && <div role="group" aria-label="资料范围" className="mt-3 grid grid-cols-2 gap-2">{[{ value: '', label: '全部' }, { value: 'test', label: `测试数据 ${testTotal ?? '—'}` }].map(item => <button key={item.value} type="button" aria-pressed={scope === item.value} onClick={() => changeScope(item.value)} className={`min-h-11 rounded-control px-3 text-sm font-medium ${scope === item.value ? 'bg-brand text-white' : 'border border-border bg-surface text-muted'}`}>{item.label}</button>)}</div>}
       <div className="mt-3 flex gap-2 overflow-x-auto pb-1" aria-label="流程状态">{config.statuses.map((item) => <button key={item.value || 'all'} type="button" aria-pressed={status === item.value} onClick={() => { setStatus(item.value); setPage(1) }} className={`min-h-11 shrink-0 rounded-control px-3 text-sm font-medium ${status === item.value ? 'bg-brand text-white' : 'border border-border bg-surface text-muted hover:border-brand/50 hover:text-brand'}`}>{canViewTestRecords && item.label === '全部' ? '全部流程' : item.label}</button>)}</div>
     </div>
     {error && <div role="alert" className="mb-3 flex items-start gap-2 rounded-control border border-danger-border bg-danger-surface p-3 text-sm text-danger"><CircleAlert size={17} className="mt-0.5 shrink-0" aria-hidden="true" /><div className="min-w-0 flex-1"><p>{workspace === 'contract' ? workspaceRefreshMessage(error, records.length > 0) : error}</p><UiButton className="mt-2 min-h-11" onClick={() => { if (workspace !== 'contract' || !records.length) setPage(1); setReloadKey((value) => value + 1) }}>重试</UiButton></div></div>}
@@ -149,10 +150,10 @@ function recordTitle(workspace: MobileWorkspace, record: MobileRecord) {
 function recordImage(record: MobileRecord) { return 'image' in record && typeof record.image === 'string' ? record.image : null }
 
 function recordStatus(workspace: MobileWorkspace, record: MobileRecord) {
-  if (workspace === 'quotation') return (record as QuoteRow).status
-  if (workspace === 'labor') return (record as LaborListRecord).laborStatus
+  if (workspace === 'quotation') return displayQuoteStatus((record as QuoteRow).status)
+  if (workspace === 'labor') return displayLaborStatus((record as LaborListRecord).laborStatus)
   const status = (record as ContractListRecord).contractStatus
-  return status === '已撤回' || status === '已变更' ? displayContractStatus(status) : status
+  return displayContractStatus(status)
 }
 
 function recordMeta(workspace: MobileWorkspace, record: MobileRecord): Array<{ label: string; value: string; field?: string }> {

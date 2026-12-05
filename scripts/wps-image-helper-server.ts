@@ -3,10 +3,12 @@ import { once } from 'node:events'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import type { WpsOriginalRequest, WpsOriginalImage } from './wps-image-originals'
 import { PRODUCTION_IMAGE_MAX_BYTES, WPS_IMAGE_CHUNK_BYTES } from '../shared/production-image-limits'
+import { WPS_HELPER_VERSION } from '../shared/wps-image-helper-version'
 import { sendWpsHelperPage } from './wps-image-helper-pages'
 import type { WpsHelperSettingsStore } from './wps-image-helper-settings'
 
-export const WPS_HELPER_VERSION = '1.2.2'
+export { WPS_HELPER_VERSION }
+
 type Options = {
   origins: string[]; read: (request: WpsOriginalRequest, onImage?: (image: WpsOriginalImage) => Promise<void>) => Promise<unknown[]>; now?: () => number
   settings?: WpsHelperSettingsStore

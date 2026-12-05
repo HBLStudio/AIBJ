@@ -1,7 +1,6 @@
 import { useEffect, useRef, type UIEvent } from 'react'
-import { WORKSPACE_MAX_PAGE_SIZE } from '../../shared/workspace-pagination'
+import { normalizeWorkspacePageSize, WORKSPACE_MAX_PAGE_SIZE } from '../../shared/workspace-pagination'
 import {
-  WORKSPACE_PAGE_SIZES,
   workspaceListSearchParams,
   type WorkspaceColumnFilter,
   type WorkspaceFilterLogic,
@@ -33,7 +32,7 @@ const LIST_SEARCH_KEYS = ['page', 'pageSize', 'query', 'searchScope', 'status', 
 const memoryStore = new Map<string, string>()
 
 export function emptyWorkspaceListView(defaults?: Partial<Pick<WorkspaceListViewState, 'status' | 'pageSize'>>): WorkspaceListViewState {
-  const pageSize = defaults?.pageSize && (WORKSPACE_PAGE_SIZES as readonly number[]).includes(defaults.pageSize) ? defaults.pageSize : 10
+  const pageSize = normalizeWorkspacePageSize(defaults?.pageSize ?? 10) ?? 10
   return {
     page: 1,
     pageSize,
@@ -82,7 +81,7 @@ function parsePositiveInt(value: unknown, fallback: number, max = 10_000) {
 
 function parsePageSize(value: unknown, fallback: number) {
   const parsed = parsePositiveInt(value, fallback, WORKSPACE_MAX_PAGE_SIZE)
-  return (WORKSPACE_PAGE_SIZES as readonly number[]).includes(parsed) ? parsed : fallback
+  return normalizeWorkspacePageSize(parsed) ?? fallback
 }
 
 function parseSort(field: unknown, direction: unknown): WorkspaceSortRule | null {

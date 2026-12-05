@@ -18,8 +18,8 @@ export async function packageWpsImageHelper(outputDirectory = path.join(root, 'w
   const nodePath = process.execPath
   const version = execFileSync(nodePath, ['--version'], { encoding: 'utf8' }).trim()
   if (!/^v\d+\.\d+\.\d+$/.test(version)) throw new Error('Node版本无法核对')
-  const serverSource = await readFile(path.join(root, 'scripts/wps-image-helper-server.ts'), 'utf8')
-  const helperVersion = serverSource.match(/export const WPS_HELPER_VERSION = ['"](\d+\.\d+\.\d+)['"]/)?.[1]
+  const versionSource = await readFile(path.join(root, 'shared/wps-image-helper-version.ts'), 'utf8')
+  const helperVersion = versionSource.match(/export const WPS_HELPER_VERSION = ['"](\d+\.\d+\.\d+)['"]/)?.[1]
   if (!helperVersion) throw new Error('无法核对图片助手服务版本，停止打包')
   const bundled = await build({ entryPoints: [path.join(root, 'scripts/wps-image-helper.ts')], bundle: true, platform: 'node', format: 'esm', target: 'node22', write: false, logLevel: 'silent' })
   const files = new Map()

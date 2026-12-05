@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { ArrowDown, ArrowRight, BookOpen, Camera, CheckCheck, ClipboardList, FileCheck2, FilePlus2, Gem, PackageCheck, Users, X } from 'lucide-react'
 import { UiButton } from './UiButton'
+import { WorkspaceActionButton } from './WorkspaceActionButton'
 import { useNewQuoteDialogFocus } from './useNewQuoteDialogFocus'
 import { productionGuidePath, productionGuideRoles, type ProductionGuideRole, type ProductionGuideStep } from './productionProcessGuideModel'
 
@@ -86,5 +87,5 @@ function ProcessGuideDialog({ onClose }: { onClose: () => void }) {
 
 export function ProductionProcessGuide() {
   const [open, setOpen] = useState(false)
-  return <><UiButton icon={BookOpen} onClick={() => setOpen(true)}>流程说明</UiButton>{open && <ProcessGuideDialog onClose={() => setOpen(false)} />}</>
+  return <><WorkspaceActionButton icon={BookOpen} onClick={() => setOpen(true)}>流程说明</WorkspaceActionButton>{open && <ProcessGuideDialog onClose={() => setOpen(false)} />}</>
 }

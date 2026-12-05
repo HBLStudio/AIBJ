@@ -48,12 +48,12 @@ export function LaborFeeConfirmationSection({
   return (
     <section className="rounded-lg border border-[#dce5e6] bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.035)]" aria-labelledby="labor-fee-confirmation-title">
       <div className="mb-3 flex items-center justify-between gap-3 border-b border-[#edf1f2] pb-3">
-        <h2 id="labor-fee-confirmation-title" className="text-sm font-semibold text-[#2a3c45]">工费审核</h2>
+        <h2 id="labor-fee-confirmation-title" className="text-sm font-semibold text-[#2a3c45]">工费管理</h2>
         {showLaborFeeTotal ? <LaborFeeTotalTrigger calculation={calculation} /> : null}
       </div>
       <div className="grid gap-4 lg:grid-cols-2 lg:items-start">
         <div>
-          <h3 id="labor-quote-price-details-title" className="mb-1.5 text-sm font-medium text-[#40525b]">报价格明细</h3>
+          <h3 id="labor-quote-price-details-title" className="mb-1.5 text-sm font-medium text-[#40525b]">报价明细</h3>
           <div
             role="region"
             aria-labelledby="labor-quote-price-details-title"
@@ -63,10 +63,10 @@ export function LaborFeeConfirmationSection({
           </div>
         </div>
         <div className="grid gap-3 md:grid-cols-2">
-          <Field label="销售价格"><ReadValue value={detail.salesPrice} /></Field>
-          <Field label="业务报给客户的版费"><ReadValue value={detail.customerPlateFee} /></Field>
-          <Field label="最终价格">{canEdit ? <EditValue value={draft?.最终价格 ?? detail.finalPrice ?? ''} onChange={(value) => onDraftChange?.('最终价格', value)} /> : <ReadValue value={detail.finalPrice} />}</Field>
-          <Field label="最终版费">{canEdit ? <EditValue value={draft?.最终版费 ?? detail.finalPlateFee ?? ''} onChange={(value) => onDraftChange?.('最终版费', value)} /> : <ReadValue value={detail.finalPlateFee} />}</Field>
+          <Field label="客户售价"><ReadValue value={detail.salesPrice} /></Field>
+          <Field label="客户版费"><ReadValue value={detail.customerPlateFee} /></Field>
+          <Field label="核定工费">{canEdit ? <EditValue value={draft?.最终价格 ?? detail.finalPrice ?? ''} onChange={(value) => onDraftChange?.('最终价格', value)} /> : <ReadValue value={detail.finalPrice} />}</Field>
+          <Field label="供应商版费">{canEdit ? <EditValue value={draft?.最终版费 ?? detail.finalPlateFee ?? ''} onChange={(value) => onDraftChange?.('最终版费', value)} /> : <ReadValue value={detail.finalPlateFee} />}</Field>
         </div>
       </div>
     </section>

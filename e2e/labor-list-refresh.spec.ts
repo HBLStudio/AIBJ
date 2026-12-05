@@ -204,7 +204,7 @@ test('status, column sort and page size switches do not expose the previous resu
       await panel.getByRole('button', { name: '升序' }).click()
       await panel.getByRole('button', { name: '应用', exact: true }).last().click()
     },
-    () => page.getByRole('combobox', { name: '每页条数', exact: true }).selectOption('20'),
+    () => page.getByRole('combobox', { name: '每页条数', exact: true }).selectOption('50'),
   ]) {
     const pending = gate()
     state.reply = { hold: pending.hold }

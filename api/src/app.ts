@@ -1,3 +1,4 @@
+import { timingSafeEqual } from 'node:crypto'
 import { registerDataTablePermissionRoutes } from './data-table-permission-routes.js'
 import { registerDocumentRelationshipRoutes } from './document-relationship-routes.js'
 import { registerBusinessRecordIdRoutes } from './business-record-id-routes.js'
@@ -70,6 +71,14 @@ type AppLifecycle = {
   requestShutdown?: () => void | Promise<void>
   registerDrain?: (drain: () => void) => void
   registerDrainWait?: (waitForDrain: () => Promise<void>) => void
+  drainTimeoutMs?: number
+}
+
+function timingSafeTokenEqual(provided: unknown, expected: string): boolean {
+  if (typeof provided !== 'string') return false
+  const a = Buffer.from(provided, 'utf8')
+  const b = Buffer.from(expected, 'utf8')
+  return a.length === b.length && timingSafeEqual(a, b)
 }
 
 export async function buildApp(config: AppConfig, pool: Pool | null, lifecycle: AppLifecycle = {}): Promise<FastifyInstance> {
@@ -133,7 +142,20 @@ export async function buildApp(config: AppConfig, pool: Pool | null, lifecycle: 
   lifecycle.registerDrain?.(beginDrain)
   lifecycle.registerDrainWait?.(async () => {
     if (activeRequests === 0) return
-    await new Promise<void>((resolve) => drainWaiters.add(resolve))
+    const timeoutMs = lifecycle.drainTimeoutMs ?? 15_000
+    await new Promise<void>((resolve) => {
+      let settled = false
+      const finish = () => {
+        if (settled) return
+        settled = true
+        clearTimeout(timer)
+        drainWaiters.delete(finish)
+        resolve()
+      }
+      const timer = setTimeout(finish, timeoutMs)
+      timer.unref?.()
+      drainWaiters.add(finish)
+    })
   })
   app.addHook('onClose', async () => {
     if (!drainSweepTimer) return
@@ -297,8 +319,9 @@ export async function buildApp(config: AppConfig, pool: Pool | null, lifecycle: 
   })
 
   if (config.INTERNAL_DRAIN_TOKEN) {
+    const expectedDrainToken = config.INTERNAL_DRAIN_TOKEN
     const isAuthorized = (request: { headers: Record<string, string | string[] | undefined> }) =>
-      request.headers['x-aibj-internal-token'] === config.INTERNAL_DRAIN_TOKEN
+      timingSafeTokenEqual(request.headers['x-aibj-internal-token'], expectedDrainToken)
     app.get('/internal/status', async (request, reply) => {
       if (!isAuthorized(request)) return reply.code(404).send({ error: 'not_found' })
       return { draining, activeRequests }

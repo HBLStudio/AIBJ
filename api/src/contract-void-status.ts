@@ -44,9 +44,9 @@ export const contractWorkspaceStatusSql = `CASE
   ELSE (${contractListStatusSql}) END`
 
 export const contractListDisplayStatusSql = `CASE (${contractWorkspaceStatusSql})
-  WHEN '已下发' THEN '已下发供应商'
-  WHEN '已变更' THEN '已变更未下发'
-  WHEN '已变更已下发' THEN '已变更已下发'
+  WHEN '已下发' THEN '已下发'
+  WHEN '已变更' THEN '变更待下发'
+  WHEN '已变更已下发' THEN '变更已重发'
   WHEN '已撤回' THEN '${CONTRACT_PENDING_CHANGE_LABEL}'
   WHEN '已作废' THEN '已作废'
-  ELSE '未下发供应商' END`
+  ELSE '待下发' END`

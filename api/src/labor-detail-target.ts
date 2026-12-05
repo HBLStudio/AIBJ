@@ -18,10 +18,16 @@ export async function lockLaborDetailTarget(
   const current = await client.query<{
     payload: unknown
     labor_status: string | null
+    contract_status: string | null
+    feishu_record_id: string | null
+    production_order_id: string | null
     quoter_union_id: string | null
+    purchaser_union_id: string | null
+    supplier_name: string | null
     legacy_labor_id: string | null
   }>(
-    `SELECT pq.payload, pq.labor_status, pq.effective_quoter_union_id AS quoter_union_id, l.legacy_labor_id
+    `SELECT pq.payload, pq.labor_status, pq.contract_status, pq.feishu_record_id, pq.production_order_id::text AS production_order_id,
+            pq.effective_quoter_union_id AS quoter_union_id, pq.purchaser_union_id, pq.supplier_name, l.legacy_labor_id
        FROM production_quotes pq JOIN labor_fee_confirmations l ON l.production_quote_id = pq.id
       WHERE ${conditions.join(' AND ')}
       FOR UPDATE OF pq, l`,

@@ -1,4 +1,5 @@
-import { expect, test, type Locator } from '@playwright/test'
+import { expect, type Locator } from '@playwright/test'
+import { test } from './wps-helper-fixture'
 
 async function expectAlignedFields(form: Locator) {
   const layout = await form.locator('.grid').first().evaluate((grid) => {

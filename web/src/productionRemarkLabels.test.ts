@@ -68,8 +68,8 @@ test('both assignment and subsequent production details display the unchanged re
       sku: '', productionRequirements: '', followerSku: '', followerRequirements: '',
       canSalesAct: false, canFollowAct: false, busy: false, onSkuChange: noop, onProductionRequirementsChange: noop,
       onFollowerSkuChange: noop, onFollowerRequirementsChange: noop }) }) }))
-    assert.match(html, /生产单业务备注/)
+    assert.match(html, /业务备注/)
     assert.match(html, /原有生产备注/)
-    assert.doesNotMatch(html, />业务备注</)
+    assert.doesNotMatch(html, />生产单业务备注</)
   }
 })

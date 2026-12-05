@@ -81,10 +81,11 @@ test('actual WPS originals preserve full dimensions and SHA256; browser bitmap f
 })
 
 test('helper errors retain originals and do not stage thumbnail replacements', async ({ page }) => {
-  await page.route('http://127.0.0.1:8794/**', route => route.abort('connectionrefused'))
   const f = await fixture(page, 'order_follower', false, false, ['cadImages'])
   for (const row of f.records.slice(0, 2)) Object.assign(row, { status: '待提交CAD' })
   await page.reload()
+  await expect(cell(page, 'cadImages')).toBeVisible()
+  await page.route('http://127.0.0.1:8794/**', route => route.abort('connectionrefused'))
   await cell(page, 'cadImages').click({ position: { x: 3, y: 3 } })
   await page.evaluate(html => {
     const data = new DataTransfer(); data.setData('text/html', html)

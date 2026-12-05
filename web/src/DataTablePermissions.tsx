@@ -4,6 +4,7 @@ import { ShieldCheck, X } from 'lucide-react'
 import { requestJson } from './apiClient'
 import { readableApiError } from './errorMessages'
 import { PersonBadge } from './PersonBadge'
+import { referenceTableDisplayName } from '../../shared/reference-config'
 
 type Person = { unionId: string; name: string; avatarUrl: string | null; isActive: boolean; authorizationBlocked?: boolean }
 type Members = { readers: Person[]; editors: Person[]; managers: Person[] }
@@ -84,7 +85,7 @@ function PermissionDialog({ category, onClose, onChanged }: { category: string; 
   return createPortal(<div className="ui-overlay fixed inset-0 z-[120] grid place-items-center p-4" onClick={(event) => { if (event.target === event.currentTarget && !busy) onClose() }}>
     <section ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="table-permission-title" onKeyDown={onKeyDown} className="ui-dialog flex max-h-[85vh] w-full max-w-xl flex-col rounded-xl bg-white p-5 shadow-xl">
       <header className="mb-3 flex items-center justify-between gap-3">
-        <h2 id="table-permission-title" className="font-semibold">{category} · 权限配置</h2>
+        <h2 id="table-permission-title" className="font-semibold">{referenceTableDisplayName(category)} · 权限配置</h2>
         <button type="button" aria-label="关闭权限配置" disabled={busy} onClick={onClose}><X size={18} /></button>
       </header>
       <p className="mb-3 text-sm leading-5 text-[#607078]">可编辑自动包含阅读。{category === '供应商花名册' ? '符合本表身份要求的管理者可阅读本表' : '管理者始终可读所有表'}，只有加入本表可编辑名单后才能修改数据。</p>

@@ -33,7 +33,6 @@ export async function registerProductionManualCreateRoute(app: FastifyInstance, 
     let session = await getSessionUser(request, config, pool)
     if (!session) return reply.code(401).send({ error: 'unauthenticated' })
     if (!pool) return reply.code(503).send({ error: 'database_not_configured' })
-    if (!session.grayEnabled) return reply.code(423).send({ error: 'production_gray_required' })
     const roles = await getProductionWorkspaceRoles(pool, session)
     const createRoles = await getPolicyRoles(pool, session, ['production'], 'production.order.create', [...roles])
     if (!canCreateProductionOrder(roles) || !createRoles.size) {
@@ -126,7 +125,7 @@ export async function registerProductionManualCreateRoute(app: FastifyInstance, 
       await client.query('BEGIN')
       const authorizeCurrent = async () => {
         const current = await getSessionUser(request, config, client)
-        if (!current || current.userId !== session!.userId || !current.grayEnabled) throw Object.assign(new Error('production_order_manual_sales_only'), { statusCode: 403 })
+        if (!current || current.userId !== session!.userId) throw Object.assign(new Error('production_order_manual_sales_only'), { statusCode: 403 })
         const authorizationPool = client as unknown as Pool
         const currentRoles = await getProductionWorkspaceRoles(authorizationPool, current)
         const currentCreateRoles = await getPolicyRoles(authorizationPool, current, ['production'], 'production.order.create', [...currentRoles])

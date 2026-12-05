@@ -3,10 +3,12 @@ import test from 'node:test'
 import { normalizeProductionView, parseProductionSavedViews, productionRolePreset, productionSavedViewsKey, productionViewStateKey } from './productionSavedViews'
 import { defaultProductionColumnOrder } from './productionWorkspaceTypes'
 
-test('production views retain all larger page sizes', () => {
-  for (const pageSize of [100, 200, 500]) {
+test('production views retain all four page sizes and normalize legacy sizes', () => {
+  for (const pageSize of [10, 50, 100, 500]) {
     assert.equal(normalizeProductionView({ pageSize }).pageSize, pageSize)
   }
+  assert.equal(normalizeProductionView({ pageSize: 20 }).pageSize, 10)
+  assert.equal(normalizeProductionView({ pageSize: 200 }).pageSize, 100)
 })
 
 test('legacy layouts reveal both timestamps once and subsequent explicit hiding is retained', () => {
@@ -105,7 +107,7 @@ test('view adjustment detection compares all persisted preferences and ignores b
   for (const changes of [
     { order: [...baseline.order].reverse() }, { visible: ['sku'] }, { frozen: ['sku'] },
     { widths: { sku: 200 } }, { query: 'changed' }, { status: 'done' }, { category: 'bulk' },
-    { filters: [{ field: 'sku', values: ['x'] }] }, { sorts: [{ field: 'sku', direction: 'asc' }] }, { pageSize: 20 },
+    { filters: [{ field: 'sku', values: ['x'] }] }, { sorts: [{ field: 'sku', direction: 'asc' }] }, { pageSize: 50 },
   ]) assert.notEqual(productionViewStateKey({ ...baseline, ...changes }), key)
   assert.equal(productionViewStateKey({ ...baseline, records: [{}], selectedIds: ['row'], page: 2 }), key)
   assert.equal(productionViewStateKey({ ...baseline, widths: { sku: 160 } }), key)

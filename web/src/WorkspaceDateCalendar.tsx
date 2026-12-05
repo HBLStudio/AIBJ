@@ -59,14 +59,14 @@ export function WorkspaceDateCalendar({
         const dateKey = utcDateKey(date)
         const sameMonth = date.getUTCMonth() === visibleMonth.getUTCMonth()
         const selected = dateKey === value
-        return <button key={dateKey} type="button" data-calendar-day aria-label={`${date.getUTCFullYear()}年${date.getUTCMonth() + 1}月${date.getUTCDate()}日`} aria-pressed={selected} aria-current={dateKey === today ? 'date' : undefined} onClick={() => onSelect(dateKey)} className={`mx-auto grid size-8 place-items-center rounded-full text-[12px] transition-colors ${selected ? 'bg-[#2d3742] font-semibold text-white' : dateKey === today ? 'ring-1 ring-[#087f68] text-[#087f68]' : sameMonth ? 'text-[#35454c] hover:bg-[#edf6f3]' : 'text-[#a9b2b6] hover:bg-[#f3f6f6]'}`}>
+        return <button key={dateKey} type="button" data-calendar-day aria-label={`${date.getUTCFullYear()}年${date.getUTCMonth() + 1}月${date.getUTCDate()}日`} aria-pressed={selected} aria-current={dateKey === today ? 'date' : undefined} onClick={() => onSelect(dateKey)} className={`mx-auto grid size-8 place-items-center rounded-full text-[12px] transition-colors ${selected ? 'bg-brand font-semibold text-white' : dateKey === today ? 'ring-1 ring-brand text-brand font-medium' : sameMonth ? 'text-text hover:bg-brand-surface' : 'text-subtle hover:bg-surface-muted'}`}>
           {date.getUTCDate()}
         </button>
       })}
     </div>
-    <footer className="mt-1 flex h-8 shrink-0 items-center justify-between border-t border-[#edf1f2] px-1 pt-1 text-[12px]">
-      <button type="button" onClick={onClear} className="rounded px-1.5 py-1 text-[#2467c6] hover:bg-[#edf6ff]">清除</button>
-      <button type="button" onClick={onToday} className="rounded px-1.5 py-1 text-[#2467c6] hover:bg-[#edf6ff]">今天</button>
+    <footer className="mt-1 flex h-8 shrink-0 items-center justify-between border-t border-border px-1 pt-1 text-[12px]">
+      <button type="button" onClick={onClear} className="rounded px-1.5 py-1 text-muted transition-colors hover:bg-surface-muted hover:text-ink">清除</button>
+      <button type="button" onClick={onToday} className="rounded px-1.5 py-1 font-medium text-brand transition-colors hover:bg-brand-surface">今天</button>
     </footer>
   </WorkspaceFilterPopover>
 }

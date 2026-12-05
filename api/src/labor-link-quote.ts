@@ -124,6 +124,9 @@ export function registerLaborLinkQuoteRoutes(app: FastifyInstance, config: AppCo
       if (!quote || !canAccessTestRecord(quote, session.unionId)) return reply.code(404).send({ error: 'labor_related_quote_not_found' })
       if (!quoteFeishuId) return reply.code(409).send({ error: 'labor_related_quote_missing_record_id' })
       const client = await pool.connect()
+      let discard = false
+      const onError = () => { discard = true }
+      client.on?.('error', onError)
       try {
         await client.query('BEGIN')
         const source = await client.query<{ payload: unknown; feishu_record_id: string | null }>(
@@ -159,7 +162,7 @@ export function registerLaborLinkQuoteRoutes(app: FastifyInstance, config: AppCo
           : {}
         const currentRelatedId = laborRelatedQuoteId(currentFields)
         if (currentRelatedId === quoteFeishuId) {
-          await client.query('ROLLBACK')
+          await client.query('ROLLBACK').catch(() => { discard = true })
           return { ok: true, relatedQuoteId: quoteFeishuId }
         }
         const nextPayload = { ...payload, fields: { ...currentFields, 关联报价ID: quoteFeishuId } }
@@ -202,10 +205,11 @@ export function registerLaborLinkQuoteRoutes(app: FastifyInstance, config: AppCo
         await client.query('COMMIT')
         return { ok: true, relatedQuoteId: quoteFeishuId }
       } catch (error) {
-        await client.query('ROLLBACK').catch(() => undefined)
+        await client.query('ROLLBACK').catch(() => { discard = true })
         throw error
       } finally {
-        client.release()
+        client.removeListener?.('error', onError)
+        client.release(discard)
       }
     } catch (error) {
       if (error instanceof Error && error.message === 'labor_status_changed') {

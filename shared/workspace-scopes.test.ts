@@ -4,13 +4,15 @@ import { PERSONNEL_ROLES, personnelRoleByName, parsePersonnelRoleCodes } from '.
 import { normalizePersonnelWorkspaceScopes, parsePersonnelWorkspaceScopes, workspaceScopeAllowsRole, workspaceScopesForRoles } from './workspace-scopes.js'
 
 test('personnel role selection consolidates the former readers and exposes the scoped editor', () => {
-  assert.deepEqual(PERSONNEL_ROLES.filter((role) => /只读|仅阅读|可编辑/.test(role.name)), [
-    { code: 'workspace_reader', name: '仅阅读' },
-    { code: 'workspace_editor', name: '可编辑' },
+  assert.deepEqual(PERSONNEL_ROLES.filter((role) => /只读|仅阅读|可编辑|编辑/.test(role.name)), [
+    { code: 'workspace_reader', name: '工作台只读' },
+    { code: 'workspace_editor', name: '工作台编辑' },
   ])
   assert.equal(personnelRoleByName('工费审核只读')?.code, 'workspace_reader')
   assert.equal(personnelRoleByName('生产数据只读')?.code, 'workspace_reader')
   assert.equal(personnelRoleByName('确认工费只读')?.code, 'workspace_reader')
+  assert.equal(personnelRoleByName('仅阅读')?.code, 'workspace_reader')
+  assert.equal(personnelRoleByName('可编辑')?.code, 'workspace_editor')
   assert.deepEqual(parsePersonnelRoleCodes(['workspace_reader', 'workspace_editor']), ['workspace_reader', 'workspace_editor'])
 })
 

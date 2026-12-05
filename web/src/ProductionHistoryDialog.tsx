@@ -11,8 +11,8 @@ import { ProductionHistoryValue } from './ProductionHistoryValue'
 import { DocumentHistoryViewSwitch } from './DocumentHistoryViewSwitch'
 import { DocumentRelationshipTree } from './DocumentRelationshipTree'
 
-export function ProductionHistoryDialog({ recordId, recordLabel, businessId, sku, onClose }: { recordId: string; recordLabel: string; businessId: string | null; sku: string; onClose: () => void }) {
-  const [relationships, setRelationships] = useState(false)
+export function ProductionHistoryDialog({ recordId, recordLabel, businessId, sku, initialRelationships = false, onClose }: { recordId: string; recordLabel: string; businessId: string | null; sku: string; initialRelationships?: boolean; onClose: () => void }) {
+  const [relationships, setRelationships] = useState(initialRelationships)
   const [history, setHistory] = useState<ProductionHistory | null>(null)
   const [page, setPage] = useState(1)
   const [loading, setLoading] = useState(true)
@@ -36,6 +36,7 @@ export function ProductionHistoryDialog({ recordId, recordLabel, businessId, sku
     return () => { document.removeEventListener('keydown', key); if (previous?.isConnected) previous.focus({ preventScroll: true }) }
   }, [])
   useEffect(() => {
+    if (relationships) return
     const controller = new AbortController()
     setLoading(true)
     setError(null)
@@ -45,7 +46,7 @@ export function ProductionHistoryDialog({ recordId, recordLabel, businessId, sku
       .catch((reason) => { if (!controller.signal.aborted) setError(readableApiError(reason, '历史暂时无法读取，请重试。')) })
       .finally(() => { if (!controller.signal.aborted) setLoading(false) })
     return () => controller.abort()
-  }, [recordId, page, retry])
+  }, [recordId, page, retry, relationships])
   const trapFocus = (event: KeyboardEvent<HTMLElement>) => {
     if (event.key !== 'Tab' || !dialog.current?.contains(event.target as Node)) return
     const controls = [...(dialog.current?.querySelectorAll<HTMLElement>('button:not(:disabled), a[href], input:not(:disabled), [tabindex]:not([tabindex="-1"])') ?? [])].filter((node) => node.getClientRects().length)

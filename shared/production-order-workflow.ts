@@ -140,8 +140,8 @@ export function isProductionAction(value: string): value is ProductionAction {
 }
 
 export function productionCreateMethodLabel(value: string | null | undefined) {
-  if (value === 'manual') return '人工创建'
-  return '系统创建'
+  if (value === 'manual') return '手动新建'
+  return '关联生成'
 }
 
 export function inferProductionCreateMethod(input: { quoteId?: string | null; origin?: string | null; sourceProductionOrderId?: string | null }) {

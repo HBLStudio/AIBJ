@@ -1,5 +1,9 @@
 import { expect, test } from '@playwright/test'
 
+test.beforeEach(async ({ context }) => {
+  await context.route('**/api/auth/me', (route) => route.fulfill({ json: { user: { unionId: 'union-test', name: '测试业务员', roles: [{ code: 'sales', name: '业务员' }] } } }))
+})
+
 for (const kind of ['quote', 'labor']) {
   test(`${kind} old detail opens without OAuth and preserves historical values, text and readonly behavior`, async ({ page }, testInfo) => {
     const requests: string[] = []
@@ -18,7 +22,11 @@ for (const kind of ['quote', 'labor']) {
     await expect(page.getByText('第一行原文\n第二行原文', { exact: true })).toBeVisible()
     await expect(page.getByText('360', { exact: true })).toBeVisible()
     await expect(page.locator('input,textarea,select,[contenteditable=true]')).toHaveCount(0)
-    expect(requests.some((url) => /feishu\/login|open.feishu|\/auth\/me/.test(url))).toBe(false)
+    expect(requests.some((url) => /\/api\/auth\/feishu|open\.feishu/.test(url))).toBe(false)
+    const auth = requests.findIndex(url => url.endsWith('/api/auth/me'))
+    const record = requests.findIndex(url => url.endsWith(`/api/legacy-records/${kind}/recTest`))
+    expect(auth).toBeGreaterThanOrEqual(0)
+    expect(record).toBeGreaterThan(auth)
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
     await page.screenshot({ path: testInfo.outputPath('historical-record-normal-size.png'), fullPage: true })
   })
@@ -66,7 +74,6 @@ test('image read failure preserves the readonly record and allows a protected re
 
 test('quote link preserves dialog and new-tab preferences while using the logged-in record viewer', async ({ page, context }, testInfo) => {
   const legacyId = 'recTest'
-  await context.route('**/api/auth/me', (route) => route.fulfill({ json: { user: { unionId: 'union-test', name: '测试业务员', roles: [{ code: 'sales', name: '业务员' }] } } }))
   await context.route('**/api/quotes/events', (route) => route.fulfill({ contentType: 'text/event-stream', body: '' }))
   await context.route('**/api/quotes?*', (route) => route.fulfill({ json: {
     quotes: [{ localId: 'local-test', feishuRecordId: 'test-id', item: '测试产品', material: 'S925', style: '戒指', status: '业务确认', customer: '测试客户', description: '测试资料', legacySystemId: legacyId, legacyQuoteUrl: `/legacy-record/quote/${legacyId}` }],

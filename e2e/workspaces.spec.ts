@@ -1,5 +1,6 @@
 import { expectWorkspaceCondition, openWorkspaceFieldFilter, openWorkspaceFilterSortPanel } from './workspace-condition-assertions'
-import { expect, test, type Page } from '@playwright/test'
+import { expect, type Page } from '@playwright/test'
+import { test } from './wps-helper-fixture'
 import { expectMaterialStyleCell, expectWorkspaceIdentityColumnsFrozen } from './workspaceFreeze'
 
 const adminPayload = {
@@ -772,7 +773,7 @@ test('sample confirmation offers bulk and remake in a menu and asks quantity and
 })
 
 test('opens a production order detail page with inline production details visible', async ({ page }, testInfo) => {
-  const sourceListParams = new URLSearchParams({ page: '2', pageSize: '20', query: 'DRAWER', status: 'all', category: 'sample_order', sortField: 'createdAt', sortDirection: 'desc' })
+  const sourceListParams = new URLSearchParams({ page: '2', pageSize: '50', query: 'DRAWER', status: 'all', category: 'sample_order', sortField: 'createdAt', sortDirection: 'desc' })
   const record = {
     id: 'po-drawer-1',
     feishuRecordId: 'recDrawer1',
@@ -1038,7 +1039,7 @@ test('opens a production order detail page with inline production details visibl
   await page.getByRole('button', { name: '返回列表' }).click()
   await expect(page).toHaveURL(/\/production-orders\?/)
   await expect(page).toHaveURL(/page=2/)
-  await expect(page).toHaveURL(/pageSize=20/)
+  await expect(page).toHaveURL(/pageSize=50/)
   await expect(page).toHaveURL(/query=DRAWER/)
   await expect(page).toHaveURL(/category=sample_order/)
   await expect(page.getByText('GSR-DRAWER-1')).toBeVisible()

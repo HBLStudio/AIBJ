@@ -1,5 +1,6 @@
 import { enqueueJob } from './job-enqueue.js'
 import type { Pool } from 'pg'
+import { withTransaction } from '../../shared/db.js'
 import { withdrawOwnedComment } from './comment-lifecycle.js'
 import { formatNotificationTime } from './business-notification-card.js'
 
@@ -44,9 +45,7 @@ export async function withdrawCommentAndNotify(pool: Pool, input: {
   authorName: string
 }) {
   const config = commentNotificationConfig[input.kind]
-  const client = await pool.connect()
-  try {
-    await client.query('BEGIN')
+  return withTransaction(pool, async (client) => {
     const result = await withdrawOwnedComment(client, { ...input, table: config.table, recordColumn: config.recordColumn })
     if (result.changed && result.withdrawnAt) {
       const noticeType = `${config.notificationType}_withdrawn`
@@ -77,14 +76,8 @@ export async function withdrawCommentAndNotify(pool: Pool, input: {
         if (noticeId) await enqueueCommentNotificationJob(client, config, input.recordId, input.commentId, noticeId, original.id)
       }
     }
-    await client.query('COMMIT')
     return result
-  } catch (error) {
-    await client.query('ROLLBACK')
-    throw error
-  } finally {
-    client.release()
-  }
+  })
 }
 
 async function enqueueCommentNotificationJob(

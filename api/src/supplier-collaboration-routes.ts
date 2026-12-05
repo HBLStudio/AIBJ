@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify'
 import type { Pool } from 'pg'
 import { z } from 'zod'
 import type { AppConfig } from '../../shared/config.js'
+import { withTransaction } from '../../shared/db.js'
 import { getSessionUser } from './feishu-auth.js'
 import { getContractWorkspaceRoles } from './labor-workspace-access.js'
 import {
@@ -22,6 +23,8 @@ import { listCollaborationImageApprovals, previewCollaborationReviewImage } from
 import { insertContractSaveRecord } from './contract-save-records.js'
 import { canViewTestRecords } from './test-record-scope.js'
 import { lockProductionOrdersByQuoteIds } from './production-labor-entry.js'
+import { pushCollaborationPersonnel } from './supplier-collaboration-personnel.js'
+import { businessRecordIdJoin } from './business-record-ids.js'
 
 const approvedImages = z.array(z.object({
   attachmentId: z.string().regex(/^[a-f0-9]{64}$/),
@@ -244,6 +247,9 @@ export async function registerSupplierCollaborationRoutes(
     }
 
     const client = await pool.connect()
+    let discard = false
+    const onError = () => { discard = true }
+    client.on?.('error', onError)
     try {
       await client.query('BEGIN')
       const { contractId, supplierCode, expectedSequence, reason, approvedImages, imagePolicy } = parsed.data
@@ -328,13 +334,14 @@ export async function registerSupplierCollaborationRoutes(
       if (!result) return reply.code(404).send({ error: 'contract_not_found' })
       return reply.send({ ok: true, mode: 'backfill', ...result })
     } catch (error) {
-      await client.query('ROLLBACK')
+      try { await client.query('ROLLBACK') } catch { discard = true }
       const code = error instanceof Error ? error.message : ''
       if (code === 'collaboration_review_forbidden') return reply.code(403).send({ error: code })
       if (['collaboration_contract_changed', 'collaboration_supplier_identity_unavailable', 'collaboration_attachment_approval_changed'].includes(code)) return reply.code(409).send({ error: code })
       throw error
     } finally {
-      client.release()
+      client.removeListener?.('error', onError)
+      client.release(discard)
     }
   })
 
@@ -350,13 +357,16 @@ export async function registerSupplierCollaborationRoutes(
       const status = request.query.status?.trim()
       const limit = Math.min(200, Math.max(1, Number(request.query.limit ?? 50) || 50))
       const validStatuses = ['pending', 'failed', 'dead', 'sent']
-    const rows = await pool.query(
-          `SELECT event_id, contract_id, sync_seq, event_type, data_scope, status, attempts,
-                  last_error, receipt_id, business_status, next_attempt_at, sent_at, created_at
-             FROM supplier_collaboration_outbox
-            WHERE ($1::text IS NULL OR status=$1) AND ($2::text IS NULL OR payload->>'运行环境'=$2)
-              AND ($3::text IS NULL OR data_scope=$3) AND ($4 OR data_scope='正式业务')
-            ORDER BY created_at DESC
+      const rows = await pool.query(
+          `SELECT o.event_id, o.contract_id, bri.business_id AS contract_business_id,
+                  c.supplier_name, o.sync_seq, o.event_type, o.data_scope, o.status, o.attempts,
+                  o.last_error, o.receipt_id, o.business_status, o.next_attempt_at, o.sent_at, o.created_at
+             FROM supplier_collaboration_outbox o
+             LEFT JOIN supplier_contracts c ON c.id = o.contract_id
+             ${businessRecordIdJoin('bri', 'contract', 'o.contract_id')}
+            WHERE ($1::text IS NULL OR o.status=$1) AND ($2::text IS NULL OR o.payload->>'运行环境'=$2)
+              AND ($3::text IS NULL OR o.data_scope=$3) AND ($4 OR o.data_scope='正式业务')
+            ORDER BY o.created_at DESC
             LIMIT $5`,
           [status && validStatuses.includes(status) ? status : null, collaborationConfig?.env ?? null,
             collaborationConfig?.dataScope ?? null, canViewTestRecords(session.unionId), limit],
@@ -364,6 +374,57 @@ export async function registerSupplierCollaborationRoutes(
       return reply.send({ items: rows.rows })
     },
   )
+
+  app.get('/api/integrations/supplier-collaboration/personnel-summary', async (request, reply) => {
+    const session = await getSessionUser(request, config, pool)
+    if (!session) return reply.code(401).send({ error: 'unauthenticated' })
+    if (!pool) return reply.code(503).send({ error: 'database_not_configured' })
+    const roles = await getContractWorkspaceRoles(pool, session)
+    if (!roles.has('super_admin')) return reply.code(403).send({ error: 'forbidden' })
+    const counts = await pool.query<{ purchasers: string; followers: string; total: string }>(`
+      SELECT
+        count(*) FILTER (WHERE buyer)::text AS purchasers,
+        count(*) FILTER (WHERE follower)::text AS followers,
+        count(*)::text AS total
+      FROM (
+        SELECT u.feishu_union_id,
+          bool_or(r.code = 'purchaser') AS buyer,
+          bool_or(r.code = 'order_follower') AS follower
+        FROM users u
+        JOIN role_assignments ra ON ra.user_id = u.id AND ra.is_active
+        JOIN roles r ON r.id = ra.role_id AND r.code IN ('purchaser', 'order_follower')
+        WHERE u.is_active AND u.feishu_union_id ~ '^on_[A-Za-z0-9_-]+$'
+        GROUP BY u.feishu_union_id
+      ) roster`)
+    const row = counts.rows[0]
+    return reply.send({
+      configured: Boolean(collaborationConfig?.targetBaseUrl && collaborationConfig?.dataScope),
+      env: collaborationConfig?.env ?? null,
+      dataScope: collaborationConfig?.dataScope ?? null,
+      versionedSnapshot: versioned,
+      purchasers: Number(row?.purchasers ?? 0),
+      followers: Number(row?.followers ?? 0),
+      total: Number(row?.total ?? 0),
+    })
+  })
+
+  app.post('/api/integrations/supplier-collaboration/personnel-sync', async (request, reply) => {
+    const session = await getSessionUser(request, config, pool)
+    if (!session) return reply.code(401).send({ error: 'unauthenticated' })
+    if (!pool) return reply.code(503).send({ error: 'database_not_configured' })
+    const roles = await getContractWorkspaceRoles(pool, session)
+    if (!roles.has('super_admin')) return reply.code(403).send({ error: 'forbidden' })
+    if (!collaborationConfig?.targetBaseUrl || !collaborationConfig?.dataScope) {
+      return reply.code(503).send({ error: 'collaboration_not_configured' })
+    }
+    try {
+      await pushCollaborationPersonnel(pool, collaborationConfig)
+      return reply.send({ ok: true, syncedAt: new Date().toISOString() })
+    } catch (error) {
+      request.log.warn({ err: error }, 'Manual supplier collaboration personnel sync failed')
+      return reply.code(502).send({ error: error instanceof Error ? error.message : 'collaboration_personnel_sync_failed' })
+    }
+  })
 
   // 处理08：按已下发归档补漏入队（仅超管）
   app.post('/api/integrations/supplier-collaboration/reconcile', async (request, reply) => {
@@ -388,24 +449,16 @@ export async function registerSupplierCollaborationRoutes(
     let reconciledCount = 0
     let skippedCount = 0
     for (const item of missing.rows) {
-      const client = await pool.connect()
-      try {
-        await client.query('BEGIN')
-        const res = await enqueueSupplierCollaborationEvent(client, {
+      const res = await withTransaction(pool, (client) =>
+        enqueueSupplierCollaborationEvent(client, {
           contractId: item.contract_id,
           env: collaborationConfig?.env ?? '开发',
           eventType: '历史补推',
           config,
-        })
-        await client.query('COMMIT')
-        if (res && !res.skipped) reconciledCount += 1
-        else skippedCount += 1
-      } catch (error) {
-        await client.query('ROLLBACK')
-        throw error
-      } finally {
-        client.release()
-      }
+        }),
+      )
+      if (res && !res.skipped) reconciledCount += 1
+      else skippedCount += 1
     }
     return reply.send({ ok: true, scanned: missing.rows.length, reconciledCount, skippedCount })
   })

@@ -2,6 +2,7 @@ import crypto from 'node:crypto'
 import type { FastifyRequest } from 'fastify'
 import type { Pool, PoolClient } from 'pg'
 import type { AppConfig } from '../../shared/config.js'
+import { withTransaction } from '../../shared/db.js'
 import { contractFromSql } from './labor-list-query.js'
 import {
   contractBusinessIdJoinSql,
@@ -109,6 +110,24 @@ function detectCollaborationMimeType(
   return null
 }
 
+const ATTACHMENT_LOAD_CONCURRENCY = 4
+const COLLABORATION_PUSH_TIMEOUT_MS = 15_000
+const COLLABORATION_RECEIPT_TIMEOUT_MS = 10_000
+
+async function mapConcurrent<T, R>(items: readonly T[], concurrency: number, fn: (item: T, index: number) => Promise<R>): Promise<R[]> {
+  if (!items.length) return []
+  const results = new Array<R>(items.length)
+  let cursor = 0
+  const worker = async () => {
+    while (cursor < items.length) {
+      const index = cursor++
+      results[index] = await fn(items[index]!, index)
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(concurrency, items.length) }, () => worker()))
+  return results
+}
+
 export async function resolveCollaborationAttachments(
   db: Pool | PoolClient,
   config: AppConfig | undefined,
@@ -117,21 +136,18 @@ export async function resolveCollaborationAttachments(
 ): Promise<{ attachments: CollaborationAttachment[]; attachmentsComplete: boolean }> {
   if (!refs.length) return { attachments: [], attachmentsComplete: true }
   if (!config) return { attachments: [], attachmentsComplete: false }
-  const attachments: CollaborationAttachment[] = []
-  let attachmentsComplete = true
-  for (const item of refs.slice(0, 30)) {
+  const slice = refs.slice(0, 30)
+  const resolved = await mapConcurrent(slice, ATTACHMENT_LOAD_CONCURRENCY, async (item): Promise<CollaborationAttachment | null> => {
     try {
       const loaded = await loadExportImage(db as Pool, config, item.ref)
       if (!loaded?.buffer?.length || loaded.buffer.byteLength > MAX_COLLABORATION_ATTACHMENT_BYTES) {
-        attachmentsComplete = false
-        continue
+        return null
       }
       const mime = detectCollaborationMimeType(loaded.contentType, item.ref.name ?? loaded.name, loaded.buffer)
       if (!mime) {
-        attachmentsComplete = false
-        continue
+        return null
       }
-      attachments.push({
+      return {
         附件编号: item.attachmentId.slice(0, 200),
         归属合同: contractId,
         分类: item.category,
@@ -141,12 +157,17 @@ export async function resolveCollaborationAttachments(
         内容摘要: sha256Hex(loaded.buffer),
         资料版本: (item.ref.assetId || item.ref.fileToken || item.attachmentId).slice(0, 200),
         可见范围: '供应商可见',
-      })
+      }
     } catch {
-      attachmentsComplete = false
+      return null
     }
+  })
+  const attachments: CollaborationAttachment[] = []
+  let attachmentsComplete = refs.length <= 30
+  for (const entry of resolved) {
+    if (entry) attachments.push(entry)
+    else attachmentsComplete = false
   }
-  if (refs.length > 30) attachmentsComplete = false
   return { attachments, attachmentsComplete }
 }
 
@@ -203,10 +224,12 @@ type ContractSnapshotDbRow = LaborQueryRow & {
   updated_at: Date | string | null
   test_record_owner_union_id: string | null
   collaboration_production: unknown
+  collaboration_follower_identity: string | null
+  collaboration_has_production: boolean
 }
 
 export const collaborationProductionJoin = `LEFT JOIN LATERAL (
-  SELECT po.id, po.payload, po.supplier_code, po.deleted_at
+  SELECT po.id, po.payload, po.supplier_code, po.deleted_at, po.handler_union_id
   FROM production_orders po
   WHERE (pq.production_order_id IS NOT NULL AND pq.production_order_id = po.id
     AND (NULLIF(pq.production_record_id,'') IS NULL OR po.feishu_record_id = pq.production_record_id))
@@ -218,6 +241,9 @@ export const collaborationProductionJoin = `LEFT JOIN LATERAL (
 export const collaborationScopeSql = `CASE WHEN aibj_is_test_record(to_jsonb(pq))
   OR aibj_is_test_record(jsonb_build_object('payload', collaboration_source.payload))
   THEN '隔离测试' ELSE '正式业务' END`
+
+const collaborationFollowerSql = `CASE WHEN collaboration_source.deleted_at IS NULL THEN
+  COALESCE(NULLIF(BTRIM(collaboration_source.handler_union_id),''), NULLIF(BTRIM(collaboration_source.payload->>'handlerId'),'')) END`
 
 type SyncStateRow = {
   last_sync_seq: string | number
@@ -247,6 +273,8 @@ export async function loadCollaborationContractData(
             c.updated_at,
             CASE WHEN (${collaborationScopeSql}) = '隔离测试' THEN '${TEST_RECORD_OWNER_UNION_ID}' END AS test_record_owner_union_id,
             CASE WHEN collaboration_source.deleted_at IS NULL THEN collaboration_source.payload END AS collaboration_production,
+            ${collaborationFollowerSql} AS collaboration_follower_identity,
+            (pq.production_order_id IS NOT NULL OR collaboration_source.id IS NOT NULL) AS collaboration_has_production,
             buyer.feishu_union_id AS purchaser_union_id,
             buyer.name AS purchaser_name,
             sup.payload #>> '{fields,货期}' AS configured_due_days
@@ -273,16 +301,15 @@ export async function loadCollaborationContractData(
   if (!row) return null
 
   const relatedId = laborRelatedQuoteId(payloadFields(row.fields)) || row.production_order_quote_record_id
-  const relatedMap = await loadRelatedQuotes(db as Pool, relatedId ? [relatedId] : [])
-  const related = relatedId ? relatedMap.get(relatedId) ?? null : null
-  const notesMap = await loadContractExportSupplierNotes(db as Pool, [row])
-  const notes = notesMap.get(row.id)
   const followerMode = row.skip_labor_confirmation === true ? 'purchase' : 'supplier-contract'
-  const followerNames = await loadContractExportFollowerNames(db as Pool, [row], followerMode)
-  const syncResult = await db.query<SyncStateRow>(
-    'SELECT * FROM supplier_contract_sync_state WHERE contract_id = $1',
-    [contractId],
-  )
+  const [relatedMap, notesMap, followerNames, syncResult] = await Promise.all([
+    loadRelatedQuotes(db as Pool, relatedId ? [relatedId] : []),
+    loadContractExportSupplierNotes(db as Pool, [row]),
+    loadContractExportFollowerNames(db as Pool, [row], followerMode),
+    db.query<SyncStateRow>('SELECT * FROM supplier_contract_sync_state WHERE contract_id = $1', [contractId]),
+  ])
+  const related = relatedId ? relatedMap.get(relatedId) ?? null : null
+  const notes = notesMap.get(row.id)
   const syncState = syncResult.rows[0] ?? null
   const configuredDaysRaw = row.configured_due_days ? Number(String(row.configured_due_days).replace(/[^\d]/g, '')) : undefined
   const configuredDueDays = configuredDaysRaw && Number.isInteger(configuredDaysRaw) ? configuredDaysRaw : undefined
@@ -431,6 +458,40 @@ export async function enqueueSupplierCollaborationEvent(
   return { skipped: false as const, eventId, syncSeq: nextSeq, digest, payload }
 }
 
+export async function enqueueCollaborationFollowerUpdates(pool: Pool, config: CollaborationConfig) {
+  if (!config.targetBaseUrl || !config.dataScope) return
+  const matching = `SELECT c.id, last_event.payload, candidate.identity
+    FROM supplier_contract_sync_state state
+    JOIN supplier_collaboration_outbox last_event ON last_event.contract_id=state.contract_id AND last_event.sync_seq=state.last_sync_seq
+    JOIN supplier_contracts c ON c.id=state.contract_id
+    JOIN production_quotes pq ON pq.id=c.production_quote_id
+    ${collaborationProductionJoin}
+    CROSS JOIN LATERAL (SELECT substring((${collaborationFollowerSql}) FROM '^on_[A-Za-z0-9_-]{1,197}$') AS identity) candidate
+    WHERE last_event.data_scope=$1 AND last_event.payload->>'运行环境'=$2
+      AND last_event.status='sent' AND (${collaborationScopeSql})=$1
+      AND (pq.production_order_id IS NOT NULL OR collaboration_source.id IS NOT NULL)
+      AND (last_event.payload #>> '{合同快照,跟单员飞书统一身份}') IS DISTINCT FROM candidate.identity`
+  const scope = [config.dataScope,config.env]
+  const pending = await pool.query<{id:string}>(`${matching} ORDER BY c.id LIMIT 50`,scope)
+  for (const {id} of pending.rows) {
+    await withTransaction(pool, async (client) => {
+      await client.query('SELECT pg_advisory_xact_lock(hashtext($1))',[`collab:${id}`])
+      const {rows:[current]} = await client.query<{payload:CollaborationEventPayload;identity:string|null}>(`${matching} AND c.id=$3`,[...scope,id])
+      if (current) {
+        const snapshot = {...current.payload.合同快照,跟单员飞书统一身份:current.identity}
+        const next = current.payload.同步序号 + 1
+        const eventId = `aibj-${id}-${next}-${crypto.randomUUID().slice(0, 8)}`
+        const digest = collaborationDigest(snapshot)
+        const payload: CollaborationEventPayload = {...current.payload,事件编号:eventId,事件类型:'负责关系变化',
+          事件发生时间:new Date().toISOString(),同步序号:next,内容摘要:digest,合同快照:snapshot}
+        await client.query('UPDATE supplier_contract_sync_state SET last_sync_seq=$2,last_snapshot_digest=$3,updated_at=now() WHERE contract_id=$1',[id,next,digest])
+        await client.query(`INSERT INTO supplier_collaboration_outbox(id,event_id,contract_id,sync_seq,event_type,data_scope,snapshot_digest,payload)
+          VALUES($1,$2,$3,$4,$5,$6,$7,$8::jsonb)`,[crypto.randomUUID(),eventId,id,next,payload.事件类型,config.dataScope,digest,JSON.stringify(payload)])
+      }
+    })
+  }
+}
+
 export async function enqueueContractCollaborationIfEnabled(
   client: PoolClient,
   config: AppConfig,
@@ -502,11 +563,17 @@ export async function enqueueIssuedContractsForSupplierIfEnabled(
   }
 }
 
+function collaborationRetryDelaySeconds(attempts: number): number {
+  const base = Math.min(3600, Math.pow(2, Math.min(attempts, 8)) * 15)
+  const jitter = 0.85 + Math.random() * 0.3
+  return Math.max(15, Math.min(3600, Math.round(base * jitter)))
+}
+
 async function tryRecoverCollaborationReceipt(
   config: CollaborationConfig,
   fetchImpl: typeof fetch,
   eventId: string,
-): Promise<{ 接收凭证?: string; 业务处理状态?: string } | null> {
+): Promise<{ 接收凭证: string; 业务处理状态?: string } | null> {
   if (!config.targetBaseUrl) return null
   const path = `/api/integrations/aibj/receipts/${encodeURIComponent(eventId)}`
   const headers = signCollaborationRequest({
@@ -523,9 +590,19 @@ async function tryRecoverCollaborationReceipt(
     const response = await fetchImpl(`${config.targetBaseUrl.replace(/\/$/, '')}${path}`, {
       method: 'GET',
       headers,
+      signal: AbortSignal.timeout(COLLABORATION_RECEIPT_TIMEOUT_MS),
+      redirect: 'error',
     })
-    if (!response.ok) return null
-    return (await response.json()) as { 接收凭证?: string; 业务处理状态?: string }
+    if (!response.ok) {
+      await response.body?.cancel().catch(() => undefined)
+      return null
+    }
+    const receipt = (await response.json()) as { 接收凭证?: unknown; 业务处理状态?: unknown } | null
+    if (!receipt || typeof receipt.接收凭证 !== 'string' || !receipt.接收凭证.trim()) return null
+    return {
+      接收凭证: receipt.接收凭证,
+      业务处理状态: typeof receipt.业务处理状态 === 'string' ? receipt.业务处理状态 : undefined,
+    }
   } catch {
     return null
   }
@@ -588,15 +665,19 @@ export async function dispatchSupplierCollaborationOutbox(
         method: 'POST',
         headers,
         body,
+        signal: AbortSignal.timeout(COLLABORATION_PUSH_TIMEOUT_MS),
+        redirect: 'error',
       })
       if (response.ok) {
-        const receipt = (await response.json()) as { 接收凭证?: string; 业务处理状态?: string }
-        if (!receipt.接收凭证) throw new Error('collaboration_receipt_missing')
+        const receipt = (await response.json()) as { 接收凭证?: unknown; 业务处理状态?: unknown } | null
+        if (!receipt || typeof receipt.接收凭证 !== 'string' || !receipt.接收凭证.trim()) {
+          throw new Error('collaboration_receipt_missing')
+        }
         await pool.query(
           `UPDATE supplier_collaboration_outbox
               SET status = 'sent', receipt_id = $2, business_status = $3, sent_at = now(), updated_at = now(), last_error = NULL
-            WHERE id = $1`,
-          [item.id, receipt.接收凭证 ?? null, receipt.业务处理状态 ?? null],
+            WHERE id = $1 AND status IN ('pending', 'failed')`,
+          [item.id, receipt.接收凭证, typeof receipt.业务处理状态 === 'string' ? receipt.业务处理状态 : null],
         )
         sent += 1
       } else {
@@ -608,8 +689,8 @@ export async function dispatchSupplierCollaborationOutbox(
           await pool.query(
             `UPDATE supplier_collaboration_outbox
                 SET status = 'sent', receipt_id = $2, business_status = $3, sent_at = now(), updated_at = now(), last_error = NULL
-              WHERE id = $1`,
-            [item.id, recovered.接收凭证 ?? null, recovered.业务处理状态 ?? null],
+              WHERE id = $1 AND status IN ('pending', 'failed')`,
+            [item.id, recovered.接收凭证, recovered.业务处理状态 ?? null],
           )
           sent += 1
         } else {
@@ -618,9 +699,9 @@ export async function dispatchSupplierCollaborationOutbox(
           await pool.query(
             `UPDATE supplier_collaboration_outbox
                 SET status = $2, attempts = $3, last_error = $4,
-                    next_attempt_at = now() + make_interval(secs => LEAST(3600, 30 * $3)), updated_at = now()
-              WHERE id = $1`,
-            [item.id, nextStatus, attempts, `${response.status}:${errText.slice(0, 500)}`],
+                    next_attempt_at = now() + make_interval(secs => $5), updated_at = now()
+              WHERE id = $1 AND status IN ('pending', 'failed')`,
+            [item.id, nextStatus, attempts, `${response.status}:${errText.slice(0, 500)}`, collaborationRetryDelaySeconds(attempts)],
           )
           failed += 1
         }
@@ -631,8 +712,8 @@ export async function dispatchSupplierCollaborationOutbox(
         await pool.query(
           `UPDATE supplier_collaboration_outbox
               SET status = 'sent', receipt_id = $2, business_status = $3, sent_at = now(), updated_at = now(), last_error = NULL
-            WHERE id = $1`,
-          [item.id, recovered.接收凭证 ?? null, recovered.业务处理状态 ?? null],
+            WHERE id = $1 AND status IN ('pending', 'failed')`,
+          [item.id, recovered.接收凭证, recovered.业务处理状态 ?? null],
         )
         sent += 1
       } else {
@@ -640,9 +721,9 @@ export async function dispatchSupplierCollaborationOutbox(
         await pool.query(
           `UPDATE supplier_collaboration_outbox
               SET status = 'failed', attempts = $2, last_error = $3,
-                  next_attempt_at = now() + make_interval(secs => LEAST(3600, 30 * $2)), updated_at = now()
-            WHERE id = $1`,
-          [item.id, attempts, error instanceof Error ? error.message.slice(0, 500) : 'network_error'],
+                  next_attempt_at = now() + make_interval(secs => $4), updated_at = now()
+            WHERE id = $1 AND status IN ('pending', 'failed')`,
+          [item.id, attempts, error instanceof Error ? error.message.slice(0, 500) : 'network_error', collaborationRetryDelaySeconds(attempts)],
         )
         failed += 1
       }

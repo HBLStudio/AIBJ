@@ -44,7 +44,7 @@ test('production list removes CAD result while preserving CAD attachments and wo
   assert.equal(defaultProductionVisibleFields.includes('cadResult'), false)
   assert.equal(productionFieldById.get('sampleResult')?.label, '产品确认结果')
   assert.equal(productionFieldById.get('cadImages')?.label, 'CAD图')
-  assert.equal(productionFieldById.get('needsCadConfirmation')?.label, '需要确认CAD图')
+  assert.equal(productionFieldById.get('needsCadConfirmation')?.label, '需确认CAD图')
   assert.deepEqual(normalizeProductionColumnFilters([{ field: 'cadResult', values: ['可生产'] }, { field: 'sampleResult', values: ['重新做'] }]), [{ field: 'sampleResult', values: ['重新做'] }])
 })
 
@@ -56,7 +56,7 @@ test('retired production supplier note cannot reappear through saved filters or 
 
 test('production field config starts with 状态 and includes 产品图 through 记录编号', () => {
   assert.equal(productionFields[0]?.label, '状态')
-  for (const [id, label] of Object.entries({ sampleResult: '产品确认结果', supplierUnitPrice: '供应商单价（参考）', pushedAt: '业务指派跟单时间', updatedAt: '更新时间', recordId: '记录编号' })) {
+  for (const [id, label] of Object.entries({ sampleResult: '产品确认结果', supplierUnitPrice: '供应商参考价', pushedAt: '业务指派跟单时间', updatedAt: '更新时间', recordId: '单据编号' })) {
     assert.equal(productionFieldById.get(id)?.label, label)
   }
   assert.equal(productionFieldById.get('createdAt')?.label, '创建时间')
@@ -66,9 +66,9 @@ test('production field config starts with 状态 and includes 产品图 through 
   assert.equal(defaultProductionVisibleFields.includes('mabangOrder'), true)
   assert.equal(productionFieldValue('mabangOrder', record), 'MB-20261021-001')
   assert.equal(productionFieldValue('sku', record), 'MOE57-14K')
-  assert.equal(productionFieldById.get('sku')?.label, 'SKU')
-  assert.equal(productionFieldById.get('businessSku')?.label, '业务 SKU')
-  assert.equal(productionFieldById.get('followerSku')?.label, '跟单 SKU')
+  assert.equal(productionFieldById.get('sku')?.label, '当前SKU')
+  assert.equal(productionFieldById.get('businessSku')?.label, '业务SKU')
+  assert.equal(productionFieldById.get('followerSku')?.label, '跟单SKU')
   assert.equal(productionFieldById.get('productionRequirements')?.label, '业务生产要求')
   assert.equal(productionFieldById.get('followerRequirements')?.label, '跟单生产要求')
   assert.equal(productionFieldById.get('orderType')?.label, '订单类型')
@@ -77,14 +77,14 @@ test('production field config starts with 状态 and includes 产品图 through 
   assert.equal(productionFieldValue('productionRequirements', record), '耳钉')
   assert.equal(productionFieldValue('followerRequirements', record), '跟单补充说明')
   assert.equal(productionFieldValue('handler', record), '跟单甲')
-  assert.equal(productionFieldById.get('salePrice')?.label, '售价（原币）')
-  assert.equal(productionFieldById.get('saleCurrency')?.label, '售价单位')
+  assert.equal(productionFieldById.get('salePrice')?.label, '客户售价（原币）')
+  assert.equal(productionFieldById.get('saleCurrency')?.label, '售价币种')
   assert.equal(productionFieldById.get('salePrice')?.type, 'number')
   assert.equal(productionFieldById.get('saleCurrency')?.type, 'status')
   assert.equal(productionFieldById.get('saleExchangeRate')?.type, 'number')
   assert.equal(productionFieldById.get('salePriceRmb')?.type, 'number')
   assert.equal(productionFieldById.get('saleExchangeRate')?.label, '汇率')
-  assert.equal(productionFieldById.get('salePriceRmb')?.label, '售价（人民币）')
+  assert.equal(productionFieldById.get('salePriceRmb')?.label, '客户售价（人民币）')
   assert.equal(productionFieldValue('salePrice', record), '111')
   assert.equal(productionFieldValue('saleCurrency', record), 'USD')
   assert.equal(productionFieldValue('saleExchangeRate', record), '6.6')
@@ -146,13 +146,18 @@ test('production people and supplier fields preserve values and empty placeholde
   assert.equal(productionAvailableFields(false).some((field) => field.id === 'purchaser'), true)
 })
 
-test('normalizes legacy production creation labels to 系统创建', () => {
+test('normalizes legacy production creation labels to 关联生成', () => {
   assert.deepEqual(normalizeProductionColumnFilters([
-    { field: 'createMethod', values: ['报价系统', '样品转大货'] },
+    { field: 'createMethod', values: ['报价系统', '样品转大货', '系统创建'] },
     { field: 'orderType', values: ['样品'] },
   ]), [
-    { field: 'createMethod', values: ['系统创建'] },
+    { field: 'createMethod', values: ['关联生成'] },
     { field: 'orderType', values: ['样品'] },
+  ])
+  assert.deepEqual(normalizeProductionColumnFilters([
+    { field: 'createMethod', values: ['人工创建'] },
+  ]), [
+    { field: 'createMethod', values: ['手动新建'] },
   ])
 })
 
@@ -173,8 +178,8 @@ test('production status column filters migrate legacy terminal labels to distinc
 test('production logo and labor review fields use the confirmed labels and two review choices', () => {
   const fields = productionAvailableFields(true)
   assert.equal(fields.find((field) => field.id === 'customerLogos')?.label, 'LOGO图')
-  assert.equal(fields.find((field) => field.id === 'remark')?.label, '生产单业务备注')
-  assert.equal(fields.find((field) => field.id === 'laborFlow')?.label, '需要工费审核')
+  assert.equal(fields.find((field) => field.id === 'remark')?.label, '业务备注')
+  assert.equal(fields.find((field) => field.id === 'laborFlow')?.label, '需工费审核')
   assert.deepEqual(fields.find((field) => field.id === 'laborFlow')?.options, ['是', '否'])
   assert.deepEqual(normalizeProductionColumnFilters([
     { field: 'laborFlow', values: ['需要工费审核', '是', '直接合同下单', '否'] },

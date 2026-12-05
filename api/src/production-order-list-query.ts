@@ -209,7 +209,7 @@ export const productionStatusFilterOptions = [
   '作废',
 ] as const
 
-export const productionCreateMethodLabelSql = `CASE po.create_method WHEN 'manual' THEN '人工创建' ELSE '系统创建' END`
+export const productionCreateMethodLabelSql = `CASE po.create_method WHEN 'manual' THEN '手动新建' ELSE '关联生成' END`
 
 export const productionColumnFilterExpressions = {
   ...productionExtraColumnExpressions,
@@ -233,7 +233,7 @@ export const productionColumnFilterExpressions = {
   quoter: { expression: `COALESCE(quoter.name, '')`, type: 'select', optionRoles: ['quoter', 'design_dev', 'super_admin'] },
   purchaser: { expression: `COALESCE(purchaser.name, '')`, type: 'select', optionRoles: ['purchaser', 'super_admin'] },
   supplier: { expression: `COALESCE(NULLIF(BTRIM(po.payload->>'supplier'), ''), '')`, type: 'select' },
-  createMethod: { expression: productionCreateMethodLabelSql, type: 'select', options: ['人工创建', '系统创建'] },
+  createMethod: { expression: productionCreateMethodLabelSql, type: 'select', options: ['手动新建', '关联生成'] },
   createdAt: { expression: 'po.created_at', type: 'date' },
   updatedAt: { expression: 'po.updated_at', type: 'date' },
   pushedAt: { expression: productionPushedAtSql, type: 'date' },

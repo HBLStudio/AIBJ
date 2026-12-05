@@ -13,7 +13,7 @@ test('the downloaded template permits bead orders throughout its editable range 
   let productImagesColumn = 0
   sheet.getRow(1).eachCell((cell, column) => {
     if (cell.value === '订单类型') typeColumn = column
-    if (cell.value === '是否需要提供产品影像') productImagesColumn = column
+    if (cell.value === '需产品影像') productImagesColumn = column
   })
   assert.ok(typeColumn && productImagesColumn)
   for (let row = 2; row <= 101; row++) {

@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, type Page } from '@playwright/test'
+import { test } from './wps-helper-fixture'
 import { owner } from './test-record-scope-fixture'
 
 test('an explicit owner test media page carries its range while the ordinary entry stays regular', async ({ page }) => {

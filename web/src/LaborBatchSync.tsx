@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { ArrowLeftRight } from 'lucide-react'
-import { UiButton } from './UiButton'
+import { WorkspaceActionButton as UiButton } from './WorkspaceActionButton'
 import { requestJson } from './apiClient'
 import { readableApiError } from './errorMessages'
 import { QuoteBatchSyncConfirmDialog, type BatchSyncResult, type BatchSyncTarget } from './QuoteBatchSyncConfirmDialog'
@@ -81,7 +81,7 @@ export function LaborBatchSync({
   }
 
   return <>
-    <UiButton disabled={!selectedIds.size || previewing} title={selectedIds.size ? '批量同步报价' : '请先选择工费记录'} icon={ArrowLeftRight} onClick={() => void open()}>{previewing ? '正在检查...' : '同步报价'}</UiButton>
+    <UiButton disabled={!selectedIds.size || previewing} title={selectedIds.size ? '批量复用工费明细' : '请先选择工费记录'} icon={ArrowLeftRight} onClick={() => void open()}>{previewing ? '正在检查...' : '复用工费明细'}</UiButton>
     {candidatesOpen && preview && <QuoteSyncCandidatesModal
       quoteId={preview.candidateRecordId}
       candidatesPath={`/api/labor-fee-confirmations/${encodeURIComponent(preview.candidateRecordId)}/sync-candidates`}

@@ -4,7 +4,7 @@ import { LABOR_LIST_EXPORT_PATH } from '../../shared/labor-list-export'
 import { requestBlob } from './apiClient'
 import { downloadBlob } from './downloadFile'
 import { useOperationCenter } from './OperationCenter'
-import { UiButton } from './UiButton'
+import { WorkspaceActionButton as UiButton } from './WorkspaceActionButton'
 
 export function LaborExportAllButton({ enabled, scope }: { enabled: boolean; scope?: string }) {
   const startOperation = useOperationCenter()
@@ -40,5 +40,5 @@ export function LaborExportAllButton({ enabled, scope }: { enabled: boolean; sco
     })
   }
 
-  return <UiButton icon={FileOutput} disabled={busy} aria-busy={busy} title="导出当前正式或测试范围全部有权查看的工费，包含产品图，不受勾选、分页、搜索、筛选或隐藏列影响" onClick={run}>{busy ? '正在导出全部…' : '一键导出全部'}</UiButton>
+  return <UiButton icon={FileOutput} disabled={busy} aria-busy={busy} title="导出当前正式或测试范围全部有权查看的工费，包含产品图，不受勾选、分页、搜索、筛选或隐藏列影响" onClick={run}>{busy ? '正在导出全部…' : '导出全部（含图）'}</UiButton>
 }

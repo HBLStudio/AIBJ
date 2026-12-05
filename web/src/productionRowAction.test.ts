@@ -7,7 +7,7 @@ const record = { status: '待确认CAD', orderType: '样品', complete: false, v
 test('voided owner replaces void control with resubmit and design void confirms immediately', () => {
   assert.deepEqual(productionRowActions({ ...record, status: '已作废', voided: true, canResubmit: true }).void, { action: 'resubmit', label: '再次提交' })
   assert.equal(productionRowActions({ ...record, status: '已作废', voided: true, canResubmit: false }).void, null)
-  assert.deepEqual(productionRowActions({ ...record, status: '待确认供应商', actions: ['void'], designSalesperson: true }).void, { action: 'void', label: '确认作废' })
+  assert.deepEqual(productionRowActions({ ...record, status: '待确认供应商', actions: ['void'], designSalesperson: true }).void, { action: 'void', label: '直接作废' })
 })
 
 test('current action labels match the shared workflow for every actionable stage', () => {
@@ -57,7 +57,7 @@ test('the fixed submit and void controls resolve independent authorized actions'
     withdraw: null,
   })
   assert.deepEqual(productionRowActions({ ...record, status: '待确认作废', actions: ['confirm_void', 'void'] }), {
-    submit: null, void: { action: 'confirm_void', label: '确认作废' },
+    submit: null, void: { action: 'confirm_void', label: '同意作废' },
     return: null,
     withdraw: null,
   })

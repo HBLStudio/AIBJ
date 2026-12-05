@@ -8,10 +8,10 @@ import { QuoteOperationRecords } from './QuoteOperationRecords'
 import { UiButton } from './UiButton'
 import { useNewQuoteDialogFocus } from './useNewQuoteDialogFocus'
 
-export function DocumentHistoryDialog({ record, historyId, onClose }: {
-  record: DocumentNode & { kind: 'quotation' | 'labor' }; historyId: string; onClose: () => void
+export function DocumentHistoryDialog({ record, historyId, initialRelationships = true, onClose }: {
+  record: DocumentNode & { kind: 'quotation' | 'labor' }; historyId: string; initialRelationships?: boolean; onClose: () => void
 }) {
-  const [relationships, setRelationships] = useState(true)
+  const [relationships, setRelationships] = useState(initialRelationships)
   const dialog = useRef<HTMLElement>(null)
   const title = useId()
   useNewQuoteDialogFocus(dialog, false, onClose)

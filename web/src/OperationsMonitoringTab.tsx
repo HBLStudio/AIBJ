@@ -90,7 +90,7 @@ function DatabaseStatus({ data }: { data: SystemMonitoringSnapshot }) {
   </Panel>
 }
 
-function TaskStatus({ data }: { data: SystemMonitoringSnapshot }) {
+function TaskStatus({ data, onOpenTasks }: { data: SystemMonitoringSnapshot; onOpenTasks?: () => void }) {
   const t = data.database.state === 'problem' ? null : data.tasks
   return <Panel title="任务与读取链路" hint="物理运行总量包含测试任务；暂停任务单列展示，不是正式业务统计。" icon={<HardDrive size={19} />}>
     {!t ? <p className="rounded-md border border-dashed border-[#cfdcdf] p-6 text-sm text-[#607078]">任务资料暂不可用，请恢复数据库连接后重试。</p> : <>
@@ -102,7 +102,10 @@ function TaskStatus({ data }: { data: SystemMonitoringSnapshot }) {
         <Stat label="近5分钟完成" value={number(t.completedLast5m)} />
         <Stat label="历史失败" value={number(t.deadLetter)} hint={`近24小时新增 ${number(t.deadLetterLast24h)}`} />
       </dl>
-      <p className="mt-4 text-xs leading-5 text-[#607078]">当前排队含自动重试等待与运行中，不含暂停或未到期定时任务。</p>
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+        <p className="text-xs leading-5 text-[#607078]">当前排队含自动重试等待与运行中，不含暂停或未到期定时任务。</p>
+        {onOpenTasks && <button type="button" onClick={onOpenTasks} className="text-xs font-semibold text-[#087f68] hover:underline">查看任务队列与失败处理 →</button>}
+      </div>
       <div className="mt-5 grid gap-3 md:grid-cols-3">
         {t.lanes.map((lane, index) => <section key={`${lane.label}-${index}`} className="min-w-0 rounded-md border border-[#dce5e6] bg-[#f8fafb] p-3">
           <h4 className="text-sm font-semibold text-[#40525b]">{lane.label}</h4>
@@ -114,7 +117,7 @@ function TaskStatus({ data }: { data: SystemMonitoringSnapshot }) {
   </Panel>
 }
 
-export function OperationsMonitoringTab({ active }: { active: boolean }) {
+export function OperationsMonitoringTab({ active, onOpenTasks }: { active: boolean; onOpenTasks?: () => void }) {
   const monitor = useOperationsMonitoring(active)
   const { snapshot: data, error, denied, stale, loading, paused } = monitor
   const history = data ? monitoringHistory(data.history, data.generatedAt) : []
@@ -150,7 +153,7 @@ export function OperationsMonitoringTab({ active }: { active: boolean }) {
           <Stat label="当前接口版本" value={data.runtime.releaseId || '未接入'} /><Stat label="运行环境版本" value={data.runtime.nodeVersion || '未接入'} /><Stat label="服务启动（北京时间）" value={time(data.runtime.startedAt)} />
         </dl>
       </Panel>
-      <TaskStatus data={data} />
+      <TaskStatus data={data} onOpenTasks={onOpenTasks} />
       <section aria-label="最近15分钟趋势" className="min-w-0">
         <div className="mb-3 flex items-start gap-2.5"><Clock3 size={19} className="mt-0.5 shrink-0 text-[#087f68]" aria-hidden="true" /><div><h3 className="text-base font-semibold text-[#263c43]">最近15分钟趋势</h3><p className="mt-1 text-xs leading-5 text-[#607078]">仅当前接口进程内存中的真实采样，最多90点，重启清空。无采样处留空，不补历史。</p></div></div>
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">

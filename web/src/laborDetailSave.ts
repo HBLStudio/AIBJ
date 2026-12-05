@@ -22,6 +22,8 @@ export type SaveLaborDetailContext = {
   getDraft: () => Record<string, string>
   originalDraftRef: { current: Record<string, string> }
   requirementsOnly: boolean
+  allowedFields?: readonly string[]
+  allowDetailSave?: boolean
   canSaveFields: boolean
   getDetailSave: () => LaborDetailSaveState | null
   saveFields: (recordId: string, fields: Record<string, string>) => Promise<void>
@@ -45,6 +47,8 @@ export async function saveLaborDetailChanges({
   getDraft,
   originalDraftRef,
   requirementsOnly,
+  allowedFields,
+  allowDetailSave,
   canSaveFields,
   getDetailSave,
   saveFields,
@@ -69,12 +73,13 @@ export async function saveLaborDetailChanges({
     try {
       const currentDraft = getDraft()
       const detailSave = getDetailSave()
+      const canSaveDetails = allowDetailSave ?? !requirementsOnly
       const detailAlreadySavedByWaited = waitedSavedDetailSeq !== undefined
         && waitedSavedDetailSeq !== null
         && (detailSave?.changeSeq ?? 0) === waitedSavedDetailSeq
-      const needsDetailSave = !requirementsOnly && Boolean(detailSave?.canSave) && !detailAlreadySavedByWaited
+      const needsDetailSave = canSaveDetails && Boolean(detailSave?.canSave) && !detailAlreadySavedByWaited
 
-      if (!requirementsOnly && detailSave?.loadError) {
+      if (canSaveDetails && detailSave?.loadError) {
         throw new Error('工费明细尚未加载成功，请先点击「重试加载」后再保存。')
       }
       if (needsDetailSave && detailSave?.validate) {
@@ -82,7 +87,7 @@ export async function saveLaborDetailChanges({
         if (validationError) throw new ApiError(validationError, 400, validationError, null)
       }
 
-      const fields = laborDraftChanges(currentDraft, originalDraftRef.current, requirementsOnly)
+      const fields = laborDraftChanges(currentDraft, originalDraftRef.current, requirementsOnly, allowedFields)
       if (Object.keys(fields).length && canSaveFields) {
         await saveFields(recordId, fields)
         originalDraftRef.current = mergeSavedLaborDraft(originalDraftRef.current, fields)

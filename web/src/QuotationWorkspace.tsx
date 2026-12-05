@@ -17,7 +17,8 @@ import {
   WifiOff,
   Zap,
 } from 'lucide-react'
-import { UiButton } from './UiButton'
+import { WorkspaceActionButton as UiButton } from './WorkspaceActionButton'
+import { WorkspaceActionMenu } from './WorkspaceActionMenu'
 import { QuoteCreateDialog } from './QuoteCreateDialog'
 import { UiSplitButton } from './UiSplitButton'
 import { MAX_QUOTE_EXPORT_RECORDS, type QuoteRow } from './quoteTypes'
@@ -36,6 +37,7 @@ import { WorkspaceStatusFilterMenu } from './WorkspaceStatusFilterMenu'
 import { applyWorkspaceHeaderFilter, applyWorkspaceHeaderSort } from './workspaceFilterSort'
 import { useWorkspaceFilterInteractionMode } from './workspaceFilterMode'
 import { workspaceOrderStatusText } from './workspaceStatusColumn'
+import { displayQuoteStatus } from '../../shared/workspace-status-labels'
 import { QuoteBatchSubmitReviewDialog } from './QuoteBatchSubmitReviewDialog'
 import { QuoteBatchReviewDialog } from './QuoteBatchReviewDialog'
 import { QuoteBatchSyncConfirmDialog } from './QuoteBatchSyncConfirmDialog'
@@ -203,7 +205,7 @@ export function QuotationWorkspace({ canViewTestRecords = false, canCreateQuote 
           sortDirection={statusSort?.direction}
           fieldMeta={columnFilterFieldMap}
           style={args.style}
-          workflowValueLabel={(value) => value}
+          workflowValueLabel={displayQuoteStatus}
           onFilter={(field, next) => setColumnFilters((current) => applyWorkspaceHeaderFilter(current, field, next) as QuoteListColumnFilter[])}
           onSort={(field, direction) => setSorts((current) => applyWorkspaceHeaderSort(current, field, direction))}
           onClose={args.onClose}
@@ -256,7 +258,7 @@ export function QuotationWorkspace({ canViewTestRecords = false, canCreateQuote 
     return pinWorkspaceStatusColumn(next, 'status')
   })
   const resetColumns = () => { setColumnOrder(defaultQuoteColumnOrder); setVisibleColumnIds(availableColumnIds) }
-  return <>
+  return <WorkspaceActionMenu>
     <div className={listLayout.root}>
       <WorkspaceStatusBar
         testScope={testScope.tab(testTotal)}
@@ -268,20 +270,20 @@ export function QuotationWorkspace({ canViewTestRecords = false, canCreateQuote 
         primary={[
           { value: 'all', label: '全部', count: quoteSummary.all, icon: ClipboardList },
           { value: 'recognizing', label: '识别中', count: quoteSummary.recognizing ?? 0, icon: ScanSearch },
-          { value: 'sent', label: '已下发', count: quoteSummary.sent ?? 0, icon: Send },
-          { value: 'legacy_import', label: '旧系统导入', count: quoteSummary.legacyImport ?? 0, icon: History },
-          { value: 'production_ordered', label: '已下生产单', count: quoteSummary.productionOrdered ?? 0, icon: Factory },
-          { value: 'design', label: '设计部', count: quoteSummary.design ?? 0, icon: PencilRuler },
+          { value: 'sent', label: '合同已下发', count: quoteSummary.sent ?? 0, icon: Send },
+          { value: 'legacy_import', label: '历史导入', count: quoteSummary.legacyImport ?? 0, icon: History },
+          { value: 'production_ordered', label: '已转生产单', count: quoteSummary.productionOrdered ?? 0, icon: Factory },
+          { value: 'design', label: '设计开发单', count: quoteSummary.design ?? 0, icon: PencilRuler },
         ]}
         secondary={quoteStatusOptions.map((value) => ({
           value,
-          label: value,
+          label: displayQuoteStatus(value),
           count: quoteSummary[({ '业务确认': 'businessConfirmation', '报价审核': 'quoteReview', '审核通过': 'approved', '退回业务': 'returned' } as Record<string, keyof typeof quoteSummary>)[value] ?? 'businessConfirmation'] ?? 0,
         }))}
       />
     <section className={listLayout.section}>
       <div className="shrink-0">
-      <WorkspaceToolbar placeholder="搜索记录编号、旧系统ID、SKU、客户名称、产品描述、款式、材质或人员；多个关键词用空格分隔" query={query} onQueryChange={setQuery} searchScope={searchScope} searchScopeOptions={workspaceSearchScopeOptions('quotation')} onSearchScopeChange={setSearchScope} status={status} onStatusChange={setStatus} onReset={() => { setQuery(''); setSearchScope('all'); setStatus('all'); setColumnFilters([]); setFilterLogic('and'); setSorts([]) }} action={<QuoteListControls compact columnOrder={columnOrder.filter((id) => availableColumnIds.includes(id))} visibleColumnIds={visibleColumnIds.filter((id) => availableColumnIds.includes(id))} onToggleColumn={toggleColumn} onReorderColumns={reorderColumns} onResetColumns={resetColumns} />}
+      <WorkspaceToolbar placeholder="搜索单据编号、原报价单号、SKU、客户名称、产品描述、款式、材质或人员；多个关键词用空格分隔" query={query} onQueryChange={setQuery} searchScope={searchScope} searchScopeOptions={workspaceSearchScopeOptions('quotation')} onSearchScopeChange={setSearchScope} status={status} onStatusChange={setStatus} onReset={() => { setQuery(''); setSearchScope('all'); setStatus('all'); setColumnFilters([]); setFilterLogic('and'); setSorts([]) }} action={<QuoteListControls compact columnOrder={columnOrder.filter((id) => availableColumnIds.includes(id))} visibleColumnIds={visibleColumnIds.filter((id) => availableColumnIds.includes(id))} onToggleColumn={toggleColumn} onReorderColumns={reorderColumns} onResetColumns={resetColumns} />}
         leading={<WorkspaceFilterSortControl
           fields={quoteFilterFields}
           filters={columnFilters}
@@ -293,7 +295,7 @@ export function QuotationWorkspace({ canViewTestRecords = false, canCreateQuote 
             setFilterLogic(nextLogic)
             setSorts(nextSorts)
           }}
-          renderFilterEditor={(args) => <WorkspaceFilterFieldEditor {...args} displayValue={args.field === 'orderStatus' ? workspaceOrderStatusText : undefined} />}
+          renderFilterEditor={(args) => <WorkspaceFilterFieldEditor {...args} displayValue={args.field === 'orderStatus' ? workspaceOrderStatusText : args.field === 'status' ? displayQuoteStatus : undefined} />}
           interactionMode={filterInteractionMode}
         />}
       />
@@ -302,11 +304,11 @@ export function QuotationWorkspace({ canViewTestRecords = false, canCreateQuote 
       {!quoteListLoading && !quoteListError && quoteTotal === 0 && columnFilters.length > 0 && <div className="mt-3 flex items-center justify-between gap-3 rounded-md border border-dashed border-[#cfdcdf] bg-white px-3 py-2 text-sm text-[#607078]"><span>没有匹配的报价记录，已保留筛选条件。</span><div className="flex shrink-0 gap-2"><button type="button" onClick={() => setColumnFilters([])} className="rounded border border-[#dce5e6] bg-white px-2 py-1 text-xs font-medium text-[#52645c] hover:border-[#8fbcb0] hover:text-[#087f68]">清除筛选</button><button type="button" onClick={reloadQuoteList} className="rounded border border-[#dce5e6] bg-white px-2 py-1 text-xs font-medium text-[#52645c] hover:border-[#8fbcb0] hover:text-[#087f68]">重新加载</button></div></div>}
       <WorkspaceBatchBar label="批量报价操作" end={canCreateQuote ? <UiButton variant="primary" icon={Plus} className="shrink-0 self-end md:self-auto" onClick={() => setNewQuoteOpen(true)}>新建报价</UiButton> : undefined}>
           <UiButton disabled={!canExportQuotes} title={exportTooMany ? `一次最多导出 ${MAX_QUOTE_EXPORT_RECORDS} 条报价` : selectedQuoteIds.size ? '导出 Excel' : '请先选择报价记录'} icon={FileOutput} onClick={() => runQuoteExport()}>导出Excel</UiButton>
-          {canCreateProductionOrder && <UiButton disabled={!selectedQuoteIds.size || batchMutationBusy} title={!selectedQuoteIds.size ? "请先选择审核通过的报价" : batchMutationBusy ? "正在检查所选报价，请稍候" : "对符合条件的已选报价创建生产单"} icon={Send} onClick={() => void openBatchProductionOrder()}>批量下单</UiButton>}
+          {canCreateProductionOrder && <UiButton disabled={!selectedQuoteIds.size || batchMutationBusy} title={!selectedQuoteIds.size ? "请先选择报价已通过的记录" : batchMutationBusy ? "正在检查所选报价，请稍候" : "对符合条件的已选报价转为生产单"} icon={Send} onClick={() => void openBatchProductionOrder()}>批量转生产单</UiButton>}
           {canSubmitReview && <UiSplitButton disabled={!selectedQuoteIds.size || batchSubmitPreviewing} icon={Send} label={batchSubmitPreviewing ? '正在检查...' : '提交审核'} menuAriaLabel="加急提交" items={[{ label: '加急提交', disabled: (urgentQuota?.remaining ?? 1) <= 0, onSelect: () => void openBatchSubmitReview(true) }]} onClick={() => void openBatchSubmitReview()} />}
           {canSubmitReview && <UiButton disabled={!selectedQuoteIds.size || batchSubmitPreviewing || (urgentQuota?.remaining ?? 1) <= 0} title={(urgentQuota?.remaining ?? 1) <= 0 ? `今日加急次数已用完${urgentQuota ? `（${urgentQuota.limit} 次）` : ''}` : selectedQuoteIds.size ? '批量加急' : '请先选择报价记录'} icon={Zap} onClick={() => void runBatchUrgent()}>加急</UiButton>}
-          {canReviewQuotes && <UiButton disabled={!selectedQuoteIds.size || batchSubmitPreviewing} title={selectedQuoteIds.size ? '批量处理报价' : '请先选择报价记录'} icon={Check} onClick={() => void openBatchQuoteReview()}>{batchSubmitPreviewing ? '正在检查...' : '批量处理'}</UiButton>}
-          {canReviewQuotes && <UiButton disabled={!selectedQuoteIds.size || batchSyncPreviewing} title={selectedQuoteIds.size ? '批量同步报价' : '请先选择报价记录'} icon={ArrowLeftRight} onClick={() => void openBatchSync()}>{batchSyncPreviewing ? '正在检查...' : '同步报价'}</UiButton>}
+          {canReviewQuotes && <UiButton disabled={!selectedQuoteIds.size || batchSubmitPreviewing} title={selectedQuoteIds.size ? '批量审核报价' : '请先选择报价记录'} icon={Check} onClick={() => void openBatchQuoteReview()}>{batchSubmitPreviewing ? '正在检查...' : '批量审核'}</UiButton>}
+          {canReviewQuotes && <UiButton disabled={!selectedQuoteIds.size || batchSyncPreviewing} title={selectedQuoteIds.size ? '批量复用报价明细' : '请先选择报价记录'} icon={ArrowLeftRight} onClick={() => void openBatchSync()}>{batchSyncPreviewing ? '正在检查...' : '复用报价明细'}</UiButton>}
           {canCreateQuote && <><UiButton disabled={!selectedQuoteIds.size || batchMutationBusy} title={!selectedQuoteIds.size ? "请先选择报价记录" : batchMutationBusy ? "正在处理，请稍候" : "复制所选报价"} icon={Copy} onClick={() => void batchCopy()}>复制报价</UiButton><UiButton variant="danger" disabled={!selectedQuoteIds.size || batchMutationBusy} title={!selectedQuoteIds.size ? "请先选择报价记录" : batchMutationBusy ? "正在检查可删除记录，请稍候" : "检查所选报价的删除条件"} icon={Trash2} onClick={() => void batchDelete()}>删除报价</UiButton></>}
           <WorkspaceSelectionStatus snapshot={headerSelection.snapshot} extra={exportTooMany ? `，一次最多 ${MAX_QUOTE_EXPORT_RECORDS} 条` : undefined} onClear={headerSelection.clear} />
       </WorkspaceBatchBar>
@@ -357,7 +359,7 @@ export function QuotationWorkspace({ canViewTestRecords = false, canCreateQuote 
     {productionOrderQuote && <ProductionOrderDialog quote={productionOrderQuote} grayEnabled={grayEnabled} onClose={() => setProductionOrderQuote(null)} onSubmit={createProductionOrder} />}
     {batchProductionOrderPreview && <BatchProductionOrderDialog selectedCount={batchProductionOrderPreview.selectedCount} eligibleCount={batchProductionOrderPreview.eligible.length} excludedCount={batchProductionOrderPreview.excludedCount} onClose={() => setBatchProductionOrderPreview(null)} onSubmit={batchProductionOrder} />}
     {canCreateQuote && newQuoteOpen && <QuoteCreateDialog onClose={() => setNewQuoteOpen(false)} onCreated={reloadQuoteList} />}
-  </>
+  </WorkspaceActionMenu>
 }
 
 

@@ -87,7 +87,7 @@ test('infers linear CAD statuses from files and results', () => {
     skipLaborConfirmation: true,
   }), '待合同下单')
   assert.equal(inferProductionWorkflowStatus({ ...openCad, needsCadConfirmation: false }), '待确认供应商')
-  assert.equal(productionCreateMethodLabel('manual'), '人工创建')
+  assert.equal(productionCreateMethodLabel('manual'), '手动新建')
 })
 
 test('串珠款 waits only for the follower SKU and then completes', () => {
@@ -105,14 +105,14 @@ test('串珠款 waits only for the follower SKU and then completes', () => {
   assert.equal(productionIsComplete({ ...state, workflowStatus: '已完成', hasFollowerSku: true }), true)
 })
 
-test('uses 人工创建 and 系统创建 consistently in production source labels and filter options', () => {
-  assert.match(productionCreateMethodLabelSql, /WHEN 'manual' THEN '人工创建'/)
-  assert.match(productionCreateMethodLabelSql, /ELSE '系统创建'/)
-  assert.equal(productionCreateMethodLabel('manual'), '人工创建')
+test('uses 手动新建 and 关联生成 consistently in production source labels and filter options', () => {
+  assert.match(productionCreateMethodLabelSql, /WHEN 'manual' THEN '手动新建'/)
+  assert.match(productionCreateMethodLabelSql, /ELSE '关联生成'/)
+  assert.equal(productionCreateMethodLabel('manual'), '手动新建')
   for (const value of ['quote_system', 'excel', 'price_increase', 'sample_to_bulk', null, 'unknown']) {
-    assert.equal(productionCreateMethodLabel(value), '系统创建')
+    assert.equal(productionCreateMethodLabel(value), '关联生成')
   }
-  assert.deepEqual(productionColumnFilterExpressions.createMethod.options, ['人工创建', '系统创建'])
+  assert.deepEqual(productionColumnFilterExpressions.createMethod.options, ['手动新建', '关联生成'])
 })
 
 test('does not expose the ambiguous labor association as a selectable order status', () => {
@@ -331,7 +331,7 @@ test('follower can withdraw only before the labor review is submitted to the bos
 test('production display labels name the responsible role without changing stored values', () => {
   const labels = {
     待指派跟单员: '业务指派跟单', 待提交CAD: '跟单提交CAD图', 待确认CAD: '业务确认CAD图',
-    待确认供应商: '跟单确认供应商', 工费确认中: '等待工费审核', 待合同下单: '等待合同下单',
+    待确认供应商: '跟单确认供应商', 工费确认中: '工费核算中', 待合同下单: '待下发合同',
     待重新做判断: '跟单确认是否重做', 待确认作废: '跟单确认是否作废',
   }
   for (const [status, label] of Object.entries(labels)) assert.equal(productionStatusDisplayLabel(status, null), label)
@@ -339,8 +339,8 @@ test('production display labels name the responsible role without changing store
   assert.equal(productionStatusDisplayLabel('待确认样品', '样品'), '业务确认样品')
   assert.equal(productionStatusDisplayLabel('待确认样品'), '业务确认产品')
   assert.equal(productionStatusDisplayLabel('未知状态'), '未知状态')
-  assert.equal(productionStatusDisplayLabel('工费确认中', null, '报价处理'), '报价处理工费')
-  assert.equal(productionStatusDisplayLabel('工费确认中', null, '退回报价'), '报价处理工费')
-  assert.equal(productionStatusDisplayLabel('工费确认中', null, '老板审核'), '老板审核工费')
-  assert.equal(productionStatusDisplayLabel('工费确认中', null, '审核通过'), '工费确认中')
+  assert.equal(productionStatusDisplayLabel('工费确认中', null, '报价处理'), '工费核算中')
+  assert.equal(productionStatusDisplayLabel('工费确认中', null, '退回报价'), '工费核算中')
+  assert.equal(productionStatusDisplayLabel('工费确认中', null, '老板审核'), '工费终审中')
+  assert.equal(productionStatusDisplayLabel('工费确认中', null, '审核通过'), '工费核算中')
 })

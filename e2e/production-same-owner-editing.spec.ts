@@ -1,4 +1,5 @@
-import { expect, test } from '@playwright/test'
+import { expect } from '@playwright/test'
+import { test } from './wps-helper-fixture'
 import { cell, edit, fixture, saveChanges } from './production-table-fixture'
 
 test.setTimeout(60_000)

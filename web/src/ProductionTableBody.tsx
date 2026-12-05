@@ -3,6 +3,8 @@ import { ProductionTableCell } from './ProductionTableCell'
 import { useProductionCellActions } from './useProductionCellActions'
 import { canCopyProduction } from './productionCopy'
 import { ProductionRowActions } from './ProductionRowActions'
+import { WorkspaceRowMenuTrigger } from './WorkspaceActionMenu'
+import { useWorkspaceActionMenu } from './workspaceActionMenuContext'
 import { ProductionRowHeightResizeHandle } from './ProductionRowHeightResizeHandle'
 import { useProductionVisibleRows } from './useProductionVisibleRows'
 import { workspaceListTextLineCount } from './workspaceListDensity'
@@ -29,6 +31,7 @@ type Props = {
 }
 
 export function ProductionTableBody({ records, visibleColumns, editAccess, rowHeights, cellSelection, editing, fill, frozenColumns, selectedIds, focusedRow, focusedField, page, pageSize, selectOnlyFromCheckboxColumn, selectCommentRecord, toggleOne, showManualCreate, roleCodes, currentUnionId, actionsExpanded, onCopy, onAction }: Props) {
+  const menu = useWorkspaceActionMenu()
   const actions = useProductionCellActions(editing, fill, cellSelection, selectCommentRecord)
   const cellEditing = { ...editing, ...actions.editing, attachments: { ...editing.attachments, ...actions.attachments } }
   const cellFill = { ...fill, ...actions.fill }
@@ -40,7 +43,7 @@ export function ProductionTableBody({ records, visibleColumns, editAccess, rowHe
   })
   const spacer = (height: number, key: string) => height > 0 ? (
     <tr key={key} aria-hidden="true" data-production-window-spacer style={{ '--production-row-height': `${height}px` } as CSSProperties}>
-      <td colSpan={visibleColumns.length + 3} style={{ height, padding: 0, border: 0 }} />
+      <td colSpan={visibleColumns.length + (menu ? 2 : 3)} style={{ height, padding: 0, border: 0 }} />
     </tr>
   ) : null
   return (
@@ -68,7 +71,7 @@ export function ProductionTableBody({ records, visibleColumns, editAccess, rowHe
                       <td style={workspaceStickyStyle(frozenColumns.lefts.get('__checkbox'))} className={`${workspaceStickyClass({ tone: stickyTone })}  px-2 text-center`} onClick={(event) => handleWorkspaceSelectCellClick(event, () => toggleOne(record.id))}>
                         <input type="checkbox" aria-label={`选择生产单 ${record.businessId || record.feishuRecordId || record.id}`} checked={selected} onChange={() => toggleOne(record.id)} onClick={(event) => event.stopPropagation()} className="size-4 accent-[#087f68]" />
                       </td>
-                      <td style={workspaceStickyStyle(frozenColumns.lefts.get('__index'))} className={`${workspaceStickyClass({ last: frozenColumns.lastFrozenId === '__index', tone: stickyTone })}  px-2 text-center tabular-nums text-[#607078]`}>{(page - 1) * pageSize + index + 1}<ProductionRowHeightResizeHandle rowLabel={record.businessId || record.sku || record.id} height={rowHeight} disabled={rowHeights.saving.has(record.id)} onPreview={(height) => rowHeights.preview(record.id, height)} onCancel={() => rowHeights.cancel(record.id)} onCommit={(height) => { void rowHeights.save(record, height) }} /></td>
+                      <td style={workspaceStickyStyle(frozenColumns.lefts.get('__index'))} className={`${workspaceStickyClass({ last: frozenColumns.lastFrozenId === '__index', tone: stickyTone })}  px-2 text-center tabular-nums text-[#607078]`}><WorkspaceRowMenuTrigger id={record.id} label={record.businessId || record.id}>{(page - 1) * pageSize + index + 1}</WorkspaceRowMenuTrigger><ProductionRowHeightResizeHandle rowLabel={record.businessId || record.sku || record.id} height={rowHeight} disabled={rowHeights.saving.has(record.id)} onPreview={(height) => rowHeights.preview(record.id, height)} onCancel={() => rowHeights.cancel(record.id)} onCommit={(height) => { void rowHeights.save(record, height) }} /></td>
                       {visibleColumns.map((field) => <ProductionTableCell key={field.id} record={record} field={field} access={editAccess} editing={cellEditing} fill={cellFill} actions={actions}
                         focused={cellSelection.focusedCell?.row === record.id && cellSelection.focusedCell?.field === field.id}
                         focusColumn={focusedField === field.id} focusCell={focusedRow === record.id && focusedField === field.id}

@@ -39,3 +39,35 @@ export async function findLinkedNewQuoteRecordIds(db: Queryable, productionRecor
     : []
   return [...new Set(rows.map((row) => text(row.feishu_record_id)).filter(Boolean))]
 }
+
+export async function findLinkedNewQuoteRecordIdsBatch(db: Queryable, productionRecordIds: string[]): Promise<Map<string, string[]>> {
+  const uniqueIds = [...new Set(productionRecordIds.map(text).filter(Boolean))]
+  const grouped = new Map<string, string[]>()
+  if (!uniqueIds.length) return grouped
+  if (uniqueIds.length === 1) {
+    const ids = await findLinkedNewQuoteRecordIds(db, uniqueIds[0]!)
+    if (ids.length) grouped.set(uniqueIds[0]!, ids)
+    return grouped
+  }
+  const result = await db.query(
+    `SELECT production_record_id, feishu_record_id
+       FROM production_quotes
+      WHERE production_record_id = ANY($1::text[])
+        AND deleted_at IS NULL
+        AND feishu_record_id IS NOT NULL
+        AND btrim(feishu_record_id) <> ''`,
+    [uniqueIds],
+  )
+  const rows = result && typeof result === 'object' && 'rows' in result
+    ? (result as { rows?: Array<{ production_record_id?: unknown; feishu_record_id?: unknown }> }).rows ?? []
+    : []
+  for (const row of rows) {
+    const prodId = text(row.production_record_id)
+    const quoteId = text(row.feishu_record_id)
+    if (!prodId || !quoteId) continue
+    const list = grouped.get(prodId) ?? []
+    if (!list.includes(quoteId)) list.push(quoteId)
+    grouped.set(prodId, list)
+  }
+  return grouped
+}

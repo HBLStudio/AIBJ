@@ -218,15 +218,7 @@ function Set-HelperScheduledTaskValue($Context, [bool]$Enabled, [string]$Previou
     $trigger = New-ScheduledTaskTrigger -AtLogOn -User ([Security.Principal.WindowsIdentity]::GetCurrent().Name)
     $principal = New-ScheduledTaskPrincipal -UserId ([Security.Principal.WindowsIdentity]::GetCurrent().Name) -LogonType Interactive -RunLevel Limited
     $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -MultipleInstances IgnoreNew -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1)
-    try {
-      Register-ScheduledTask -TaskName $taskName -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Description 'AIBJ图片助手登录启动与异常恢复' -Force | Out-Null
-      $registered = Get-ScheduledTask -TaskName $taskName -ErrorAction Stop
-      if (-not $registered -or -not $registered.Settings.Enabled) { throw 'Windows登录任务未能启用' }
-    } catch {
-      if ($PreviousXml) { Register-ScheduledTask -TaskName $taskName -Xml $PreviousXml -Force | Out-Null }
-      elseif (Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue) { Unregister-ScheduledTask -TaskName $taskName -Confirm:$false }
-      throw
-    }
+    Register-ScheduledTask -TaskName $taskName -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Description 'AIBJ图片助手登录启动与异常恢复' -Force | Out-Null
   } elseif ($existing) {
     Unregister-ScheduledTask -TaskName $taskName -Confirm:$false
   }
@@ -238,26 +230,64 @@ function Start-HelperScheduledTask($Context) {
   if ($task.State -ne 'Running') { Start-ScheduledTask -TaskName $task.TaskName }
 }
 
+function Get-HelperBackgroundLaunchArguments($Context) {
+  $launcher = Get-HelperChild $Context.Root 'Launch-AIBJWpsImageHelper.vbs'
+  if (-not (Test-Path -LiteralPath $launcher -PathType Leaf)) { throw '图片助手启动入口缺失，请重新安装' }
+  return '"' + $launcher + '" -Background'
+}
+
+function Start-HelperBackground($Context, [string]$StartupMode) {
+  if ($Context.TestMode) { return }
+  if ($StartupMode -eq 'CurrentUser') {
+    $wscript = Join-Path $env:SystemRoot 'System32\wscript.exe'
+    Start-Process -FilePath $wscript -ArgumentList (Get-HelperBackgroundLaunchArguments $Context) -WindowStyle Hidden
+  } else { Start-HelperScheduledTask $Context }
+}
+
 function Sync-HelperStartup($Context, [bool]$Enabled) {
   $previousTask = Get-HelperScheduledTaskValue $Context
   $previousRun = Get-HelperStartupValue $Context
   if ($previousRun) {
     $legacyLauncher = Get-HelperChild $Context.Root 'Launch-AIBJWpsImageHelper.vbs'
-    if ($previousRun -notmatch [regex]::Escape($legacyLauncher)) { throw '同名的Windows登录启动项不属于图片助手，未作修改' }
+    if ($previousRun -notmatch [regex]::Escape('"' + $legacyLauncher + '"')) { throw '同名的Windows登录启动项不属于图片助手，未作修改' }
   }
+  $taskChanged = $false
+  $runWriteAttempted = $false
   try {
-    Set-HelperScheduledTaskValue $Context $Enabled
-    Set-HelperStartupValue $Context $null
-  } catch {
-    if ($Context.TestMode) {
-      Set-HelperScheduledTaskValue $Context ([bool]$previousTask)
-      Set-HelperStartupValue $Context $previousRun
-    } else {
-      if ($previousTask) { Set-HelperScheduledTaskValue $Context $true $previousTask }
-      else { Set-HelperScheduledTaskValue $Context $false }
-      Set-HelperStartupValue $Context $previousRun
+    try { Set-HelperScheduledTaskValue $Context $Enabled }
+    catch {
+      if (-not $Enabled -or $previousTask -or $_.FullyQualifiedErrorId -notmatch '^HRESULT 0x80070005,Register-ScheduledTask(?:,|$)') { throw }
+      $wscript = Join-Path $env:SystemRoot 'System32\wscript.exe'
+      $command = '"' + $wscript + '" ' + (Get-HelperBackgroundLaunchArguments $Context)
+      if ($command.Length -gt 260) { throw '当前用户启动命令过长，无法登记图片助手的后台启动' }
+      $runWriteAttempted = $true
+      Set-HelperStartupValue $Context $command
+      if ((Get-HelperStartupValue $Context) -cne $command) { throw '未能登记当前用户的图片助手启动项' }
+      return 'CurrentUser'
     }
-    throw
+    $taskChanged = $true
+    if ($Enabled -and -not $Context.TestMode) {
+      $registered = Get-ScheduledTask -TaskName (Get-HelperScheduledTaskName) -ErrorAction Stop
+      if (-not $registered -or -not $registered.Settings.Enabled) { throw 'Windows登录任务未能启用' }
+    }
+    $runWriteAttempted = $true
+    Set-HelperStartupValue $Context $null
+    if ($Enabled) { return 'ScheduledTask' }
+  } catch {
+    $failure = $_
+    $restoreErrors = @()
+    if ($taskChanged) {
+      try {
+        if ($Context.TestMode) { Set-HelperScheduledTaskValue $Context ([bool]$previousTask) }
+        elseif ($previousTask) { Set-HelperScheduledTaskValue $Context $true $previousTask }
+        else { Set-HelperScheduledTaskValue $Context $false }
+      } catch { $restoreErrors += $_.ToString() }
+    }
+    if ($runWriteAttempted) {
+      try { Set-HelperStartupValue $Context $previousRun } catch { $restoreErrors += $_.ToString() }
+    }
+    if ($restoreErrors.Count) { $failure.Exception.Data['AIBJStartupRollbackError'] = $restoreErrors -join [Environment]::NewLine }
+    throw $failure
   }
 }
 

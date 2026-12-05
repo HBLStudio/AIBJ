@@ -36,7 +36,7 @@ export function PersonnelWorkspaceScopeDialog({ name, roles, value, onApply, onC
         <button type="button" aria-label="关闭工作台范围" onClick={onClose} className="grid size-8 shrink-0 place-items-center rounded-md hover:bg-[#f3f6f5]"><X size={18} /></button>
       </header>
       <div className="min-h-0 overflow-y-auto px-5 py-4">
-        {(!hasReader || !hasEditor) && <p className="mb-3 leading-6 text-[#607078]">请在人员角色中勾选「仅阅读」或「可编辑」，再配置对应范围。原岗位权限继续保留。</p>}
+        {(!hasReader || !hasEditor) && <p className="mb-3 leading-6 text-[#607078]">请在人员角色中勾选「工作台只读」或「工作台编辑」，再配置对应范围。原岗位权限继续保留。</p>}
         <table className="w-full text-left text-sm">
           <thead><tr className="border-b border-[#dce5e6] text-[#607078]">
             <th className="py-3 font-medium">工作台</th><th className="px-2 py-3 text-center font-medium">阅读</th><th className="px-2 py-3 text-center font-medium">可编辑</th>

@@ -82,8 +82,8 @@ function EmptyHistory({ label }: { label: string }) {
   return <p className="py-3 text-sm text-[#829197]">暂无{label}</p>
 }
 
-export function ContractHistoryDialog({ recordId, recordLabel, record, onClose }: { recordId: string; recordLabel: string; record: DocumentNode; onClose: () => void }) {
-  const [relationships, setRelationships] = useState(false)
+export function ContractHistoryDialog({ recordId, recordLabel, record, initialRelationships = false, onClose }: { recordId: string; recordLabel: string; record: DocumentNode; initialRelationships?: boolean; onClose: () => void }) {
+  const [relationships, setRelationships] = useState(initialRelationships)
   const [history, setHistory] = useState<ContractHistory | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -105,6 +105,7 @@ export function ContractHistoryDialog({ recordId, recordLabel, record, onClose }
   }, [])
 
   useEffect(() => {
+    if (relationships) return
     const controller = new AbortController()
     downloadControllerRef.current?.abort()
     downloadControllerRef.current = null
@@ -122,7 +123,7 @@ export function ContractHistoryDialog({ recordId, recordLabel, record, onClose }
       downloadControllerRef.current = null
       downloadController?.abort()
     }
-  }, [recordId, reload])
+  }, [recordId, reload, relationships])
 
   const downloadExport = async (item: ContractHistory['exports'][number]) => {
     downloadControllerRef.current?.abort()

@@ -1,6 +1,8 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { ChevronDown, type LucideIcon } from 'lucide-react'
 import { UiButton, uiButtonClass, type UiButtonVariant } from './UiButton'
+import { WorkspaceActionButton } from './WorkspaceActionButton'
+import { useWorkspaceActionMenu } from './workspaceActionMenuContext'
 
 export function UiSplitButton({
   variant = 'secondary',
@@ -20,6 +22,7 @@ export function UiSplitButton({
   onClick: () => void
 }) {
   const [open, setOpen] = useState(false)
+  const actionMenu = useWorkspaceActionMenu()
   const rootRef = useRef<HTMLDivElement>(null)
   const menuId = useId()
   useEffect(() => {
@@ -41,6 +44,10 @@ export function UiSplitButton({
   const caretClass = variant === 'primary'
     ? 'rounded-l-none border-l border-white/25 px-2'
     : 'rounded-l-none border-l-0 px-2'
+  if (actionMenu) return <>
+    <WorkspaceActionButton variant={variant} icon={icon} disabled={disabled} onClick={onClick}>{label}</WorkspaceActionButton>
+    {items.map((item) => <WorkspaceActionButton key={item.label} variant={item.variant} icon={icon} disabled={disabled || item.disabled} onClick={item.onSelect}>{item.label}</WorkspaceActionButton>)}
+  </>
   return (
     <div ref={rootRef} className="relative inline-flex">
       <UiButton variant={variant} icon={icon} disabled={disabled} className="rounded-r-none" onClick={onClick}>

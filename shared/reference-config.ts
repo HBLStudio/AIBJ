@@ -189,6 +189,14 @@ export const DATA_WORKSPACE_TABLE_NAMES = [
   ...REFERENCE_TABLE_NAMES.filter((name) => name !== STONE_TABLE),
 ];
 
+export function referenceTableDisplayName(category: string): string {
+  const trimmed = category.trim();
+  if (!trimmed) return category;
+  if (trimmed === SUPPLIER_ROSTER_TABLE) return "供应商名册";
+  if (trimmed.endsWith("表") && trimmed.length > 1) return trimmed.slice(0, -1);
+  return trimmed;
+}
+
 export function isLocalOnlyReferenceTable(category: string): boolean {
   return (LOCAL_ONLY_REFERENCE_TABLES as readonly string[]).includes(category);
 }
@@ -278,7 +286,7 @@ export function referenceDisplayFieldsForTable(category: string): readonly Refer
   if (category === K_GOLD_PLAIN_CHAIN_TABLE) {
     return [
       { label: "SKU", keys: ["SKU"] },
-      { label: "图样", keys: ["图样"] },
+      { label: "款式图", keys: ["图样"] },
       { label: "确认工费", keys: ["确认工费"] },
       { label: "电镀费", keys: ["电镀费"] },
       { label: "预估金重", keys: ["预估金重"] },
@@ -289,7 +297,7 @@ export function referenceDisplayFieldsForTable(category: string): readonly Refer
       { label: "总工费", keys: ["总工费"] },
       { label: "基础工费", keys: ["基础工费"] },
       { label: "补口费", keys: ["补口费"] },
-      { label: "图片", keys: ["图片"] },
+      { label: "实物图", keys: ["图片"] },
       { label: "材质", keys: ["材质"] },
       { label: "颜色", keys: ["颜色"] },
       { label: "详情", keys: ["详情"] },

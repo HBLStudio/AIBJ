@@ -27,3 +27,9 @@ export type DocumentRelationshipPage = {
   items: DocumentRelationship[]
   hasMore: boolean
 }
+
+export type DocumentRelationshipGraph = {
+  root: DocumentNode
+  nodes: DocumentNode[]
+  edges: Array<{ from: DocumentRef; to: DocumentRef; relations: DocumentRelationship['relations'] }>
+}

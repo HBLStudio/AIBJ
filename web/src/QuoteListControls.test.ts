@@ -66,7 +66,7 @@ test('inserts newly added quote columns after their default neighbors', () => {
     mergeQuoteColumnOrder(['image', 'materialStyle', 'description', 'customer', 'status']),
     ['status', 'image', 'materialStyle', 'cadImages', 'sku', 'legacySystemId', 'description', 'customer', 'salesperson', 'quoter', 'submittedAt', 'reviewSubmittedAt', 'approvedAt', 'totalWeight', 'metalPrice', 'purchaseCost', 'designFees'],
   )
-  assert.equal(quoteTableColumns.find((column) => column.id === 'legacySystemId')?.label, '旧报价ID')
+  assert.equal(quoteTableColumns.find((column) => column.id === 'legacySystemId')?.label, '原报价单号')
   assert.equal(quoteTableColumns.find((column) => column.id === 'status')?.label, '状态')
   assert.equal(quoteTableColumns.some((column) => column.id === 'orderStatus'), false)
   assert.equal(quoteTableColumns.find((column) => column.id === 'quoter')?.label, '报价员')

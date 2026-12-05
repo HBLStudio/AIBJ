@@ -135,16 +135,62 @@ function Show-HelperSetupProgress {
   return $form
 }
 
-function Show-HelperSetupFailure([string]$Action, [string]$Message) {
+function New-HelperSetupFailureDialog([string]$Action, [string]$Message, [string]$Diagnostics) {
   Add-Type -AssemblyName System.Windows.Forms
-  $advice = '请重新打开安装文件重试；如仍失败，请联系维护人员。'
+  Add-Type -AssemblyName System.Drawing
+  $advice = '请重新打开助手的安装或卸载窗口重试。'
   if ($Message -match '正在运行|主动退出|退出旧版') { $advice = '请打开图片助手管理页，退出本次运行后重试。' }
-  elseif ($Message -match '设置正由其他操作') { $advice = '另一个设置或安装操作尚未结束，请稍后重试。' }
+  elseif ($Message -match '设置正由其他操作') { $advice = '请关闭其他图片助手的安装或卸载窗口，再打开一次重试。' }
   elseif ($Message -match '安装包|文件大小') { $advice = '安装文件不完整，请重新下载后重试。' }
-  $log = Join-Path ([IO.Path]::GetTempPath()) ('AIBJ-Image-Setup-' + [guid]::NewGuid().ToString('N') + '.log')
-  try { [IO.File]::WriteAllText($log, $Message, [Text.UTF8Encoding]::new($true)) } catch { $log = '' }
-  $text = $Action + '未完成。' + "`n`n" + $advice
-  if ($log) { $text += "`n`n" + '需要协助时，请将此记录提供给维护人员：' + "`n" + $log }
-  [Windows.Forms.MessageBox]::Show($text, 'AIBJ图片助手', 'OK', 'Warning') | Out-Null
+  $form = New-Object Windows.Forms.Form
+  $form.Text = 'AIBJ图片助手' + $Action + '未完成'
+  $form.ClientSize = New-Object Drawing.Size(580, 330)
+  $form.StartPosition = 'CenterScreen'
+  $form.FormBorderStyle = 'FixedDialog'
+  $form.MaximizeBox = $false
+  $form.MinimizeBox = $false
+  $form.AutoScaleMode = 'Dpi'
+  $form.Font = New-Object Drawing.Font('Microsoft YaHei UI', 10)
+
+  $hint = New-Object Windows.Forms.Label
+  $hint.Text = $advice + "`r`n如需协助，复制详情发给维护人员。"
+  $hint.SetBounds(20, 18, 540, 58)
+  $details = New-Object Windows.Forms.TextBox
+  $details.Name = 'FailureDetails'
+  $details.AccessibleName = '失败详情'
+  $details.Multiline = $true
+  $details.ReadOnly = $true
+  $details.ScrollBars = 'Vertical'
+  $details.Text = $Diagnostics
+  $details.SetBounds(20, 78, 540, 184)
+  $copy = New-Object Windows.Forms.Button
+  $copy.Name = 'CopyFailureDetails'
+  $copy.Text = '复制详情'
+  $copy.SetBounds(20, 276, 115, 36)
+  $copy.Add_Click({
+    param($sender, $eventArgs)
+    $content = $sender.Parent.Controls['FailureDetails']
+    try {
+      [Windows.Forms.Clipboard]::SetText($content.Text)
+      $sender.Text = '已复制'
+    } catch {
+      $content.SelectAll()
+      $content.Focus() | Out-Null
+      $sender.Text = '请按 Ctrl+C'
+    }
+  })
+  $close = New-Object Windows.Forms.Button
+  $close.Text = '关闭'
+  $close.SetBounds(450, 276, 110, 36)
+  $close.DialogResult = [Windows.Forms.DialogResult]::Cancel
+  $form.Controls.AddRange(@($hint, $details, $copy, $close))
+  $form.CancelButton = $close
+  $form.ActiveControl = $copy
+  return $form
+}
+
+function Show-HelperSetupFailure([string]$Action, [string]$Message, [string]$Diagnostics = $Message) {
+  $form = New-HelperSetupFailureDialog $Action $Message $Diagnostics
+  try { $form.ShowDialog() | Out-Null } finally { $form.Dispose() }
   Write-Output 'AIBJ_SETUP_HANDLED'
 }

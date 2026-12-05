@@ -24,7 +24,7 @@ test('custom export is available to sales and keeps each account field order', (
 })
 
 test('the first export snapshots the current view until the user changes it', () => {
-  assert.equal(productionCustomExportFields(false).find((field) => field.id === 'remark')?.label, '生产单业务备注')
+  assert.equal(productionCustomExportFields(false).find((field) => field.id === 'remark')?.label, '业务备注')
   assert.deepEqual(initialProductionCustomExportFields(['remark', 'sku', 'supplier'], false), ['remark', 'sku'])
   const arranged = arrangeProductionCustomExportFields(['remark', 'sku'], false)
   assert.deepEqual(arranged.selected, ['remark', 'sku'])

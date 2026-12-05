@@ -9,6 +9,7 @@ import {
 } from './supplier-collaboration-snapshot.js'
 import {
   collectCollaborationAttachmentRefs,
+  dispatchSupplierCollaborationOutbox,
   loadCollaborationConfig,
   resolveCollaborationAttachments,
   signCollaborationRequest,
@@ -429,4 +430,47 @@ test('all 4 AIBJ snapshots and HMAC payloads strictly pass SRM eventSchema and d
     const parsed = srmIntegration.eventSchema.parse(event)
     assert.equal(srmIntegration.digest(parsed.合同快照), event.内容摘要)
   }
+})
+
+test('dispatchSupplierCollaborationOutbox passes timeout and redirect guard and rejects blank recovered receipt', async () => {
+  const queries: Array<{ sql: string; params?: unknown[] }> = []
+  const fakePool = {
+    query: async (sql: string, params?: unknown[]) => {
+      queries.push({ sql, params })
+      if (sql.includes('WITH claimed AS')) {
+        return {
+          rows: [{
+            id: 'outbox-1',
+            event_id: 'evt-1',
+            attempts: 0,
+            payload: { 协议版本: 1, 事件编号: 'evt-1', 运行环境: '开发' },
+          }],
+        }
+      }
+      return { rows: [], rowCount: 1 }
+    },
+  } as never
+  const calls: Array<{ url: string; init?: RequestInit }> = []
+  const fakeFetch: typeof fetch = async (input, init) => {
+    const url = String(input)
+    calls.push({ url, init })
+    if (url.includes('/contract-events')) {
+      return new Response('temporary_503', { status: 503 })
+    }
+    return new Response(JSON.stringify({ 接收凭证: '' }), { status: 200, headers: { 'content-type': 'application/json' } })
+  }
+  const result = await dispatchSupplierCollaborationOutbox(
+    fakePool,
+    { env: '开发', keyId: 'k1', secret: '0123456789abcdef', targetBaseUrl: 'http://127.0.0.1:4318', dataScope: '隔离测试' },
+    fakeFetch,
+  )
+  assert.deepEqual(result, { processed: 1, sent: 0, failed: 1 })
+  assert.equal(calls.length, 2)
+  assert.equal(calls[0]?.init?.redirect, 'error')
+  assert.ok(calls[0]?.init?.signal instanceof AbortSignal)
+  assert.equal(calls[1]?.init?.redirect, 'error')
+  assert.ok(calls[1]?.init?.signal instanceof AbortSignal)
+  const update = queries.find(q => q.sql.includes('UPDATE supplier_collaboration_outbox') && !q.sql.includes('WITH claimed'))
+  assert.match(update?.sql ?? '', /AND status IN \('pending', 'failed'\)/)
+  assert.equal(update?.params?.[1], 'failed')
 })

@@ -1,8 +1,10 @@
 import { expect, type Page } from '@playwright/test'
 import { productionFields, type ProductionListResponse } from '../web/src/productionWorkspaceTypes'
 import { PRODUCTION_ONBOARDING_VERSION, productionOnboardingStorageKey } from '../web/src/productionOnboardingModel'
+import { mockInstalledWpsHelper } from './wps-helper-fixture'
 
 export async function fixture(page: Page, role = 'sales', allColumns = false, createManual = false, visibleFields?: string[], onboarding: 'skip' | 'fresh' = 'skip', expandActions = true) {
+  if (role === 'order_follower') await mockInstalledWpsHelper(page)
   const writes: Array<{ url: string; body: Record<string, unknown> }> = []
   const personalViews: Array<Record<string, unknown>> = []
   const publicColumnWrites: Array<Record<string, unknown>> = []

@@ -18,7 +18,8 @@ import { ensureSupplierDuplicateSchedule } from '../../api/src/supplier-roster-d
 import { progressScheduleMaintainer } from '../../api/src/production-progress-schedule.js'
 import { productionProgressActivation } from './production-progress-activation.js'
 import { ensureDiskRetentionSchedule } from '../../api/src/disk-retention.js'
-import { dispatchSupplierCollaborationOutbox, loadCollaborationConfig } from '../../api/src/supplier-collaboration-outbox.js'
+import { dispatchSupplierCollaborationOutbox, enqueueCollaborationFollowerUpdates, loadCollaborationConfig } from '../../api/src/supplier-collaboration-outbox.js'
+import { pushCollaborationPersonnel } from '../../api/src/supplier-collaboration-personnel.js'
 import { TRANSIENT_INBOUND_COOLDOWN_SQL } from './inbound-transient-retry.js'
 import { COMMENT_WITHDRAWAL_READY_SQL } from './notification-jobs.js'
 import { recoverTransientInboundReads } from './inbound-transient-recovery.js'
@@ -58,6 +59,7 @@ async function startWorker() {
     : undefined
   const maintainProgressSchedule = progressScheduleMaintainer(pool, config, 60000, isProgressActive)
   const collaborationConfig = loadCollaborationConfig(config)
+  let nextPersonnelSyncAt = 0
   let heartbeatTimer: NodeJS.Timeout | null = null
 
   function stopRequested() {
@@ -173,6 +175,9 @@ async function startWorker() {
 
   async function failJob(job: Job, error: unknown) {
     const client = await pool.connect()
+    let discard = false
+    const onError = () => { discard = true }
+    client.on?.('error', onError)
     try {
       const result = await persistJobFailure(client, job, error, workerId)
       if (result.updated && (!result.outboxUpdated || !result.notificationUpdated)) {
@@ -197,8 +202,12 @@ async function startWorker() {
           log.warn('Feishu sync record finalize failed', { err: finalizeError, jobId: job.id, jobType: job.job_type })
         }
       }
+    } catch (persistError) {
+      discard = true
+      throw persistError
     } finally {
-      client.release()
+      client.removeListener?.('error', onError)
+      client.release(discard)
     }
   }
 
@@ -268,11 +277,6 @@ async function startWorker() {
       }
       const run = (async () => {
         await maintainProgressSchedule().catch(error => log.warn('Production progress schedule recovery failed', { err: error }))
-        if (collaborationConfig) {
-          await dispatchSupplierCollaborationOutbox(pool, collaborationConfig).catch(error =>
-            log.warn('Supplier collaboration outbox dispatch failed', { err: error }),
-          )
-        }
         return poll()
       })().catch((error) => {
         log.error('Worker poll failed', error)
@@ -289,8 +293,47 @@ async function startWorker() {
     }
   }
 
+  // Isolate SRM collaboration sync from business job slots so slow/down SRM
+  // endpoints never starve Feishu/notification jobs or multiply outbox scans.
+  async function collaborationLoop() {
+    if (!collaborationConfig) return
+    while (!stopping) {
+      if (stopRequested()) {
+        await shutdown('control-file')
+        break
+      }
+      const run = (async () => {
+        if (Date.now() >= nextPersonnelSyncAt) {
+          nextPersonnelSyncAt = Date.now() + 30_000
+          await pushCollaborationPersonnel(pool, collaborationConfig).catch(error =>
+            log.warn('Supplier collaboration personnel sync failed', { err: error }),
+          )
+          await enqueueCollaborationFollowerUpdates(pool, collaborationConfig).catch(error =>
+            log.warn('Supplier collaboration follower updates failed', { err: error }),
+          )
+        }
+        const dispatch = await dispatchSupplierCollaborationOutbox(pool, collaborationConfig).catch(error => {
+          log.warn('Supplier collaboration outbox dispatch failed', { err: error })
+          return { processed: 0, sent: 0, failed: 0 }
+        })
+        return dispatch.processed > 0 && dispatch.sent > 0
+      })()
+      inFlight.add(run)
+      let drainedMore = false
+      try {
+        drainedMore = await run
+      } finally {
+        inFlight.delete(run)
+      }
+      if (!drainedMore && !stopping) await idleWait()
+    }
+  }
+
   async function loop() {
-    await Promise.all(Array.from({ length: workerConcurrency }, () => workerSlot()))
+    await Promise.all([
+      ...Array.from({ length: workerConcurrency }, () => workerSlot()),
+      ...(collaborationConfig ? [collaborationLoop()] : []),
+    ])
   }
 
   async function shutdown(signal: string) {

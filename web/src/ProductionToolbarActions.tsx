@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { UiButton } from './UiButton'
+import { useWorkspaceActionMenu } from './workspaceActionMenuContext'
 
 export function ProductionToolbarActions({ children, selectedCount }: { children: ReactNode; selectedCount: number }) {
   const [open, setOpen] = useState(false)
+  const actionMenu = useWorkspaceActionMenu()
   const root = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (!open) return
@@ -13,6 +15,7 @@ export function ProductionToolbarActions({ children, selectedCount }: { children
     document.addEventListener('pointerdown', close)
     return () => document.removeEventListener('pointerdown', close)
   }, [open])
+  if (actionMenu) return children
   return <div ref={root} className="production-toolbar-secondary relative shrink-0" onKeyDown={event => {
     if (event.key === 'Escape' && open) {
       event.stopPropagation(); setOpen(false)

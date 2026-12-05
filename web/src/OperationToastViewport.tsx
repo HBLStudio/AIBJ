@@ -1,4 +1,4 @@
-import { CheckCircle2, CircleAlert, LoaderCircle, RefreshCw, X } from 'lucide-react'
+import { CheckCircle2, CircleAlert, Info, LoaderCircle, RefreshCw, X } from 'lucide-react'
 import { CopyRequestErrorButton } from './CopyRequestErrorButton'
 import { OPEN_INBOX_EVENT } from './operationCopy'
 import type { OperationToast } from './operationToasts'
@@ -7,20 +7,20 @@ import { errorRequestId } from './requestTrace'
 export function OperationToastViewport({ toasts, onDismiss }: { toasts: OperationToast[]; onDismiss: (id: string) => void }) {
   return <div data-operation-toast aria-live="polite" aria-atomic="true" className="pointer-events-none fixed bottom-4 right-4 z-[200] flex max-h-[calc(100dvh-32px)] w-[min(400px,calc(100vw-32px))] flex-col items-end gap-3 overflow-y-auto">
     {toasts.map((toast) => {
-      const Icon = toast.tone === 'success' ? CheckCircle2 : toast.tone === 'failure' ? CircleAlert : LoaderCircle
-      const opensInbox = toast.tone !== 'success' && !toast.action
+      const Icon = toast.tone === 'success' ? CheckCircle2 : toast.tone === 'failure' ? CircleAlert : toast.tone === 'loading' ? LoaderCircle : Info
+      const opensInbox = (toast.tone === 'failure' || toast.tone === 'loading') && !toast.action
       const requestId = errorRequestId(toast.detail ?? '')
       const detail = requestId ? toast.detail?.replace(/\s*请求 ID：\S+\s*$/i, '').trim() : toast.detail
       const openInbox = () => { window.dispatchEvent(new Event(OPEN_INBOX_EVENT)); onDismiss(toast.id) }
       return <section
         key={toast.id}
         role={toast.tone === 'failure' ? 'alert' : 'status'}
-        className={`pointer-events-auto w-full shrink-0 rounded-xl border border-border bg-surface p-4 text-ink shadow-popover ${opensInbox ? 'cursor-pointer' : ''}`}
+        className={`ui-dialog pointer-events-auto w-full shrink-0 rounded-xl border border-border bg-surface p-4 text-ink shadow-popover ${opensInbox ? 'cursor-pointer' : ''}`}
         onClick={opensInbox ? openInbox : undefined}
       >
         <div className="flex items-center gap-3">
-          <span className={`flex size-8 shrink-0 items-center justify-center rounded-full ${toast.tone === 'success' ? 'bg-brand-surface text-brand' : toast.tone === 'failure' ? 'bg-danger-surface text-danger' : 'bg-surface-muted text-muted'}`}>
-            <Icon size={18} className={toast.tone === 'info' ? 'animate-spin motion-reduce:animate-none' : ''} aria-hidden="true" />
+          <span className={`flex size-8 shrink-0 items-center justify-center rounded-full ${toast.tone === 'success' ? 'bg-brand-surface text-brand' : toast.tone === 'failure' ? 'bg-danger-surface text-danger' : toast.tone === 'info' ? 'bg-brand-surface text-brand' : 'bg-surface-muted text-muted'}`}>
+            <Icon size={18} className={toast.tone === 'loading' ? 'animate-spin motion-reduce:animate-none' : ''} aria-hidden="true" />
           </span>
           <strong className="min-w-0 flex-1 break-words text-sm font-semibold leading-5 text-ink-strong">{toast.title}</strong>
           <button type="button" aria-label="关闭提示" title="关闭提示" onClick={(event) => { event.stopPropagation(); onDismiss(toast.id) }} className="flex size-7 shrink-0 items-center justify-center rounded-md text-muted hover:bg-surface-muted hover:text-ink">

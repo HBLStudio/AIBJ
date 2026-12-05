@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, type Page } from '@playwright/test'
+import { test } from './wps-helper-fixture'
 
 const category = '石头表'
 const manager = { unionId: 'manager-h', name: '黄彬琳', avatarUrl: null, isActive: true }

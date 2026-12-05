@@ -21,16 +21,18 @@ try {
   $previousText = [IO.File]::ReadAllText($file)
   $previousStartup = Get-HelperStartupValue $context
   $previousTask = Get-HelperScheduledTaskValue $context
+  $startupMode = Sync-HelperStartup $context $true
   try {
-    Sync-HelperStartup $context ([bool]$Enabled)
-    $settings.startAtLogin = [bool]$Enabled
+    $settings.startAtLogin = $true
     Write-HelperJson $file $settings
-    if ($Enabled) { Start-HelperScheduledTask $context }
+    Start-HelperBackground $context $startupMode
   } catch {
     Set-HelperStartupValue $context $previousStartup
-    if ($context.TestMode) { Set-HelperScheduledTaskValue $context ([bool]$previousTask) }
-    elseif ($previousTask) { Set-HelperScheduledTaskValue $context $true $previousTask }
-    else { Set-HelperScheduledTaskValue $context $false }
+    if ($startupMode -eq 'ScheduledTask') {
+      if ($context.TestMode) { Set-HelperScheduledTaskValue $context ([bool]$previousTask) }
+      elseif ($previousTask) { Set-HelperScheduledTaskValue $context $true $previousTask }
+      else { Set-HelperScheduledTaskValue $context $false }
+    }
     Write-HelperText $file $previousText
     throw
   }

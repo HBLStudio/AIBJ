@@ -16,7 +16,6 @@ import { ProductionSupplierStep } from './ProductionSupplierStep'
 import { ProductionDetailActions } from './ProductionDetailActions'
 import { ProductionMoldConfirmation } from './ProductionMoldConfirmation'
 import { ProductionDetailCadUpload } from './ProductionDetailCadUpload'
-import { productionFollowerFieldsEditableBeforeLabor } from '../../shared/production-field-editing'
 import { ProductionDetailImagePane } from './ProductionDetailImagePane'
 import { ProductionDetailProductInfo } from './ProductionDetailProductInfo'
 import { ProductionDetailSection } from './ProductionDetailSection'
@@ -103,9 +102,10 @@ export function ProductionDetailPage({
     : null
   const canEditSalesFields = !detail?.workspaceEditor && (canSalesAct || canFollowAct) && (detail?.canEditSalesFields ?? canSalesAct)
   const canEditFollowerFields = !detail?.workspaceEditor && (canSalesAct || canFollowAct) && (detail?.canEditFollowerFields ?? canFollowAct)
-  const canSaveLegacyFields = canEditSalesFields || canEditFollowerFields || Boolean(detail?.workspaceEditor && (canSalesAct || canFollowAct))
+  const canEditFollowerContractFields = !detail?.workspaceEditor && (canSalesAct || canFollowAct) && Boolean(detail?.canEditFollowerContractFields)
+  const canSaveLegacyFields = canEditSalesFields || canEditFollowerFields || canEditFollowerContractFields || Boolean(detail?.workspaceEditor && (canSalesAct || canFollowAct))
   useEffect(() => { if (detail?.designSourceSync) { setFollowerSku(sku); setFollowerRequirements(productionRequirements) } }, [detail?.designSourceSync, sku, productionRequirements])
-  const assignmentDraft = useProductionAssignmentDetails(detail, canEditSalesFields && Boolean(detail?.canEditAcrossWorkflow || detail?.status === '待指派跟单员'))
+  const assignmentDraft = useProductionAssignmentDetails(detail, (canEditSalesFields && Boolean(detail?.canEditAcrossWorkflow || detail?.status === '待指派跟单员')) || canEditFollowerContractFields)
   const mobileClient = useMemo(() => typeof navigator !== 'undefined' && isMobileProductionClient(navigator.userAgent, navigator.platform, navigator.maxTouchPoints), [])
 
   useEffect(() => {
@@ -213,14 +213,28 @@ export function ProductionDetailPage({
       : undefined
     try {
       const body = new FormData()
+      const assignmentPayload = !assignmentDraft.dirty
+        ? {}
+        : canEditSalesFields
+          ? assignmentDraft.values
+          : {
+            mabangOrder: assignmentDraft.values.mabangOrder,
+            salePrice: assignmentDraft.values.salePrice,
+            saleCurrency: assignmentDraft.values.saleCurrency,
+            customerVersionFee: assignmentDraft.values.customerVersionFee,
+            remark: assignmentDraft.values.remark,
+          }
       body.append('payload', JSON.stringify({
         ...(canEditSalesFields ? { sku, productionRequirements } : {}),
         ...(canEditFollowerFields && !detail.designSourceSync ? { followerSku, followerRequirements } : {}),
-        ...(assignmentDraft.dirty ? assignmentDraft.values : {}),
+        ...assignmentPayload,
         ...(uploadMutation ? { attachmentMutationId: uploadMutation } : {}),
       }))
       attachments.appendTo(body)
-      if (assignmentDraft.dirty) assignmentDraft.appendFiles(body)
+      if (assignmentDraft.dirty) {
+        if (canEditSalesFields) assignmentDraft.appendFiles(body)
+        else for (const file of assignmentDraft.files.productImages) body.append('productImages', file)
+      }
       await saveMutation.mutateAsync(body)
       if (assignmentDraft.dirty) assignmentDraft.markSaved()
       queryClient.setQueryData<ProductionDetail>(['production-order-detail', orderId], (current) => current ? {
@@ -335,7 +349,7 @@ export function ProductionDetailPage({
     setImageTab(tab)
   }
   const action = task.primaryAction && allowed.has(task.primaryAction) ? task.primaryAction : null
-  const cadUpload = detail && !detail.workspaceEditor && canEditFollowerFields && (detail.canEditAcrossWorkflow || (!detail.voided && !detail.complete && productionFollowerFieldsEditableBeforeLabor(detail.status)))
+  const cadUpload = detail && !detail.workspaceEditor && canEditFollowerFields && (detail.canEditAcrossWorkflow || (!detail.voided && !detail.complete))
     ? <ProductionDetailCadUpload files={cadFiles} disabled={busy || (detail.voided && !detail.canEditAcrossWorkflow)} hasSavedFiles={Boolean(detail.cadImages?.length)} onAdd={addCad} onRemove={(index) => setCadFiles((current) => current.filter((_, item) => item !== index))} /> : null
   const workflowActions = detail && (allowed.has('void') || allowed.has('withdraw_submission') || (action && !(['submit_sample_photos', 'submit_mold_photos'].includes(action) && !mobileClient))) ? (
     <ProductionDetailActions key={orderId} detail={detail} action={action} locked={locked} error={actionError} mobileClient={mobileClient} hasUnsavedChanges={dirty}
@@ -412,14 +426,14 @@ export function ProductionDetailPage({
             <div className="h-10 rounded bg-surface-muted" />
           </div>
         </div>
-        <main aria-label="生产流程工作区" className="flex min-h-[32rem] min-w-0 flex-1 flex-col rounded-panel border border-border bg-surface p-5 shadow-panel">
+        <section aria-label="生产流程工作区" className="flex min-h-[32rem] min-w-0 flex-1 flex-col rounded-panel border border-border bg-surface p-5 shadow-panel">
           <LoadingStatus>正在加载生产单详情...</LoadingStatus>
           <div aria-hidden="true" className="mt-5 space-y-4 motion-safe:animate-pulse">
             <div className="h-10 w-2/3 rounded bg-surface-muted" />
             <div className="h-20 rounded border border-border bg-surface-muted" />
             <div className="h-56 rounded border border-border bg-surface-muted" />
           </div>
-        </main>
+        </section>
         <aside aria-label="评论区" className="hidden min-h-[18rem] w-full rounded-panel border border-border bg-surface p-4 shadow-panel xl:block xl:h-full xl:w-[min(22.5rem,32vw)]"><LoadingStatus>正在加载评论...</LoadingStatus><div aria-hidden="true" className="mt-5 space-y-3 motion-safe:animate-pulse"><div className="h-9 rounded bg-surface-muted" /><div className="h-16 rounded bg-surface-muted" /><div className="h-16 rounded bg-surface-muted" /></div></aside>
       </>}
       {!detailQuery.isPending && pageError && !detail && <div role="alert" className="min-w-0 flex-1 self-start rounded-panel border border-danger bg-danger-surface p-5 text-sm text-danger"><p>{pageError}</p><div className="mt-4 flex flex-wrap gap-2"><UiButton icon={RefreshCw} onClick={() => { void detailQuery.refetch() }}>重试</UiButton><UiButton icon={ArrowLeft} onClick={() => navigate(workspaceListReturnPath(location.state, '/production-orders'))}>返回列表</UiButton></div></div>}

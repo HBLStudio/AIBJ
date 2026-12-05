@@ -5,7 +5,7 @@ import Fastify from 'fastify'
 import cookie from '@fastify/cookie'
 import { Pool } from 'pg'
 import { loadConfig } from '../../shared/config.js'
-import type { DocumentKind, DocumentRelationshipPage } from '../../shared/document-relationships.js'
+import type { DocumentKind, DocumentRelationshipGraph, DocumentRelationshipPage } from '../../shared/document-relationships.js'
 import { TEST_RECORD_OWNER_UNION_ID } from '../../shared/test-records.js'
 import { registerDocumentRelationshipRoutes } from './document-relationship-routes.js'
 
@@ -121,4 +121,44 @@ test('reads recorded branches in both directions without crossing business visib
   assert.equal(second.hasMore, false)
   assert.equal(second.items.length, 3)
   assert.equal(new Set([...first.items, ...second.items].map((item) => item.node.id)).size, 13)
+
+  const graphRequest = (kind: DocumentKind, id: string, session = admin.session) => app.inject({
+    method: 'GET', url: `/api/document-relationships/${kind}/${id}/graph`,
+    headers: { cookie: `${config.AUTH_SESSION_COOKIE}=${session}` },
+  })
+  const readGraph = async (...args: Parameters<typeof graphRequest>) => {
+    const response = await graphRequest(...args)
+    assert.equal(response.statusCode, 200, response.body)
+    assert.match(response.headers['cache-control'] ?? '', /no-store/)
+    return response.json<DocumentRelationshipGraph>()
+  }
+  let deepQuote = syncA
+  for (let depth = 0; depth < 5; depth++) {
+    const target = await quote()
+    await sync(deepQuote, target, true)
+    deepQuote = target
+  }
+  const hiddenBridge = await quote()
+  await sync(syncB, hiddenBridge, true)
+
+  const graph = await readGraph('contract', chain.contractId)
+  assert.equal(graph.root.id, chain.contractId)
+  const graphIds = graph.nodes.map(({ id }) => id)
+  assert.equal(new Set(graphIds).size, graphIds.length)
+  for (const id of [...first.items, ...second.items].map(({ node }) => node.id).concat(deepQuote, direct.contractId, bulk, hiddenBridge)) {
+    assert.ok(graphIds.includes(id), `missing connected document ${id}`)
+  }
+  for (const id of [testQuote, otherTestQuote, unrelated, draftQuote, pending.contractId]) assert.ok(!graphIds.includes(id))
+  assert.deepEqual(graph.edges.filter(({ from, to }) => from.id === quoteA && to.id === syncA).map(({ relations }) => relations), [['quote_copy', 'quote_sync']])
+  assert.equal(graph.edges.filter(({ from, to }) => from.id === syncA && to.id === quoteA).length, 1)
+  const salesGraph = await readGraph('quotation', quoteA, sales.session)
+  for (const id of [syncB, hiddenBridge, chain.laborId, chain.contractId, testQuote]) assert.ok(!salesGraph.nodes.some((node) => node.id === id))
+  assert.ok(salesGraph.nodes.some(({ id }) => id === deepQuote))
+  assert.equal((await graphRequest('quotation', testQuote)).statusCode, 404)
+  assert.equal((await graphRequest('quotation', testQuote, simulation)).statusCode, 404)
+  const testGraph = await readGraph('quotation', testQuote, testOwner.session)
+  assert.deepEqual(new Set(testGraph.nodes.map(({ id }) => id)), new Set([testQuote, otherTestQuote]))
+  const emptyGraph = await readGraph('quotation', unrelated)
+  assert.deepEqual(emptyGraph.nodes.map(({ id }) => id), [unrelated])
+  assert.deepEqual(emptyGraph.edges, [])
 })

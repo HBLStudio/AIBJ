@@ -42,8 +42,13 @@ export async function pushLocalQuoteToFeishu(pool: Pool, config: AppConfig, quot
   if (!appToken || !tableId) throw new Error('feishu_quote_base_not_configured')
 
   const client = await pool.connect()
+  let locked = false
+  let discard = false
+  const onError = () => { discard = true }
+  client.on?.('error', onError)
   try {
     await client.query('SELECT pg_advisory_lock(hashtextextended($1, 0))', [quoteId])
+    locked = true
     await client.query('BEGIN')
     const existing = await client.query<{
       id: string
@@ -106,22 +111,37 @@ export async function pushLocalQuoteToFeishu(pool: Pool, config: AppConfig, quot
     if (already?.record_id) {
       recordId = already.record_id
     } else {
-      const buffers: BaseImage[] = []
-      for (const image of images) {
+      const assetIds = images.map((image) => {
         const assetId = String(image.asset_id ?? '')
         if (!assetId) throw new Error('quote_asset_missing')
+        return assetId
+      })
+      const assetById = new Map<string, { storage_path: string; original_name: string; content_type: string | null }>()
+      if (assetIds.length === 1) {
         const asset = await client.query<{ storage_path: string; original_name: string; content_type: string | null }>(
           `SELECT storage_path, original_name, content_type FROM file_assets WHERE id = $1 AND deleted_at IS NULL`,
-          [assetId],
+          [assetIds[0]],
         )
         if (!asset.rowCount) throw new Error('quote_asset_missing')
-        const file = asset.rows[0]!
-        buffers.push({
+        assetById.set(assetIds[0]!, asset.rows[0]!)
+      } else if (assetIds.length > 1) {
+        const uniqueAssetIds = [...new Set(assetIds)]
+        const assets = await client.query<{ id: string; storage_path: string; original_name: string; content_type: string | null }>(
+          `SELECT id, storage_path, original_name, content_type FROM file_assets WHERE id = ANY($1::uuid[]) AND deleted_at IS NULL`,
+          [uniqueAssetIds],
+        )
+        for (const row of assets.rows) assetById.set(row.id, row)
+        if (assetById.size !== uniqueAssetIds.length) throw new Error('quote_asset_missing')
+      }
+      const buffers: BaseImage[] = await Promise.all(assetIds.map(async (assetId) => {
+        const file = assetById.get(assetId)
+        if (!file) throw new Error('quote_asset_missing')
+        return {
           filename: file.original_name,
           mimetype: file.content_type || 'application/octet-stream',
           buffer: await fs.readFile(path.resolve(config.BUSINESS_DATA_DIR, file.storage_path)),
-        })
-      }
+        }
+      }))
       const created = await createQuoteRecord(config, {
         description: String(fields.产品描述 ?? ''),
         material: String(fields.材质 ?? ''),
@@ -166,12 +186,17 @@ export async function pushLocalQuoteToFeishu(pool: Pool, config: AppConfig, quot
     await completeQuoteCreation(client, { quoteId, recordId, tableId, outboxId, action: 'created' })
     return recordId
   } catch (error) {
-    try { await client.query('ROLLBACK') } catch { /* preserve original failure */ }
-    await client.query("UPDATE quotes SET sync_status = 'pending' WHERE id = $1 AND feishu_record_id IS NULL", [quoteId]).catch(() => undefined)
+    try { await client.query('ROLLBACK') } catch { discard = true }
+    if (!discard) {
+      await client.query("UPDATE quotes SET sync_status = 'pending' WHERE id = $1 AND feishu_record_id IS NULL", [quoteId]).catch(() => { discard = true })
+    }
     throw error
   } finally {
-    await client.query('SELECT pg_advisory_unlock(hashtextextended($1, 0))', [quoteId]).catch(() => undefined)
-    client.release()
+    if (locked && !discard) {
+      await client.query('SELECT pg_advisory_unlock(hashtextextended($1, 0))', [quoteId]).catch(() => { discard = true })
+    }
+    client.removeListener?.('error', onError)
+    client.release(discard)
   }
 }
 

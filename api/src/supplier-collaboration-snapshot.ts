@@ -2,6 +2,7 @@ import crypto from 'node:crypto'
 import { isGoldMaterial } from '../../shared/quote-calculation.js'
 import { isContractSilverMaterial, supplierDueDate, supplierDueDays } from './contract-export-dates.js'
 import { toContractExportRecord, toPurchaseExportRecord } from './contract-export-mapping.js'
+import { contractExportFollowerIdentity } from './contract-export-people.js'
 import type { ContractExportImageRef } from './contract-export-workbook.js'
 import { effectiveContractStatus } from './contract-access.js'
 import type { LaborQueryRow } from './labor-workspace-access.js'
@@ -60,6 +61,7 @@ export type CollaborationContractSnapshot = {
   存在数量冲突: boolean
   订单类型: CollaborationField
   跟单员: CollaborationField
+  跟单员飞书统一身份?: string | null
   工费: CollaborationField
   版费: CollaborationField
   银价: CollaborationField
@@ -165,6 +167,14 @@ function formatIsoDateOnly(value: string): string {
   return `${match[1]}-${match[2]!.padStart(2, '0')}-${match[3]!.padStart(2, '0')}`
 }
 
+function sourceFollowerIdentity(row: LaborQueryRow & { collaboration_follower_identity?: string | null; collaboration_has_production?: boolean }, skipLabor: boolean): string | null {
+  if (row.collaboration_has_production) {
+    const identity = row.collaboration_follower_identity ?? ''
+    return /^on_[A-Za-z0-9_-]{1,197}$/.test(identity) ? identity : null
+  }
+  return contractExportFollowerIdentity(row, skipLabor ? 'purchase' : 'supplier-contract')
+}
+
 export function buildCollaborationContractSnapshot(input: {
   row: LaborQueryRow & {
     supplier_code?: string | null
@@ -172,6 +182,8 @@ export function buildCollaborationContractSnapshot(input: {
     purchaser_name?: string | null
     deleted_at?: string | Date | null
     updated_at?: string | Date | null
+    collaboration_follower_identity?: string | null
+    collaboration_has_production?: boolean
   }
   related?: RelatedQuoteSnapshot | null
   supplierNotes?: string
@@ -264,6 +276,7 @@ export function buildCollaborationContractSnapshot(input: {
     存在数量冲突: false,
     订单类型: input.imageColumns ? collaborationOrderType(fields, input.previousOrderType) : isNormal ? textField(normalRecord.orderType) : fieldNa,
     跟单员: isGold ? fieldNa : textField(purchaseRecord ? purchaseRecord.handler : normalRecord.handler),
+    跟单员飞书统一身份: sourceFollowerIdentity(row, skipLabor),
     工费: numField(laborFeeNum === '' ? 0 : laborFeeNum),
     版费: isNormal ? numField(normalRecord.versionFee) : fieldNa,
     银价: isAccessory ? numField(purchaseRecord?.silverPrice) : fieldNa,

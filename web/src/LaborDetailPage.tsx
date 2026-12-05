@@ -5,7 +5,7 @@ import { LoadingStatus } from './LoadingStatus'
 import { AlertTriangle, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
-import { hasLaborQuoterPowers, laborActionAllowed, laborCanLinkRelatedQuote, laborCanMarkQuoterNotes, laborIsUrgent, laborEditAllowed, laborRequirementsEditAllowed, laborWithinJobScope } from '../../shared/labor-actions'
+import { hasLaborQuoterPowers, LABOR_BOSS_ALWAYS_EDITABLE_FIELDS, laborActionAllowed, laborCanLinkRelatedQuote, laborCanMarkQuoterNotes, laborDetailRowsEditAllowed, laborFinalAmountsEditAllowed, laborIsUrgent, laborEditAllowed, laborRequirementsEditAllowed, laborWithinJobScope } from '../../shared/labor-actions'
 import type { QuoteCalculation } from '../../shared/quote-calculation'
 import { requestJson } from './apiClient'
 import { readableApiError } from './errorMessages'
@@ -189,13 +189,26 @@ export function LaborDetailPage({ onRecordIdChange, onSystemIdChange, onBitableR
     waitForInFlight = false,
   ) => saveFeedback.track(async () => {
     const recordId = laborRecordKey(currentDetail)
-    const requirementsOnly = !laborEditAllowed(roleCodes, currentDetail.laborStatus, { actorUnionId: currentUnionId, assignedQuoterUnionId: currentDetail.quoter?.unionId, legacyLaborId: currentDetail.legacyLaborId })
+    const actor = { actorUnionId: currentUnionId, assignedQuoterUnionId: currentDetail.quoter?.unionId, legacyLaborId: currentDetail.legacyLaborId }
+    const fullEdit = laborEditAllowed(roleCodes, currentDetail.laborStatus, actor)
+    const canSaveDetailRowsNow = fullEdit || laborDetailRowsEditAllowed(roleCodes, currentDetail.laborStatus, actor)
+    const canSaveFinalAmountsNow = fullEdit || laborFinalAmountsEditAllowed(roleCodes, currentDetail.laborStatus, actor)
+    const canSaveRequirementsNow = explicitEditMode && laborRequirementsEditAllowed(roleCodes, currentDetail.laborStatus, actor)
+    const allowedFields = fullEdit
+      ? LABOR_CLIENT_SAVE_FIELDS
+      : [
+        ...(canSaveRequirementsNow ? ['生产要求'] : []),
+        ...(canSaveFinalAmountsNow ? LABOR_BOSS_ALWAYS_EDITABLE_FIELDS : []),
+      ]
+    const requirementsOnly = !fullEdit && !canSaveFinalAmountsNow && canSaveRequirementsNow
     try {
       const result = await saveLaborDetailChanges({
         recordId,
         getDraft: () => draftRef.current,
         originalDraftRef: originalDraft,
         requirementsOnly,
+        allowedFields,
+        allowDetailSave: canSaveDetailRowsNow,
         canSaveFields,
         getDetailSave: () => detailSaveRef.current,
         saveFields: async (targetId, fields) => {
@@ -284,15 +297,24 @@ export function LaborDetailPage({ onRecordIdChange, onSystemIdChange, onBitableR
     })
   }
 
-  const standardFieldsEditable = Boolean(detail && laborActionAllowed(roleCodes, 'save', detail.laborStatus, { actorUnionId: currentUnionId, assignedQuoterUnionId: detail.quoter?.unionId }))
-  const legacyEditAllowed = Boolean(detail?.legacyLaborId && laborEditAllowed(roleCodes, detail.laborStatus, { actorUnionId: currentUnionId, assignedQuoterUnionId: detail.quoter?.unionId, legacyLaborId: detail.legacyLaborId }))
-  const requirementsEditAllowed = Boolean(detail && laborRequirementsEditAllowed(roleCodes, detail.laborStatus, { actorUnionId: currentUnionId, assignedQuoterUnionId: detail.quoter?.unionId, legacyLaborId: detail.legacyLaborId }))
+  const laborActor = { actorUnionId: currentUnionId, assignedQuoterUnionId: detail?.quoter?.unionId, legacyLaborId: detail?.legacyLaborId }
+  const standardFieldsEditable = Boolean(detail && laborActionAllowed(roleCodes, 'save', detail.laborStatus, laborActor))
+  const legacyEditAllowed = Boolean(detail?.legacyLaborId && laborEditAllowed(roleCodes, detail.laborStatus, laborActor))
+  const requirementsEditAllowed = Boolean(detail && laborRequirementsEditAllowed(roleCodes, detail.laborStatus, laborActor))
   const requirementsEditable = explicitEditMode && requirementsEditAllowed
   const fieldsEditable = standardFieldsEditable || (explicitEditMode && legacyEditAllowed)
-  const anyFieldsEditable = fieldsEditable || requirementsEditable
+  const detailRowsEditable = Boolean(detail && (fieldsEditable || laborDetailRowsEditAllowed(roleCodes, detail.laborStatus, laborActor)))
+  const finalAmountsEditable = Boolean(detail && (fieldsEditable || laborFinalAmountsEditAllowed(roleCodes, detail.laborStatus, laborActor)))
+  const anyFieldsEditable = fieldsEditable || requirementsEditable || detailRowsEditable || finalAmountsEditable
+  const allowedSaveFields: readonly string[] = fieldsEditable
+    ? LABOR_CLIENT_SAVE_FIELDS
+    : [
+      ...(requirementsEditable ? ['生产要求'] : []),
+      ...(finalAmountsEditable ? LABOR_BOSS_ALWAYS_EDITABLE_FIELDS : []),
+    ]
   const laborSavingAny = laborSaving || Boolean(detailSave?.saving)
-  const laborFieldDirty = anyFieldsEditable && laborAutoSaveFieldsDirty(draft, originalDraft.current, fieldsEditable ? LABOR_CLIENT_SAVE_FIELDS : ['生产要求'])
-  const laborCanSave = anyFieldsEditable && (laborFieldDirty || Boolean(detailSave?.canSave) || Boolean(syncSourceRecordId))
+  const laborFieldDirty = allowedSaveFields.length > 0 && laborAutoSaveFieldsDirty(draft, originalDraft.current, allowedSaveFields)
+  const laborCanSave = anyFieldsEditable && (laborFieldDirty || (detailRowsEditable && Boolean(detailSave?.canSave)) || Boolean(syncSourceRecordId))
   useDetailSaveShortcut({
     canInvoke: anyFieldsEditable && !laborSavingAny,
     onSave: save,
@@ -444,14 +466,14 @@ export function LaborDetailPage({ onRecordIdChange, onSystemIdChange, onBitableR
           onSyncSaved={resetSync}
           syncMarksDirty
           canConfigureReferenceTables={false}
-          canEdit={fieldsEditable}
+          canEdit={detailRowsEditable}
           isSalesView={false}
           showQuoterFormula
           showDetailSection={false}
           calculationFieldOverrides={calculationFieldOverrides}
           onCalculationChange={handleCalculationChange}
         />}
-        {!loading && detail && <LaborFeeConfirmationSection detail={detail} canEdit={fieldsEditable} draft={draft} onDraftChange={(key, value) => setDraft((current) => ({ ...current, [key]: value }))} calculation={calculation} showLaborFeeTotal={showLaborFeeTotal} />}
+        {!loading && detail && <LaborFeeConfirmationSection detail={detail} canEdit={finalAmountsEditable} draft={draft} onDraftChange={(key, value) => setDraft((current) => ({ ...current, [key]: value }))} calculation={calculation} showLaborFeeTotal={showLaborFeeTotal} />}
         {!loading && detail && <QuoteOperationRecords recordId={laborRecordKey(detail)} endpointBase="/api/labor-fee-confirmations" refreshKey={operationRecordsRefreshKey} />}
       </div>
       {!loading && detail && <QuoteCommentPanel key={`${laborRecordKey(detail)}:${detail.relatedQuoteId ?? ''}`} recordId={laborRecordKey(detail)} canEdit={canEdit && laborWithinJobScope(roleCodes, detail.laborStatus, { actorUnionId: currentUnionId, assignedQuoterUnionId: detail.quoter?.unionId })} canMarkQuoterComment={laborCanMarkQuoterNotes(roleCodes)} endpointPrefix="/api/labor-fee-confirmations" refreshKey={operationRecordsRefreshKey} remark={detail.businessNote} />}

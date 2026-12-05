@@ -56,10 +56,10 @@ test('real workbook roundtrip retains all 24 list fields, numeric values and Bei
   assert.equal(result.fileName, '工费全量列表_20261111_090203.xlsx')
   const { sheet } = await read(result.buffer)
   assert.deepEqual((sheet.getRow(1).values as ExcelJS.CellValue[]).slice(1), [
-    '序号', '产品图', '材质·款式', 'SKU', '生产要求', '关联报价', '旧工费ID',
+    '序号', '产品图', '材质·款式', 'SKU', '生产要求', '关联报价', '原工费单号',
     '供应商', '供应商备注', '下单数量', '订单类型', '工费类型', '流程状态',
-    '下单状态', '业务员', '报价员', '最终价格', '采购成本', '业务报给客户的版费',
-    '最终版费', '创建时间', '更新时间', '记录 ID', '同步状态',
+    '关联进度', '业务员', '报价员', '核定工费', '采购成本', '客户版费',
+    '供应商版费', '创建时间', '更新时间', '单据编号', '同步状态',
   ])
   assert.equal(sheet.rowCount, 4)
   assert.equal(sheet.getCell('A2').value, 1)
@@ -98,7 +98,7 @@ test('real workbook roundtrip retains all 24 list fields, numeric values and Bei
   assert.equal(sheet.views[0]?.xSplit, 1)
   assert.equal(sheet.views[0]?.ySplit, 1)
   assert.ok(sheet.getRow(1).font.size! >= 11)
-  assert.ok(sheet.getColumn('S').width! >= 22)
+  assert.ok(sheet.getColumn('S').width! >= 12)
 })
 
 test('long text wraps without modifying content, and formula-like text stays literal', async () => {

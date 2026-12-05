@@ -7,6 +7,7 @@ import { registerAdminLookupRoutes } from './admin-lookup.js'
 import { registerAdminMetricsRoutes } from './admin-metrics.js'
 import { registerAdminPeopleRoutes } from './admin-people.js'
 import { registerAdminRecordTimelineRoutes } from './admin-record-timeline.js'
+import { registerAdminScheduledTaskRoutes } from './admin-scheduled-tasks.js'
 import { registerAdminSettingsRoutes } from './admin-settings.js'
 import { registerContactSyncRoutes } from './contact-sync.js'
 
@@ -18,5 +19,6 @@ export async function registerAdminRoutes(app: FastifyInstance, config: AppConfi
   await registerAdminRecordTimelineRoutes(app, config, pool)
   await registerAdminExportRoutes(app, config, pool)
   await registerAdminLogsRoutes(app, config, pool)
+  await registerAdminScheduledTaskRoutes(app, config, pool)
   await registerAdminSettingsRoutes(app, config, pool)
 }

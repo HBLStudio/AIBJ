@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import type { Pool, PoolClient } from 'pg'
 import { z } from 'zod'
-import { WORKSPACE_PAGE_SIZES } from '../../shared/workspace-pagination.js'
+import { normalizeWorkspacePageSize } from '../../shared/workspace-pagination.js'
 import type { AppConfig } from '../../shared/config.js'
 import { isProductionCategory } from '../../shared/production-workspace-views.js'
 import { isProductionView } from '../../shared/production-order-workflow.js'
@@ -26,7 +26,7 @@ const stateSchema = z.object({
   filterLogic: z.enum(['and', 'or']).optional(),
   sorts: z.array(z.object({ field: z.string().trim().min(1).max(100), direction: z.enum(['asc', 'desc']) })).max(3).optional(),
   sort: z.union([z.object({ field: z.string().max(100), direction: z.enum(['asc', 'desc']) }), z.null()]),
-  pageSize: z.number().int().refine((value) => (WORKSPACE_PAGE_SIZES as readonly number[]).includes(value)),
+  pageSize: z.number().int().refine((value) => normalizeWorkspacePageSize(value) !== undefined),
 }).strict()
 const createSchema = z.object({ id: uuid.optional(), name: z.string().trim().min(1).max(40), state: stateSchema })
 const patchSchema = z.object({ name: z.string().trim().min(1).max(40).optional(), state: stateSchema.optional(), isDefault: z.boolean().optional() }).refine((value) => Object.keys(value).length > 0)

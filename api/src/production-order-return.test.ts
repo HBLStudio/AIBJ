@@ -91,9 +91,9 @@ for (const role of ['sales', 'design_dev', 'quoter', 'super_admin']) {
   })
 }
 
-test('readonly and another follower cannot return a record', async () => {
-  await assert.rejects(fixture({ role: 'design_dev' }).run(), /production_workspace_forbidden/)
-  await assert.rejects(fixture({ role: 'quoter' }).run(), /production_workspace_forbidden/)
+test('readonly and unrelated users cannot return a record', async () => {
+  await assert.rejects(fixture({ role: 'design_dev', order: { salesperson_union_id: 'on-other', handler_union_id: 'on-other' } }).run(), /production_order_not_found/)
+  await assert.rejects(fixture({ role: 'quoter', order: { salesperson_union_id: 'on-other', handler_union_id: 'on-other' } }).run(), /production_order_not_found/)
   await assert.rejects(fixture({ role: 'production_reader' }).run(), /production_order_action_forbidden/)
   await assert.rejects(fixture({ order: { handler_union_id: 'on-other' } }).run(), /production_order_not_found/)
 })

@@ -202,13 +202,13 @@ export function QuoteWorkflowActions({ scope, recordId, recordTitle, status, rol
     })
   }
 
-  const actionTitle = selectedAction === 'submit_review' ? (urgentSubmit ? '加急提交' : '提交审核') : '处理报价'
+  const actionTitle = selectedAction === 'submit_review' ? (urgentSubmit ? '加急提交' : '提交审核') : '审核报价'
   const confirmLabel = selectedAction === 'submit_review' ? (urgentSubmit ? '加急提交' : '提交审核') : selectedAction === 'approve' ? '确认通过' : selectedAction === 'return' ? '确认退回' : '确认转交'
   const confirmDisabled = (selectedAction === 'submit_review' && !targetUnionId) || (selectedAction === 'return' && !reason.trim()) || (selectedAction === 'transfer' && (!targetUnionId || !reason.trim()))
   const triggers = <>
       {!notificationErrors && error && <p className="mr-auto text-xs text-[#a94a36]">{error}</p>}
       {visibleSubmit && <UiSplitButton variant="primary" icon={Send} disabled={!enabled} label="提交审核" menuAriaLabel="加急提交" items={[{ label: '加急提交', disabled: remaining <= 0, onSelect: () => openDialog('submit_review', true) }]} onClick={() => openDialog('submit_review')} />}
-      {visibleReview && <UiButton variant="primary" icon={Check} title={enabled ? '打开报价处理' : '预览模式：查看报价处理'} onClick={() => openDialog('approve')}>处理报价</UiButton>}
+      {visibleReview && <UiButton variant="primary" icon={Check} title={enabled ? '打开审核报价' : '预览模式：查看审核报价'} onClick={() => openDialog('approve')}>审核报价</UiButton>}
       {visibleUrgent && <UiButton variant="secondary" icon={Zap} disabled={!enabled || remaining <= 0} title={urgentDisabledReason ?? (enabled ? '加急催促报价员' : '预览模式：查看加急')} onClick={() => void runUrgent()}>加急</UiButton>}
   </>
   return <>

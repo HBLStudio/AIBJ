@@ -5,7 +5,7 @@ export const LABOR_IMAGE_TABS: Array<{ id: LaborImageTab; label: string }> = [
   { id: 'packaging', label: '包装图' },
   { id: 'logo', label: 'LOGO图' },
   { id: 'cad', label: 'CAD图' },
-  { id: 'finalConfirmation', label: '最终确认图片' },
+  { id: 'finalConfirmation', label: '合同确认图' },
 ]
 
 export type LaborImageDetail = Pick<LaborDetail, 'productImages' | 'packagingImages' | 'logoImages' | 'cadImages' | 'finalConfirmationImages'>

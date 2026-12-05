@@ -1,5 +1,5 @@
 import { isProductionView, type ProductionView } from '../../shared/production-order-workflow'
-import { WORKSPACE_PAGE_SIZES } from '../../shared/workspace-pagination'
+import { normalizeWorkspacePageSize } from '../../shared/workspace-pagination'
 import { isProductionCategory, type ProductionCategory } from '../../shared/production-workspace-views'
 import { parseWorkspaceColumnFilters } from './workspaceListViewState'
 import type { WorkspaceColumnFilter, WorkspaceSort } from './WorkspaceListControls'
@@ -43,7 +43,7 @@ export function normalizeProductionView(raw: unknown): ProductionViewState {
     filterLogic: value.filterLogic === 'or' ? 'or' : 'and',
     sorts,
     sort: sorts[0] ?? null,
-    pageSize: (WORKSPACE_PAGE_SIZES as readonly number[]).includes(Number(value.pageSize)) ? Number(value.pageSize) : 10,
+    pageSize: normalizeWorkspacePageSize(Number(value.pageSize)) ?? 10,
   }
 }
 

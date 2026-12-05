@@ -24,6 +24,10 @@ import { laborCalculationFieldOverrides } from './laborDetailDraft'
 import { UiButton } from './UiButton'
 import { UnsavedChangesDialog } from './UnsavedChangesDialog'
 import { useUnsavedChangesWarning } from './useUnsavedChangesWarning'
+import { useDetailSaveShortcut } from './detailSaveShortcut'
+import { DetailSaveFeedback } from './DetailSaveFeedback'
+import { useDetailSaveFeedback } from './useDetailSaveFeedback'
+import { CircleAlert, RefreshCw } from 'lucide-react'
 
 function contractDraft(detail: LaborDetail): Record<string, string> {
   return {
@@ -82,6 +86,8 @@ export function ContractDetailPage({
   const loadedContractId = useRef<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [savedRevision, setSavedRevision] = useState(0)
+  const [reloadTick, setReloadTick] = useState(0)
+  const saveFeedback = useDetailSaveFeedback(contractId)
   const canSaveFields = Boolean(detail?.fieldSaveToken && detail.editableFields?.includes('最终价格'))
   const changes = Object.fromEntries(['生产要求', '最终价格', '最终版费']
     .filter(key => detail?.editableFields?.includes(key) && draft[key] !== originalDraft.current[key])
@@ -159,7 +165,7 @@ export function ContractDetailPage({
       onBitableRecordChange?.(null)
       onSkuChange?.(null)
     }
-  }, [contractId, location.state, navigate, onBitableRecordChange, onRecordIdChange, onSkuChange, onSystemIdChange, rosterRevision])
+  }, [contractId, location.state, navigate, onBitableRecordChange, onRecordIdChange, onSkuChange, onSystemIdChange, reloadTick, rosterRevision])
 
   useResolveFeishuRecordId({
     enabled: Boolean(contractId && looksLikeLocalUuid(contractId) && detail && !detail.businessId && !detail.feishuRecordId),
@@ -182,17 +188,19 @@ export function ContractDetailPage({
     setSaving(true)
     setError(null)
     try {
-      await requestJson(`/api/supplier-contracts/${encodeURIComponent(laborRecordKey(detail))}`, {
-        method: 'PUT', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ fields: changes, fieldSaveToken: detail.fieldSaveToken }),
+      await saveFeedback.track(async () => {
+        await requestJson(`/api/supplier-contracts/${encodeURIComponent(laborRecordKey(detail))}`, {
+          method: 'PUT', headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ fields: changes, fieldSaveToken: detail.fieldSaveToken }),
+        })
+        const next = await requestJson<LaborDetail>(`/api/supplier-contracts/${encodeURIComponent(laborRecordKey(detail))}`)
+        setDetail(next)
+        const nextDraft = contractDraft(next)
+        originalDraft.current = nextDraft
+        setDraft(nextDraft)
+        setSavedRevision(value => value + 1)
+        notify('success', '合同资料已保存至关联工费，已归档文件保持。')
       })
-      const next = await requestJson<LaborDetail>(`/api/supplier-contracts/${encodeURIComponent(laborRecordKey(detail))}`)
-      setDetail(next)
-      const nextDraft = contractDraft(next)
-      originalDraft.current = nextDraft
-      setDraft(nextDraft)
-      setSavedRevision(value => value + 1)
-      notify('success', '合同资料已保存至关联工费，已归档文件保持。')
     } catch (reason) {
       const message = reason instanceof ApiError && reason.code === 'contract_source_changed'
         ? '关联资料已变化，本次草稿已保留。请先核对最新资料后再保存。'
@@ -202,6 +210,8 @@ export function ContractDetailPage({
       setError(message)
     } finally { setSaving(false) }
   }
+
+  useDetailSaveShortcut({ canInvoke: Boolean(canSaveFields && dirty && !saving), onSave: () => { void save() } })
 
   const readLatest = async () => {
     if (!detail || saving) return
@@ -224,7 +234,12 @@ export function ContractDetailPage({
     <section data-detail-page className="flex h-full min-h-0 flex-1 flex-col items-stretch gap-4 overflow-y-auto xl:flex-row xl:overflow-hidden">
       <div data-detail-scroll className="min-h-0 min-w-0 flex-1 space-y-4 overflow-visible xl:overflow-y-auto">
         {loading && <div className="rounded-lg border border-[#dce5e6] bg-white px-4 py-10 text-center text-sm text-[#607078]"><LoadingStatus>正在加载合同详情...</LoadingStatus></div>}
-        {!loading && error && <div role="alert" tabIndex={-1} className="rounded-lg border border-[#f4c8be] bg-[#fff7f5] px-4 py-3 text-sm text-[#a94a36]">{error}{detail && <UiButton disabled={saving} onClick={() => void readLatest()}>读取最新资料并保留草稿</UiButton>}</div>}
+        {!loading && error && <div role="alert" tabIndex={-1} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-danger-border bg-danger-surface px-4 py-3 text-sm text-danger">
+          <div className="flex min-w-0 flex-1 items-start gap-2"><CircleAlert size={17} aria-hidden="true" className="mt-0.5 shrink-0" /><span>{error}</span></div>
+          {detail
+            ? <UiButton size="sm" disabled={saving} onClick={() => void readLatest()}>读取最新资料并保留草稿</UiButton>
+            : <UiButton size="sm" icon={RefreshCw} onClick={() => setReloadTick(value => value + 1)}>重新加载</UiButton>}
+        </div>}
         {!loading && detail && (
           <fieldset disabled={saving} className="min-w-0"><LaborDetailProductInfo
             detail={detail}
@@ -232,9 +247,10 @@ export function ContractDetailPage({
             imageIndex={imageIndex}
             onSelectTab={handleSelectTab}
             onSelectImage={setSelectedImageIndex}
-            actions={canSaveFields ? <div className="flex flex-wrap items-center gap-2">
-              <span className="text-sm text-[#607078]">保存至关联工费，归档文件保持</span>
-              <UiButton disabled={!dirty || saving} onClick={() => void save()}>{saving ? '正在保存…' : '保存'}</UiButton>
+            actions={canSaveFields ? <div className="flex flex-wrap items-center gap-3">
+              <DetailSaveFeedback dirty={dirty} saving={saving} outcome={saveFeedback.outcome} />
+              <span className="hidden text-xs text-muted sm:inline">保存至关联工费，归档文件保持</span>
+              <UiButton variant="primary" disabled={!dirty || saving} onClick={() => void save()}>{saving ? '正在保存…' : '保存'}</UiButton>
             </div> : null}
             canEdit={false}
             canEditProductionRequirements={canSaveFields}

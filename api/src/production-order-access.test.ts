@@ -41,11 +41,10 @@ test('production reader sees all records and cannot write production data', () =
   assert.deepEqual(values, [])
 })
 
-test('gray design developers and quoters have owner scope, never all records', async () => {
+test('design developers and quoters have owner scope, never all records', async () => {
   for (const role of ['design_dev', 'quoter']) {
     const pool = { query: async () => ({ rows: [{ code: role }] }) } as never
-    assert.equal((await getProductionWorkspaceRoles(pool, { userId: 'user', grayEnabled: false })).size, 0)
-    const roles = await getProductionWorkspaceRoles(pool, { userId: 'user', grayEnabled: true })
+    const roles = await getProductionWorkspaceRoles(pool, { userId: 'user', grayEnabled: false })
     assert.equal(hasProductionWorkspaceAccess(roles), true)
     assert.equal(canCreateProductionOrder(roles), true)
     const conditions: string[] = []

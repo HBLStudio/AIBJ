@@ -2,18 +2,19 @@ import { expect, test } from '@playwright/test'
 import { writeFile } from 'node:fs/promises'
 
 test('shows a traceable auth outage and retries the auth check', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 })
+  const requestId = '9bcce2ee-d7ef-4752-8254-2737cf47893d'
   let retryRequested = false
   let authChecks = 0
+  let allowRetryResponse = () => {}
+  const retryResponse = new Promise<void>((resolve) => { allowRetryResponse = resolve })
   await page.route('**/api/auth/me', async (route) => {
     authChecks += 1
-    await route.fulfill({
-      status: retryRequested ? 401 : 503,
-      contentType: 'application/json',
-      body: JSON.stringify(retryRequested
-        ? { error: 'unauthenticated' }
-        : { error: 'database_not_configured', requestId: 'e2e-auth-outage' }),
-    })
+    if (retryRequested) {
+      await retryResponse
+      await route.fulfill({ status: 401, json: { error: 'unauthenticated' } })
+      return
+    }
+    await route.fulfill({ status: 502, headers: { 'x-request-id': requestId }, body: 'Bad Gateway' })
   })
   await page.route('**/api/auth/config', async (route) => {
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ configured: true }) })
@@ -22,13 +23,29 @@ test('shows a traceable auth outage and retries the auth check', async ({ page }
   await page.goto('/')
 
   await expect(page.getByRole('heading', { name: '登录服务暂不可用' })).toBeVisible()
-  await expect(page.getByText('请求 ID：e2e-auth-outage', { exact: true })).toHaveCount(1)
-  await expect(page.getByRole('alert')).toBeVisible()
+  const artwork = page.getByRole('region', { name: '尚达 PCM 品牌视觉' }).getByRole('img')
+  await expect(artwork).toBeVisible()
+  const requestReference = page.getByText(`请求 ID：${requestId}`, { exact: true })
+  await expect(requestReference).toHaveCount(1)
+  await expect(page.getByRole('alert')).toContainText('暂时无法连接登录服务。')
+  await expect(page.getByRole('button', { name: '飞书登录' })).toHaveCount(0)
+  await page.screenshot({ path: test.info().outputPath('auth-unavailable.png'), fullPage: true })
+  await writeFile(test.info().outputPath('auth-unavailable-visible.txt'), await page.getByRole('main').innerText(), 'utf8')
+  await page.setViewportSize({ width: 320, height: 568 })
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+  const retry = page.getByRole('button', { name: '重新检查' })
+  await expect(retry).toBeInViewport({ ratio: 1 })
   await page.screenshot({ path: test.info().outputPath('auth-unavailable-mobile.png'), fullPage: true })
   retryRequested = true
-  await page.getByRole('button', { name: '重新检查' }).click()
-  await expect(page.getByRole('heading', { name: 'AIBJ2.0' })).toBeVisible()
+  await page.keyboard.press('Tab')
+  await expect(retry).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('status')).toHaveText('正在检查登录状态…')
+  await expect(artwork).toBeVisible()
+  allowRetryResponse()
+  await expect(page.getByRole('button', { name: '飞书登录' })).toBeEnabled()
+  await expect(artwork).toBeVisible()
+  await expect(requestReference).toHaveCount(0)
   expect(authChecks).toBeGreaterThanOrEqual(2)
 })
 
@@ -42,8 +59,8 @@ test('shows the branded login and starts Feishu authorization by keyboard', asyn
 
   await page.goto('/')
 
-  await expect(page).toHaveTitle('AIBJ2.0 | 登录')
-  await expect(page.getByRole('heading', { name: 'AIBJ2.0' })).toBeVisible()
+  await expect(page).toHaveTitle('尚达 PCM | 登录')
+  await expect(page.getByRole('heading', { name: '尚达 PCM' })).toBeVisible()
   const login = page.getByRole('button', { name: '飞书登录' })
   await expect(login).toBeInViewport()
   await expect.poll(() => page.locator('main img').evaluate((image: HTMLImageElement) => image.complete && image.naturalWidth > 0)).toBe(true)
@@ -58,7 +75,7 @@ test('shows the branded login and starts Feishu authorization by keyboard', asyn
   await page.keyboard.press('Enter')
   await expect(page).toHaveURL(/\/api\/auth\/feishu\/start$/)
   await page.goBack()
-  await expect(page.getByRole('heading', { name: 'AIBJ2.0' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '尚达 PCM' })).toBeVisible()
 })
 
 test('provides guidance and retry when Feishu login has not been configured', async ({ page }) => {
@@ -112,7 +129,7 @@ test('signs out from the actual account menu, retries failed requests and update
   await expect(logout).toBeFocused()
   await page.keyboard.press('Enter')
   await expect(menu.getByRole('alert')).toHaveText('暂未确认退出，请重试。')
-  await expect(page.getByRole('heading', { name: 'AIBJ2.0' })).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: '尚达 PCM' })).toHaveCount(0)
 
   await logout.click()
   await expect(menu.getByRole('button', { name: '正在退出…' })).toBeDisabled()
@@ -123,7 +140,7 @@ test('signs out from the actual account menu, retries failed requests and update
   }
   expect(attempts).toBe(2)
   await page.goto('/operations')
-  await expect(page.getByRole('heading', { name: 'AIBJ2.0' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '尚达 PCM' })).toBeVisible()
 })
 
 test('shows a traceable error when the Feishu login config cannot be read', async ({ page }) => {
@@ -137,6 +154,7 @@ test('shows a traceable error when the Feishu login config cannot be read', asyn
   await page.goto('/')
 
   await expect(page.getByRole('heading', { name: '登录服务暂不可用' })).toBeVisible()
+  await expect(page.getByRole('region', { name: '尚达 PCM 品牌视觉' })).toBeVisible()
   await expect(page.getByText('请求 ID：e2e-auth-config-1', { exact: true })).toHaveCount(1)
   await expect(page.getByText('登录服务暂不可用，请稍后重试。')).toHaveCount(0)
 })

@@ -100,6 +100,7 @@ export const QUOTE_STATUS_LABELS: Record<string, string> = {
 
 export const RECORD_KIND_LABELS: Record<string, string> = {
   quote: '珠宝报价',
+  production: '生产单',
   labor: '工费审核',
   contract: '供应商合同',
 }

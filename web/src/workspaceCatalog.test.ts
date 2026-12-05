@@ -13,22 +13,22 @@ test('authorized workspaces retain personal settings and workflow in catalog ord
   assert.deepEqual(getVisibleWorkspaces(new Set(['data'])).map((item) => item.id), ['data', 'settings', 'workflow'])
 })
 
-test('business workspaces are jewelry quote, production data, labor, then contract', () => {
+test('business workspaces are quotation, production, labor, then contract', () => {
   assert.deepEqual(
     workspaceCatalog.filter((item) => item.group === 'business').map((item) => item.name),
-    ['珠宝报价', '生产数据', '工费审核', '合同下单'],
+    ['报价管理', '生产管理', '工费管理', '合同管理'],
   )
 })
 
 test('admin workspaces stay out of the business group', () => {
   assert.deepEqual(
     workspaceCatalog.filter((item) => item.group === 'admin').map((item) => item.name),
-    ['数据管理', '运维管理', '仪表盘', '操作设置', '流程'],
+    ['基础数据', '运维管理', '经营概览', '个人设置', '流程'],
   )
 })
 
-test('production workspace display name is 生产数据', () => {
-  assert.equal(workspaceNames.production, '生产数据')
+test('production workspace display name is 生产管理', () => {
+  assert.equal(workspaceNames.production, '生产管理')
 })
 
 test('splitWorkspaceNav keeps catalog order inside each group', () => {

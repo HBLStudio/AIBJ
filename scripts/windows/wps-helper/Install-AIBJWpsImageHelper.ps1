@@ -18,6 +18,27 @@ Import-Module (Join-Path $PSHOME 'Modules\Microsoft.PowerShell.Management') -For
 . (Join-Path $PSScriptRoot 'WpsImageHelper.Common.ps1')
 $lock = $null
 $progress = $null
+$stage = '准备安装'
+$rollbackError = $null
+
+function Get-InstallFailureDetails([string]$Step, [System.Management.Automation.ErrorRecord]$Failure) {
+  $details = @(
+    ('步骤：' + $Step)
+    ('错误：' + $Failure.Exception.Message)
+    ('错误编号：' + $Failure.FullyQualifiedErrorId)
+    ('Windows 错误值：0x' + $Failure.Exception.HResult.ToString('X8'))
+  )
+  for ($cause = $Failure.Exception.InnerException; $cause; $cause = $cause.InnerException) {
+    $details += '底层错误（0x' + $cause.HResult.ToString('X8') + '）：' + $cause.Message
+  }
+  if ($Failure.InvocationInfo.MyCommand.Name) { $details += '失败操作：' + $Failure.InvocationInfo.MyCommand.Name }
+  if ($Failure.ScriptStackTrace) { $details += $Failure.ScriptStackTrace }
+  if ($Failure.Exception.Data.Contains('AIBJStartupRollbackError')) {
+    $details += '恢复启动设置时的错误：' + $Failure.Exception.Data['AIBJStartupRollbackError']
+  }
+  return $details -join [Environment]::NewLine
+}
+
 try {
   . (Join-Path $PSScriptRoot 'WpsImageHelper.InstallDialog.ps1')
   if ($TestMode -and -not $NoLaunch) { throw '隔离安装必须指定 -NoLaunch，不能实际启动助手' }
@@ -35,6 +56,7 @@ try {
   if (-not $isUpdate) {
     if ($choice.Trust) { $settings.trustedOrigins = @($script:HelperOfficialOrigin) }
   }
+  $stage = '核对安装包文件'
   $manifest = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'manifest.json') -Raw -Encoding UTF8 | ConvertFrom-Json
   if ($manifest.version -notmatch '^\d+\.\d+\.\d+$' -or -not $manifest.files.Count) { throw '安装包版本或文件清单无效' }
   $seen = @{}
@@ -45,6 +67,7 @@ try {
     if ((Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash.ToLowerInvariant() -ne $entry.sha256) { throw '安装包内容不完整，请重新下载' }
     if ($null -ne $entry.size -and (Get-Item -LiteralPath $source).Length -ne $entry.size) { throw '安装包文件大小不符' }
   }
+  $stage = '检查现有安装并等待旧助手退出'
   if ($destination -eq $PSScriptRoot -or $PSScriptRoot.StartsWith($destination + '\', [StringComparison]::OrdinalIgnoreCase)) { throw '安装目录不能包含安装包来源' }
   $marker = Get-HelperChild $destination 'installation.json'
   if (Test-Path -LiteralPath $marker) { Assert-HelperOwnedRoot $context }
@@ -58,6 +81,7 @@ try {
   }
   if (-not (Wait-HelperStopped $context -NonInteractive:$NonInteractive)) { Write-Output '已取消安装，原版本和设置未更改。'; exit 0 }
   if (-not $NonInteractive) { $progress = Show-HelperSetupProgress }
+  $stage = '备份现有安装文件'
   $packageHash = (Get-FileHash -LiteralPath (Join-Path $PSScriptRoot 'manifest.json') -Algorithm SHA256).Hash.ToLowerInvariant().Substring(0, 12)
   $relative = 'versions\' + $manifest.version + '-' + $packageHash
   $payload = Get-HelperChild $destination $relative
@@ -73,16 +97,19 @@ try {
     $target = Get-HelperChild $destination $file
     $snapshots[$target] = if (Test-Path -LiteralPath $target -PathType Leaf) { [IO.File]::ReadAllBytes($target) } else { $null }
   }
+  $stage = '读取现有后台启动设置'
   $previousStartup = Get-HelperStartupValue $context
   $previousTask = Get-HelperScheduledTaskValue $context
+  $stage = '读取开始菜单快捷方式'
   $menu = Get-HelperMenuDirectory $context
   $menuSnapshots = @{}
   foreach ($name in @('AIBJ图片助手.lnk', '卸载AIBJ图片助手.lnk')) {
     $file = Get-HelperFullPath (Join-Path $menu $name)
     $menuSnapshots[$file] = if (Test-Path -LiteralPath $file) { [IO.File]::ReadAllBytes($file) } else { $null }
   }
-  $startupSynced = $false
+  $startupMode = $null
   try {
+    $stage = '写入助手文件和设置'
     foreach ($entry in $manifest.files) {
       $target = Get-HelperChild $payload $entry.path
       New-Item -ItemType Directory -Path (Split-Path -Parent $target) -Force | Out-Null
@@ -96,9 +123,10 @@ try {
     if ($context.TestMode) { Write-HelperJson (Get-HelperChild $destination 'test-context.json') @{ registryFile = $context.RegistryFile } }
     Write-HelperJson (Get-HelperChild $destination 'settings.json') $settings
     Write-HelperJson $marker @{ app = 'aibj-wps-images'; installRoot = $destination }
-    Sync-HelperStartup $context $true
-    $startupSynced = $true
+    $stage = '登记 Windows 登录后的后台启动'
+    $startupMode = Sync-HelperStartup $context $true
     if (-not $NoShortcut) {
+      $stage = '创建开始菜单快捷方式'
       New-Item -ItemType Directory -Path $menu -Force | Out-Null
       $shell = New-Object -ComObject WScript.Shell
       foreach ($name in @('AIBJ图片助手.lnk', '卸载AIBJ图片助手.lnk')) {
@@ -115,43 +143,63 @@ try {
         $shortcut.Save()
       }
     }
+    $stage = '启用本次安装的版本'
     Write-HelperJson (Get-HelperChild $destination 'current.json') @{ version = $manifest.version; directory = $relative }
-    if (-not $NoLaunch) { Start-HelperScheduledTask $context }
+    if (-not $NoLaunch) {
+      $stage = '启动当前用户的后台助手'
+      Start-HelperBackground $context $startupMode
+    }
   } catch {
     $failure = $_
-    foreach ($target in $snapshots.Keys) {
-      if ($null -ne $snapshots[$target]) { [IO.File]::WriteAllBytes($target, $snapshots[$target]) }
-      elseif (Test-Path -LiteralPath $target -PathType Leaf) { Remove-Item -LiteralPath $target }
-    }
-    if (-not $NoShortcut) {
-      foreach ($target in $menuSnapshots.Keys) {
-        if ($null -ne $menuSnapshots[$target]) { [IO.File]::WriteAllBytes($target, $menuSnapshots[$target]) }
-        elseif (Test-Path -LiteralPath $target) { Remove-Item -LiteralPath $target }
+    try {
+      foreach ($target in $snapshots.Keys) {
+        if ($null -ne $snapshots[$target]) { [IO.File]::WriteAllBytes($target, $snapshots[$target]) }
+        elseif (Test-Path -LiteralPath $target -PathType Leaf) { Remove-Item -LiteralPath $target }
       }
-    }
-    if ($startupSynced) {
-      Set-HelperStartupValue $context $previousStartup
-      if ($context.TestMode) { Set-HelperScheduledTaskValue $context ([bool]$previousTask) }
-      elseif ($previousTask) { Set-HelperScheduledTaskValue $context $true $previousTask }
-      else { Set-HelperScheduledTaskValue $context $false }
-    }
-    if (-not $payloadExisted) {
-      $failedPayload = Get-HelperChild $destination $relative
-      if (Test-Path -LiteralPath $failedPayload -PathType Container) { Remove-Item -LiteralPath $failedPayload -Recurse -Force }
-      $versions = Get-HelperChild $destination 'versions'
-      if ((Test-Path -LiteralPath $versions -PathType Container) -and -not (Get-ChildItem -LiteralPath $versions -Force | Select-Object -First 1)) { Remove-Item -LiteralPath $versions }
-    }
+      if (-not $NoShortcut) {
+        foreach ($target in $menuSnapshots.Keys) {
+          if ($null -ne $menuSnapshots[$target]) { [IO.File]::WriteAllBytes($target, $menuSnapshots[$target]) }
+          elseif (Test-Path -LiteralPath $target) { Remove-Item -LiteralPath $target }
+        }
+      }
+      if ($startupMode) {
+        Set-HelperStartupValue $context $previousStartup
+        if ($startupMode -eq 'ScheduledTask') {
+          if ($context.TestMode) { Set-HelperScheduledTaskValue $context ([bool]$previousTask) }
+          elseif ($previousTask) { Set-HelperScheduledTaskValue $context $true $previousTask }
+          else { Set-HelperScheduledTaskValue $context $false }
+        }
+      }
+      if (-not $payloadExisted) {
+        $failedPayload = Get-HelperChild $destination $relative
+        if ($failedPayload -ne $payload) { throw '待清理的版本目录与本次安装不一致' }
+        if (Test-Path -LiteralPath $failedPayload -PathType Container) { Remove-Item -LiteralPath $failedPayload -Recurse -Force }
+        $versions = Get-HelperChild $destination 'versions'
+        if ((Test-Path -LiteralPath $versions -PathType Container) -and -not (Get-ChildItem -LiteralPath $versions -Force | Select-Object -First 1)) { Remove-Item -LiteralPath $versions }
+      }
+    } catch { $rollbackError = $_ }
     throw $failure
   }
+  $stage = '释放安装锁'
+  Exit-HelperSettingsLock $lock
+  $lock = $null
+  $stage = '显示安装完成结果'
   Write-Output '图片助手已安装到当前用户目录。开机后台启动为必备设置；网站信任按确认选择生效，更新保留原网站信任。'
   if (-not $NonInteractive) {
     $progress.Dispose(); $progress = $null
     [Windows.Forms.MessageBox]::Show('图片助手已准备好。请返回网页检查连接，再重新复制WPS图片区域并粘贴。', '安装完成', 'OK', 'Information') | Out-Null
   }
 } catch {
+  $failure = $_
   if ($null -ne $progress) { $progress.Dispose(); $progress = $null }
-  Write-Output ('图片助手安装失败：' + $_.Exception.Message)
-  if (-not $NonInteractive) { Show-HelperSetupFailure '安装' $_.Exception.Message }
+  $diagnostics = Get-InstallFailureDetails $stage $failure
+  if ($rollbackError) { $diagnostics += [Environment]::NewLine + (Get-InstallFailureDetails '恢复安装前的状态' $rollbackError) }
+  try { Exit-HelperSettingsLock $lock }
+  catch { $diagnostics += [Environment]::NewLine + (Get-InstallFailureDetails '释放安装锁' $_) }
+  finally { $lock = $null }
+  Write-Output ('图片助手安装失败：' + $failure.Exception.Message)
+  Write-Output $diagnostics
+  if (-not $NonInteractive) { Show-HelperSetupFailure '安装' $failure.Exception.Message $diagnostics }
   exit 1
 } finally {
   if ($null -ne $progress) { $progress.Dispose() }

@@ -16,16 +16,23 @@ export function laborDraftFromDetail(next: LaborDetail): Record<string, string> 
   }
 }
 
-export function laborDraftChanges(draft: Record<string, string>, original: Record<string, string>, requirementsOnly = false) {
+export function laborDraftChanges(
+  draft: Record<string, string>,
+  original: Record<string, string>,
+  requirementsOnly = false,
+  allowedFields?: readonly string[],
+) {
   const fields: Record<string, string> = {}
-  for (const key of requirementsOnly ? ['生产要求'] : LABOR_CLIENT_SAVE_FIELDS) {
+  const keys = allowedFields ?? (requirementsOnly ? ['生产要求'] : LABOR_CLIENT_SAVE_FIELDS)
+  for (const key of keys) {
     // This value is persisted by the detail calculation, never by a text field save.
     if (key === '半成品重量') continue
     const next = draft[key] ?? ''
     if (next !== (original[key] ?? '')) fields[key] = next
   }
+  const includeGoldPrice = !requirementsOnly && (!allowedFields || allowedFields.includes('金价'))
   const goldPrice = (draft.金价 ?? '').trim()
-  if (goldPrice && !requirementsOnly) fields.金价 = goldPrice
+  if (goldPrice && includeGoldPrice) fields.金价 = goldPrice
   return fields
 }
 

@@ -54,7 +54,7 @@ export function WorkspaceStatusFilterMenu({ workflowField = 'status', filters, s
   onSort: (field: string, direction: 'asc' | 'desc' | null) => void
   onClose: () => void
 }) {
-  const fields = [{ id: workflowField, label: '流程状态' }, { id: 'orderStatus', label: '下单状态' }]
+  const fields = [{ id: workflowField, label: '流程状态' }, { id: 'orderStatus', label: '关联进度' }]
   const [sortBy, setSortBy] = useState(sortField === 'orderStatus' ? 'orderStatus' : workflowField)
   const [draft, setDraft] = useState<Record<string, WorkspaceStatusFilterDraft>>(() => Object.fromEntries(fields.map(({ id }) => [id, workspaceStatusFilterDraft(filters, id)])))
   const workflowLabel = workflowValueLabel ?? ((value: string) => value)

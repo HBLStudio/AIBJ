@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
-import { mkdtemp, readFile, writeFile, access, mkdir } from 'node:fs/promises'
+import { mkdtemp, readFile, writeFile, access, mkdir, readdir } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
 import path from 'node:path'
 import os from 'node:os'
@@ -44,6 +44,34 @@ if ([Threading.Thread]::CurrentThread.ApartmentState -ne 'STA') { exit 8 }
   const output = path.join(setup.directory, 'backend-result.txt')
   await exec(setup.exe, [], { timeout: 30_000, windowsHide: true, env: { ...process.env, AIBJ_SETUP_TEST_OUTPUT: output } })
   assert.equal(await readFile(output, 'utf8'), 'hidden backend completed')
+})
+
+test('GUI bootstrap exposes copyable failure details and leaves no diagnostic file after a handled failure', { skip: !windows }, async () => {
+  const setup = await build({ 'Install-AIBJWpsImageHelper.ps1': `\uFEFF
+[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
+Write-Output '步骤：准备安装。错误：隔离验证。'
+Write-Output 'AIBJ_SETUP_HANDLED'
+exit 9
+` })
+  const temporary = path.join(setup.directory, 'temp')
+  await mkdir(temporary)
+  const probe = path.join(setup.directory, 'probe.ps1')
+  await writeFile(probe, `\uFEFF
+param([string]$SetupPath)
+$ErrorActionPreference = 'Stop'
+$assembly = [Reflection.Assembly]::LoadFile($SetupPath)
+$factory = $assembly.GetType('HelperSetup').GetMethod('NewFailureDialog', [Reflection.BindingFlags]'NonPublic, Static')
+$diagnostics = '步骤：准备安装。错误：隔离验证。'
+$window = $factory.Invoke($null, @('安装未完成', '请重试。', $diagnostics))
+try {
+  $details = $window.Controls | Where-Object { $_.AccessibleName -eq '失败详情' }
+  if ($details.Text -ne $diagnostics -or -not $details.ReadOnly) { throw 'diagnostics are missing or corrupted' }
+  if (-not ($window.Controls | Where-Object { $_.Text -eq '复制详情' -and $_.Enabled })) { throw 'copy button is missing' }
+} finally { $window.Dispose() }
+`)
+  await exec('powershell.exe', ['-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-File', probe, setup.exe], { timeout: 25_000, windowsHide: true })
+  await assert.rejects(exec(setup.exe, [], { timeout: 25_000, windowsHide: true, env: { ...process.env, TEMP: temporary, TMP: temporary } }), { code: 9 })
+  assert.deepEqual(await readdir(temporary), [])
 })
 
 test('embedded archive cannot escape its temporary directory', { skip: !windows }, async () => {

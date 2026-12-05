@@ -1,6 +1,7 @@
 import { PersonBadge } from './PersonBadge'
 import { StatusBadge } from './StatusBadge'
 import type { QuoteRow } from './quoteTypes'
+import { displayQuoteStatus } from '../../shared/workspace-status-labels'
 
 function handlerForQuote(quote: QuoteRow) {
   const person = quote.status === '业务确认' || quote.status === '退回业务'
@@ -30,7 +31,7 @@ export function QuoteDetailTaskSummary({ quote }: { quote: QuoteRow }) {
       <div className="grid gap-3 sm:grid-cols-3 sm:gap-4">
         <div className="min-w-0">
           <p className="text-xs font-medium text-[#607078]">当前状态</p>
-          <div className="mt-1.5"><StatusBadge status={quote.status}>{quote.status || '未知状态'}</StatusBadge></div>
+          <div className="mt-1.5"><StatusBadge status={quote.status}>{displayQuoteStatus(quote.status) || '未知状态'}</StatusBadge></div>
         </div>
         <div className="min-w-0">
           <p className="text-xs font-medium text-[#607078]">待处理人</p>

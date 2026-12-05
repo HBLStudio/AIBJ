@@ -25,6 +25,9 @@ export async function deliverProductionProgress(pool: Pool, config: AppConfig, d
   const client = await pool.connect()
   const lock = `production-progress-delivery:${deliveryId}`
   let locked = false
+  let discard = false
+  const onError = () => { discard = true }
+  client.on?.('error', onError)
   try {
     await client.query('SELECT pg_advisory_lock(hashtext($1))', [lock])
     locked = true
@@ -76,7 +79,10 @@ export async function deliverProductionProgress(pool: Pool, config: AppConfig, d
     }
     throw new Error('progress_delivery_data_changed')
   } finally {
-    if (locked) await client.query('SELECT pg_advisory_unlock(hashtext($1))', [lock]).catch(() => undefined)
-    client.release()
+    if (locked && !discard) {
+      await client.query('SELECT pg_advisory_unlock(hashtext($1))', [lock]).catch(() => { discard = true })
+    }
+    client.removeListener?.('error', onError)
+    client.release(discard)
   }
 }

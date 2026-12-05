@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
+import { EventEmitter } from 'node:events'
 import test from 'node:test'
-import { createDbPool, getDbTimingSummary } from './db.js'
-import { instrumentDbPool } from './db-timing.js'
+import { createDbPool, getDbTimingSummary, withTransaction } from './db.js'
+import { instrumentDbPool, redactSqlShape } from './db-timing.js'
 
 test('database timing exposes bounded diagnostics without recording query secrets', async () => {
   const pool = createDbPool('postgresql://unused:secret@127.0.0.1:1/unused', 1)
@@ -52,4 +53,54 @@ test('failed pool checkout records safe saturation counters with request context
   )
   assert.equal(entries.length, 1)
   assert.doesNotMatch(JSON.stringify(entries), /synthetic_connection_timeout|postgres/)
+})
+
+test('redactSqlShape strips literals, comments and quoted identifiers while preserving structure', () => {
+  const shaped = redactSqlShape(`SELECT id, E'Secret\\nValue', $tag$DollarSecret$tag$, 0xDEAD, 'Plain' AS "PrivateAlias" /* nested /* comment */ */ FROM quotes WHERE id = $1`)
+  assert.equal(shaped, 'SELECT id, ?, ?, ?, ? AS "?" FROM quotes WHERE id = $1')
+  assert.doesNotMatch(shaped, /Secret|DEAD|Plain|PrivateAlias|nested|comment/)
+})
+
+test('withTransaction commits cleanly, rolls back on error, and discards broken clients', async () => {
+  const makePool = (options: { failRollback?: boolean; emitError?: boolean } = {}) => {
+    const log: string[] = []
+    let releasedWith: unknown = 'not-released'
+    const client = Object.assign(new EventEmitter(), {
+      query: async (sql: string) => {
+        log.push(sql)
+        if (sql === 'ROLLBACK' && options.failRollback) throw new Error('rollback_failed')
+        return { rows: [] }
+      },
+      release: (discard?: boolean) => { releasedWith = discard },
+    })
+    return {
+      pool: { connect: async () => client },
+      client,
+      log,
+      releasedWith: () => releasedWith,
+    }
+  }
+
+  const ok = makePool()
+  const value = await withTransaction(ok.pool as never, async (client) => {
+    await client.query('SELECT 1')
+    return 42
+  })
+  assert.equal(value, 42)
+  assert.deepEqual(ok.log, ['BEGIN', 'SELECT 1', 'COMMIT'])
+  assert.equal(ok.releasedWith(), false)
+
+  const fail = makePool({ failRollback: true })
+  await assert.rejects(
+    withTransaction(fail.pool as never, async () => { throw new Error('business_failure') }),
+    /business_failure/,
+  )
+  assert.deepEqual(fail.log, ['BEGIN', 'ROLLBACK'])
+  assert.equal(fail.releasedWith(), true)
+
+  const errEvent = makePool()
+  await withTransaction(errEvent.pool as never, async () => {
+    errEvent.client.emit('error', new Error('connection_reset'))
+  })
+  assert.equal(errEvent.releasedWith(), true)
 })

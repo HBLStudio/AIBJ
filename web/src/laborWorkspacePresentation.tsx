@@ -12,21 +12,22 @@ import { laborIsUrgent } from '../../shared/labor-actions'
 import { formatLaborAmount, laborRecordKey, type LaborListRecord } from './laborTypes'
 import { DisplayImage } from './DisplayImage'
 import { HighlightedText } from './SearchHighlight'
+import { displayLaborStatus } from '../../shared/workspace-status-labels'
 
 export const laborActionLabels = {
   submit_review: '提交审核',
   urgent: '加急',
-  withdraw_review: '撤回审核',
-  withdraw_approval: '撤回审核',
+  withdraw_review: '撤回提交',
+  withdraw_approval: '撤销通过',
   approve: '审核通过',
-  return: '退回报价',
+  return: '退回报价员',
   return_to_follower: '退回跟单',
   update_labor: '更新工费',
   increase_labor: '涨价工费',
 } as const
 
 export const batchReasonCopy = {
-  return: { title: '退回报价', message: '请填写退回原因后再继续。', confirmLabel: '退回报价' },
+  return: { title: '退回报价员', message: '请填写退回原因后再继续。', confirmLabel: '退回报价员' },
   return_to_follower: { title: '退回跟单', message: '请填写退回跟单原因后再继续。', confirmLabel: '退回跟单' },
 } as const
 
@@ -69,7 +70,7 @@ export function displayValue(field: string, record: LaborListRecord) {
   if (field === 'quantity') return record.quantity || '未填写'
   if (field === 'orderType') return record.orderType ? <DataWorkspaceSelectTag value={record.orderType} highlightField="orderType" /> : '未填写'
   if (field === 'laborType') return record.laborType ? <DataWorkspaceSelectTag value={record.laborType} /> : '未填写'
-  if (field === 'laborStatus') return <WorkspaceStatusCell workflow={record.laborStatus || '未知状态'} order={record.contractStatus || '未下发'} />
+  if (field === 'laborStatus') return <WorkspaceStatusCell workflow={displayLaborStatus(record.laborStatus) || '未知状态'} order={record.contractStatus || '未下发'} tone={record.laborStatus ?? undefined} />
   if (field === 'salesperson') return record.salesperson ? <div className="w-full min-w-0 overflow-hidden"><PersonBadge person={{ name: record.salesperson.name, unionId: record.salesperson.unionId }} highlightField="salesperson" /></div> : <span className="text-[#607078]">未分配</span>
   if (field === 'quoter') return record.quoter ? <div className="w-full min-w-0 overflow-hidden"><PersonBadge person={{ name: record.quoter.name, unionId: record.quoter.unionId }} highlightField="quoter" /></div> : <span className="text-[#607078]">未分配</span>
   if (field === 'finalAmount') return formatLaborAmount(record.finalAmount, 3)

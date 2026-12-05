@@ -5,7 +5,7 @@ import { changeProductionFilterScope, productionFilterScopes } from './productio
 test('saved workflow category and search are visible without merging them into ordinary OR conditions', () => {
   assert.deepEqual(productionFilterScopes({ view: 'product_media', category: 'system', query: ' MOR 戒指 ' }), [
     { key: 'view', label: '流程范围', value: 'product_media', valueLabel: '跟单提交产品影像' },
-    { key: 'category', label: '分类', value: 'system', valueLabel: '系统创建' },
+    { key: 'category', label: '分类', value: 'system', valueLabel: '关联生成' },
     { key: 'query', label: '搜索', value: ' MOR 戒指 ', valueLabel: ' MOR 戒指 ' },
   ])
   assert.deepEqual(productionFilterScopes({ view: 'all', category: '', query: ' \n ' }), [])
@@ -25,9 +25,9 @@ test('removing or changing each scope preserves the others and invalid scope cho
 
 test('compound completion and return scopes retain their business meanings instead of becoming a single status filter', () => {
   assert.deepEqual(productionFilterScopes({ view: 'inbound', category: 'bead', query: '' }), [
-    { key: 'view', label: '流程范围', value: 'inbound', valueLabel: '入库发货' },
+    { key: 'view', label: '流程范围', value: 'inbound', valueLabel: '已入库发货' },
     { key: 'category', label: '分类', value: 'bead', valueLabel: '串珠款' },
   ])
-  assert.equal(productionFilterScopes({ view: 'returned', category: '', query: '' })[0]?.valueLabel, '退货')
-  assert.equal(productionFilterScopes({ view: 'follow', category: '', query: '' })[0]?.valueLabel, '工费审核/合同下单')
+  assert.equal(productionFilterScopes({ view: 'returned', category: '', query: '' })[0]?.valueLabel, '已退货')
+  assert.equal(productionFilterScopes({ view: 'follow', category: '', query: '' })[0]?.valueLabel, '核费与下发中')
 })

@@ -227,6 +227,19 @@ img { display: block; }
   animation: ui-menu-in 140ms ease-out;
 }
 
+[data-workspace-action-menu] [data-production-onboarding='trigger'] > .ui-menu {
+  position: static;
+  width: 100%;
+  box-shadow: none;
+}
+
+@media (pointer: coarse) {
+  [data-workspace-row-menu],
+  [data-workspace-action-menu] [role='menuitem'] {
+    min-height: 44px;
+  }
+}
+
 .contract-workspace-table,
 .production-workspace-table {
   border-collapse: separate;
@@ -443,15 +456,6 @@ img { display: block; }
 .production-workbench-controls > div:first-child {
   padding-block: 0;
   gap: 8px;
-}
-
-.production-workbench-controls label[data-production-onboarding='search'],
-.production-workbench-controls button[aria-label='重置筛选'] {
-  height: 36px;
-}
-
-.production-workbench-controls button[aria-label='重置筛选'] {
-  width: 36px;
 }
 
 .production-workbench [data-workspace-batch-bar] {

@@ -25,7 +25,7 @@ test('custom export cells follow the list labels and hide follower data before c
   assert.deepEqual(cells.slice(0, 4), ['SC202611020001', 'BIZ-SKU', '', '业务指派跟单'])
   assert.deepEqual(cells[4], { attachments: [{ fileToken: 'img-1', name: 'front.png', contentType: undefined }, { fileToken: 'img-2', name: 'side.png', contentType: undefined }] })
   assert.deepEqual(cells[5], { attachments: [{ fileToken: 'logo-1', name: 'logo.ai', contentType: undefined }] })
-  assert.deepEqual(cells.slice(6), ['2026-11-02 10:03:04', '12.5', '是', '人工创建'])
+  assert.deepEqual(cells.slice(6), ['2026-11-02 10:03:04', '12.5', '是', '手动新建'])
 })
 
 test('issued contracts reveal the follower SKU and supplier stays out of a sales export', () => {

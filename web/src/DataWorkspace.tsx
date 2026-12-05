@@ -41,7 +41,7 @@ import { referenceColumnFilterType } from '../../shared/reference-field-types'
 import type { WorkspaceColumnFilter, WorkspaceColumnFilterMeta } from './workspaceListModel'
 import type { WorkspaceHeaderFilterConfig } from './WorkspaceListControls'
 import { DataTablePermissions } from './DataTablePermissions'
-import { referenceColumnDisplayLabel, SUPPLIER_ROSTER_TABLE } from '../../shared/reference-config'
+import { referenceColumnDisplayLabel, referenceTableDisplayName, SUPPLIER_ROSTER_TABLE } from '../../shared/reference-config'
 import { useOperationSettingsReturnState } from './useOperationSettingsReturnState'
 import type { DataWorkspaceNamedView } from './dataWorkspaceViewStore'
 import { SearchHighlightProvider } from './SearchHighlight'
@@ -88,7 +88,10 @@ export function DataWorkspace() {
   }, [requestedTable, settingsReturn, tables])
   const currentTable = tables.find((item) => item.category === category) ?? null
   const canEdit = Boolean(currentTable?.permissions?.canEdit)
-  const visibleTables = tables.filter((item) => !tableQuery.trim() || item.category.includes(tableQuery.trim()))
+  const visibleTables = tables.filter((item) => {
+    const keyword = tableQuery.trim()
+    return !keyword || item.category.includes(keyword) || referenceTableDisplayName(item.category).includes(keyword)
+  })
   const pinTable = useCallback((next: string) => { setParams({ table: next }) }, [setParams])
   const { applyIncomingTables, reorder: reorderNav } = useDataWorkspaceNavOrder({
     tables,

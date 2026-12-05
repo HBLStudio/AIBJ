@@ -17,7 +17,7 @@ const stages = ['待提交CAD', '工费确认中', '待合同下单', '待确认
 test('same owner and assigned follower retains both field capabilities and attachment editing at every stage', () => {
   for (const workflowStatus of stages) {
     const input = { salesPolicy: true, followerPolicy: true, isSuperAdmin: false, isSalesOwner: true, isAssignedFollower: true, workflowStatus }
-    assert.deepEqual(productionDetailFieldPermissions(input), { canEditSalesFields: true, canEditFollowerFields: true }, workflowStatus)
+    assert.deepEqual(productionDetailFieldPermissions(input), { canEditSalesFields: true, canEditFollowerFields: true, canEditFollowerContractFields: true }, workflowStatus)
     assert.doesNotThrow(() => assertProductionAttachmentsEditable(input, ['productImages', 'customerLogos', 'dxfFiles', 'cadImages']), workflowStatus)
   }
 })
@@ -86,7 +86,7 @@ for (const [suffix, body] of requests) {
 test('exception is recomputed from locked current ownership and never trusts client flags', async (t) => {
   for (const options of [{ handler: 'other' }, { owner: 'other' }, { actor: 'other' }, { role: 'production_reader' }, { deny: 'production.order.edit_sales' }]) {
     const f = await fixture(t, '工费确认中', options)
-    const response = await f.save({ remark: '越权', canEditAcrossWorkflow: true })
+    const response = await f.save({ productionRequirements: '越权', canEditAcrossWorkflow: true })
     assert.ok([403, 404, 409].includes(response.statusCode), response.body)
     assert.ok(!f.queries.some(({ sql }) => sql.startsWith('UPDATE production_orders') || sql === 'COMMIT'))
   }
@@ -114,10 +114,10 @@ test('same person cannot change supplier choices after linked labor exists and f
   assert.ok(failed.queries.some(({ sql }) => sql === 'ROLLBACK'))
 })
 
-test('follower identity can maintain own follower fields at later stages without obtaining business role', async (t) => {
+test('follower identity can maintain own follower fields at later stages without obtaining business-only role', async (t) => {
   const f = await fixture(t, '工费确认中', { role: 'order_follower', deny: 'production.order.edit_sales' })
-  assert.equal((await f.save({ followerRequirements: '新跟单要求' })).statusCode, 200)
-  assert.equal((await f.save({ remark: '不应获得业务权限' })).statusCode, 403)
+  assert.equal((await f.save({ followerRequirements: '新跟单要求', remark: '合同相关备注' })).statusCode, 200)
+  assert.equal((await f.save({ productionRequirements: '不应获得纯业务权限' })).statusCode, 403)
 })
 
 test('changing current follower immediately restores stage restrictions and never reuses legacy assignment', async (t) => {
@@ -130,13 +130,13 @@ test('changing current follower immediately restores stage restrictions and neve
 
 test('administrator save checks locked field stages and cannot mix locked fields into an allowed edit', async (t) => {
   for (const [status, body, expected] of [
-    ['待指派跟单员', { remark: '业务备注' }, 200],
+    ['待指派跟单员', { productionRequirements: '业务要求' }, 200],
     ['待指派跟单员', { followerRequirements: '越阶段' }, 409],
     ['待提交CAD', { followerRequirements: '跟单要求' }, 200],
-    ['待提交CAD', { remark: '越阶段' }, 409],
-    ['待确认供应商', { followerRequirements: '合法跟单要求', remark: '夹带业务修改' }, 409],
-    ['工费确认中', { followerRequirements: '越阶段' }, 409],
-    ['待合同下单', { remark: '越阶段' }, 409],
+    ['待提交CAD', { productionRequirements: '越阶段' }, 409],
+    ['待确认供应商', { followerRequirements: '合法跟单要求', productionRequirements: '夹带业务修改' }, 409],
+    ['工费确认中', { followerRequirements: '进行中跟单修改' }, 200],
+    ['待合同下单', { productionRequirements: '越阶段' }, 409],
     ['已完成', { followerRequirements: '越阶段' }, 409],
   ] as const) {
     const f = await fixture(t, status, { actor: 'admin', role: 'super_admin', owner: 'sales', handler: 'follower' })
@@ -151,7 +151,7 @@ test('administrator save checks locked field stages and cannot mix locked fields
 
 test('administrator uses the displayed supplier stage for another persons same-owner order', async (t) => {
   for (const status of ['待指派跟单员', '待提交CAD', '待确认CAD']) {
-    for (const [body, expected] of [[{ followerRequirements: '供应商确认阶段要求' }, 200], [{ remark: '已过业务编辑阶段' }, 409]] as const) {
+    for (const [body, expected] of [[{ followerRequirements: '供应商确认阶段要求' }, 200], [{ productionRequirements: '已过业务编辑阶段' }, 409]] as const) {
       const f = await fixture(t, status, { actor: 'admin', role: 'super_admin' })
       const response = await f.save(body)
       assert.equal(response.statusCode, expected, `${status}: ${response.body}`)
@@ -172,7 +172,7 @@ test('auxiliary field routes follow the displayed supplier step for an administr
   for (const status of ['待指派跟单员', '待提交CAD', '待确认CAD', '待确认供应商']) {
     for (const [suffix, body, expected] of [
       ['/supplier-draft', { quoterUnionId: null, needLaborConfirmation: true }, 200],
-      ['/assignment-draft', { inline: true, orderQuantity: 1 }, 409],
+      ['/assignment-draft', { inline: true, urgency: '紧急' }, 409],
       ['/handler-assignment', { handlerId: 'next-person' }, 409],
     ] as const) {
       const f = await fixture(t, status, { actor: 'admin', role: 'super_admin' })

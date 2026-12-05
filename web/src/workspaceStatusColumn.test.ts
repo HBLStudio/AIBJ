@@ -56,18 +56,18 @@ test('public and personal production columns always show and freeze status first
 test('production clipboard includes both statuses and preserves ambiguous order links', () => {
   const record = { status: '工费确认中', laborStatus: '老板审核', orderStatus: '已下发' } as ProductionListRecord
   for (const [orderStatus, expected] of [
-    ['未下发', '未下发供应商'],
-    ['已下发', '已下发供应商'],
-    ['已变更', '合同已变更'],
-    ['已撤回', '撤回工费审核'],
+    ['未下发', '待下发'],
+    ['已下发', '已下发'],
+    ['已变更', '变更待下发'],
+    ['已撤回', '待提交变更'],
     [null, '—'], ['', '—'], [' \n ', '—'],
   ]) {
     const current = { ...record, orderStatus }
-    assert.equal(productionCellDisplayValue('status', current), `老板审核工费·${expected}`)
-    assert.equal(productionCellInputValue('status', current), `老板审核工费·${expected}`)
+    assert.equal(productionCellDisplayValue('status', current), `工费终审中·${expected}`)
+    assert.equal(productionCellInputValue('status', current), `工费终审中·${expected}`)
     assert.equal(current.orderStatus, orderStatus)
   }
-  assert.equal(productionCellDisplayValue('status', { ...record, relatedQuoteAmbiguous: true }), '老板审核工费·关联工费记录不唯一')
+  assert.equal(productionCellDisplayValue('status', { ...record, relatedQuoteAmbiguous: true }), '工费终审中·关联工费记录不唯一')
 })
 
 test('a combined status filter edits both parts together and preserves unrelated filters', () => {

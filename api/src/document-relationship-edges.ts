@@ -69,15 +69,15 @@ const edges: Edge[] = [
   },
 ]
 
-export function documentEdgesSql(kind: DocumentKind, direction: DocumentDirection) {
+export function documentEdgesSql(kind: DocumentKind, direction: DocumentDirection, id = '$1::uuid') {
   const upstream = direction === 'upstream'
   const selected = edges.filter((edge) => (upstream ? edge.to : edge.from) === kind)
   if (!selected.length) return 'SELECT NULL::text AS kind, NULL::uuid AS id, NULL::text AS relation WHERE FALSE'
   return selected.map((edge) => {
-    const pivot = !upstream && edge.sourceLookup ? edge.sourceLookup : `${upstream ? edge.target : edge.source} = $1::uuid`
+    const pivot = !upstream && edge.sourceLookup ? edge.sourceLookup.replace('$1::uuid', `(${id})`) : `${upstream ? edge.target : edge.source} = ${id}`
     const other = upstream ? edge.source : edge.target
     const otherKind = upstream ? edge.from : edge.to
     return `SELECT '${otherKind}' AS kind, ${other} AS id, ${edge.relation} AS relation FROM ${edge.fromSql}
-      WHERE ${pivot}${edge.condition ? ` AND (${edge.condition})` : ''}${otherKind === kind ? ` AND ${other} <> $1::uuid` : ''}`
+      WHERE ${pivot}${edge.condition ? ` AND (${edge.condition})` : ''}${otherKind === kind ? ` AND ${other} <> ${id}` : ''}`
   }).join('\nUNION ALL\n')
 }

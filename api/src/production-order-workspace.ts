@@ -206,6 +206,8 @@ export async function registerProductionWorkspaceRoutes(app: FastifyInstance, co
       isAssignedFollower,
       sameOwnerFollower,
       workspaceEditor,
+      voided,
+      complete,
       workflowStatus: productionListStatus(statusInput),
     })
     const actionCapabilities = productionDetailActionCapabilities({ isSuperAdmin, isSalesOwner, isAssignedFollower })
@@ -237,7 +239,7 @@ export async function registerProductionWorkspaceRoutes(app: FastifyInstance, co
       ...fieldPermissions,
       canEditAcrossWorkflow: sameOwnerFollower || workspaceEditor,
       workspaceEditor,
-      canEditMabangOrder: productionMabangNumberEditable({ salesPolicy: actionKeys.has('production.order.edit_sales'), isSuperAdmin: isSuperAdmin || workspaceEditor, isSalesOwner }),
+      canEditMabangOrder: productionMabangNumberEditable({ salesPolicy: actionKeys.has('production.order.edit_sales'), isSuperAdmin: isSuperAdmin || workspaceEditor, isSalesOwner, followerContractEdit: fieldPermissions.canEditFollowerContractFields }),
       cadResult: row.cad_result,
       cadConfirmedAt: row.cad_confirmed_at,
       sampleResult: row.sample_result,

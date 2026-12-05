@@ -1,6 +1,7 @@
 import { hasProductionFollowerRole } from '../../shared/production-following.js'
 import { productionNeedsCadConfirmation } from '../../shared/production-entry.js'
-import { productionActorOwnsBothFields, productionMabangNumberEditable, productionSameOwnerSupplierStep } from '../../shared/production-field-editing.js'
+import { productionActorOwnsBothFields, productionFollowerCanEditDetailField, productionMabangNumberEditable, productionSameOwnerSupplierStep } from '../../shared/production-field-editing.js'
+import { productionIsComplete, productionIsVoid } from '../../shared/production-order-workflow.js'
 import crypto from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
@@ -22,9 +23,11 @@ import { hasProductionOwnerRole } from '../../shared/production-entry.js'
 import { hasPolicyAction } from './permission-policies.js'
 import { getProductionSameOwnerPolicy, productionRecordAccess, productionPolicyReader } from './production-same-owner-access.js'
 import { assertProductionAttachmentsEditable, assertProductionFieldsEditable, productionDetailFieldPermissions } from './production-order-detail.js'
-import { assignmentDetailsSchema, hasAssignmentDetails, type AssignmentDetailsInput } from '../../shared/production-assignment-details.js'
+import { assignmentDetailsSchema, type AssignmentDetailsInput } from '../../shared/production-assignment-details.js'
 import { buildAssignmentDetailsPatch } from './production-assignment-details.js'
 import { cleanProductionWorkspaceUploads, isProductionWorkflowMedia, persistProductionWorkspaceUpload, PRODUCTION_ATTACHMENT_SLOTS, readProductionWorkspaceUploads, type ProductionWorkspaceUpload } from './production-workspace-uploads.js'
+import { diffProductionContractChanges, enqueueProductionContractChangeNotifications } from './contract-change-list.js'
+import { syncProductionContractChangesToLinkedChain } from './production-contract-sync.js'
 
 import { existingAssignmentAttachments, mergeProductionWorkspaceAttachments } from './production-workspace-attachments.js'
 import { assertProductionSyncTargetsReadonly, productionDesignSyncActive, syncProductionDesignSources } from './production-design-sync.js'
@@ -37,7 +40,12 @@ import {
 const MAX_ORDER_IMAGE_COUNT = 10
 const ATTACHMENT_SLOTS = PRODUCTION_ATTACHMENT_SLOTS
 const LIST_ATTACHMENT_REMOVAL_SLOTS = ['cadImages', 'productImages', 'customerLogos', 'dxfFiles', 'finalConfirmationImages'] as const
-const isSalesAttachment = (slot: string) => ['productImages', 'customerLogos', 'dxfFiles'].includes(slot)
+const isSalesOnlyAttachment = (slot: string) => ['customerLogos', 'dxfFiles'].includes(slot)
+const isSharedProductImage = (slot: string) => slot === 'productImages'
+const hasFollowerContractDetailInputs = (input: AssignmentDetailsInput) =>
+  (Object.keys(input) as Array<keyof AssignmentDetailsInput>).some((key) => input[key] !== undefined && productionFollowerCanEditDetailField(key))
+const hasSalesOnlyDetailInputs = (input: AssignmentDetailsInput & { sku?: string; productionRequirements?: string }) =>
+  input.sku !== undefined || input.productionRequirements !== undefined || input.expectedQuantity !== undefined || input.quoteDetails !== undefined
 const attachmentRemovalSchema = z.object({ slot: z.enum(LIST_ATTACHMENT_REMOVAL_SLOTS), fileToken: z.string().trim().min(1).max(500) })
 const payloadSchema = assignmentDetailsSchema.extend({
   ...attachmentMutationShape,
@@ -48,7 +56,7 @@ const payloadSchema = assignmentDetailsSchema.extend({
   removeAttachments: z.array(attachmentRemovalSchema).max(60).optional(),
 })
 
-type Actor = { userId: string | null; unionId: string; actingAsRole?: string | null }
+type Actor = { userId: string | null; unionId: string; name?: string; actingAsRole?: string | null }
 type Slot = (typeof ATTACHMENT_SLOTS)[number]
 type UploadedFile = ProductionWorkspaceUpload
 type AttachmentRemoval = z.infer<typeof attachmentRemovalSchema>
@@ -139,19 +147,25 @@ export async function registerProductionOrderSaveRoute(app: FastifyInstance, con
         return reply.code(400).send({ error: 'production_order_attachment_intent_invalid' })
       }
       if (!Object.keys(parsed.data).length && uploadedFiles.length === 0) return reply.code(400).send({ error: 'production_order_fields_required' })
-      if (!potentialSales && (parsed.data.sku !== undefined || parsed.data.productionRequirements !== undefined || hasAssignmentDetails(parsed.data))) {
+      if (!potentialSales && hasSalesOnlyDetailInputs(parsed.data)) {
         return reply.code(403).send({ error: 'production_order_save_forbidden' })
       }
-      if (!potentialFollow && (parsed.data.followerSku !== undefined || parsed.data.followerRequirements !== undefined || uploadedFiles.some((file) => !isSalesAttachment(file.slot)))) {
+      if (!potentialSales && !potentialFollow && hasFollowerContractDetailInputs(parsed.data)) {
         return reply.code(403).send({ error: 'production_order_save_forbidden' })
       }
-      if (!potentialFollow && parsed.data.removeAttachments?.some((item) => !isSalesAttachment(item.slot))) {
+      if (!potentialFollow && (parsed.data.followerSku !== undefined || parsed.data.followerRequirements !== undefined || uploadedFiles.some((file) => !isSalesOnlyAttachment(file.slot) && !isSharedProductImage(file.slot)))) {
         return reply.code(403).send({ error: 'production_order_save_forbidden' })
       }
-      if (!potentialSales && uploadedFiles.some((file) => isSalesAttachment(file.slot))) {
+      if (!potentialFollow && parsed.data.removeAttachments?.some((item) => !isSalesOnlyAttachment(item.slot) && !isSharedProductImage(item.slot))) {
         return reply.code(403).send({ error: 'production_order_save_forbidden' })
       }
-      if (!potentialSales && parsed.data.removeAttachments?.some((item) => isSalesAttachment(item.slot))) {
+      if (!potentialSales && uploadedFiles.some((file) => isSalesOnlyAttachment(file.slot))) {
+        return reply.code(403).send({ error: 'production_order_save_forbidden' })
+      }
+      if (!potentialSales && parsed.data.removeAttachments?.some((item) => isSalesOnlyAttachment(item.slot))) {
+        return reply.code(403).send({ error: 'production_order_save_forbidden' })
+      }
+      if (!potentialSales && !potentialFollow && (uploadedFiles.some((file) => isSharedProductImage(file.slot)) || parsed.data.removeAttachments?.some((item) => isSharedProductImage(item.slot)))) {
         return reply.code(403).send({ error: 'production_order_save_forbidden' })
       }
       try {
@@ -210,6 +224,8 @@ async function saveProductionWorkspaceRecord(
       create_method: string
       order_type: string | null
       cad_result: string | null
+      sample_result: string | null
+      shipped: string | null
       void_status: string | null
       remake_result: string | null
       handler_union_id: string | null
@@ -220,7 +236,7 @@ async function saveProductionWorkspaceRecord(
       created_at: string | Date
       final_confirmation_from_cad?: boolean
     }>(
-      `SELECT po.id, po.feishu_record_id, po.create_method, po.order_type, po.cad_result, po.void_status, po.remake_result, po.handler_union_id, po.salesperson_union_id, po.workflow_status, po.payload, po.sku, po.created_at, ${productionFinalFromCadSql()} AS final_confirmation_from_cad
+      `SELECT po.id, po.feishu_record_id, po.create_method, po.order_type, po.cad_result, po.sample_result, po.shipped, po.void_status, po.remake_result, po.handler_union_id, po.salesperson_union_id, po.workflow_status, po.payload, po.sku, po.created_at, ${productionFinalFromCadSql()} AS final_confirmation_from_cad
          FROM production_orders po
         WHERE po.id = $1 AND po.deleted_at IS NULL AND po.create_method <> 'excel'
           AND (NOT $2::boolean OR po.payload->>'origin' = 'test')
@@ -281,15 +297,34 @@ async function saveProductionWorkspaceRecord(
       // advanced. Current ownership and field policy still apply; no writes or
       // restoration of the old result occur.
       for (const slot of attachmentSlots) {
-        const allowed = isSalesAttachment(slot)
-          ? input.canSales && (workspaceEditor || roles.has('super_admin') || isSalesOwner)
-          : input.canFollow && (workspaceEditor || roles.has('super_admin') || isAssignedFollower)
+        const salesAllowed = input.canSales && (workspaceEditor || roles.has('super_admin') || isSalesOwner)
+        const followerAllowed = input.canFollow && (workspaceEditor || roles.has('super_admin') || isAssignedFollower)
+        const allowed = isSharedProductImage(slot)
+          ? (salesAllowed || followerAllowed)
+          : isSalesOnlyAttachment(slot)
+            ? salesAllowed
+            : followerAllowed
         if (!allowed) throw Object.assign(new Error('production_order_attachment_locked'), { statusCode: 409 })
       }
       await client.query('COMMIT')
       return
     }
-    if (!workspaceEditor && !mabangOnly && !sameOwnerFollower && (row.void_status === '作废' || row.remake_result === '确认退货')) {
+    const voided = productionIsVoid({ voidStatus: row.void_status, remakeResult: row.remake_result, workflowStatus: row.workflow_status })
+    const complete = productionIsComplete({
+      createMethod: row.create_method,
+      orderType: row.order_type,
+      voidStatus: row.void_status,
+      cadResult: row.cad_result,
+      sampleResult: row.sample_result ?? null,
+      remakeResult: row.remake_result,
+      shipped: row.shipped ?? null,
+      contractExportedAt: null,
+      handlerUnionId: handlerId || null,
+      hasFollowerSku: Boolean(typeof payload.followerSku === 'string' && payload.followerSku.trim()),
+      orderQuantity: null,
+      workflowStatus: row.workflow_status,
+    })
+    if (!workspaceEditor && !mabangOnly && !sameOwnerFollower && (voided || row.void_status === '作废' || row.remake_result === '确认退货')) {
       throw Object.assign(new Error('production_order_action_forbidden'), { statusCode: 409 })
     }
     const fieldPermissions = productionDetailFieldPermissions({
@@ -300,14 +335,17 @@ async function saveProductionWorkspaceRecord(
       isAssignedFollower,
       sameOwnerFollower,
       workspaceEditor,
+      voided,
+      complete,
       workflowStatus,
     })
-    if (input.mabangOrder !== undefined && !productionMabangNumberEditable({ salesPolicy: input.canSales, isSuperAdmin: roles.has('super_admin') || workspaceEditor, isSalesOwner })) {
+    if (input.mabangOrder !== undefined && !productionMabangNumberEditable({ salesPolicy: input.canSales, isSuperAdmin: roles.has('super_admin') || workspaceEditor, isSalesOwner, followerContractEdit: fieldPermissions.canEditFollowerContractFields })) {
       throw Object.assign(new Error('production_order_sales_fields_locked'), { statusCode: 409 })
     }
-    const hasSalesFields = input.sku !== undefined || input.productionRequirements !== undefined || hasAssignmentDetails({ ...input, mabangOrder: undefined })
+    const hasSalesFields = hasSalesOnlyDetailInputs(input)
     const hasFollowerFields = input.followerSku !== undefined || input.followerRequirements !== undefined
-    assertProductionFieldsEditable(fieldPermissions, hasSalesFields, hasFollowerFields)
+    const hasFollowerContractFields = hasFollowerContractDetailInputs({ ...input, mabangOrder: undefined })
+    assertProductionFieldsEditable(fieldPermissions, hasSalesFields, hasFollowerFields, hasFollowerContractFields)
     assertProductionAttachmentsEditable({
       salesPolicy: input.canSales,
       followerPolicy: input.canFollow,
@@ -316,6 +354,8 @@ async function saveProductionWorkspaceRecord(
       isAssignedFollower,
       sameOwnerFollower,
       workspaceEditor,
+      voided,
+      complete,
       workflowStatus,
     }, attachmentSlots)
     const removed = planAttachmentMutation(payload, input, input.removeAttachments ?? [])
@@ -328,7 +368,8 @@ async function saveProductionWorkspaceRecord(
         throw Object.assign(new Error('too_many_production_order_attachments'), { statusCode: 413 })
       }
     }
-    const businessPatch = input.canSales ? await buildAssignmentDetailsPatch(input, payload, new Date(row.created_at), client) : { payload: {}, fields: {} }
+    const allowAssignmentPatch = fieldPermissions.canEditSalesFields || fieldPermissions.canEditFollowerContractFields || input.mabangOrder !== undefined
+    const businessPatch = allowAssignmentPatch ? await buildAssignmentDetailsPatch(input, payload, new Date(row.created_at), client) : { payload: {}, fields: {} }
     const uploadedMeta: Record<Slot, Array<Record<string, unknown>>> = { cadImages: [], sampleImages: [], moldImages: [], productImages: [], customerLogos: [], dxfFiles: [], finalConfirmationImages: [] }
     for (const file of input.uploadedFiles) {
       const assetId = crypto.randomUUID()
@@ -372,15 +413,48 @@ async function saveProductionWorkspaceRecord(
       values.push('已完成')
       assignments.push(`workflow_status = $${values.length}`)
     }
+    const changeList = diffProductionContractChanges(
+      { orderType: row.order_type, payload: removed.beforePayload },
+      { orderType: row.order_type, payload: nextPayload },
+    )
+    const auditId = input.attachmentMutationId ?? crypto.randomUUID()
     await client.query(`UPDATE production_orders SET ${assignments.join(', ')} WHERE id = $1`, values)
     await client.query(
       `INSERT INTO audit_logs (actor_id, acting_as_role, action, entity_type, entity_id, before_value, after_value, source, id)
-       VALUES ($1, $2, 'production_order.fields.save', 'production_order', $3, $4, $5, 'web', COALESCE($6::uuid, gen_random_uuid()))`,
+       VALUES ($1, $2, 'production_order.fields.save', 'production_order', $3, $4, $5, 'web', $6::uuid)`,
       [session.userId, session.actingAsRole ?? null, orderId, { ...removed.beforePayload, sku: row.sku },
-        { ...nextPayload, sku: input.sku ?? row.sku, ...(beadCompleted ? { workflowStatus: '已完成' } : {}), ...(input.mutation ? { _attachmentMutation: input.mutation } : {}) },
-        input.attachmentMutationId ?? null],
+        { ...nextPayload, sku: input.sku ?? row.sku, ...(beadCompleted ? { workflowStatus: '已完成' } : {}), ...(input.mutation ? { _attachmentMutation: input.mutation } : {}), ...(changeList.length ? { _changeList: changeList } : {}) },
+        auditId],
     )
     await enqueueProductionUpdate(client, orderId, row.feishu_record_id, feishuFields)
+    if (changeList.length > 0 && (workflowStatus !== '待指派跟单员' || Boolean(row.feishu_record_id))) {
+      const linkedSync = await syncProductionContractChangesToLinkedChain(client, config, {
+        orderId,
+        feishuRecordId: row.feishu_record_id,
+        orderType: row.order_type,
+        beforePayload: removed.beforePayload,
+        afterPayload: nextPayload,
+        changes: changeList,
+      })
+      if (workflowStatus !== '待指派跟单员' || Boolean(linkedSync.linkedQuoteId)) {
+        await enqueueProductionContractChangeNotifications(client, config, {
+          orderId,
+          changes: changeList,
+          operatorUnionId: session.unionId,
+          operatorName: session.name,
+          eventKey: auditId,
+          salespersonUnionId: row.salesperson_union_id,
+          followerUnionId: handlerId || null,
+          quoterUnionId: linkedSync.quoterUnionId,
+          beforePurchaserUnionId: linkedSync.beforePurchaserUnionId,
+          afterPurchaserUnionId: linkedSync.afterPurchaserUnionId,
+          beforeSupplierName: linkedSync.beforeSupplierName,
+          afterSupplierName: linkedSync.afterSupplierName,
+          beforeContractStatus: linkedSync.beforeContractStatus,
+          afterContractStatus: linkedSync.afterContractStatus,
+        })
+      }
+    }
     commitStarted = true
     await client.query('COMMIT')
   } catch (error) {
