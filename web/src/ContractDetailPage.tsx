@@ -58,22 +58,28 @@ function contractDraft(detail: LaborDetail): Record<string, string> {
 }
 
 export function ContractDetailPage({
+  recordId,
+  embedded = false,
   onRecordIdChange,
   onSystemIdChange,
   onBitableRecordChange,
   onSkuChange,
+  onDirtyChange,
 }: {
+  recordId?: string
+  embedded?: boolean
   onRecordIdChange?: (recordId: string | null) => void
   onSystemIdChange?: (systemId: string | null) => void
   onBitableRecordChange?: (record: BitableRecordReference | null) => void
   onSkuChange?: (sku: string | null) => void
+  onDirtyChange?: (dirty: boolean) => void
 }) {
   const location = useLocation()
   const navigate = useNavigate()
   const notify = useOperationNotify()
   const notifyRef = useRef(notify)
   notifyRef.current = notify
-  const contractId = getContractDetailId(location.pathname)
+  const contractId = recordId ?? getContractDetailId(location.pathname)
   const [detail, setDetail] = useState<LaborDetail | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
@@ -95,12 +101,20 @@ export function ContractDetailPage({
   const dirty = canSaveFields && Object.keys(changes).length > 0
   const dirtyRef = useRef(dirty)
   dirtyRef.current = dirty
-  const leaveWarning = useUnsavedChangesWarning(dirty && !saving)
+  const contractDirty = dirty && !saving
+  useEffect(() => { onDirtyChange?.(contractDirty) }, [contractDirty, onDirtyChange])
+  const leaveWarning = useUnsavedChangesWarning(contractDirty)
   useFocusFirstError(error)
 
   useEffect(() => {
     if (loadedContractId.current === contractId && dirtyRef.current) return
     if (!contractId) {
+      if (embedded) {
+        setError(DETAIL_UNAVAILABLE_MESSAGE)
+        setDetail(null)
+        setLoading(false)
+        return
+      }
       notifyRef.current('info', DETAIL_UNAVAILABLE_MESSAGE)
       navigate(workspaceListReturnPath(location.state, '/supplier-contracts'), { replace: true })
       return
@@ -136,7 +150,7 @@ export function ContractDetailPage({
         onSystemIdChange?.(record.businessId?.trim() || record.id?.trim() || null)
         const feishuRecordId = record.feishuRecordId?.trim() ?? ''
         onBitableRecordChange?.(feishuRecordId ? { id: feishuRecordId, url: record.bitableRecordUrl?.trim() || null } : null)
-        if (shouldCanonicalizeDetailId(contractId, record.businessId ?? record.feishuRecordId)) {
+        if (!embedded && shouldCanonicalizeDetailId(contractId, record.businessId ?? record.feishuRecordId)) {
           navigate(contractDetailPath((record.businessId ?? record.feishuRecordId)!), { replace: true, state: location.state })
           return
         }
@@ -146,6 +160,11 @@ export function ContractDetailPage({
       .catch((reason) => {
         if (cancelled) return
         if (isDetailUnavailableError(reason)) {
+          if (embedded) {
+            setError(DETAIL_UNAVAILABLE_MESSAGE)
+            setDetail(null)
+            return
+          }
           leavePage = true
           notifyRef.current('info', DETAIL_UNAVAILABLE_MESSAGE)
           navigate(workspaceListReturnPath(location.state, '/supplier-contracts'), { replace: true })
@@ -165,10 +184,10 @@ export function ContractDetailPage({
       onBitableRecordChange?.(null)
       onSkuChange?.(null)
     }
-  }, [contractId, location.state, navigate, onBitableRecordChange, onRecordIdChange, onSkuChange, onSystemIdChange, reloadTick, rosterRevision])
+  }, [contractId, embedded, location.state, navigate, onBitableRecordChange, onRecordIdChange, onSkuChange, onSystemIdChange, reloadTick, rosterRevision])
 
   useResolveFeishuRecordId({
-    enabled: Boolean(contractId && looksLikeLocalUuid(contractId) && detail && !detail.businessId && !detail.feishuRecordId),
+    enabled: Boolean(!embedded && contractId && looksLikeLocalUuid(contractId) && detail && !detail.businessId && !detail.feishuRecordId),
     routeId: contractId,
     fetcher: async (id) => { const record = await requestJson<LaborDetail>(`/api/supplier-contracts/${encodeURIComponent(id)}`); return detailPublicRecordId(record.businessId, record.feishuRecordId) },
     onResolved: (id) => navigate(contractDetailPath(id), { replace: true, state: location.state }),

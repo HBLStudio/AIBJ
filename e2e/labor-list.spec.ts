@@ -516,7 +516,7 @@ test('shows full labor list headers and keeps the toolbar flush with the table',
   await page.goto('/labor-fee')
   await expect(page.getByText('SKU-PROCESSING')).toBeVisible()
   await expect(page.getByPlaceholder('搜索记录 ID、SKU、供应商、生产要求、款式或材质；多个关键词用空格分隔')).toBeVisible()
-  await expect(page.getByRole('button', { name: '重置筛选' })).toBeVisible()
+  await expect(page.getByRole('button', { name: '重置筛选' })).toHaveCount(0)
 
   for (const name of ['材质·款式', '工费类型', '状态', '最终价格', '采购成本', '业务报给客户的版费', '最终版费', '更新时间', '关联报价']) {
     const header = page.locator('th[data-workspace-column]').filter({ hasText: name }).first()
@@ -1049,7 +1049,7 @@ test('resets labor search and column filters from the toolbar', async ({ page })
   await search.fill('SKU-1')
   await expect.poll(() => listUrls.some((url) => new URL(url).searchParams.get('query') === 'SKU-1')).toBe(true)
   const afterQueryCount = listUrls.length
-  await page.getByRole('button', { name: '重置筛选' }).click()
+  await page.getByRole('button', { name: '清空搜索', exact: true }).click()
   await expect(search).toHaveValue('')
   await expect.poll(() => listUrls.length).toBeGreaterThan(afterQueryCount)
   const last = new URL(listUrls[listUrls.length - 1]!)

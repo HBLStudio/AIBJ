@@ -25,6 +25,7 @@ import { isMobileViewport } from './mobileViewport'
 import { sessionRecovery } from './sessionRecovery'
 import { canViewTestRecords } from '../../shared/test-records'
 import { QuoteCadUploadPermission } from './quoteCadUploadPermission'
+import { DocumentDetailAccessContext } from './documentDetailAccessContext'
 import { FollowerWpsHelperGate } from './FollowerWpsHelperGate'
 import { isScopedWorkspaceRole, normalizePersonnelWorkspaceScopes, workspaceScopeAllowsRole, type PersonnelWorkspaceScopes } from '../../shared/workspace-scopes'
 
@@ -296,6 +297,7 @@ function App() {
     setCurrentUser(payload.user)
     setPreviewUser(payload.user.actingRoleCode ? rolePreviewUser(payload.user, payload.user.actingRoleCode) : null)
   }, [])
+  const detailAccess = useMemo(() => ({ currentUser, previewUser, workspaceViewKey }), [currentUser, previewUser, workspaceViewKey])
 
   if (auth === 'loading') return <LoginChecking />
   if (auth === 'unauthenticated') return <FeishuLogin error={authError} signedOut={new URLSearchParams(location.search).get('signedOut') === '1'} onRetry={() => setAuthCheckKey((value) => value + 1)} />
@@ -339,6 +341,7 @@ function App() {
   )
 
   return requireReady(
+    <DocumentDetailAccessContext.Provider value={detailAccess}>
     <QuoteCadUploadPermission.Provider value={canUploadQuoteCad}>
     <AppShell fillViewport={fillViewport} detailPage={isDetailPage} header={header}>
       <VersionUpdateBanner />
@@ -346,6 +349,7 @@ function App() {
       {workspace ? <div key={location.pathname} className={fillViewport ? 'flex h-full min-h-0 flex-1 flex-col overflow-hidden' : 'ui-page'}><AsyncLoadBoundary><Suspense fallback={<WorkspaceLoading />}>{activeWorkspace === 'quotation' && (getQuoteDetailId(location.pathname) ? <QuoteDetailPage key={workspaceViewKey} onRecordIdChange={handleQuoteRecordIdChange} onSystemIdChange={setCurrentSystemId} onBitableRecordChange={handleBitableRecordChange} onLegacyQuoteChange={setCurrentLegacyQuote} onUrgentChange={setCurrentLaborUrgent} canConfigureReferenceTables={!previewUser && (currentUser?.roles.some((role) => role.code === 'super_admin') ?? false)} workflowRoles={actingRoles} workflowEnabled={!previewUser || Boolean(previewUser.previewRoleCode)} canEditDescription={hasActingRole('super_admin', 'sales', 'quoter')} /> : mobileBusinessList ? <MobileBusinessList workspace="quotation" canViewTestRecords={canUseTestScope} key={workspaceViewKey} canCreateQuote={hasActingRole('sales')} /> : <QuotationWorkspace key={workspaceViewKey} canViewTestRecords={canUseTestScope} canCreateQuote={hasActingRole('sales')} canSubmitReview={hasActingRole('sales', 'super_admin')} canReviewQuotes={hasActingRole('quoter', 'super_admin')} canCreateProductionOrder={hasActingRole('sales', 'super_admin')} grayEnabled={true} />)}{activeWorkspace === 'labor' && (getLaborDetailId(location.pathname) ? <LaborDetailPage key={workspaceViewKey} onRecordIdChange={handleRecordIdChange} onSystemIdChange={setCurrentSystemId} onBitableRecordChange={handleBitableRecordChange} onLocalLaborIdChange={setCurrentLaborLocalId} onLegacyLaborChange={setCurrentLegacyLabor} onSkuChange={setCurrentSku} onRelatedQuoteChange={setCurrentRelatedQuoteId} onRelatedQuoteLinkChange={(canLink, open) => { relatedQuoteLinkRef.current = canLink && open ? open : null; setCanLinkRelatedQuote(canLink) }} canEdit={hasActingRole('super_admin', 'quoter', 'design_dev', 'boss')} roleCodes={actingRoles} currentUnionId={actingUnionId} /> : mobileBusinessList ? <MobileBusinessList workspace="labor" canViewTestRecords={canUseTestScope} /> : <LaborWorkspace key={workspaceViewKey} canViewTestRecords={canUseTestScope} roleCodes={actingRoles} currentUnionId={actingUnionId} grayEnabled={true} />)}{activeWorkspace === 'contract' && (getContractDetailId(location.pathname) ? <ContractDetailPage key={workspaceViewKey} onRecordIdChange={handleRecordIdChange} onSystemIdChange={setCurrentSystemId} onBitableRecordChange={handleBitableRecordChange} onSkuChange={setCurrentSku} /> : mobileBusinessList ? <MobileBusinessList workspace="contract" canViewTestRecords={canUseTestScope} /> : <ContractWorkspace key={workspaceViewKey} canViewTestRecords={canUseTestScope} canViewUnassignedPurchaser={hasActingRole('super_admin')} />)}{activeWorkspace === 'production' && (getProductionDetailId(location.pathname) ? <ProductionDetailPage key={workspaceViewKey} onRecordIdChange={handleProductionRecordIdChange} canEditFields={hasActingRole('workspace_editor')} canSalesAct={hasActingRole('sales', 'super_admin', 'design_dev', 'quoter')} canFollowAct={hasActingRole('order_follower', 'design_dev', 'super_admin')} canComment={hasActingRole('sales', 'super_admin', 'order_follower', 'design_dev', 'quoter')} /> : <ProductionWorkspace key={workspaceViewKey} canViewTestRecords={canUseTestScope} roleCodes={actingRoles} currentUnionId={actingUnionId} canCreateManual={hasActingRole('sales', 'super_admin', 'design_dev', 'quoter')} />)}{activeWorkspace === 'data' && <DataWorkspace key={workspaceViewKey} />}{activeWorkspace === 'operations' && <OperationsWorkspace key={workspaceViewKey} />}{activeWorkspace === 'overview' && <BusinessOverviewWorkspace key={workspaceViewKey} />}{activeWorkspace === 'workflow' && <WorkflowWorkspace />}{activeWorkspace === 'settings' && <OperationSettingsPage />}</Suspense></AsyncLoadBoundary></div> : <AccessDeniedPage userName={currentUser?.name ?? ''} previewing={Boolean(previewUser)} onAccessGranted={refreshCurrentUser} />}
     </AppShell>
     </QuoteCadUploadPermission.Provider>
+    </DocumentDetailAccessContext.Provider>
   )
 }
 

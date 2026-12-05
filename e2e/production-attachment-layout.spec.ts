@@ -179,10 +179,10 @@ test('production controls align and single, multiple, failed and workflow images
     await expect(preview.locator('img')).toHaveCSS('object-fit', 'contain')
   }
   const search = page.getByRole('textbox', { name: '搜索' }).locator('..')
-  const reset = page.getByRole('button', { name: '重置筛选' })
+  const fields = page.getByRole('button', { name: '字段配置', exact: true })
   expect((await search.boundingBox())!.height).toBe(36)
-  expect((await reset.boundingBox())!.height).toBe(36)
-  expect((await search.boundingBox())!.y).toBe((await reset.boundingBox())!.y)
+  expect((await fields.boundingBox())!.height).toBe(36)
+  expect((await search.boundingBox())!.y).toBe((await fields.boundingBox())!.y)
   await expect(cell(page, 'image', 2).getByRole('img', { name: '无法预览 产品图1.svg' })).toBeVisible()
   await expect(cell(page, 'image', 2).getByRole('link', { name: '下载 产品图1.svg' })).toBeVisible()
   await page.screenshot({ path: testInfo.outputPath('production-workbench-aligned.png'), fullPage: true })

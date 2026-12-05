@@ -1,21 +1,15 @@
 import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
-import { ArrowLeft, Focus, Maximize, Minus, Plus } from 'lucide-react'
+import { ArrowLeft, Crosshair, Eye, Focus, Maximize, Minus, Plus } from 'lucide-react'
 import {
-  documentKindLabels, documentRelationshipLabels, type DocumentKind, type DocumentNode, type DocumentRelationshipGraph,
+  documentKindLabels, documentKinds, documentRelationshipLabels, type DocumentNode, type DocumentRelationshipGraph,
 } from '../../shared/document-relationships'
-import { AppRecordLink } from './AppRecordLink'
 import { requestJson } from './apiClient'
+import { DocumentDetailModal } from './DocumentDetailModal'
+import { documentKindVisuals } from './documentKindStyles'
 import { documentKey, layoutDocumentRelationships, relationshipCard, type RelationshipCard } from './documentRelationshipLayout'
 import { UiButton } from './UiButton'
 
-const detailPaths: Record<DocumentKind, string> = {
-  quotation: '/quotes', production: '/production-orders', labor: '/labor-fee', contract: '/supplier-contracts',
-}
-const tones: Record<DocumentKind, string> = {
-  quotation: 'bg-indigo-50 text-indigo-800', production: 'bg-emerald-50 text-emerald-800',
-  labor: 'bg-amber-50 text-amber-900', contract: 'bg-sky-50 text-sky-800',
-}
 const nodeLabel = (node: DocumentNode) => node.businessId || documentKindLabels[node.kind]
 
 export function DocumentRelationshipTree({ record }: { record: DocumentNode }) {
@@ -27,6 +21,7 @@ function DocumentRelationshipView({ record }: { record: DocumentNode }) {
   const [failed, setFailed] = useState(false)
   const [attempt, setAttempt] = useState(0)
   const [path, setPath] = useState<DocumentNode[]>([])
+  const [detailNode, setDetailNode] = useState<DocumentNode | null>(null)
   const tree = useRef<HTMLDivElement>(null)
   const active = path.at(-1) ?? result?.root ?? record
   const layout = useMemo(() => result ? layoutDocumentRelationships(result, active) : null, [result, active])
@@ -39,36 +34,110 @@ function DocumentRelationshipView({ record }: { record: DocumentNode }) {
     return () => controller.abort()
   }, [kind, id, attempt])
 
-  return <div ref={tree} tabIndex={-1} role="region" className="min-w-0 rounded-card border border-border bg-surface outline-none" aria-label="单据关系图">
-    {layout ? <RelationshipCanvas key={documentKey(active)} graph={layout} onBack={path.length > 0 ? () => {
-      tree.current?.focus({ preventScroll: true })
-      setPath((current) => current.slice(0, -1))
-    } : undefined} renderCard={(card) => <DocumentCard key={documentKey(card.node)} card={card} onCenter={(node) => {
-      tree.current?.focus({ preventScroll: true })
-      setPath((current) => [...current, node])
-    }} />} /> : <div className="flex min-h-40 flex-wrap items-center justify-center gap-3 p-4 text-sm text-muted" role="status">
-      {failed ? <>关联单据暂时无法读取。<UiButton size="sm" variant="warning" onClick={() => { setFailed(false); setAttempt((value) => value + 1) }}>重新读取</UiButton></> : '正在读取关联单据…'}
-    </div>}
-  </div>
+  const openDetail = useCallback((node: DocumentNode) => {
+    setDetailNode(node)
+  }, [])
+
+  return <>
+    <div ref={tree} tabIndex={-1} role="region" className="min-w-0 rounded-card border border-border bg-surface outline-none" aria-label="单据关系图">
+      {layout ? <RelationshipCanvas key={documentKey(active)} graph={layout} onBack={path.length > 0 ? () => {
+        tree.current?.focus({ preventScroll: true })
+        setPath((current) => current.slice(0, -1))
+      } : undefined} renderCard={(card) => <DocumentCard key={documentKey(card.node)} card={card} onCenter={(node) => {
+        tree.current?.focus({ preventScroll: true })
+        setPath((current) => [...current, node])
+      }} onOpenDetail={openDetail} />} /> : <div className="flex min-h-40 flex-wrap items-center justify-center gap-3 p-4 text-sm text-muted" role="status">
+        {failed ? <>关联单据暂时无法读取。<UiButton size="sm" variant="warning" onClick={() => { setFailed(false); setAttempt((value) => value + 1) }}>重新读取</UiButton></> : '正在读取关联单据…'}
+      </div>}
+    </div>
+    {detailNode && (
+      <DocumentDetailModal
+        record={detailNode}
+        onClose={() => setDetailNode(null)}
+        onSwitchRecord={(next) => setDetailNode(next)}
+        onMutated={() => setAttempt((value) => value + 1)}
+      />
+    )}
+  </>
 }
 
-function DocumentCard({ card: { node, level, x, y }, onCenter }: { card: RelationshipCard; onCenter: (node: DocumentNode) => void }) {
+function DocumentCard({
+  card: { node, level, x, y },
+  onCenter,
+  onOpenDetail,
+}: {
+  card: RelationshipCard
+  onCenter: (node: DocumentNode) => void
+  onOpenDetail: (node: DocumentNode) => void
+}) {
   const center = level === 0
   const label = nodeLabel(node)
   const businessId = node.businessId || '编号未登记'
-  return <article data-relationship-node={documentKey(node)} data-relationship-level={level} aria-label={`${documentKindLabels[node.kind]} ${businessId}`}
-    className={`absolute flex flex-col justify-between rounded-card border bg-surface px-3 py-2 text-sm shadow-card ${center ? 'border-brand ring-2 ring-brand/20' : 'border-border-strong'}`}
-    style={{ left: x, top: y, ...relationshipCard }}>
-    <div className="flex items-center justify-between gap-1">
-      <span className={`rounded px-1.5 py-0.5 text-xs font-medium ${tones[node.kind]}`}>{documentKindLabels[node.kind]}</span>
-      {center && <span className="text-xs font-semibold text-brand">关系中心</span>}
+  const sku = node.sku?.trim() || ''
+  const visual = documentKindVisuals[node.kind]
+  const KindIcon = visual.icon
+
+  return <article
+    data-relationship-node={documentKey(node)}
+    data-relationship-kind={node.kind}
+    data-relationship-level={level}
+    data-relationship-center={center ? 'true' : undefined}
+    aria-label={`${documentKindLabels[node.kind]} ${businessId}${sku ? ` SKU ${sku}` : ''}`}
+    className={`absolute box-border flex flex-col overflow-hidden rounded-card text-sm transition-shadow ${center ? `${visual.centerCard} z-[2]` : `${visual.card} z-[1] shadow-card`}`}
+    style={{ left: x, top: y, ...relationshipCard }}
+  >
+    <div className={`flex h-7 shrink-0 items-center justify-between gap-1.5 px-2.5 text-xs font-semibold ${center ? visual.centerHeader : visual.header}`}>
+      <span className="inline-flex min-w-0 items-center gap-1 truncate">
+        <KindIcon size={13} aria-hidden="true" className="shrink-0" />
+        <span className="truncate">{documentKindLabels[node.kind]}</span>
+      </span>
+      {center && (
+        <span className={`inline-flex shrink-0 items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] font-bold leading-none shadow-xs ${visual.centerTag}`}>
+          <Crosshair size={10} aria-hidden="true" />
+          当前中心
+        </span>
+      )}
     </div>
-    {center ? <span title={businessId} className="truncate font-semibold text-ink">{businessId}</span>
-      : <button type="button" title={`以${label}为中心`} aria-label={`以${label}为中心`} onClick={() => onCenter(node)}
-        className="w-fit max-w-full truncate rounded text-left font-semibold text-ink hover:text-brand hover:underline focus-visible:outline-2">{businessId}</button>}
-    <div className="flex min-h-7 items-center justify-between gap-1 border-t border-border pt-1 text-xs font-medium">
-      <AppRecordLink to={`${detailPaths[node.kind]}/${encodeURIComponent(node.kind === 'production' ? node.id : node.businessId || node.id)}`}
-        className="rounded py-0.5 text-brand underline underline-offset-2" title={`${label}详情`}>详情</AppRecordLink>
+    <div className="flex min-h-0 flex-1 flex-col justify-center gap-1 px-2.5 py-1.5">
+      {center ? (
+        <span title={businessId} className="truncate text-[13px] font-bold leading-tight text-ink">{businessId}</span>
+      ) : (
+        <button
+          type="button"
+          title={`以${label}为中心`}
+          aria-label={`以${label}为中心`}
+          onClick={() => onCenter(node)}
+          className="w-fit max-w-full truncate rounded text-left text-[13px] font-bold leading-tight text-ink hover:text-brand hover:underline focus-visible:outline-2 focus-visible:outline-brand"
+        >
+          {businessId}
+        </button>
+      )}
+      <div className="flex min-w-0 items-center gap-1 text-xs leading-tight" title={sku ? `SKU: ${sku}` : '未填写 SKU'}>
+        <span className="shrink-0 rounded bg-black/[0.06] px-1 py-0.5 text-[10px] font-semibold leading-none tracking-wide text-muted">SKU</span>
+        <span data-relationship-sku className={`min-w-0 flex-1 truncate ${sku ? 'font-medium text-text' : 'text-muted/70'}`}>{sku || '—'}</span>
+      </div>
+    </div>
+    <div className="flex h-8 shrink-0 items-center justify-between gap-1 border-t border-black/[0.07] bg-white/75 px-2 text-xs font-medium">
+      <button
+        type="button"
+        onClick={() => onOpenDetail(node)}
+        title={`查看${label}详情`}
+        className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-brand ${visual.actionButton}`}
+      >
+        <Eye size={13} aria-hidden="true" />
+        详情
+      </button>
+      {!center && (
+        <button
+          type="button"
+          onClick={() => onCenter(node)}
+          title={`切换 ${label} 为关系中心`}
+          className="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[11px] text-muted transition-colors hover:bg-black/[0.05] hover:text-ink focus-visible:outline-2 focus-visible:outline-brand"
+        >
+          <Crosshair size={11} aria-hidden="true" />
+          设为中心
+        </button>
+      )}
     </div>
   </article>
 }
@@ -184,7 +253,7 @@ function RelationshipCanvas({ graph, onBack, renderCard }: {
   return <>
     <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-border px-3 py-2">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-medium text-muted">
-        <span>上游来源</span><span aria-hidden="true" className="text-brand">→</span><span>当前单据</span><span aria-hidden="true" className="text-brand">→</span><span>下游去向</span>
+        <span>上游来源</span><span aria-hidden="true" className="text-brand">→</span><span>当前中心</span><span aria-hidden="true" className="text-brand">→</span><span>下游去向</span>
       </div>
       <div className="flex flex-wrap items-center gap-1" role="group" aria-label="画布工具">
         {onBack && <UiButton size="sm" icon={ArrowLeft} onClick={onBack}>返回上一单据</UiButton>}
@@ -205,10 +274,24 @@ function RelationshipCanvas({ graph, onBack, renderCard }: {
         </div>
       </div>
     </div>
-    <div className="flex min-h-9 flex-wrap items-center gap-x-3 gap-y-1 border-t border-border px-3 py-1.5 text-xs text-muted" aria-live="polite">
-      <span>已显示 {graph.cards.length} 张单据 · {graph.edges.length} 条关系</span>
-      {graph.edges.some(({ outside }) => outside) && <span>虚线表示跨层或回连</span>}
-      {!graph.edges.length && <span>暂无可查看的关联单据</span>}
+    <div className="flex min-h-9 flex-wrap items-center justify-between gap-x-3 gap-y-1.5 border-t border-border px-3 py-1.5 text-xs text-muted" aria-live="polite">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <span>已显示 {graph.cards.length} 张单据 · {graph.edges.length} 条关系</span>
+        {graph.edges.some(({ outside }) => outside) && <span>虚线表示跨层或回连</span>}
+        {!graph.edges.length && <span>暂无可查看的关联单据</span>}
+      </div>
+      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1" aria-label="单据类型图例">
+        {documentKinds.map((kind) => (
+          <span key={kind} className="inline-flex items-center gap-1 text-[11px] font-medium text-text">
+            <span aria-hidden="true" className={`size-2.5 rounded-full ${documentKindVisuals[kind].dot}`} />
+            {documentKindLabels[kind]}
+          </span>
+        ))}
+        <span className="inline-flex items-center gap-1 text-[11px] font-medium text-text">
+          <span aria-hidden="true" className="h-2.5 w-4 rounded-sm border-2 border-brand bg-brand/15" />
+          当前中心
+        </span>
+      </div>
     </div>
   </>
 }

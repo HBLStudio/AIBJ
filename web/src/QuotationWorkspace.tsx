@@ -144,7 +144,7 @@ export function QuotationWorkspace({ canViewTestRecords = false, canCreateQuote 
     setBatchSyncCandidatesOpen, batchSyncSourceRecordId, setBatchSyncSourceRecordId, batchSyncSourceType, setBatchSyncSourceType, batchSyncPreviewing,
     batchMutationBusy, productionOrderQuote, setProductionOrderQuote,
     batchProductionOrderPreview, setBatchProductionOrderPreview, confirmation, setConfirmation, confirmationBusy, setConfirmationBusy,
-    openBatchSubmitReview, submitBatchReview, runBatchUrgent, openBatchQuoteReview, submitBatchQuoteReview,
+    openQuoteSubmitReview, submitBatchReview, runQuoteUrgent, openBatchQuoteReview, submitBatchQuoteReview,
     openBatchSync, submitBatchSync, closeBatchSync, copyQuote, deleteQuote, openProductionOrder,
     createProductionOrder, openBatchProductionOrder, batchProductionOrder, runQuoteExport, batchCopy, batchDelete,
   } = actions
@@ -283,7 +283,7 @@ export function QuotationWorkspace({ canViewTestRecords = false, canCreateQuote 
       />
     <section className={listLayout.section}>
       <div className="shrink-0">
-      <WorkspaceToolbar placeholder="搜索单据编号、原报价单号、SKU、客户名称、产品描述、款式、材质或人员；多个关键词用空格分隔" query={query} onQueryChange={setQuery} searchScope={searchScope} searchScopeOptions={workspaceSearchScopeOptions('quotation')} onSearchScopeChange={setSearchScope} status={status} onStatusChange={setStatus} onReset={() => { setQuery(''); setSearchScope('all'); setStatus('all'); setColumnFilters([]); setFilterLogic('and'); setSorts([]) }} action={<QuoteListControls compact columnOrder={columnOrder.filter((id) => availableColumnIds.includes(id))} visibleColumnIds={visibleColumnIds.filter((id) => availableColumnIds.includes(id))} onToggleColumn={toggleColumn} onReorderColumns={reorderColumns} onResetColumns={resetColumns} />}
+      <WorkspaceToolbar placeholder="搜索单据编号、原报价单号、SKU、客户名称、产品描述、款式、材质或人员；多个关键词用空格分隔" query={query} onQueryChange={setQuery} searchScope={searchScope} searchScopeOptions={workspaceSearchScopeOptions('quotation')} onSearchScopeChange={setSearchScope} action={<QuoteListControls compact columnOrder={columnOrder.filter((id) => availableColumnIds.includes(id))} visibleColumnIds={visibleColumnIds.filter((id) => availableColumnIds.includes(id))} onToggleColumn={toggleColumn} onReorderColumns={reorderColumns} onResetColumns={resetColumns} />}
         leading={<WorkspaceFilterSortControl
           fields={quoteFilterFields}
           filters={columnFilters}
@@ -305,8 +305,8 @@ export function QuotationWorkspace({ canViewTestRecords = false, canCreateQuote 
       <WorkspaceBatchBar label="批量报价操作" end={canCreateQuote ? <UiButton variant="primary" icon={Plus} className="shrink-0 self-end md:self-auto" onClick={() => setNewQuoteOpen(true)}>新建报价</UiButton> : undefined}>
           <UiButton disabled={!canExportQuotes} title={exportTooMany ? `一次最多导出 ${MAX_QUOTE_EXPORT_RECORDS} 条报价` : selectedQuoteIds.size ? '导出 Excel' : '请先选择报价记录'} icon={FileOutput} onClick={() => runQuoteExport()}>导出Excel</UiButton>
           {canCreateProductionOrder && <UiButton disabled={!selectedQuoteIds.size || batchMutationBusy} title={!selectedQuoteIds.size ? "请先选择报价已通过的记录" : batchMutationBusy ? "正在检查所选报价，请稍候" : "对符合条件的已选报价转为生产单"} icon={Send} onClick={() => void openBatchProductionOrder()}>批量转生产单</UiButton>}
-          {canSubmitReview && <UiSplitButton disabled={!selectedQuoteIds.size || batchSubmitPreviewing} icon={Send} label={batchSubmitPreviewing ? '正在检查...' : '提交审核'} menuAriaLabel="加急提交" items={[{ label: '加急提交', disabled: (urgentQuota?.remaining ?? 1) <= 0, onSelect: () => void openBatchSubmitReview(true) }]} onClick={() => void openBatchSubmitReview()} />}
-          {canSubmitReview && <UiButton disabled={!selectedQuoteIds.size || batchSubmitPreviewing || (urgentQuota?.remaining ?? 1) <= 0} title={(urgentQuota?.remaining ?? 1) <= 0 ? `今日加急次数已用完${urgentQuota ? `（${urgentQuota.limit} 次）` : ''}` : selectedQuoteIds.size ? '批量加急' : '请先选择报价记录'} icon={Zap} onClick={() => void runBatchUrgent()}>加急</UiButton>}
+          {canSubmitReview && <UiSplitButton disabled={!selectedQuoteIds.size || batchSubmitPreviewing} icon={Send} label={batchSubmitPreviewing ? '正在检查...' : '提交审核'} menuAriaLabel="加急提交" items={[{ label: '加急提交', disabled: (urgentQuota?.remaining ?? 1) <= 0, onSelect: () => void openQuoteSubmitReview(true) }]} onClick={() => void openQuoteSubmitReview()} />}
+          {canSubmitReview && <UiButton disabled={!selectedQuoteIds.size || batchSubmitPreviewing || (urgentQuota?.remaining ?? 1) <= 0} title={(urgentQuota?.remaining ?? 1) <= 0 ? `今日加急次数已用完${urgentQuota ? `（${urgentQuota.limit} 次）` : ''}` : selectedQuoteIds.size ? '批量加急' : '请先选择报价记录'} icon={Zap} onClick={() => void runQuoteUrgent()}>加急</UiButton>}
           {canReviewQuotes && <UiButton disabled={!selectedQuoteIds.size || batchSubmitPreviewing} title={selectedQuoteIds.size ? '批量审核报价' : '请先选择报价记录'} icon={Check} onClick={() => void openBatchQuoteReview()}>{batchSubmitPreviewing ? '正在检查...' : '批量审核'}</UiButton>}
           {canReviewQuotes && <UiButton disabled={!selectedQuoteIds.size || batchSyncPreviewing} title={selectedQuoteIds.size ? '批量复用报价明细' : '请先选择报价记录'} icon={ArrowLeftRight} onClick={() => void openBatchSync()}>{batchSyncPreviewing ? '正在检查...' : '复用报价明细'}</UiButton>}
           {canCreateQuote && <><UiButton disabled={!selectedQuoteIds.size || batchMutationBusy} title={!selectedQuoteIds.size ? "请先选择报价记录" : batchMutationBusy ? "正在处理，请稍候" : "复制所选报价"} icon={Copy} onClick={() => void batchCopy()}>复制报价</UiButton><UiButton variant="danger" disabled={!selectedQuoteIds.size || batchMutationBusy} title={!selectedQuoteIds.size ? "请先选择报价记录" : batchMutationBusy ? "正在检查可删除记录，请稍候" : "检查所选报价的删除条件"} icon={Trash2} onClick={() => void batchDelete()}>删除报价</UiButton></>}
@@ -343,6 +343,20 @@ export function QuotationWorkspace({ canViewTestRecords = false, canCreateQuote 
           onOpenProductionOrder={openProductionOrder}
           onCopyQuote={copyQuote}
           onDeleteQuote={deleteQuote}
+          renderRowWorkflowMenu={(quote, recordId) => {
+            if (!canSubmitReview || isQuoteRecognizing(quote)) return null
+            const quotaExhausted = (urgentQuota?.remaining ?? 1) <= 0
+            const urgentTitle = quotaExhausted ? '今日加急次数已用完' : undefined
+            if (quote.status === '报价审核') {
+              return <UiButton icon={Zap} disabled={batchSubmitPreviewing || quotaExhausted} title={urgentTitle} onClick={() => void runQuoteUrgent(recordId)}>加急</UiButton>
+            }
+            if (quote.status !== '业务确认' && quote.status !== '退回业务') return null
+            return <>
+              <UiButton icon={Send} disabled={batchSubmitPreviewing} onClick={() => void openQuoteSubmitReview(false, recordId)}>提交审核</UiButton>
+              <UiButton icon={Zap} disabled={batchSubmitPreviewing || quotaExhausted} title={urgentTitle} onClick={() => void openQuoteSubmitReview(true, recordId)}>加急提交</UiButton>
+            </>
+          }}
+          onExportQuote={runQuoteExport}
           onPageChange={setPage}
           onPageSizeChange={setPageSize}
           renderHeaderFilter={renderQuoteHeaderFilter}
@@ -351,7 +365,7 @@ export function QuotationWorkspace({ canViewTestRecords = false, canCreateQuote 
       </div>
     </section>
     </div>
-    {batchSubmitPreview && <QuoteBatchSubmitReviewDialog items={batchSubmitPreview.items} assignees={batchSubmitPreview.assignees} defaultUnionId={batchSubmitPreview.defaultUnionId} excludedCount={batchSubmitPreview.excludedCount} urgent={batchSubmitPreview.urgent} onClose={() => setBatchSubmitPreview(null)} onSubmit={submitBatchReview} />}
+    {batchSubmitPreview && <QuoteBatchSubmitReviewDialog items={batchSubmitPreview.items} assignees={batchSubmitPreview.assignees} defaultUnionId={batchSubmitPreview.defaultUnionId} excludedCount={batchSubmitPreview.excludedCount} urgent={batchSubmitPreview.urgent} single={batchSubmitPreview.single} onClose={() => setBatchSubmitPreview(null)} onSubmit={submitBatchReview} />}
     {batchReviewPreview && <QuoteBatchReviewDialog items={batchReviewPreview.items} excludedCount={batchReviewPreview.excludedCount} assignees={batchReviewPreview.assignees} defaultUnionId={batchReviewPreview.defaultUnionId} onClose={() => setBatchReviewPreview(null)} onSubmit={submitBatchQuoteReview} />}
     {batchSyncCandidatesOpen && batchSyncPreview && <QuoteSyncSourceModal scope={scope} quoteId={batchSyncPreview.candidateQuoteId} excludedRecordIds={batchSyncPreview.targets.map((target) => target.recordId)} title="选择批量同步来源" description={quoteSyncCandidatesDescription(batchSyncPreview.material, batchSyncPreview.targets.length)} onSelect={async (sourceRecordId, sourceType) => { setBatchSyncSourceRecordId(sourceRecordId); setBatchSyncSourceType(sourceType) }} onClose={() => setBatchSyncCandidatesOpen(false)} />}
     {batchSyncPreview && batchSyncSourceRecordId && !batchSyncCandidatesOpen && <QuoteBatchSyncConfirmDialog sourceRecordId={batchSyncSourceRecordId} sourceLabel={batchSyncSourceType === 'labor' ? '来源确认工费' : undefined} targets={batchSyncPreview.targets} onClose={closeBatchSync} onSubmit={submitBatchSync} />}

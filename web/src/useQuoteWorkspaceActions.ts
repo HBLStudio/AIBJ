@@ -38,7 +38,7 @@ export function useQuoteWorkspaceActions({
   setBatchSubmitError: Dispatch<SetStateAction<string | null>>
 }) {
   const startOperation = useOperationCenter()
-  const [batchSubmitPreview, setBatchSubmitPreview] = useState<{ items: BatchSubmitReviewItem[]; excludedCount: number; assignees: BatchSubmitReviewAssignee[]; defaultUnionId: string; urgent: boolean } | null>(null)
+  const [batchSubmitPreview, setBatchSubmitPreview] = useState<{ items: BatchSubmitReviewItem[]; excludedCount: number; assignees: BatchSubmitReviewAssignee[]; defaultUnionId: string; urgent: boolean; single: boolean } | null>(null)
   const [urgentQuota, setUrgentQuota] = useState<{ limit: number; used: number; remaining: number } | null>(null)
   const [batchReviewPreview, setBatchReviewPreview] = useState<{ items: BatchQuoteReviewItem[]; excludedCount: number; assignees: BatchQuoteReviewAssignee[]; defaultUnionId: string } | null>(null)
   const [batchSubmitPreviewing, setBatchSubmitPreviewing] = useState(false)
@@ -68,8 +68,9 @@ export function useQuoteWorkspaceActions({
     return () => controller.abort()
   }, [canSubmitReview])
 
-  const openBatchSubmitReview = async (urgent = false) => {
-    if (!selectedQuoteIds.size || batchSubmitPreviewing) return
+  const openQuoteSubmitReview = async (urgent = false, recordId?: string) => {
+    const recordIds = recordId ? [recordId] : [...selectedQuoteIds]
+    if (!recordIds.length || !canSubmitReview || batchSubmitPreviewing || (urgent && (urgentQuota?.remaining ?? 1) <= 0)) return
     setBatchSubmitError(null)
     setBatchSubmitPreviewing(true)
     try {
@@ -77,13 +78,13 @@ export function useQuoteWorkspaceActions({
         requestJson<{ eligible?: BatchSubmitReviewItem[]; excludedCount?: number }>('/api/quotes/batch-submit-review/preview', {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ recordIds: [...selectedQuoteIds] }),
+          body: JSON.stringify({ recordIds }),
         }),
         requestJson<{ users?: BatchSubmitReviewAssignee[] }>('/api/quote-assignees'),
       ])
       const items = preview.eligible ?? []
       if (!items.length) {
-        setBatchSubmitError('已选记录中没有可提交审核的报价；识别未完成、状态不符、权限不足或没有可用报价员的记录不能提交。')
+        setBatchSubmitError(`${recordId ? '本单不可提交审核' : '已选记录中没有可提交审核的报价'}。请检查识别进度、流程状态、操作权限及可用报价员。`)
         return
       }
       const assignees = assigneeResult.users ?? []
@@ -92,9 +93,9 @@ export function useQuoteWorkspaceActions({
         setBatchSubmitError('当前没有可用报价员，暂时无法提交审核。')
         return
       }
-      setBatchSubmitPreview({ items, assignees, defaultUnionId, excludedCount: preview.excludedCount ?? Math.max(0, selectedQuoteIds.size - items.length), urgent })
+      setBatchSubmitPreview({ items, assignees, defaultUnionId, excludedCount: preview.excludedCount ?? Math.max(0, recordIds.length - items.length), urgent, single: Boolean(recordId) })
     } catch (cause) {
-      setBatchSubmitError(readableApiError(cause, '批量提交审核检查失败，请稍后重试。'))
+      setBatchSubmitError(readableApiError(cause, `${recordId ? '本单' : '批量'}提交审核检查失败，请稍后重试。`))
     } finally {
       setBatchSubmitPreviewing(false)
     }
@@ -104,7 +105,7 @@ export function useQuoteWorkspaceActions({
     const { submittedIds, failures } = await submitQuoteReviewBatch(items, targetUnionId, urgent)
     if (submittedIds.length) {
       const submitted = new Set(submittedIds)
-      setSelectedQuoteIds((current) => new Set([...current].filter((recordId) => !submitted.has(recordId))))
+      if (!batchSubmitPreview?.single) setSelectedQuoteIds((current) => new Set([...current].filter((recordId) => !submitted.has(recordId))))
       reloadQuoteList()
       if (urgent) {
         await requestJson<{ limit: number; used: number; remaining: number }>('/api/quote-urgent-quota')
@@ -114,12 +115,13 @@ export function useQuoteWorkspaceActions({
     return { submittedIds, failures }
   }
 
-  const runBatchUrgent = async () => {
-    if (!selectedQuoteIds.size || batchSubmitPreviewing || (urgentQuota?.remaining ?? 1) <= 0) return
+  const runQuoteUrgent = async (targetId?: string) => {
+    const recordIds = targetId ? [targetId] : [...selectedQuoteIds]
+    if (!recordIds.length || !canSubmitReview || batchSubmitPreviewing || (urgentQuota?.remaining ?? 1) <= 0) return
     setBatchSubmitError(null)
     setBatchSubmitPreviewing(true)
     try {
-      const results = await Promise.all([...selectedQuoteIds].map(async (recordId) => {
+      const results = await Promise.all(recordIds.map(async (recordId) => {
         try {
           await requestQuoteActionWithReconciliation(recordId, { action: 'urgent' })
           return { recordId, message: null }
@@ -140,7 +142,7 @@ export function useQuoteWorkspaceActions({
           : `${urgentIds.length} 条已加急，${failures.length} 条失败：${failures.map((item) => item.message).join('；')}`)
       }
     } catch (cause) {
-      setBatchSubmitError(readableApiError(cause, '批量加急失败，请稍后重试。'))
+      setBatchSubmitError(readableApiError(cause, `${targetId ? '本单' : '批量'}加急失败，请稍后重试。`))
     } finally {
       setBatchSubmitPreviewing(false)
     }
@@ -321,13 +323,13 @@ export function useQuoteWorkspaceActions({
       }
     }})
   }
-  const runQuoteExport = () => {
-    if (!selectedQuoteIds.size) return
-    if (selectedQuoteIds.size > MAX_QUOTE_EXPORT_RECORDS) {
+  const runQuoteExport = (recordId?: string) => {
+    const ids = recordId ? [recordId] : [...selectedQuoteIds]
+    if (!ids.length) return
+    if (ids.length > MAX_QUOTE_EXPORT_RECORDS) {
       setBatchSubmitError(`一次最多导出 ${MAX_QUOTE_EXPORT_RECORDS} 条报价。`)
       return
     }
-    const ids = [...selectedQuoteIds]
     startOperation({
       label: `导出报价（${ids.length} 条）`,
       recordIds: ids,
@@ -367,7 +369,7 @@ export function useQuoteWorkspaceActions({
     setBatchSyncCandidatesOpen, batchSyncSourceRecordId, setBatchSyncSourceRecordId, batchSyncSourceType, setBatchSyncSourceType, batchSyncPreviewing,
     batchMutationBusy, productionOrderQuote, setProductionOrderQuote,
     batchProductionOrderPreview, setBatchProductionOrderPreview, confirmation, setConfirmation,
-    confirmationBusy, setConfirmationBusy, openBatchSubmitReview, submitBatchReview, runBatchUrgent,
+    confirmationBusy, setConfirmationBusy, openQuoteSubmitReview, submitBatchReview, runQuoteUrgent,
     openBatchQuoteReview, submitBatchQuoteReview, openBatchSync, submitBatchSync, closeBatchSync,
     copyQuote, deleteQuote, openProductionOrder, createProductionOrder, openBatchProductionOrder,
     batchProductionOrder, runQuoteExport, batchCopy, batchDelete,

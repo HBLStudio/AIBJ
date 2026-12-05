@@ -1,4 +1,4 @@
-import { CircleAlert, RefreshCw } from 'lucide-react'
+import { CircleAlert } from 'lucide-react'
 import { LoadingStatus } from './LoadingStatus'
 
 export function LaborListFeedback({ loading, failed, phase, error, onRetry }: {
@@ -21,11 +21,4 @@ export function LaborListFeedback({ loading, failed, phase, error, onRetry }: {
     {failed ? <span className="inline-flex min-w-0 items-start gap-2"><CircleAlert size={15} className="mt-0.5 shrink-0" />{message}</span> : <LoadingStatus>{message}</LoadingStatus>}
     {failed && <button type="button" onClick={onRetry} className="shrink-0 rounded-md border border-[#e6aa9c] bg-white px-3 py-1 text-xs font-semibold hover:bg-[#fff7f5]">重试</button>}
   </div>
-}
-
-export function LaborListRefreshButton({ loading, onRefresh }: { loading: boolean; onRefresh: () => void }) {
-  return <button type="button" aria-label="刷新工费列表" title="刷新工费列表" disabled={loading} onClick={onRefresh}
-    className="grid size-10 shrink-0 place-items-center rounded-control border border-border bg-surface text-muted hover:bg-brand-surface disabled:cursor-wait disabled:opacity-50">
-    <RefreshCw size={16} aria-hidden="true" />
-  </button>
 }

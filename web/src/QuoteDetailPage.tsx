@@ -43,7 +43,7 @@ function readableError(reason: unknown, fallback: string) {
   return readableApiError(reason, fallback)
 }
 
-export function QuoteDetailPage({ onRecordIdChange, onSystemIdChange, onBitableRecordChange, onLegacyQuoteChange, onUrgentChange, canConfigureReferenceTables, workflowRoles = [], workflowEnabled = false, canEditDescription = false }: { onRecordIdChange?: (recordId: string | null) => void; onSystemIdChange?: (systemId: string | null) => void; onBitableRecordChange?: (record: BitableRecordReference | null) => void; onLegacyQuoteChange?: (legacy: { id: string; url: string } | null) => void; onUrgentChange?: (urgent: boolean) => void; canConfigureReferenceTables: boolean; workflowRoles?: string[]; workflowEnabled?: boolean; canEditDescription?: boolean }) {
+export function QuoteDetailPage({ recordId, embedded = false, onRecordIdChange, onSystemIdChange, onBitableRecordChange, onLegacyQuoteChange, onUrgentChange, onSkuChange, onDirtyChange, canConfigureReferenceTables, workflowRoles = [], workflowEnabled = false, canEditDescription = false }: { recordId?: string; embedded?: boolean; onRecordIdChange?: (recordId: string | null) => void; onSystemIdChange?: (systemId: string | null) => void; onBitableRecordChange?: (record: BitableRecordReference | null) => void; onLegacyQuoteChange?: (legacy: { id: string; url: string } | null) => void; onUrgentChange?: (urgent: boolean) => void; onSkuChange?: (sku: string | null) => void; onDirtyChange?: (dirty: boolean) => void; canConfigureReferenceTables: boolean; workflowRoles?: string[]; workflowEnabled?: boolean; canEditDescription?: boolean }) {
   const location = useLocation()
   const navigate = useNavigate()
   const startOperation = useOperationCenter()
@@ -51,9 +51,10 @@ export function QuoteDetailPage({ onRecordIdChange, onSystemIdChange, onBitableR
   const notifyRef = useRef(notify)
   notifyRef.current = notify
   const autoSaveDetailEdits = useAutoSaveDetailEdits()
-  const quoteId = getQuoteDetailId(location.pathname)
+  const quoteId = recordId ?? getQuoteDetailId(location.pathname)
+  const [reloadTick, setReloadTick] = useState(0)
   const saveFeedback = useDetailSaveFeedback(quoteId)
-  const markRecognitionViewed = Boolean((location.state as { markRecognitionViewed?: boolean } | null)?.markRecognitionViewed)
+  const markRecognitionViewed = !embedded && Boolean((location.state as { markRecognitionViewed?: boolean } | null)?.markRecognitionViewed)
   const [selectedProductImageIndex, setSelectedProductImageIndex] = useState(0)
   const [productDraft, setProductDraft] = useState<ProductDraft>({ material: '', style: '', specification: '', qualityRequirement: DEFAULT_QUALITY_REQUIREMENT, castingWeight: '', customer: '', sku: '', description: '' })
   const [calculationFieldOverrides, setCalculationFieldOverrides] = useState<Record<string, unknown>>({})
@@ -69,17 +70,21 @@ export function QuoteDetailPage({ onRecordIdChange, onSystemIdChange, onBitableR
   const saveAllRef = useRef<() => Promise<boolean>>(() => Promise.resolve(true))
 
   const { quote, setQuote, loading, error, persistedMaterialStyle, setPersistedMaterialStyle } = useQuoteDetailLoad({
-    quoteId, markRecognitionViewed, onRecordIdChange, onLegacyQuoteChange, onUrgentChange,
+    quoteId, markRecognitionViewed, embedded, reloadTick, onRecordIdChange, onLegacyQuoteChange, onUrgentChange,
     resetDraft: () => { setCatalogPick(null); setCalculationFieldOverrides({}) },
   })
-  const recordScope = useAuthorizedRecordScope(quote, '/quotes')
+  const recordScope = useAuthorizedRecordScope(quote, '/quotes', !embedded)
 
   useResolveFeishuRecordId({
-    enabled: Boolean(quoteId && looksLikeLocalUuid(quoteId) && quote && !quote.businessId && !quote.feishuRecordId),
+    enabled: Boolean(!embedded && quoteId && looksLikeLocalUuid(quoteId) && quote && !quote.businessId && !quote.feishuRecordId),
     routeId: quoteId,
     fetcher: async (id) => { const record = await requestJson<QuoteRow>(`/api/quotes/${encodeURIComponent(id)}`); return detailPublicRecordId(record.businessId, record.feishuRecordId) },
     onResolved: (id) => navigate(withWorkspaceRecordScope(quoteDetailPath(id), recordScope), { replace: true, state: location.state }),
   })
+
+  useEffect(() => {
+    onSkuChange?.(quote?.sku?.trim() || null)
+  }, [quote?.sku, onSkuChange])
 
   useEffect(() => {
     setSelectedProductImageIndex(0)
@@ -294,8 +299,10 @@ export function QuoteDetailPage({ onRecordIdChange, onSystemIdChange, onBitableR
     canInvoke: globalCanSave && !globalIsSaving,
     onSave: requestSaveAll,
   })
-  const leaveWarning = useUnsavedChangesWarning(globalCanSave && !globalIsSaving)
-  useDetailErrorNotification(error, '报价详情加载失败', true)
+  const quoteDirty = globalCanSave && !globalIsSaving
+  useEffect(() => { onDirtyChange?.(quoteDirty) }, [quoteDirty, onDirtyChange])
+  const leaveWarning = useUnsavedChangesWarning(quoteDirty)
+  useDetailErrorNotification(error, '报价详情加载失败', !embedded)
   const emptyAutoSaveDescription = Boolean(changedProductFields.description !== undefined && !changedProductFields.description.trim())
   useQuoteAutoSave({
     enabled: autoSaveDetailEdits,
@@ -321,7 +328,7 @@ export function QuoteDetailPage({ onRecordIdChange, onSystemIdChange, onBitableR
     <DetailErrorNotifications><section data-detail-page className="flex h-full min-h-0 flex-1 flex-col items-stretch gap-4 overflow-y-auto xl:flex-row xl:overflow-hidden">
       <div data-detail-scroll className="min-w-0 space-y-4 overflow-visible xl:min-h-0 xl:flex-1 xl:overflow-y-auto">
         {loading && <div className="rounded-lg border border-[#dce5e6] bg-white px-4 py-10 text-center text-sm text-[#607078]"><LoadingStatus>正在加载报价详情...</LoadingStatus></div>}
-        {!loading && error && <DetailLoadRetry />}
+        {!loading && error && <DetailLoadRetry message={embedded ? error : undefined} onRetry={embedded ? () => setReloadTick((value) => value + 1) : undefined} />}
 
         {!loading && quote && (
           <>

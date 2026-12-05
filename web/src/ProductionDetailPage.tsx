@@ -44,13 +44,23 @@ import { productionFinalConfirmationImagesError } from './productionFinalConfirm
 import { ProductionScopedFields, type ProductionScopedFieldsHandle } from './ProductionScopedFields'
 
 export function ProductionDetailPage({
+  recordId,
+  embedded = false,
   onRecordIdChange,
+  onSkuChange,
+  onDirtyChange,
+  onCloseEmbedded,
   canSalesAct = false,
   canFollowAct = false,
   canComment = false,
   canEditFields = false,
 }: {
-  onRecordIdChange: (recordId: string | null) => void
+  recordId?: string
+  embedded?: boolean
+  onRecordIdChange?: (recordId: string | null) => void
+  onSkuChange?: (sku: string | null) => void
+  onDirtyChange?: (dirty: boolean) => void
+  onCloseEmbedded?: () => void
   canSalesAct?: boolean
   canFollowAct?: boolean
   canComment?: boolean
@@ -61,7 +71,7 @@ export function ProductionDetailPage({
   const queryClient = useQueryClient()
   const [actionHost, setActionHost] = useState<HTMLDivElement | null>(null)
   const notify = useOperationNotify()
-  const orderId = getProductionDetailId(location.pathname)
+  const orderId = recordId ?? getProductionDetailId(location.pathname)
   useProductionPurchaserRefresh(orderId)
   const draftOrderId = useRef<string | null>(null)
   const [actionRefreshing, setActionRefreshing] = useState(false)
@@ -97,7 +107,7 @@ export function ProductionDetailPage({
     }),
   })
   const detail = useMemo(() => !detailQuery.data ? null : canSalesAct || canFollowAct || canEditFields ? detailQuery.data : { ...detailQuery.data, workspaceEditor: false, canEditSalesFields: false, canEditFollowerFields: false, canEditAcrossWorkflow: false, canEditMabangOrder: false, actions: [] }, [detailQuery.data, canSalesAct, canFollowAct, canEditFields])
-  const pageError = detailQuery.error && !isDetailUnavailableError(detailQuery.error)
+  const pageError = detailQuery.error && (embedded || !isDetailUnavailableError(detailQuery.error))
     ? readableApiError(detailQuery.error, DETAIL_UNAVAILABLE_MESSAGE)
     : null
   const canEditSalesFields = !detail?.workspaceEditor && (canSalesAct || canFollowAct) && (detail?.canEditSalesFields ?? canSalesAct)
@@ -109,10 +119,10 @@ export function ProductionDetailPage({
   const mobileClient = useMemo(() => typeof navigator !== 'undefined' && isMobileProductionClient(navigator.userAgent, navigator.platform, navigator.maxTouchPoints), [])
 
   useEffect(() => {
-    if (detailQuery.error && isDetailUnavailableError(detailQuery.error)) {
+    if (!embedded && detailQuery.error && isDetailUnavailableError(detailQuery.error)) {
       navigate(workspaceListReturnPath(location.state, '/production-orders'), { replace: true })
     }
-  }, [detailQuery.error, location.state, navigate])
+  }, [detailQuery.error, embedded, location.state, navigate])
 
   useEffect(() => {
     draftOrderId.current = null
@@ -141,9 +151,11 @@ export function ProductionDetailPage({
 
   useEffect(() => {
     if (!detail) return
-    onRecordIdChange(detail.businessId ?? detail.feishuRecordId ?? detail.id)
-    if (detail.businessId && shouldCanonicalizeDetailId(orderId, detail.businessId)) navigate(`/production-orders/${detail.businessId}`, { replace: true, state: location.state })
-  }, [detail, orderId, navigate, location.state, onRecordIdChange])
+    onRecordIdChange?.(detail.businessId ?? detail.feishuRecordId ?? detail.id)
+    const displaySku = (detail.followerSkuVisible === false ? '' : productionPayloadText(detail.payload, 'followerSku')) || detail.sku || ''
+    onSkuChange?.(displaySku.trim() || null)
+    if (!embedded && detail.businessId && shouldCanonicalizeDetailId(orderId, detail.businessId)) navigate(`/production-orders/${detail.businessId}`, { replace: true, state: location.state })
+  }, [detail, embedded, orderId, navigate, location.state, onRecordIdChange, onSkuChange])
 
   const task = useMemo(
     () => productionCurrentTask({ status: detail?.status, orderType: detail?.orderType, canSales: canSalesAct || canEditSalesFields, canFollow: canFollowAct || canEditFollowerFields }),
@@ -159,7 +171,9 @@ export function ProductionDetailPage({
     || assignmentDraft.dirty)
   ))
   const busy = actionRefreshing || saveMutation.isPending || actionMutation.isPending
-  const leaveWarning = useUnsavedChangesWarning((dirty || supplierDetailsDirty) && !busy)
+  const productionDirty = (dirty || supplierDetailsDirty) && !busy
+  useEffect(() => { onDirtyChange?.(productionDirty) }, [productionDirty, onDirtyChange])
+  const leaveWarning = useUnsavedChangesWarning(productionDirty)
   useDetailSaveShortcut({
     canInvoke: !busy && dirty && canSaveLegacyFields,
     onSave: () => { void saveFields() },
@@ -314,7 +328,8 @@ export function ProductionDetailPage({
         }
         if (result.deleted) {
           queryClient.setQueryData(['production-order-detail', orderId], null)
-          await navigate(workspaceListReturnPath(location.state, '/production-orders'), { replace: true })
+          if (embedded) onCloseEmbedded?.()
+          else await navigate(workspaceListReturnPath(location.state, '/production-orders'), { replace: true })
           notify('success', '生产单已删除', '生产单已作废并删除。')
           return true
         }
@@ -335,7 +350,7 @@ export function ProductionDetailPage({
     } finally { actionInFlight.current = false }
   }
 
-  if (!orderId) return <div className="flex min-h-64 flex-col items-center justify-center gap-3 rounded-panel border border-border bg-surface p-6 text-center text-sm text-muted"><p>找不到生产单。</p><UiButton icon={ArrowLeft} onClick={() => navigate(workspaceListReturnPath(location.state, '/production-orders'))}>返回列表</UiButton></div>
+  if (!orderId) return <div className="flex min-h-64 flex-col items-center justify-center gap-3 rounded-panel border border-border bg-surface p-6 text-center text-sm text-muted"><p>找不到生产单。</p><UiButton icon={ArrowLeft} onClick={() => embedded ? onCloseEmbedded?.() : navigate(workspaceListReturnPath(location.state, '/production-orders'))}>{embedded ? '返回单据关系' : '返回列表'}</UiButton></div>
   const locked = busy || Boolean(detail?.voided)
   const allowed = new Set((canSalesAct || canFollowAct) ? detail?.actions ?? [] : [])
   const cadReady = (detail?.cadImages?.length ?? 0) + cadFiles.length > 0
@@ -436,7 +451,7 @@ export function ProductionDetailPage({
         </section>
         <aside aria-label="评论区" className="hidden min-h-[18rem] w-full rounded-panel border border-border bg-surface p-4 shadow-panel xl:block xl:h-full xl:w-[min(22.5rem,32vw)]"><LoadingStatus>正在加载评论...</LoadingStatus><div aria-hidden="true" className="mt-5 space-y-3 motion-safe:animate-pulse"><div className="h-9 rounded bg-surface-muted" /><div className="h-16 rounded bg-surface-muted" /><div className="h-16 rounded bg-surface-muted" /></div></aside>
       </>}
-      {!detailQuery.isPending && pageError && !detail && <div role="alert" className="min-w-0 flex-1 self-start rounded-panel border border-danger bg-danger-surface p-5 text-sm text-danger"><p>{pageError}</p><div className="mt-4 flex flex-wrap gap-2"><UiButton icon={RefreshCw} onClick={() => { void detailQuery.refetch() }}>重试</UiButton><UiButton icon={ArrowLeft} onClick={() => navigate(workspaceListReturnPath(location.state, '/production-orders'))}>返回列表</UiButton></div></div>}
+      {!detailQuery.isPending && pageError && !detail && <div role="alert" className="min-w-0 flex-1 self-start rounded-panel border border-danger bg-danger-surface p-5 text-sm text-danger"><p>{pageError}</p><div className="mt-4 flex flex-wrap gap-2"><UiButton icon={RefreshCw} onClick={() => { void detailQuery.refetch() }}>重试</UiButton><UiButton icon={ArrowLeft} onClick={() => embedded ? onCloseEmbedded?.() : navigate(workspaceListReturnPath(location.state, '/production-orders'))}>{embedded ? '返回单据关系' : '返回列表'}</UiButton></div></div>}
       {!detailQuery.isPending && detail && <ProductionWorkflowPreviewProvider key={`${detail.id}:${detail.status}`}>
         {!isMobileSampleWorkspace && <ProductionDetailWorkflowProgress detail={detail} />}
         <WorkflowWorkspace detail={detail} content={taskContent} actions={workflowActions || saveAction || (allowed.has('confirm_order') && action !== 'confirm_order') ? <>{workflowActions}{saveAction}{allowed.has('confirm_order') && action !== 'confirm_order' && <ProductionSupplementaryAssignment busy={locked} error={actionError} onAssign={(handlerId) => runAction({ action: 'confirm_order', handlerId })} />}</> : null} onActionHostReady={setActionHost} error={actionError} details={<>{action !== 'submit_cad' && cadUpload}{productInfo}</>} />

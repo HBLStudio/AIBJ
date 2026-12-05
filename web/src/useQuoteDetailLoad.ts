@@ -10,10 +10,12 @@ import type { QuoteRow } from './quoteTypes'
 import { DETAIL_UNAVAILABLE_MESSAGE, isDetailUnavailableError } from './workspaceReturnPath'
 import { withWorkspaceRecordScope } from './workspaceRecordScope'
 
-export function useQuoteDetailLoad({ quoteId, markRecognitionViewed, resetDraft, onRecordIdChange, onLegacyQuoteChange, onUrgentChange }: {
+export function useQuoteDetailLoad({ quoteId, markRecognitionViewed, resetDraft, embedded = false, reloadTick = 0, onRecordIdChange, onLegacyQuoteChange, onUrgentChange }: {
   quoteId: string | null
   markRecognitionViewed: boolean
   resetDraft: () => void
+  embedded?: boolean
+  reloadTick?: number
   onRecordIdChange?: (id: string | null) => void
   onLegacyQuoteChange?: (legacy: { id: string; url: string } | null) => void
   onUrgentChange?: (urgent: boolean) => void
@@ -34,6 +36,12 @@ export function useQuoteDetailLoad({ quoteId, markRecognitionViewed, resetDraft,
 
   useEffect(() => {
     if (!quoteId) {
+      if (embedded) {
+        setError(DETAIL_UNAVAILABLE_MESSAGE)
+        setQuote(null)
+        setLoading(false)
+        return
+      }
       notifyRef.current('info', DETAIL_UNAVAILABLE_MESSAGE)
       navigate(quoteListReturnPath(locationStateRef.current), { replace: true })
       return
@@ -51,11 +59,17 @@ export function useQuoteDetailLoad({ quoteId, markRecognitionViewed, resetDraft,
       .then((nextQuote) => {
         if (cancelled) return
         if (isQuoteRecognizing(nextQuote)) {
+          if (embedded) {
+            setError(QUOTE_RECOGNITION_BLOCKED_MESSAGE)
+            setQuote(null)
+            setLoading(false)
+            return
+          }
           notifyRef.current('info', QUOTE_RECOGNITION_BLOCKED_MESSAGE)
           navigate(quoteListReturnPath(locationStateRef.current), { replace: true })
           return
         }
-        if (shouldCanonicalizeDetailId(quoteId, nextQuote.businessId ?? nextQuote.feishuRecordId)) {
+        if (!embedded && shouldCanonicalizeDetailId(quoteId, nextQuote.businessId ?? nextQuote.feishuRecordId)) {
           navigate(withWorkspaceRecordScope(quoteDetailPath((nextQuote.businessId ?? nextQuote.feishuRecordId)!), nextQuote.recordScope), { replace: true, state: locationStateRef.current })
           return
         }
@@ -75,6 +89,12 @@ export function useQuoteDetailLoad({ quoteId, markRecognitionViewed, resetDraft,
       .catch((reason) => {
         if (cancelled) return
         if (isDetailUnavailableError(reason)) {
+          if (embedded) {
+            setError(DETAIL_UNAVAILABLE_MESSAGE)
+            setQuote(null)
+            setLoading(false)
+            return
+          }
           notifyRef.current('info', DETAIL_UNAVAILABLE_MESSAGE)
           navigate(quoteListReturnPath(locationStateRef.current), { replace: true })
           return
@@ -90,7 +110,7 @@ export function useQuoteDetailLoad({ quoteId, markRecognitionViewed, resetDraft,
       onLegacyQuoteChange?.(null)
       onUrgentChange?.(false)
     }
-  }, [quoteId, onRecordIdChange, onLegacyQuoteChange, onUrgentChange, markRecognitionViewed, navigate])
+  }, [quoteId, embedded, reloadTick, onRecordIdChange, onLegacyQuoteChange, onUrgentChange, markRecognitionViewed, navigate])
 
   return { quote, setQuote, loading, error, persistedMaterialStyle, setPersistedMaterialStyle }
 }

@@ -6,7 +6,7 @@ import { FieldSelect } from './FieldSelect'
 import { useFocusSearchOnFind } from './focusSearchShortcut'
 import { WorkspaceHeaderCell } from './WorkspaceTableHead'
 import { WorkspaceDisplayControls } from './WorkspaceDisplayControls'
-import { WorkspaceListActionMenu } from './WorkspaceActionMenu'
+import { WorkspaceListActionMenu, WorkspaceListMenuTrigger } from './WorkspaceActionMenu'
 import { useWorkspaceActionMenu } from './workspaceActionMenuContext'
 import { QuoteListColumnFilterMenu, type QuoteListColumnFilter, type QuoteListColumnFilterField, type QuoteListColumnFilterMeta } from './QuoteListColumnFilter'
 import {
@@ -49,13 +49,12 @@ export function WorkspaceToolbar({
   searchScope,
   searchScopeOptions,
   onSearchScopeChange,
-  onStatusChange,
-  onReset,
   action,
   showRowHeight = true,
   commitSearchOnBlur = false,
   onboardingTarget,
   leading,
+  help,
 }: {
   placeholder: string
   query: string
@@ -63,29 +62,27 @@ export function WorkspaceToolbar({
   searchScope?: string
   searchScopeOptions?: readonly { value: string; label: string }[]
   onSearchScopeChange?: (value: string) => void
-  status: string
-  onStatusChange: (value: string) => void
-  onReset?: () => void
   action?: ReactNode
   showRowHeight?: boolean
   commitSearchOnBlur?: boolean
   onboardingTarget?: string
   leading?: ReactNode
+  help?: ReactNode
 }) {
   const search = useWorkspaceSearch(query, onQueryChange)
   const searchRef = useRef<HTMLInputElement>(null)
   useFocusSearchOnFind(searchRef)
-  const resetFilters = () => {
-    search.clear()
-    if (onSearchScopeChange && searchScope && searchScope !== 'all') onSearchScopeChange('all')
-    if (onReset) onReset()
-    else onStatusChange('all')
-  }
   const hasScopePicker = Boolean(searchScopeOptions?.length && onSearchScopeChange)
   return (
-    <div data-workspace-condition-toolbar={leading ? '' : undefined} className={leading ? 'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 py-1 min-[800px]:grid-cols-[minmax(312px,1fr)_minmax(120px,640px)_minmax(312px,1fr)]' : 'flex flex-col gap-2 py-1 md:flex-row md:flex-wrap md:items-center 2xl:flex-nowrap'}>
-      {leading && <div className="col-span-2 min-w-0 min-[800px]:col-span-1">{leading}</div>}
-      <div data-production-onboarding={onboardingTarget} className={`group/search flex h-9 min-w-0 flex-1 items-center gap-1.5 rounded-control border border-border bg-surface pr-2 text-muted transition-colors focus-within:border-brand focus-within:ring-2 focus-within:ring-brand-surface-hover ${hasScopePicker ? 'pl-1' : 'pl-2.5'}`}>
+    <div data-workspace-condition-toolbar={leading ? '' : undefined} className="workspace-condition-toolbar grid items-center gap-2 py-1">
+      <div data-workspace-left-controls className="flex min-w-0 flex-wrap items-center gap-2 max-sm:gap-1">
+        {leading}
+        <div data-workspace-field-tools className="flex shrink-0 items-center gap-2 max-sm:gap-1">
+          {action}
+          <WorkspaceListMenuTrigger />
+        </div>
+      </div>
+      <div data-workspace-search-group data-production-onboarding={onboardingTarget} className={`group/search flex h-9 min-w-0 flex-1 items-center gap-1.5 rounded-control border border-border bg-surface pr-2 text-muted transition-colors focus-within:border-brand focus-within:ring-2 focus-within:ring-brand-surface-hover ${hasScopePicker ? 'pl-1' : 'pl-2.5'}`}>
         {hasScopePicker && <>
           <FieldSelect
             ariaLabel="搜索范围"
@@ -117,12 +114,9 @@ export function WorkspaceToolbar({
           <kbd aria-hidden="true" className="pointer-events-none hidden h-5 shrink-0 items-center rounded border border-border bg-surface-muted px-1.5 font-mono text-[11px] leading-none text-subtle transition-opacity group-focus-within/search:opacity-0 sm:inline-flex">Ctrl+F</kbd>
         )}
       </div>
-      <div className={`flex shrink-0 items-center gap-2 ${leading ? 'min-[800px]:justify-self-end' : ''}`}>
+      <div data-workspace-right-controls className="flex min-w-0 flex-wrap items-center justify-end gap-2 max-sm:gap-1">
         <WorkspaceDisplayControls showRowHeight={showRowHeight} />
-        {action}
-        <button type="button" aria-label="重置筛选" title="重置筛选" onMouseDown={(event) => event.preventDefault()} onClick={resetFilters} className="grid size-9 place-items-center rounded-control border border-border bg-surface text-muted transition-colors hover:border-border-strong hover:bg-brand-surface hover:text-brand active:scale-[0.97]">
-          <RotateCcw size={15} />
-        </button>
+        {help}
       </div>
     </div>
   )
@@ -130,10 +124,10 @@ export function WorkspaceToolbar({
 
 export function WorkspaceBatchBar({ children, end, label, persistent }: { children: ReactNode; end?: ReactNode; label: string; persistent?: ReactNode }) {
   const menu = useWorkspaceActionMenu()
-  if (menu) return <div data-workspace-batch-bar className="my-1 flex flex-wrap items-center gap-2">
+  if (menu) return <>
     <WorkspaceListActionMenu label={label}>{children}{end}</WorkspaceListActionMenu>
-    {persistent}
-  </div>
+    {persistent ? <div data-workspace-batch-bar className="my-1 flex flex-wrap items-center gap-2 empty:hidden">{persistent}</div> : null}
+  </>
   return (
     <div data-workspace-batch-bar className="mt-1 mb-1 flex flex-col gap-3 bg-transparent md:flex-row md:items-center md:justify-between">
       <div className="min-w-0">

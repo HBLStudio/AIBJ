@@ -50,10 +50,10 @@ test('reads recorded branches in both directions without crossing business visib
     [id, quoteId, options.source ? 'sample_to_bulk' : 'quote_system', options.source ?? null, { skipLaborConfirmation: options.skip === true }, options.source ? '大货' : '样品'])
     return id
   }
-  async function laborAndContract(productionId: string, orderAnchor?: string, laborStatus = '审核通过') {
+  async function laborAndContract(productionId: string, orderAnchor?: string, laborStatus = '审核通过', sku = '工费合同SKU') {
     const parentId = randomUUID(), laborId = randomUUID(), contractId = randomUUID()
-    await pool.query(`INSERT INTO production_quotes (id, source_base_token, source_table_id, production_order_id, source_production_quote_id, labor_status, contract_status)
-      VALUES ($1, 'relation-base', 'relation-table', $2, $3, $4, '未下发')`, [parentId, productionId, orderAnchor ?? null, laborStatus])
+    await pool.query(`INSERT INTO production_quotes (id, source_base_token, source_table_id, production_order_id, source_production_quote_id, labor_status, contract_status, payload)
+      VALUES ($1, 'relation-base', 'relation-table', $2, $3, $4, '未下发', $5)`, [parentId, productionId, orderAnchor ?? null, laborStatus, { fields: { SKU: sku } }])
     await pool.query('INSERT INTO labor_fee_confirmations (id, production_quote_id) VALUES ($1, $2)', [laborId, parentId])
     await pool.query("INSERT INTO supplier_contracts (id, production_quote_id, supplier_name) VALUES ($1, $2, '关系验收供应商')", [contractId, parentId])
     return { parentId, laborId, contractId }
@@ -70,6 +70,7 @@ test('reads recorded branches in both directions without crossing business visib
   const bulk = await production(quoteA, { source: orderA })
   const chain = await laborAndContract(orderA), direct = await laborAndContract(orderB)
   const pending = await laborAndContract(bulk, undefined, '报价处理')
+  await pool.query("UPDATE production_orders SET payload = payload || '{\"followerSku\":\"未下发跟单SKU\"}'::jsonb WHERE id = $1", [orderA])
   await sync(quoteA, syncA, true)
   await sync(quoteA, syncA, true)
   await sync(syncA, quoteA, true)
@@ -143,6 +144,11 @@ test('reads recorded branches in both directions without crossing business visib
 
   const graph = await readGraph('contract', chain.contractId)
   assert.equal(graph.root.id, chain.contractId)
+  assert.equal(graph.root.sku, '工费合同SKU')
+  assert.equal(graph.nodes.find(({ id }) => id === quoteA)?.sku, '同款SKU')
+  assert.equal(graph.nodes.find(({ id }) => id === orderA)?.sku, '未下发跟单SKU')
+  assert.equal(graph.nodes.find(({ id }) => id === chain.laborId)?.sku, '工费合同SKU')
+  assert.equal(graph.nodes.find(({ id }) => id === chain.contractId)?.sku, '工费合同SKU')
   const graphIds = graph.nodes.map(({ id }) => id)
   assert.equal(new Set(graphIds).size, graphIds.length)
   for (const id of [...first.items, ...second.items].map(({ node }) => node.id).concat(deepQuote, direct.contractId, bulk, hiddenBridge)) {
@@ -152,6 +158,10 @@ test('reads recorded branches in both directions without crossing business visib
   assert.deepEqual(graph.edges.filter(({ from, to }) => from.id === quoteA && to.id === syncA).map(({ relations }) => relations), [['quote_copy', 'quote_sync']])
   assert.equal(graph.edges.filter(({ from, to }) => from.id === syncA && to.id === quoteA).length, 1)
   const salesGraph = await readGraph('quotation', quoteA, sales.session)
+  assert.equal(salesGraph.nodes.find(({ id }) => id === orderA)?.sku, '同款SKU')
+  assert.equal((await read('production', orderA, 'upstream', sales.session)).root.sku, '同款SKU')
+  await pool.query("UPDATE production_quotes SET contract_status = '已下发' WHERE id = $1", [chain.parentId])
+  assert.equal((await readGraph('production', orderA, sales.session)).root.sku, '未下发跟单SKU')
   for (const id of [syncB, hiddenBridge, chain.laborId, chain.contractId, testQuote]) assert.ok(!salesGraph.nodes.some((node) => node.id === id))
   assert.ok(salesGraph.nodes.some(({ id }) => id === deepQuote))
   assert.equal((await graphRequest('quotation', testQuote)).statusCode, 404)

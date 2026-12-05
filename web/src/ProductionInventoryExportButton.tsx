@@ -37,5 +37,5 @@ export function ProductionInventoryExportButton({ selectedIds, listOrder }: { se
       },
     })
   }
-  return <UiButton icon={FileOutput} disabled={busy || !selectedIds.size || tooMany} title={tooMany ? `一次最多导出 ${MAX_PRODUCTION_INVENTORY_EXPORT_RECORDS} 条` : '按库存 SKU 模板导出所选生产单'} onClick={run}>{busy ? '正在导出…' : '导出库存SKU'}</UiButton>
+  return <UiButton icon={FileOutput} disabled={busy || !selectedIds.size || tooMany} title={tooMany ? `一次最多导出 ${MAX_PRODUCTION_INVENTORY_EXPORT_RECORDS} 条` : '按库存 SKU 模板导出所选生产单'} onClick={run}>{busy ? '正在导出…' : '模板导出'}</UiButton>
 }

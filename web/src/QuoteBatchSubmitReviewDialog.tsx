@@ -27,11 +27,12 @@ type QuoteBatchSubmitReviewDialogProps = {
   defaultUnionId: string
   excludedCount: number
   urgent?: boolean
+  single?: boolean
   onClose: () => void
   onSubmit: (items: BatchSubmitReviewItem[], targetUnionId: string, urgent: boolean) => Promise<BatchSubmitReviewResult>
 }
 
-export function QuoteBatchSubmitReviewDialog({ items, assignees, defaultUnionId, excludedCount, urgent = false, onClose, onSubmit }: QuoteBatchSubmitReviewDialogProps) {
+export function QuoteBatchSubmitReviewDialog({ items, assignees, defaultUnionId, excludedCount, urgent = false, single = false, onClose, onSubmit }: QuoteBatchSubmitReviewDialogProps) {
   const [busy, setBusy] = useState(false)
   const [result, setResult] = useState<BatchSubmitReviewResult | null>(null)
   const [targetUnionId, setTargetUnionId] = useState(defaultUnionId)
@@ -73,10 +74,11 @@ export function QuoteBatchSubmitReviewDialog({ items, assignees, defaultUnionId,
   const successful = result?.submittedIds.length ?? 0
   const failed = result?.failures.length ?? 0
   const complete = Boolean(result)
+  const action = `${single ? '' : '批量'}${urgent ? '加急提交' : '提交审核'}`
   return <div className="ui-overlay fixed inset-0 z-50 flex items-center justify-center p-4" onMouseDown={(event) => { if (event.target === event.currentTarget) close() }}>
     <section ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="batch-submit-review-title" className="ui-dialog w-full max-w-2xl overflow-hidden rounded-xl border border-[#dce5e6] bg-white shadow-2xl">
       <header className="flex items-start justify-between gap-4 border-b border-[#e5ebec] px-5 py-4">
-        <div><h2 id="batch-submit-review-title" className="text-base font-semibold text-[#2a3c45]">{complete ? (urgent ? '批量加急提交结果' : '批量提交结果') : (urgent ? '确认批量加急提交' : '确认批量提交审核')}</h2><p className="mt-1 text-sm text-[#607078]">{complete ? `已成功提交 ${successful} 条${failed ? `，${failed} 条未提交` : ''}。` : `以下 ${items.length} 条记录将统一${urgent ? '加急' : ''}提交给所选报价员。`}</p></div>
+        <div><h2 id="batch-submit-review-title" className="text-base font-semibold text-[#2a3c45]">{complete ? `${single ? '' : '批量'}${urgent ? '加急' : ''}提交结果` : `确认${action}`}</h2><p className="mt-1 text-sm text-[#607078]">{complete ? `已成功提交 ${successful} 条${failed ? `，${failed} 条未提交` : ''}。` : single ? `本单将${urgent ? '加急' : ''}提交给所选报价员。` : `以下 ${items.length} 条记录将统一${urgent ? '加急' : ''}提交给所选报价员。`}</p></div>
         <button ref={closeButtonRef} type="button" aria-label="关闭弹窗" onClick={close} disabled={busy} className="grid size-8 shrink-0 place-items-center rounded-md text-[#607078] hover:bg-[#f3f6f5] disabled:opacity-50"><X size={17} /></button>
       </header>
       <div className="px-5 py-4">

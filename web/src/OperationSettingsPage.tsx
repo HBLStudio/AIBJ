@@ -36,7 +36,7 @@ export function OperationSettingsPage() {
         <fieldset className="grid gap-2 py-4 sm:grid-cols-2" aria-label="列表操作方式">
           {([
             ['buttons', '点击按钮', '在列表顶部和行尾点击操作按钮。'],
-            ['context-menu', '右键菜单', '右键点击列表，也可点击「右键菜单」或单据行号。'],
+            ['context-menu', '右键菜单', '右键点击列表，也可点击「菜单」或单据行号。'],
           ] as const).map(([value, label, description]) => <label key={value} className={`flex cursor-pointer items-start gap-2 rounded-control border px-3 py-2 focus-within:ring-2 focus-within:ring-brand ${settings.workspaceActionMode === value ? 'border-brand bg-brand-surface text-brand' : 'border-border text-muted'}`}>
             <input type="radio" name={actionModeName} aria-label={label} checked={settings.workspaceActionMode === value} onChange={() => setWorkspaceActionMode(value)} className="mt-1 shrink-0 accent-brand" />
             <span><span className="block text-sm font-medium">{label}</span><span className="mt-0.5 block text-xs leading-5 text-muted">{description}</span></span>

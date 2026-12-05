@@ -178,7 +178,7 @@ test('shows the labor confirmation workspace for a permitted role', async ({ pag
   await expect(statusHeader).toContainText('状态')
   await expect(statusHeader.getByRole('button')).toHaveCount(0)
   await expect(page.getByPlaceholder('搜索记录 ID、SKU、供应商、生产要求、款式或材质；多个关键词用空格分隔')).toBeVisible()
-  await expect(page.getByRole('button', { name: '重置筛选' })).toBeVisible()
+  await expect(page.getByRole('button', { name: '重置筛选' })).toHaveCount(0)
   await expect(page.getByText('当前没有符合条件的工费记录。')).toBeVisible()
 })
 

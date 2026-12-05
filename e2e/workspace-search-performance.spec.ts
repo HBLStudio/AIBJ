@@ -44,11 +44,10 @@ for (const workspace of uiWorkspaces) {
     await page.clock.runFor(500)
     expect(queries).toEqual([''])
     await search.fill('待重置')
-    await page.getByRole('button', { name: '重置筛选', exact: true }).click()
+    await page.getByRole('button', { name: '清空搜索', exact: true }).click()
     await page.clock.runFor(500)
     await expect(search).toHaveValue('')
-    // These two workspaces intentionally reload when resetting filters.
-    expect(queries).toEqual(workspace.api === '/api/labor-fee-confirmations' || workspace.api === '/api/supplier-contracts' ? ['', ''] : [''])
+    expect(queries).toEqual([''])
     await page.clock.resume()
   })
 }

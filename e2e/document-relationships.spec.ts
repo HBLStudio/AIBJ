@@ -6,14 +6,14 @@ import { mockUiWorkspaces, uiAuditQuote, uiWorkspaces } from './ui-workspace-fix
 test.setTimeout(60_000)
 test.use({ launchOptions: { ignoreDefaultArgs: ['--hide-scrollbars'] } })
 
-const quote: DocumentNode = { kind: 'quotation', id: 'ui-quote-001', businessId: 'BJ202611060001' }
-const production: DocumentNode = { kind: 'production', id: 'ui-production-001', businessId: 'SC202611060001' }
-const labor: DocumentNode = { kind: 'labor', id: 'ui-labor-001', businessId: 'GF202611060001' }
-const contract: DocumentNode = { kind: 'contract', id: 'ui-contract-001', businessId: 'HT202611060001' }
-const otherQuote: DocumentNode = { kind: 'quotation', id: 'other-quote', businessId: 'BJ202611060002' }
-const otherOrder: DocumentNode = { kind: 'production', id: 'other-order', businessId: 'SC202611060002' }
-const extraOrder: DocumentNode = { kind: 'production', id: 'extra-order', businessId: 'SC202611060003' }
-const deepOrder: DocumentNode = { kind: 'production', id: 'derived-order', businessId: 'SC202611060004' }
+const quote: DocumentNode = { kind: 'quotation', id: 'ui-quote-001', businessId: 'BJ202611060001', sku: 'UI-RING-001' }
+const production: DocumentNode = { kind: 'production', id: 'ui-production-001', businessId: 'SC202611060001', sku: 'SC-RING-001' }
+const labor: DocumentNode = { kind: 'labor', id: 'ui-labor-001', businessId: 'GF202611060001', sku: 'GF-RING-001' }
+const contract: DocumentNode = { kind: 'contract', id: 'ui-contract-001', businessId: 'HT202611060001', sku: 'HT-RING-001' }
+const otherQuote: DocumentNode = { kind: 'quotation', id: 'other-quote', businessId: 'BJ202611060002', sku: 'UI-RING-002' }
+const otherOrder: DocumentNode = { kind: 'production', id: 'other-order', businessId: 'SC202611060002', sku: 'SC-RING-002' }
+const extraOrder: DocumentNode = { kind: 'production', id: 'extra-order', businessId: 'SC202611060003', sku: null }
+const deepOrder: DocumentNode = { kind: 'production', id: 'derived-order', businessId: 'SC202611060004', sku: 'SC-DEEP-004' }
 const records = [quote, production, labor, contract, otherQuote, otherOrder, extraOrder, deepOrder]
 const edges: DocumentRelationshipGraph['edges'] = [
   { from: quote, to: otherQuote, relations: ['quote_copy', 'quote_sync'] },
@@ -48,8 +48,8 @@ async function installRelationships(page: Page) {
 }
 
 const triggerLabels: Record<DocumentKind, string> = {
-  quotation: `历史与单据关系 ${quote.businessId}`, labor: `历史与单据关系 ${labor.businessId}`,
-  production: `历史 ${production.businessId}`, contract: '查看合同历史 UI-RING-001',
+  quotation: `单据关系与历史 ${quote.businessId}`, labor: `单据关系与历史 ${labor.businessId}`,
+  production: `单据关系与历史 ${production.businessId}`, contract: '单据关系与历史 UI-RING-001',
 }
 
 for (const record of [quote, production, labor, contract]) {
@@ -63,12 +63,22 @@ for (const record of [quote, production, labor, contract]) {
     })
     await page.goto(workspace.path)
     await expect(page.getByRole('button', { name: triggerLabels[record.kind], exact: true })).toBeVisible({ timeout: 25_000 })
-    await page.getByRole('link', { name: '操作设置', exact: true }).click()
+    await expect(page.getByRole('button', { name: '重置筛选' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: '刷新工费列表' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: '菜单', exact: true })).toHaveCount(0)
+    await page.getByRole('link', { name: '个人设置', exact: true }).click()
     await expect(page.getByRole('radio', { name: '点击按钮', exact: true })).toBeChecked()
     await page.getByRole('radio', { name: '右键菜单', exact: true }).check()
     await page.goBack()
-    const listTrigger = page.getByRole('button', { name: '右键菜单', exact: true })
+    await expect(page.getByRole('button', { name: '重置筛选' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: '刷新工费列表' })).toHaveCount(0)
+    const fieldsTrigger = page.getByRole('button', { name: '字段配置', exact: true })
+    const listTrigger = page.getByRole('button', { name: '菜单', exact: true })
     await expect(listTrigger).toBeVisible()
+    const fieldsBox = (await fieldsTrigger.boundingBox())!
+    const menuBox = (await listTrigger.boundingBox())!
+    expect(menuBox.x).toBeGreaterThanOrEqual(fieldsBox.x + fieldsBox.width)
+    expect(Math.abs(menuBox.y - fieldsBox.y)).toBeLessThanOrEqual(2)
     await expect(page.getByRole('columnheader', { name: '操作', exact: true })).toHaveCount(0)
     const rowTrigger = page.locator('[data-workspace-row-menu]').first()
     const row = rowTrigger.locator('xpath=ancestor::tr')
@@ -104,10 +114,12 @@ for (const record of [quote, production, labor, contract]) {
     await listTrigger.click()
     const listMenu = page.getByRole('menu', { name: '列表操作', exact: true })
     await expect(listMenu).toBeVisible()
+    await expect(listMenu).toBeInViewport({ ratio: 1 })
     await expect(listMenu.getByRole('menuitem', { name: '单据关系', exact: true })).toHaveCount(0)
+    await expect(page.locator('[data-workspace-batch-bar]:visible')).toHaveCount(0)
     await page.reload()
-    await expect(listTrigger).toBeVisible()
-    await page.getByRole('link', { name: '操作设置', exact: true }).click()
+    await expect(listTrigger).toBeVisible({ timeout: 25_000 })
+    await page.getByRole('link', { name: '个人设置', exact: true }).click()
     await expect(page.getByRole('radio', { name: '右键菜单', exact: true })).toBeChecked()
     await page.getByRole('radio', { name: '点击按钮', exact: true }).check()
     await page.goBack()
@@ -126,7 +138,7 @@ test('the empty table opens list operations with a right-click', async ({ page }
   await expect(menu.getByRole('menuitem', { name: '新建报价', exact: true })).toBeEnabled()
   await expect(menu.getByRole('menuitem', { name: '导出Excel', exact: true })).toBeDisabled()
   await expect(menu.getByRole('menuitem', { name: '历史记录', exact: true })).toHaveCount(0)
-  await page.getByRole('link', { name: '操作设置', exact: true }).click()
+  await page.getByRole('link', { name: '个人设置', exact: true }).click()
   await expect(menu).toHaveCount(0)
 })
 
@@ -148,7 +160,7 @@ for (const record of [quote, production, labor, contract]) {
     await expect(actions.getByRole('button', { name: /历史/ })).toHaveCount(1)
     if (record.kind === 'quotation') {
       const primary = actions.getByRole('button').first()
-      await expect(primary).toHaveAccessibleName('创建生产单')
+      await expect(primary).toHaveAccessibleName('转生产单')
       await primary.focus()
       await page.keyboard.press('Tab')
       await expect(actions.getByRole('button', { name: /^复制/ })).toBeFocused()
@@ -172,7 +184,22 @@ for (const record of [quote, production, labor, contract]) {
       await expect(graph.getByText('复制报价、同步报价资料')).toBeVisible()
       await expect(canvas.locator(nodeSelector(otherOrder))).toHaveAttribute('data-relationship-level', '1')
       await expect(canvas.locator(nodeSelector(contract))).toHaveAttribute('data-relationship-level', '3')
-      await expect(graph.locator(`a[href="/supplier-contracts/${contract.businessId}"]`)).toHaveText('详情')
+      await expect(canvas.locator(nodeSelector(quote))).toHaveAttribute('data-relationship-center', 'true')
+      await expect(canvas.locator(nodeSelector(quote))).toContainText('当前中心')
+      await expect(canvas.locator(nodeSelector(quote)).locator('[data-relationship-sku]')).toHaveText('UI-RING-001')
+      await expect(canvas.locator(nodeSelector(production)).locator('[data-relationship-sku]')).toHaveText('SC-RING-001')
+      await expect(canvas.locator(nodeSelector(labor)).locator('[data-relationship-sku]')).toHaveText('GF-RING-001')
+      await expect(canvas.locator(nodeSelector(contract)).locator('[data-relationship-sku]')).toHaveText('HT-RING-001')
+      await expect(canvas.locator(nodeSelector(extraOrder)).locator('[data-relationship-sku]')).toHaveText('—')
+      await expect(canvas.locator(nodeSelector(contract)).getByRole('button', { name: '详情', exact: true })).toBeVisible()
+      const kindColors = await Promise.all([quote, production, labor, contract].map((item) => canvas.locator(nodeSelector(item)).evaluate((element) => {
+        const header = element.firstElementChild as HTMLElement
+        const style = getComputedStyle(element)
+        return { borderLeftColor: style.borderLeftColor, headerBg: getComputedStyle(header).backgroundColor }
+      })))
+      expect(new Set(kindColors.map((entry) => entry.borderLeftColor)).size).toBe(4)
+      const nonCenterQuoteHeaderBg = await canvas.locator(nodeSelector(otherQuote)).evaluate((element) => getComputedStyle(element.firstElementChild as HTMLElement).backgroundColor)
+      expect(kindColors[0]!.headerBg).not.toBe(nonCenterQuoteHeaderBg)
       await expect(canvas.locator(nodeSelector(labor))).toHaveCount(1)
       await expect(canvas.locator(edgeSelector(otherOrder, labor))).toHaveAttribute('d', / C /)
       await expect(canvas.locator(edgeSelector(otherOrder, labor))).not.toHaveAttribute('stroke-dasharray', /.+/)
@@ -283,4 +310,204 @@ test('wheel zoom follows the current pointer and the scrollbar pans the canvas d
   await page.mouse.up()
   await expect.poll(() => canvas.evaluate((element) => element.scrollLeft)).toBeGreaterThan(scrollbar.left + 40)
   expect(await canvas.evaluate((element) => element.scrollTop)).toBe(scrollbar.top)
+})
+
+const tinySvg = '<svg xmlns="http://www.w3.org/2000/svg" width="160" height="120"><rect width="160" height="120" fill="#eef8f5"/><circle cx="80" cy="60" r="34" fill="none" stroke="#087f68" stroke-width="10"/></svg>'
+
+async function installDetailMocks(page: Page) {
+  await page.route('**/api/mock-images/**', (route) => route.fulfill({ contentType: 'image/svg+xml', body: tinySvg }))
+  await page.route(`**/api/quotes/${quote.businessId}`, (route) => route.fulfill({
+    json: {
+      ...uiAuditQuote,
+      localId: quote.id,
+      businessId: quote.businessId,
+      sku: quote.sku,
+      material: 'S925',
+      style: '戒指',
+      status: '审核通过',
+      images: [{ id: 'img-1', name: '报价主图.svg', url: '/api/mock-images/quote-main.svg' }],
+      cadImages: [],
+      detailRows: [],
+      recognitionDetails: [],
+      canAccessForWorkflow: true,
+    },
+  }))
+  await page.route(`**/api/quotes/${quote.businessId}/comments`, (route) => route.fulfill({ json: { comments: [] } }))
+  await page.route(`**/api/quotes/${quote.businessId}/operation-records*`, (route) => route.fulfill({ json: { records: [], total: 0 } }))
+  await page.route(`**/api/production-workspace/${production.id}`, (route) => route.fulfill({
+    json: {
+      id: production.id,
+      businessId: production.businessId,
+      sku: production.sku,
+      orderType: '样品',
+      status: '待跟单确认供应商',
+      workflowStatus: '待跟单确认供应商',
+      urgency: '普通',
+      productionRequirements: '样品精细抛光',
+      payload: { followerSku: production.sku, productionRequirements: '样品精细抛光', orderQuantity: '20' },
+      productImages: [{ id: 'po-img-1', name: '生产产品图.svg', url: '/api/mock-images/prod-main.svg' }],
+      cadImages: [],
+      sampleImages: [],
+      moldImages: [],
+      finalConfirmationImages: [],
+      actions: [],
+      voided: false,
+      complete: false,
+      canEditSalesFields: false,
+      canEditFollowerFields: false,
+    },
+  }))
+  await page.route(`**/api/production-workspace/${production.id}/comments`, (route) => route.fulfill({ json: { comments: [] } }))
+  await page.route(`**/api/labor-fee-confirmations/${labor.businessId}`, (route) => route.fulfill({
+    json: {
+      id: labor.id,
+      businessId: labor.businessId,
+      sku: labor.sku,
+      material: 'S925',
+      style: '戒指',
+      customerName: '验收客户',
+      supplierName: '尚达银厂',
+      laborStatus: '报价处理',
+      laborType: '普通工费',
+      quantity: '50',
+      quoteQuantity: '50',
+      productionRequirements: '原生产要求',
+      productImages: [{ id: 'l-img-1', name: '工费主图.svg', url: '/api/mock-images/labor-main.svg' }],
+      packagingImages: [],
+      logoImages: [],
+      cadImages: [],
+      finalConfirmationImages: [],
+      recognitionDetails: [],
+    },
+  }))
+  await page.route(`**/api/labor-fee-confirmations/${labor.businessId}/comments`, (route) => route.fulfill({ json: { comments: [] } }))
+  await page.route(`**/api/labor-fee-confirmations/${labor.businessId}/operation-records*`, (route) => route.fulfill({ json: { records: [], total: 0 } }))
+  await page.route(`**/api/supplier-contracts/${contract.businessId}`, (route) => route.fulfill({
+    json: {
+      id: contract.id,
+      businessId: contract.businessId,
+      sku: contract.sku,
+      material: 'S925',
+      style: '戒指',
+      customerName: '验收客户',
+      supplierName: '尚达银厂',
+      laborStatus: '审核通过',
+      contractStatus: '已下发',
+      laborType: '普通工费',
+      quantity: '50',
+      quoteQuantity: '50',
+      finalPrice: '12.500',
+      finalPlateFee: '80.00',
+      productionRequirements: '合同生产要求',
+      productImages: [{ id: 'c-img-1', name: '合同主图.svg', url: '/api/mock-images/contract-main.svg' }],
+      packagingImages: [],
+      logoImages: [],
+      cadImages: [],
+      finalConfirmationImages: [],
+      recognitionDetails: [],
+    },
+  }))
+  await page.route(`**/api/supplier-contracts/${contract.businessId}/comments`, (route) => route.fulfill({ json: { comments: [] } }))
+  await page.route(`**/api/supplier-contracts/${contract.businessId}/operation-records*`, (route) => route.fulfill({ json: { records: [], total: 0 } }))
+}
+
+test('opens document details in a layered modal from the relationship graph and returns cleanly to inspect other nodes', async ({ page }, info) => {
+  await mockUiWorkspaces(page, '/api/production-workspace')
+  await installRelationships(page)
+  await installDetailMocks(page)
+  await page.goto('/production-orders')
+  const trigger = page.getByRole('button', { name: triggerLabels.production, exact: true })
+  await expect(trigger).toBeVisible({ timeout: 25_000 })
+  await trigger.click()
+  const historyDialog = page.getByRole('dialog', { name: '历史', exact: true })
+  await historyDialog.getByRole('button', { name: '单据关系', exact: true }).click()
+  const graph = historyDialog.getByLabel('单据关系图')
+  const canvas = graph.getByRole('region', { name: '关系画布' })
+  await expect(canvas.locator(nodeSelector(production))).toHaveAttribute('data-relationship-center', 'true')
+  const initialUrl = page.url()
+
+  // Zoom in so we can verify canvas zoom & pan survive opening/closing detail modals.
+  await graph.getByRole('button', { name: '定位', exact: true }).click()
+  const zoomBefore = await graph.getByLabel('缩放比例').innerText()
+  await historyDialog.screenshot({ path: info.outputPath('relationship-graph-desktop.png') })
+
+  // 1) Open 报价单 detail in-page modal, open ImageViewer above it, press Escape step-by-step.
+  await canvas.locator(nodeSelector(quote)).getByRole('button', { name: '详情', exact: true }).click()
+  const quoteModal = page.locator(`[data-document-detail-dialog="quotation/${quote.id}"]`)
+  await expect(quoteModal).toBeVisible()
+  expect(page.url()).toBe(initialUrl)
+  await expect(quoteModal.locator('[data-document-detail-sku]')).toContainText('UI-RING-001')
+  const layerOrder = await page.evaluate(() => {
+    const historyOverlay = document.querySelector('[role="dialog"]')?.parentElement
+    const detailOverlay = document.querySelector('[data-document-detail-overlay]')
+    return {
+      historyZ: Number(getComputedStyle(historyOverlay!).zIndex),
+      detailZ: Number(getComputedStyle(detailOverlay!).zIndex),
+    }
+  })
+  expect(layerOrder.detailZ).toBeGreaterThan(layerOrder.historyZ)
+  await expect(quoteModal.getByRole('img', { name: '报价主图.svg' })).toBeVisible()
+  await page.screenshot({ path: info.outputPath('relationship-detail-modal-quote.png') })
+
+  // Open ImageViewer above the detail modal and verify z-index + Escape closes only ImageViewer.
+  await quoteModal.getByRole('button', { name: /放大查看/ }).click()
+  const viewerDialog = page.getByRole('dialog', { name: '报价主图.svg' })
+  await expect(viewerDialog).toBeVisible()
+  const viewerZ = await viewerDialog.evaluate((el) => Number(getComputedStyle(el.parentElement!).zIndex))
+  expect(viewerZ).toBeGreaterThan(layerOrder.detailZ)
+  await page.keyboard.press('Escape')
+  await expect(viewerDialog).toHaveCount(0)
+  await expect(quoteModal).toBeVisible()
+
+  // Return to relationship graph via button; verify graph state preserved.
+  await quoteModal.getByRole('button', { name: '返回单据关系', exact: true }).click()
+  await expect(quoteModal).toHaveCount(0)
+  await expect(historyDialog).toBeVisible()
+  expect(await graph.getByLabel('缩放比例').innerText()).toBe(zoomBefore)
+
+  // 2) Open 生产单 detail on desktop (stays in modal instead of redirecting) and close with Escape.
+  await canvas.locator(nodeSelector(production)).getByRole('button', { name: '详情', exact: true }).click()
+  const prodModal = page.locator(`[data-document-detail-dialog="production/${production.id}"]`)
+  await expect(prodModal).toBeVisible()
+  expect(page.url()).toBe(initialUrl)
+  await expect(prodModal.getByText('样品精细抛光')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(prodModal).toHaveCount(0)
+  await expect(historyDialog).toBeVisible()
+
+  // 3) Open 工费单 detail, make an unsaved edit, verify ConfirmDialog stacks above detail modal.
+  await canvas.locator(nodeSelector(labor)).getByRole('button', { name: '详情', exact: true }).click()
+  const laborModal = page.locator(`[data-document-detail-dialog="labor/${labor.id}"]`)
+  await expect(laborModal).toBeVisible()
+  await expect(laborModal.getByText('尚达银厂')).toBeVisible()
+  await laborModal.getByRole('button', { name: '编辑', exact: true }).click()
+  const reqInput = laborModal.getByLabel('生产要求')
+  await expect(reqInput).toBeEditable()
+  await reqInput.fill('修改后的生产要求')
+  await laborModal.getByRole('button', { name: '返回单据关系', exact: true }).click()
+  const confirmDialog = page.getByRole('dialog', { name: '有未保存的修改' })
+  await expect(confirmDialog).toBeVisible()
+  const confirmZ = await confirmDialog.evaluate((el) => Number(getComputedStyle(el.parentElement!).zIndex))
+  expect(confirmZ).toBeGreaterThan(layerOrder.detailZ)
+  await confirmDialog.getByRole('button', { name: '继续编辑', exact: true }).click()
+  await expect(confirmDialog).toHaveCount(0)
+  await expect(laborModal).toBeVisible()
+  await laborModal.getByRole('button', { name: '返回单据关系', exact: true }).click()
+  await page.getByRole('dialog', { name: '有未保存的修改' }).getByRole('button', { name: '仍要返回', exact: true }).click()
+  await expect(laborModal).toHaveCount(0)
+  await expect(historyDialog).toBeVisible()
+
+  // 4) Open 合同 detail and close by clicking detail modal backdrop (history dialog stays open).
+  await canvas.locator(nodeSelector(contract)).getByRole('button', { name: '详情', exact: true }).click()
+  const contractModal = page.locator(`[data-document-detail-dialog="contract/${contract.id}"]`)
+  await expect(contractModal).toBeVisible()
+  await expect(contractModal.getByText('合同生产要求')).toBeVisible()
+  await page.locator('[data-document-detail-overlay]').click({ position: { x: 4, y: 4 } })
+  await expect(contractModal).toHaveCount(0)
+  await expect(historyDialog).toBeVisible()
+  expect(page.url()).toBe(initialUrl)
+
+  // Final Escape closes the relationship dialog cleanly.
+  await page.keyboard.press('Escape')
+  await expect(historyDialog).toHaveCount(0)
 })

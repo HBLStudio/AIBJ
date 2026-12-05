@@ -198,7 +198,7 @@ test('invalid preferences recover and failed refresh retains records with a retr
   const f = await fixture(page)
   await expect(cell(page, 'sku')).toBeVisible()
   f.fail()
-  await page.getByRole('button', { name: '重置筛选', exact: true }).click()
+  await page.getByRole('textbox', { name: '搜索', exact: true }).fill('00123')
   await expect(page.getByRole('alert')).toContainText('重试')
   await expect(cell(page, 'sku')).toHaveText('00123')
   f.recover()

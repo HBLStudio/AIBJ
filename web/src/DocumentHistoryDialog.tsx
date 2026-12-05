@@ -16,7 +16,7 @@ export function DocumentHistoryDialog({ record, historyId, initialRelationships 
   const title = useId()
   useNewQuoteDialogFocus(dialog, false, onClose)
 
-  return createPortal(<div className="ui-overlay fixed inset-0 z-[120] grid place-items-center p-3 sm:p-5"
+  return createPortal(<div className="ui-overlay fixed inset-0 z-[44] grid place-items-center p-3 sm:p-5"
     onClick={(event) => { event.stopPropagation(); if (event.target === event.currentTarget) onClose() }} onDoubleClick={(event) => event.stopPropagation()}>
     <section ref={dialog} role="dialog" aria-modal="true" aria-labelledby={title} tabIndex={-1}
       className="flex max-h-[90dvh] w-full max-w-5xl flex-col overflow-hidden rounded-panel border border-border bg-surface shadow-panel outline-none">
