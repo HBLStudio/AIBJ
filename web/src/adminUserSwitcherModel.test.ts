@@ -30,7 +30,7 @@ function previewUser(overrides: Partial<AdminPreviewUser> = {}): AdminPreviewUse
 }
 
 test('permission labels use Chinese workspace and action names', () => {
-  assert.equal(permissionLabel({ workspace: 'quotation', actionKey: 'workspace.access', fieldKey: null, effect: 'allow' }), '珠宝报价工作台')
+  assert.equal(permissionLabel({ workspace: 'quotation', actionKey: 'workspace.access', fieldKey: null, effect: 'allow' }), '报价管理工作台')
   assert.equal(permissionLabel({ workspace: 'quotation', actionKey: 'quote.reidentify', fieldKey: null, effect: 'allow' }), '重新识别')
   assert.equal(permissionLabel({ workspace: 'quotation', actionKey: 'quote.submit_review', fieldKey: null, effect: 'allow' }), '提交审核')
   assert.equal(permissionLabel({ workspace: 'quotation', actionKey: 'quote.edit', fieldKey: '产品描述', effect: 'allow' }), '产品描述可编辑')
@@ -38,25 +38,25 @@ test('permission labels use Chinese workspace and action names', () => {
 })
 
 test('permission summary puts workspaces first and hides raw action keys', () => {
-  assert.deepEqual(permissionSummaryLabels(previewUser().permissions), ['珠宝报价工作台', '重新识别', '提交审核'])
+  assert.deepEqual(permissionSummaryLabels(previewUser().permissions), ['报价管理工作台', '重新识别', '提交审核'])
 })
 
 test('order follower preview lists the production workspace', () => {
   const follower = ownRolePreviewsFor(currentUser).find((user) => user.previewRoleCode === 'order_follower')
   assert.ok(follower)
-  assert.deepEqual(permissionSummaryLabels(selectedPermissionItems(follower)), ['生产数据工作台'])
+  assert.deepEqual(permissionSummaryLabels(selectedPermissionItems(follower)), ['生产管理工作台'])
 })
 
 test('boss preview lists labor confirmation and the business overview', () => {
   const boss = ownRolePreviewsFor(currentUser).find((user) => user.previewRoleCode === 'boss')
   assert.ok(boss)
-  assert.deepEqual(permissionSummaryLabels(selectedPermissionItems(boss)), ['工费审核工作台', '仪表盘工作台'])
+  assert.deepEqual(permissionSummaryLabels(selectedPermissionItems(boss)), ['工费管理工作台', '经营概览工作台'])
 })
 
 test('own-role fallback summary lists the role workspaces in Chinese', () => {
   const ownQuoter = ownRolePreviewsFor(currentUser).find((user) => user.previewRoleCode === 'quoter')
   assert.ok(ownQuoter)
-  assert.deepEqual(permissionSummaryLabels(selectedPermissionItems(ownQuoter)), ['珠宝报价工作台', '工费审核工作台', '数据管理工作台'])
+  assert.deepEqual(permissionSummaryLabels(selectedPermissionItems(ownQuoter)), ['报价管理工作台', '工费管理工作台', '基础数据工作台'])
 })
 
 test('searching a person name hides unmatched own roles and the actual-identity row', () => {
@@ -86,8 +86,8 @@ test('own scoped previews retain only the actual person scopes and do not assume
   const editor = previews.find((item) => item.previewRoleCode === 'workspace_editor')
   assert.ok(reader)
   assert.ok(editor)
-  assert.deepEqual(permissionSummaryLabels(selectedPermissionItems(reader)), ['珠宝报价工作台'])
-  assert.deepEqual(permissionSummaryLabels(selectedPermissionItems(editor)), ['合同下单工作台'])
+  assert.deepEqual(permissionSummaryLabels(selectedPermissionItems(reader)), ['报价管理工作台'])
+  assert.deepEqual(permissionSummaryLabels(selectedPermissionItems(editor)), ['合同管理工作台'])
   const emptyReader = ownRolePreviewsFor(currentUser).find((item) => item.previewRoleCode === 'workspace_reader')
   assert.ok(emptyReader)
   assert.deepEqual(selectedPermissionItems(emptyReader), [])

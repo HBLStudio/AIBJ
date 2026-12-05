@@ -48,6 +48,7 @@ const environment = z.object({
   PUBLIC_BASE_URL: z.string().url().optional(),
   // JSON array: [{"app":"partner-a","token":"...","unionId":"ou..."}]
   PUBLIC_QUOTE_API_TOKENS: z.string().optional(),
+  PUBLIC_PROJECT_OWNER_GRANTS: z.string().optional(),
   LEGACY_QUOTE_PUBLIC_BASE_URL: z.string().url().default('https://www.u622068.nyat.app:43428'),
   LEGACY_RECORD_REQUEST_TIMEOUT_MS: z.coerce.number().int().min(1000).max(120000).default(60000),
   LEGACY_RECORD_BRIDGE_SECRET: z.string().min(32).max(256).optional(),
@@ -73,7 +74,7 @@ const environment = z.object({
   FEISHU_PRODUCTION_ORDER_BASE_TOKEN: z.string().min(1).optional(),
   FEISHU_PRODUCTION_ORDER_TABLE_ID: z.string().min(1).optional(),
   FEISHU_PRODUCTION_PROGRESS_CHAT_ID: z.string().regex(/^oc_[a-z0-9]+$/).optional(),
-  PRODUCTION_PROGRESS_REQUIREMENTS_SOURCE: z.enum(['business', 'follower']).optional(),
+  PRODUCTION_PROGRESS_REQUIREMENTS_SOURCE: z.enum(['business', 'follower']).default('follower'),
   PRODUCTION_PROGRESS_ENABLED: z.enum(['true', 'false']).default('false').transform(value => value === 'true'),
   FEISHU_PEARL_PRICE_BASE_TOKEN: z.string().min(1).optional(),
   FEISHU_PEARL_PRICE_TABLE_ID: z.string().min(1).optional(),
@@ -90,6 +91,12 @@ const environment = z.object({
   EXTERNAL_REQUEST_TIMEOUT_MS: z.coerce.number().int().min(1000).max(120000).default(15000),
   PRODUCTION_WORKSPACE_TEST_ONLY: z.enum(['true', 'false']).default('true').transform((value) => value === 'true'),
   INTERNAL_DRAIN_TOKEN: z.string().min(16).optional(),
+  SUPPLIER_COLLABORATION_ENV: z.enum(['开发', '测试', '正式']).optional(),
+  SUPPLIER_COLLABORATION_KEY_ID: z.string().min(1).optional(),
+  SUPPLIER_COLLABORATION_SECRET: z.string().min(16).optional(),
+  SUPPLIER_COLLABORATION_BASE_URL: z.string().url().optional(),
+  SUPPLIER_COLLABORATION_DATA_SCOPE: z.enum(['正式业务', '隔离测试']).optional(),
+  SUPPLIER_COLLABORATION_SNAPSHOT_V2: z.enum(['true', 'false']).optional(),
 })
 
 export type AppConfig = z.infer<typeof environment>

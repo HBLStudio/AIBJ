@@ -15,15 +15,15 @@ const sha256 = createHash('sha256').update(buffer).digest('hex')
 const workbook = new ExcelJS.Workbook()
 await workbook.xlsx.load(buffer as never)
 const sheet = workbook.worksheets[0]
-if (!sheet || String(sheet.getCell('A1').value).trim() !== '供应商原名' || String(sheet.getCell('B1').value).trim() !== '采购员') throw new Error('supplier_source_headers_invalid')
+if (!sheet || String(sheet.getCell('A1').value).trim() !== '供应商唯一编号' || String(sheet.getCell('B1').value).trim() !== '供应商名称' || String(sheet.getCell('C1').value).trim() !== '采购员') throw new Error('supplier_source_headers_invalid')
 const rows: SupplierSourceRow[] = []
 sheet.eachRow((row, rowNumber) => {
   if (rowNumber === 1) return
-  if (row.cellCount > 2 && row.values && Object.values(row.values).slice(3).some((value) => value != null && String(value).trim())) throw new Error(`supplier_source_extra_column:${rowNumber}`)
-  const name = row.getCell(1).value, purchaser = row.getCell(2).value
-  if (name == null && purchaser == null) return
-  if (!['string', 'number'].includes(typeof name) || !['string', 'number'].includes(typeof purchaser)) throw new Error(`supplier_source_text_required:${rowNumber}`)
-  rows.push({ rowNumber, supplierName: String(name), purchaser: String(purchaser) })
+  if (row.cellCount > 3 && row.values && Object.values(row.values).slice(4).some((value) => value != null && String(value).trim())) throw new Error(`supplier_source_extra_column:${rowNumber}`)
+  const code = row.getCell(1).value, name = row.getCell(2).value, purchaser = row.getCell(3).value
+  if (code == null && name == null && purchaser == null) return
+  if ((code != null && !['string', 'number'].includes(typeof code)) || !['string', 'number'].includes(typeof name) || !['string', 'number'].includes(typeof purchaser)) throw new Error(`supplier_source_text_required:${rowNumber}`)
+  rows.push({ rowNumber, supplierCode: code == null ? undefined : String(code), supplierName: String(name), purchaser: String(purchaser) })
 })
 const config = loadConfig()
 if (!config.DATABASE_URL) throw new Error('DATABASE_URL is required')

@@ -1,6 +1,7 @@
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { readFile } from 'node:fs/promises'
+import { writeFileSync } from 'node:fs'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { createWpsNativeClipboard } from './wps-native-clipboard'
@@ -28,9 +29,13 @@ const execute = promisify(execFile)
 const native = createWpsNativeClipboard(path.join(directory, 'windows', 'Read-AIBJWpsClipboard.ps1'))
 const server = createWpsHelperServer({
   origins, settings,
+  onQuit: installedRoot ? () => {
+    writeFileSync(path.join(installedRoot, 'stop-this-session.json'), JSON.stringify({ requestedAt: new Date().toISOString() }) + '\n', { encoding: 'utf8', mode: 0o600 })
+  } : undefined,
   setStartAtLogin: installedRoot ? async enabled => {
+    if (!enabled) throw new Error('开机后台启动为必备项')
     await execute('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File',
-      path.join(installedRoot, 'Set-AIBJWpsImageHelperStartup.ps1'), enabled ? '-Enabled' : '-Disabled', '-InstallRoot', installedRoot],
+      path.join(installedRoot, 'Set-AIBJWpsImageHelperStartup.ps1'), '-Enabled', '-InstallRoot', installedRoot],
     { windowsHide: true, timeout: 15_000, maxBuffer: 64 * 1024 })
   } : undefined,
   async read(request, onImage) {

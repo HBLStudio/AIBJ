@@ -26,13 +26,13 @@ test('production progress migrated database: timing, real filtering, grouping, c
   const date = '2026-11-16'
   for (const name of ['跟单甲', '跟单乙']) await pool.query('INSERT INTO users (name, feishu_union_id, is_active) VALUES ($1, $2, true)', [name, `on_${name}`])
   let serial = 0
-  async function order(type = '大货', options: { days?: number; requirements?: string; stage?: string; handler?: string | null } = {}) {
+  async function order(type = '大货', options: { days?: number; requirements?: string; businessRequirements?: string; stage?: string; handler?: string | null } = {}) {
     const quote = (await pool.query('INSERT INTO quotes DEFAULT VALUES RETURNING id')).rows[0].id
     const po = (await pool.query(`INSERT INTO production_orders
       (quote_id, quote_version, create_method, order_type, workflow_status, handler_union_id, payload)
       VALUES ($1, 1, 'manual', $2, '待合同下单', $3, $4) RETURNING id`, [quote, type,
       options.handler === undefined ? 'on_跟单甲' : options.handler,
-      { followerSku: `PROGRESS-${serial++}`, followerRequirements: options.requirements ?? '', orderQuantity: 0, productionFlow: 'local', needsCadConfirmation: false }])).rows[0].id
+      { followerSku: `PROGRESS-${serial++}`, followerRequirements: options.requirements ?? '', ...(options.businessRequirements === undefined ? {} : { productionRequirements: options.businessRequirements }), orderQuantity: 0, productionFlow: 'local', needsCadConfirmation: false }])).rows[0].id
     const pq = (await pool.query(`INSERT INTO production_quotes (source_base_token, source_table_id, feishu_record_id, production_order_id, contract_status)
       VALUES ('progress-test', 'progress-test', $1, $2, '未下发') RETURNING id`, [`rec${po}`, po])).rows[0].id
     await pool.query("UPDATE production_quotes SET contract_status = '已下发' WHERE id = $1", [pq])
@@ -40,14 +40,16 @@ test('production progress migrated database: timing, real filtering, grouping, c
     if (options.days !== undefined) await pool.query(`UPDATE production_progress_starts SET started_at = $2::date - ($3::int * interval '1 day') + interval '12 hours' WHERE production_order_id = $1`, [po, date, options.days])
     return { po, pq }
   }
-  await t.test('capture requires the real combined state; ordinary saves, reassignment and revisits preserve start', async () => {
+  await t.test('capture requires the real combined state; ordinary saves and reassignment preserve start, but re-entry resets it', async () => {
     const { po } = await order()
     const start = (await pool.query('SELECT started_at FROM production_progress_starts WHERE production_order_id=$1', [po])).rows[0].started_at
     assert.ok(start instanceof Date)
     await pool.query("UPDATE production_orders SET handler_union_id='on_跟单乙', payload=payload || '{\"supplier\":\"供应商甲\"}' WHERE id=$1", [po])
     await pool.query("UPDATE production_orders SET workflow_status='待合同下单' WHERE id=$1", [po])
     await pool.query("UPDATE production_orders SET workflow_status='待提交样品图' WHERE id=$1", [po])
-    assert.equal((await pool.query('SELECT started_at FROM production_progress_starts WHERE production_order_id=$1', [po])).rows[0].started_at.toISOString(), start.toISOString())
+    const restarted = (await pool.query('SELECT started_at FROM production_progress_starts WHERE production_order_id=$1', [po])).rows[0].started_at
+    assert.ok(restarted instanceof Date)
+    assert.ok(restarted > start, 're-entering the target node starts a new clock')
     const mold = await order('大货', { stage: '待提交模具影像' })
     assert.equal((await pool.query('SELECT * FROM production_progress_starts WHERE production_order_id=$1', [mold.po])).rowCount, 0)
     await pool.query("UPDATE production_orders SET workflow_status='待提交样品图' WHERE id=$1", [mold.po])
@@ -58,6 +60,7 @@ test('production progress migrated database: timing, real filtering, grouping, c
   const bulk9 = await order('大货', { days: 9 })
   const bulk10 = await order('大货', { days: 10 })
   const special = await order('样品', { days: 6, requirements: '倒模好的银胚' })
+  const businessOnly = await order('样品', { days: 6, businessRequirements: '喷蜡出' })
   await order('样品', { days: 5, requirements: '喷蜡出' })
   const excluded: string[] = []
   for (const [column, value] of [['shipped', '已发货'], ['workflow_status', '已完成'], ['void_status', '作废'], ['remake_result', '确认退货'], ['handler_union_id', null]] as const) {
@@ -71,8 +74,10 @@ test('production progress migrated database: timing, real filtering, grouping, c
   await t.test('due rows are inclusive, exact keywords advance the threshold, real completion and private scope are excluded', async () => {
     const rows = await loadProgressRows(pool, date, 'follower')
     assert.deepEqual(rows.map(row => row.id).sort(), [sample15.po, bulk10.po, special.po].sort())
-    assert.ok(!rows.some(row => [sample14.po, bulk9.po, ...excluded].includes(row.id)))
-    assert.equal((await loadProgressRows(pool, date, 'business')).length, 2, 'separate requirements sources never silently merge')
+    assert.ok(!rows.some(row => [sample14.po, bulk9.po, businessOnly.po, ...excluded].includes(row.id)))
+    const businessRows = await loadProgressRows(pool, date, 'business')
+    assert.ok(businessRows.some(row => row.id === businessOnly.po), 'the business source remains independently selectable')
+    assert.ok(!businessRows.some(row => row.id === special.po), 'follower requirements do not leak into the business source')
   })
   await t.test('projected display fields retain current zero, cleared quantity and legacy newline quantity without loading unrelated media', async () => {
     const saved = (await pool.query('SELECT payload FROM production_orders WHERE id=$1', [bulk10.po])).rows[0].payload

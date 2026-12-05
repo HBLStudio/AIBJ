@@ -147,7 +147,7 @@ export function ProductionPersonalViews({ unionId, roleCodes, current, hasUnsave
     : [{ role: 'sales' as const, label: '业务常用' }, { role: 'order_follower' as const, label: '跟单常用' }]
   const commonPresets = [
     { role: 'sales' as const, label: '业务维护', hint: '订单资料、生产要求、跟单安排与确认图片' },
-    { role: 'order_follower' as const, label: '跟单维护', hint: '供应商、跟单要求、CAD 与工费进度' },
+    { role: 'order_follower' as const, label: '跟单维护', hint: '供应商、跟单要求、CAD图与工费进度' },
     { role: 'handoff' as const, label: '交付核对', hint: '订单数量、下单状态、产品影像与确认结果' },
   ]
   const menuItemClass = 'flex min-h-9 w-full items-center gap-2.5 rounded-control px-2.5 py-2 text-left text-sm transition-colors hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:opacity-50'

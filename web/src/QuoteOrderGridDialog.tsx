@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ClipboardEvent } from 'react'
+import { useCallback, useContext, useEffect, useRef, useState, type ClipboardEvent } from 'react'
 import { Plus, Send, Trash2, X } from 'lucide-react'
 import { MATERIAL_OPTIONS, STYLE_OPTIONS, type ImportedProduct } from './quoteImport'
 import { UiButton } from './UiButton'
@@ -11,6 +11,7 @@ import type { QuoteCreationSubmit, QuoteCreationResult } from './quoteCreationRe
 import { GridExitConfirmation } from './GridExitConfirmation'
 import { quoteGridExitSummary } from './gridExitSummary'
 import { useNewQuoteDialogFocus } from './useNewQuoteDialogFocus'
+import { QUOTE_CAD_UPLOAD_FORBIDDEN, QuoteCadUploadPermission } from './quoteCadUploadPermission'
 
 const blank = (): QuoteGridRow => ({ id: crypto.randomUUID(), images: [], productionRequirement: '', material: '', style: '', customer: '', sku: '', source: 'image', files: [] })
 const columnWidths: Record<QuoteGridField, number> = { sku: 200, productionRequirement: 310, material: 170, style: 170, customer: 210, supplierNote: 280 }
@@ -19,6 +20,8 @@ type Position = { row: number; column: number }
 type FillRange = Position & { endRow: number }
 
 export function QuoteOrderGridDialog({ onClose, onSubmit }: { onClose: () => void; onSubmit: QuoteCreationSubmit }) {
+  const canUploadCad = useContext(QuoteCadUploadPermission)
+  const imageSlots = canUploadCad ? ['images', 'cadImages'] as const : ['images'] as const
   const [rows, setRows] = useState<QuoteGridRow[]>([blank()])
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -121,6 +124,7 @@ export function QuoteOrderGridDialog({ onClose, onSubmit }: { onClose: () => voi
   )
 
   const addFiles = (index: number, files: File[], slot: 'images' | 'cadImages' = 'images') => {
+    if (slot === 'cadImages' && !canUploadCad) { setError(QUOTE_CAD_UPLOAD_FORBIDDEN); return }
     const images = files.filter((file) => file.type.startsWith('image/'))
     const label = slot === 'cadImages' ? 'CAD图' : '产品图片'
     const remaining = Math.max(0, 10 - (rows[index]?.[slot]?.length ?? 0))
@@ -190,13 +194,18 @@ export function QuoteOrderGridDialog({ onClose, onSubmit }: { onClose: () => voi
     const singleSelectPaste = cells.length === 1 && cells[0].length === 1 && (columns[startColumn]?.key === 'material' || columns[startColumn]?.key === 'style')
     if (cells.length === 1 && cells[0].length === 1 && !singleSelectPaste && !hasImages) return
     event.preventDefault()
+    const imageField = (column: number) => hasHeaders ? resolveQuoteGridHeader(cells[0][column] ?? '')
+      : startColumn + column === columns.length + 1 ? 'cadImages' : 'productImages'
+    if (!canUploadCad && imageRows.some((line) => line.some((files, column) => files.length && imageField(column) === 'cadImages'))) {
+      setError(QUOTE_CAD_UPLOAD_FORBIDDEN)
+      return
+    }
     try {
       const pasted = cells.length ? pasteQuoteGridCells(rows, startRow, startColumn, cells, blank) : [...rows]
       while (pasted.length < startRow + imageRows.length) pasted.push(blank())
       let truncated = false
       const withImages = imageRows.reduce((current, line, offset) => line.reduce((next, files, column) => {
-        const field = hasHeaders ? resolveQuoteGridHeader(cells[0][column] ?? '') : startColumn + column === columns.length + 1 ? 'cadImages' : 'productImages'
-        const slot = field === 'cadImages' ? 'cadImages' : 'images'
+        const slot = imageField(column) === 'cadImages' ? 'cadImages' : 'images'
         if (files.length > Math.max(0, 10 - (next[startRow + offset]?.[slot]?.length ?? 0))) truncated = true
         return appendFiles(next, startRow + offset, files, slot)
       }, current), pasted)
@@ -258,15 +267,15 @@ export function QuoteOrderGridDialog({ onClose, onSubmit }: { onClose: () => voi
         <div className="rounded-lg border border-[#cce9df] bg-[#f1faf6] px-3 py-2 text-xs leading-6 text-[#42645a]">
           <p>每行一款产品，可粘贴 Excel 区域或添加图片。</p>
           <details><summary tabIndex={0} className="w-fit cursor-pointer rounded font-medium text-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">粘贴、填充与图片说明</summary>
-            <p className="mt-1">选中起始单元格后按 Ctrl+V，可粘贴 Excel 单元格区域；按当前列顺序匹配。选中单元格后可拖动右下角填充柄向下复制，双击可填充到最后一行。产品图片和CAD图单元格支持粘贴剪贴板图片，也可选择图片文件；CAD图选填。右上角可切换低、中、高行高，或输入 41–200 px 的自定义行高。</p>
+            <p className="mt-1">选中起始单元格后按 Ctrl+V，可粘贴 Excel 单元格区域；按当前列顺序匹配。选中单元格后可拖动右下角填充柄向下复制，双击可填充到最后一行。{canUploadCad ? '产品图片和CAD图单元格支持粘贴剪贴板图片，也可选择图片文件；CAD图选填。' : '产品图片单元格支持粘贴剪贴板图片，也可选择图片文件。'}右上角可切换低、中、高行高，或输入 41–200 px 的自定义行高。</p>
           </details>
         </div>
         {error && <p role="alert" className="whitespace-pre-line rounded bg-danger-surface p-2 text-sm text-danger">{error}</p>}
         <div className="workspace-table-body-scroll-y max-h-[50vh] overflow-auto rounded-lg border border-border" aria-label="报价编辑表格">
           <table ref={table} className="w-full min-w-[1450px] table-fixed border-separate border-spacing-0 text-left text-[12px] text-[#40525b]">
-            <colgroup><col style={{ width: 44 }} />{columns.map(({ key, width }) => <col key={key} style={{ width }} />)}<col style={{ width: 270 }} /><col style={{ width: 270 }} /><col style={{ width: 64 }} /></colgroup>
+            <colgroup><col style={{ width: 44 }} />{columns.map(({ key, width }) => <col key={key} style={{ width }} />)}{imageSlots.map((slot) => <col key={slot} style={{ width: 270 }} />)}<col style={{ width: 64 }} /></colgroup>
             <thead className="sticky top-0 z-20 bg-[#f5f8f8] text-[#52645c]"><tr>
-              {['行号', ...columns.map(({ label }) => label), '产品图片 *', 'CAD图（选填）', '操作'].map((label) => <th key={label} scope="col" className={`border-b border-r border-[#dce5e5] bg-[#f4f7f7] px-2 py-2 font-semibold ${label === '产品图片 *' ? 'text-danger' : ''} ${label === '操作' ? 'sticky right-0 z-30 shadow-[-1px_0_0_#dce5e6]' : ''}`}>{label}</th>)}
+              {['行号', ...columns.map(({ label }) => label), '产品图片 *', ...(canUploadCad ? ['CAD图（选填）'] : []), '操作'].map((label) => <th key={label} scope="col" className={`border-b border-r border-[#dce5e5] bg-[#f4f7f7] px-2 py-2 font-semibold ${label === '产品图片 *' ? 'text-danger' : ''} ${label === '操作' ? 'sticky right-0 z-30 shadow-[-1px_0_0_#dce5e6]' : ''}`}>{label}</th>)}
             </tr></thead>
             <tbody>{rows.map((row, index) => <tr key={row.id} data-product-id={row.id} style={{ height: rowHeight }}>
               <td className="border-b border-r border-[#e6ecec] px-3 text-[#607078]">{index + 1}</td>
@@ -280,7 +289,7 @@ export function QuoteOrderGridDialog({ onClose, onSubmit }: { onClose: () => voi
                 </div>
                 {handle(index, column, label)}
               </td> })}
-              {(['images', 'cadImages'] as const).map((slot, slotIndex) => {
+              {imageSlots.map((slot, slotIndex) => {
                 const column = columns.length + slotIndex
                 const label = slot === 'images' ? '产品图片' : 'CAD图'
                 const props = cellProps(index, column)

@@ -15,9 +15,13 @@ import { handleJob, type Job } from './job-handlers.js'
 import { finalizeInboundJobSyncRecord } from '../../api/src/feishu-sync-events.js'
 import { ensureContactSyncSchedule } from '../../api/src/contact-sync.js'
 import { ensureSupplierDuplicateSchedule } from '../../api/src/supplier-roster-duplicates.js'
-import { ensureProgressSchedule, progressScheduleMaintainer } from '../../api/src/production-progress-schedule.js'
+import { progressScheduleMaintainer } from '../../api/src/production-progress-schedule.js'
+import { productionProgressActivation } from './production-progress-activation.js'
 import { ensureDiskRetentionSchedule } from '../../api/src/disk-retention.js'
+import { dispatchSupplierCollaborationOutbox, enqueueCollaborationFollowerUpdates, loadCollaborationConfig } from '../../api/src/supplier-collaboration-outbox.js'
+import { pushCollaborationPersonnel } from '../../api/src/supplier-collaboration-personnel.js'
 import { TRANSIENT_INBOUND_COOLDOWN_SQL } from './inbound-transient-retry.js'
+import { COMMENT_WITHDRAWAL_READY_SQL } from './notification-jobs.js'
 import { recoverTransientInboundReads } from './inbound-transient-recovery.js'
 import { installRuntimeLifecycle } from '../../shared/runtime-lifecycle.js'
 
@@ -49,7 +53,13 @@ async function startWorker() {
   const workerReadyFile = config.WORKER_READY_FILE
   let stopping = false
   const inFlight = new Set<Promise<unknown>>()
-  const maintainProgressSchedule = progressScheduleMaintainer(pool, config)
+  const progressRelease = config.AIBJ_RELEASE_ID
+  const isProgressActive = process.platform === 'win32' && config.NODE_ENV === 'production' && progressRelease && workerReadyFile
+    ? productionProgressActivation(process.cwd(), progressRelease, process.pid)
+    : undefined
+  const maintainProgressSchedule = progressScheduleMaintainer(pool, config, 60000, isProgressActive)
+  const collaborationConfig = loadCollaborationConfig(config)
+  let nextPersonnelSyncAt = 0
   let heartbeatTimer: NodeJS.Timeout | null = null
 
   function stopRequested() {
@@ -113,6 +123,7 @@ async function startWorker() {
            )
            AND (leased_until IS NULL OR leased_until < now())
            AND ${TRANSIENT_INBOUND_COOLDOWN_SQL}
+           AND ${COMMENT_WITHDRAWAL_READY_SQL}
            -- One Feishu record must have at most one active read/apply cycle.
            -- The handler keeps the record advisory lock while waiting for Feishu;
            -- withholding duplicate leases here prevents lock-wait statement
@@ -164,6 +175,9 @@ async function startWorker() {
 
   async function failJob(job: Job, error: unknown) {
     const client = await pool.connect()
+    let discard = false
+    const onError = () => { discard = true }
+    client.on?.('error', onError)
     try {
       const result = await persistJobFailure(client, job, error, workerId)
       if (result.updated && (!result.outboxUpdated || !result.notificationUpdated)) {
@@ -188,8 +202,12 @@ async function startWorker() {
           log.warn('Feishu sync record finalize failed', { err: finalizeError, jobId: job.id, jobType: job.job_type })
         }
       }
+    } catch (persistError) {
+      discard = true
+      throw persistError
     } finally {
-      client.release()
+      client.removeListener?.('error', onError)
+      client.release(discard)
     }
   }
 
@@ -275,8 +293,47 @@ async function startWorker() {
     }
   }
 
+  // Isolate SRM collaboration sync from business job slots so slow/down SRM
+  // endpoints never starve Feishu/notification jobs or multiply outbox scans.
+  async function collaborationLoop() {
+    if (!collaborationConfig) return
+    while (!stopping) {
+      if (stopRequested()) {
+        await shutdown('control-file')
+        break
+      }
+      const run = (async () => {
+        if (Date.now() >= nextPersonnelSyncAt) {
+          nextPersonnelSyncAt = Date.now() + 30_000
+          await pushCollaborationPersonnel(pool, collaborationConfig).catch(error =>
+            log.warn('Supplier collaboration personnel sync failed', { err: error }),
+          )
+          await enqueueCollaborationFollowerUpdates(pool, collaborationConfig).catch(error =>
+            log.warn('Supplier collaboration follower updates failed', { err: error }),
+          )
+        }
+        const dispatch = await dispatchSupplierCollaborationOutbox(pool, collaborationConfig).catch(error => {
+          log.warn('Supplier collaboration outbox dispatch failed', { err: error })
+          return { processed: 0, sent: 0, failed: 0 }
+        })
+        return dispatch.processed > 0 && dispatch.sent > 0
+      })()
+      inFlight.add(run)
+      let drainedMore = false
+      try {
+        drainedMore = await run
+      } finally {
+        inFlight.delete(run)
+      }
+      if (!drainedMore && !stopping) await idleWait()
+    }
+  }
+
   async function loop() {
-    await Promise.all(Array.from({ length: workerConcurrency }, () => workerSlot()))
+    await Promise.all([
+      ...Array.from({ length: workerConcurrency }, () => workerSlot()),
+      ...(collaborationConfig ? [collaborationLoop()] : []),
+    ])
   }
 
   async function shutdown(signal: string) {
@@ -322,7 +379,7 @@ async function startWorker() {
     log.warn('Supplier duplicate schedule ensure failed', { err: error })
   }
   try {
-    await ensureProgressSchedule(pool, config)
+    await maintainProgressSchedule()
   } catch (error) {
     log.warn('Production progress schedule ensure failed', { err: error })
   }

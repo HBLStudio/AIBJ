@@ -65,7 +65,7 @@ export function registerQuoteSyncCreateRoutes(app: FastifyInstance, config: AppC
       if (sourceRangeError) return reply.code(sourceRangeError.statusCode).send({ error: sourceRangeError.error })
       const targetFields = quoteFieldsOf(target).fields
       const sourceFields = labor?.fields ?? quoteFieldsOf(source).fields
-      const sourceSnapshot = quoteSyncSourceSnapshot(sourceFields, request.query.scope)
+      const sourceSnapshot = quoteSyncSourceSnapshot(sourceFields, request.query.scope, source)
       const sourceQuoteId = sourceType === 'quote' ? source.id : null
       const sourceLaborId = labor?.id ?? null
       const material = quoteFieldText(targetFields.材质)
@@ -104,7 +104,7 @@ export function registerQuoteSyncCreateRoutes(app: FastifyInstance, config: AppC
           )
           const draft = draftResult.rows[0]
           if (!draft) throw new Error('sync_draft_creation_replay_unavailable')
-          assertQuoteSyncSnapshotRange(draft.source_fields, request.query.scope)
+          assertQuoteSyncSnapshotRange(draft.source_fields, request.query.scope, source)
           await transactionClient.query('COMMIT')
           transactionOpen = false
           transactionClient.release()

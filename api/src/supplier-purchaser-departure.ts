@@ -56,7 +56,6 @@ export async function clearDepartedSupplierPurchaser(pool: Pool, config: Pick<Ap
       const updated = await client.query(
         `UPDATE reference_records
             SET payload = $2::jsonb, source_version = source_version + 1,
-                sync_status = 'pending', last_sync_error = NULL,
                 updated_at = now(), updated_by_union_id = NULL
           WHERE id = $1 AND source_version = $3 AND deleted_at IS NULL`,
         [row.id, JSON.stringify(nextPayload), version],
@@ -67,13 +66,6 @@ export async function clearDepartedSupplierPurchaser(pool: Pool, config: Pick<Ap
          VALUES ('reference.update', 'reference_record', $1, $2::jsonb, $3::jsonb, 'contact_sync')`,
         [row.id, JSON.stringify(before), JSON.stringify(nextPayload)],
       )
-      const outbox = await client.query<{ id: string }>(
-        `INSERT INTO outbox_messages (topic, aggregate_type, aggregate_id, payload, idempotency_key)
-         VALUES ('feishu.reference.write', 'reference_record', $1, $2, $3) RETURNING id`,
-        [row.id, { referenceId: row.id }, `supplier-purchaser-departed:${row.id}:${version + 1}`],
-      )
-      if (!outbox.rows[0]) throw new Error('supplier_purchaser_departure_outbox_missing')
-      await enqueueJob(client, 'feishu.reference.write', { referenceId: row.id, outboxId: outbox.rows[0].id })
     }
     const batchKey = createHash('sha256').update(affected.rows.map((row) => `${row.id}:${row.source_version}`).sort().join(',')).digest('hex')
     const actionUrl = new URL('/data', config.PUBLIC_BASE_URL ?? config.WEB_BASE_URL)

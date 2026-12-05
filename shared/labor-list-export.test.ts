@@ -12,7 +12,7 @@ test('full labor export covers every list field and keeps workflow and order sta
   assert.deepEqual(exported[0], ['sequence', '序号'])
   assert.deepEqual(exported.filter(([id]) => id === 'laborStatus' || id === 'orderStatus'), [
     ['laborStatus', '流程状态'],
-    ['orderStatus', '下单状态'],
+    ['orderStatus', '关联进度'],
   ])
   assert.deepEqual(
     exported.filter(([id]) => id !== 'sequence').map(([id]) => id).sort(),

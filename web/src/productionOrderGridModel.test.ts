@@ -34,7 +34,7 @@ test('old and new business remark clipboard headers use the unchanged remark key
     assert.equal(row.remark, '业务说明')
     assert.equal(row.sku, 'REMARK-01')
   }
-  assert.equal(creationGridDisplayColumns('sales').find((column) => 'key' in column && column.key === 'remark')?.label, '生产单业务备注')
+  assert.equal(creationGridDisplayColumns('sales').find((column) => 'key' in column && column.key === 'remark')?.label, '业务备注')
   assert.equal(creationGridColumns('design_dev').find((column) => column.key === 'supplierNote')?.label, '供应商备注')
 })
 
@@ -42,7 +42,7 @@ test('sales creation follows the requested field order with optional handler ass
   const defaultColumns = creationGridDisplayColumns('sales')
   assert.deepEqual(defaultColumns.map((column) => 'key' in column ? column.key : column.slot), [
     'sku', 'productionRequirements', 'mabangOrder', 'quoteDetails', 'productImages', 'customerLogos', 'dxfFiles', 'handlerId',
-    'style', 'material', 'orderType', 'urgency', 'needsMold', 'needsCadConfirmation', 'orderQuantity', 'expectedQuantity',
+    'style', 'material', 'orderType', 'urgency', 'needsMold', 'needsCadConfirmation', 'needsProductImages', 'orderQuantity', 'expectedQuantity',
     'salePrice', 'saleCurrency', 'customerVersionFee', 'remark',
   ])
   assert.equal(defaultColumns[1]?.label, '业务生产要求')
@@ -82,7 +82,7 @@ test('handler names and union IDs paste to eligible IDs and fill down independen
 
 test('shows business SKU as optional while keeping material and style required', () => {
   assert.equal(gridColumns.find((column) => column.key === 'sku')?.label, '业务SKU')
-  assert.equal(gridColumns.find((column) => column.key === 'needsMold')?.label, '需要确认版种')
+  assert.equal(gridColumns.find((column) => column.key === 'needsMold')?.label, '需确认版种')
   assert.equal(requiredGridFields.has('sku'), false)
   assert.equal(requiredGridFields.has('needsMold'), true)
   assert.equal(requiredGridFields.has('style'), true)
@@ -162,14 +162,15 @@ test('changing order type clears the mold choice so bulk must be confirmed expli
 })
 
 test('headerless paste follows the requested order for adjacent workflow fields', () => {
-  assert.deepEqual(gridColumns.slice(0, 6).map((column) => column.key), ['sku', 'orderType', 'needsCadConfirmation', 'needsMold', 'urgency', 'orderQuantity'])
+  assert.deepEqual(gridColumns.slice(0, 7).map((column) => column.key), ['sku', 'orderType', 'needsCadConfirmation', 'needsProductImages', 'needsMold', 'urgency', 'orderQuantity'])
   const rows = pasteGridCells([newGridRow()], 0, 0, [['SKU-1']])
   const start = creationGridDisplayColumns('sales').findIndex((item) => 'key' in item && item.key === 'orderType')
-  const pasted = pasteGridCells(rows, 0, start, [['大货', '紧急', '否', '是', '20']])
+  const pasted = pasteGridCells(rows, 0, start, [['大货', '紧急', '否', '是', '否', '20']])
   assert.deepEqual(pasted[0]!.orderType, ['大货'])
   assert.equal(pasted[0]!.urgency, '紧急')
   assert.equal(pasted[0]!.needsMold, false)
   assert.equal(pasted[0]!.needsCadConfirmation, true)
+  assert.equal(pasted[0]!.needsProductImages, false)
   assert.equal(pasted[0]!.orderQuantity, '20')
 })
 

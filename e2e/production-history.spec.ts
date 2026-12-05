@@ -99,7 +99,7 @@ test('each row opens its own history with saved changes and approval actions', a
   await page.route(new RegExp('/api/production-workspace/[^/]+/history'), async (route) => {
     const path = new URL(route.request().url()).pathname
     reads.push(path)
-    const entries = path.includes(f.records[0]!.id) ? [entry(), { ...entry('approval-1'), kind: 'workflow', label: '业务确认CAD', reason: '图纸确认无误', changes: [{ label: '流程状态', before: '待确认CAD', after: '待确认供应商' }] }] : []
+    const entries = path.includes(f.records[0]!.id) ? [entry(), { ...entry('approval-1'), kind: 'action', label: '业务确认CAD图', reason: '图纸确认无误', changes: [{ label: '流程状态', before: '待确认CAD图', after: '待确认供应商' }] }] : []
     await route.fulfill({ json: { entries, page: 1, hasMore: false } })
   })
   await open(page, f.records[0]!.businessId)
@@ -107,7 +107,7 @@ test('each row opens its own history with saved changes and approval actions', a
   await expect(dialog).toContainText(f.records[0]!.businessId)
   await expect(dialog).toContainText('修改业务资料')
   await expect(dialog).toContainText('历史操作人')
-  await expect(dialog).toContainText('业务确认CAD')
+  await expect(dialog).toContainText('业务确认CAD图')
   await expect(dialog).toContainText('图纸确认无误')
   await expect(dialog).toContainText('待确认供应商')
   await expect(dialog).toContainText('下单数量')
@@ -169,8 +169,12 @@ test('read only production users can view history and keyboard focus stays in th
   await expect(dialog).toContainText('暂无历史记录')
   await dialog.getByRole('button', { name: '关闭历史' }).focus()
   await page.keyboard.press('Tab')
+  await expect(dialog.getByRole('button', { name: '历史记录', exact: true })).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(dialog.getByRole('button', { name: '单据关系', exact: true })).toBeFocused()
+  await page.keyboard.press('Tab')
   await expect(dialog.getByRole('button', { name: '关闭历史' })).toBeFocused()
   await page.keyboard.press('Shift+Tab')
-  await expect(dialog.getByRole('button', { name: '关闭历史' })).toBeFocused()
+  await expect(dialog.getByRole('button', { name: '单据关系', exact: true })).toBeFocused()
   expect(f.writes).toHaveLength(0)
 })

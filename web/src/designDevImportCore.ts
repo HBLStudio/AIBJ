@@ -1,4 +1,5 @@
 import { readSheet } from 'read-excel-file/browser'
+import { normalizeCadImageHeader } from './cadImageHeader'
 import type { ExcelProductionOrderOrigin } from '../../shared/labor-actions'
 import { MAX_EXCEL_IMPORT_BYTES, excelImportFileTooLargeMessage } from '../../shared/upload-limits'
 import { excelDraftImageAt, loadExcelSheetImages } from './quoteImportCore'
@@ -12,7 +13,7 @@ export const MAX_DESIGN_DEV_ORDER_IMAGES = 10
 export const DESIGN_DEV_TEMPLATE_FILE_NAME = '设计开发生产单模板.xlsx'
 export const DESIGN_DEV_TEMPLATE_PATH = '/设计开发生产单模板.xlsx?v=20261110-order-type'
 export const QUOTER_TEMPLATE_FILE_NAME = '报价员生产单模板.xlsx'
-export const QUOTER_TEMPLATE_PATH = '/报价员生产单模板.xlsx'
+export const QUOTER_TEMPLATE_PATH = '/报价员生产单模板.xlsx?v=20261202'
 
 export type ImportedDesignDevOrder = {
   id: string
@@ -83,7 +84,7 @@ export function detectExcelProductionOrderOrigin(headers: string[]): ExcelProduc
   const skuIndex = headerIndex(headers, 'SKU')
   if (skuIndex < 0) return null
   const hasProductImage = headerIndex(headers, '图片') >= 0
-  const hasQuoterColumns = headerIndex(headers, 'CAD图纸') >= 0
+  const hasQuoterColumns = headers.some((header) => normalizeCadImageHeader(header) === 'CAD图')
     || headerIndex(headers, '确认工费') >= 0
     || headerIndex(headers, '下单数量') >= 0
   if (hasProductImage && !hasQuoterColumns) return 'design_dev'
@@ -102,13 +103,13 @@ export async function parseDesignDevOrdersBuffer(
   if (buffer.byteLength > MAX_EXCEL_IMPORT_BYTES) throw new Error(excelImportFileTooLargeMessage())
   const rows = await readSheet(buffer)
   if (!rows.length) throw new Error('Excel 中没有可读取的工作表。')
-  const headers = (rows[0] ?? []).map((value: unknown) => cellText(value))
+  const headers = (rows[0] ?? []).map((value: unknown) => normalizeCadImageHeader(cellText(value)))
   const origin = detectExcelProductionOrderOrigin(headers)
   const skuIndex = headerIndex(headers, 'SKU')
   if (!origin || skuIndex < 0) throw new Error('未找到模板所需列。请使用设计开发或报价员生产单模板。')
   const imageIndex = headerIndex(headers, '图片')
   const packagingIndex = headerIndex(headers, '包装')
-  const cadIndex = headerIndex(headers, 'CAD图纸')
+  const cadIndex = headerIndex(headers, 'CAD图')
   const requirementsIndex = headerIndex(headers, '生产要求')
   const styleIndex = headerIndex(headers, '款式')
   const orderTypeIndex = headerIndex(headers, '订单类型')

@@ -2,6 +2,14 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { canViewTestRecords, isTestRecord, TEST_RECORD_OWNER_UNION_ID } from './test-records.js'
 
+test('database-attested regular creations override role-derived testing but never a persisted test mark', () => {
+  const payload = { trustedRegularCreation: { app: 'jewelry-ai', contractVersion: 'project-owner-v1', creationId: 'c' },
+    fields: { 业务员: [{ id: TEST_RECORD_OWNER_UNION_ID, id_type: 'union_id' }] } }
+  assert.equal(isTestRecord({ payload, primary_quoter_union_id: TEST_RECORD_OWNER_UNION_ID }), false)
+  assert.equal(isTestRecord({ payload: { ...payload, testRecordOwnerUnionId: TEST_RECORD_OWNER_UNION_ID } }), true)
+  assert.equal(isTestRecord({ payload: { ...payload, trustedRegularCreation: { app: 'other' } } }), true)
+})
+
 test('test records are private to the exact verified account', () => {
   assert.equal(canViewTestRecords(TEST_RECORD_OWNER_UNION_ID), true)
   for (const value of [null, undefined, '', 'on_other', '黄彬琳', ` ${TEST_RECORD_OWNER_UNION_ID}`]) {

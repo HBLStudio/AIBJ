@@ -13,7 +13,8 @@ export const PRODUCTION_ATTACHMENT_SLOTS = ['cadImages', 'sampleImages', 'moldIm
 const MAX_ATTACHMENT_BYTES = PRODUCTION_IMAGE_MAX_BYTES
 const MAX_ATTACHMENT_COUNT = 10
 export const isProductionWorkflowMedia = (slot: string) => slot === 'sampleImages' || slot === 'moldImages'
-const isSalesAttachment = (slot: string) => ['productImages', 'customerLogos', 'dxfFiles'].includes(slot)
+const isSalesOnlyAttachment = (slot: string) => ['customerLogos', 'dxfFiles'].includes(slot)
+const isSharedProductImage = (slot: string) => slot === 'productImages'
 
 export type ProductionWorkspaceUpload = {
   slot: ProductionAttachmentSlot
@@ -41,7 +42,12 @@ export async function readProductionWorkspaceUploads(request: FastifyRequest, ca
     }
     const slot = file.fieldname
     if (!PRODUCTION_ATTACHMENT_SLOTS.includes(slot as ProductionAttachmentSlot)) throw uploadError('production_order_attachment_invalid')
-    if ((isSalesAttachment(slot) && !canSales) || (!isSalesAttachment(slot) && !canFollow)) throw uploadError('production_order_save_forbidden', 403)
+    const slotAllowed = isSharedProductImage(slot)
+      ? (canSales || canFollow)
+      : isSalesOnlyAttachment(slot)
+        ? canSales
+        : canFollow
+    if (!slotAllowed) throw uploadError('production_order_save_forbidden', 403)
     const okType = slot === 'dxfFiles' ? true
       : ['customerLogos', 'productImages', 'finalConfirmationImages'].includes(slot) ? file.mimetype.startsWith('image/')
         : file.mimetype.startsWith('image/') || file.mimetype.startsWith('video/') || (slot === 'cadImages' && file.mimetype === 'application/pdf')

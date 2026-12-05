@@ -4,12 +4,14 @@ import type { Pool } from 'pg'
 import type { AppConfig } from '../../shared/config.js'
 import { requireVisibleContract } from './contract-read.js'
 import { getContractWorkspaceRoles } from './labor-workspace-access.js'
-import { loadVisibleContractRow } from './contract-access.js'
+import { effectiveContractStatus, loadVisibleContractRow } from './contract-access.js'
 import { hasPolicyAction } from './permission-policies.js'
 import { saveLaborFields } from './labor-field-save.js'
+import { notifyContractFieldsChanged, type ContractFieldChangeSummary } from './contract-change-notifications.js'
 import { insertContractSaveRecord } from './contract-save-records.js'
 import { testRecordAccessibleSql } from './test-record-scope.js'
 import { CONTRACT_MAINTAINABLE_FIELDS, contractFieldSaveToken } from './contract-field-policy.js'
+import { enqueueContractCollaborationIfEnabled } from './supplier-collaboration-outbox.js'
 
 const saveSchema = z.object({
   fields: z.record(z.string(), z.union([z.string(), z.number(), z.null()])),
@@ -30,11 +32,15 @@ export async function registerContractFieldSaveRoute(app: FastifyInstance, confi
     }
     if (!loaded.row.labor_id) return reply.code(409).send({ error: 'contract_source_changed' })
     try {
+      let contractChange: ContractFieldChangeSummary | undefined
       await saveLaborFields(loaded.pool, {
         session: loaded.session,
         roles: loaded.roles,
         row: { ...loaded.row, id: loaded.row.labor_id },
         fields: parsed.data.fields,
+        sourceAction: 'contract.fields.save',
+        contractId: loaded.row.id,
+        onCommit: (change) => { contractChange = change },
         authorizeLocked: async (client, current) => {
           const link = await client.query<{ labor_id: string }>(
             `SELECT c.id, l.id AS labor_id FROM supplier_contracts c
@@ -61,7 +67,19 @@ export async function registerContractFieldSaveRoute(app: FastifyInstance, confi
             beforeValue: { fields: loaded.row.fields, confirmation: { 最终价格: loaded.row.final_price, 最终版费: loaded.row.final_plate_fee } },
             afterValue: { fields: parsed.data.fields, source: 'labor' },
           })
+          const status = effectiveContractStatus(loaded.row.contract_status)
+          if (status === '已下发' || status === '合同已变更') {
+            await enqueueContractCollaborationIfEnabled(client, config, {
+              contractId: loaded.row.id,
+              eventType: '内容变化',
+            })
+          }
         },
+      })
+      await notifyContractFieldsChanged(loaded.pool, config, {
+        change: contractChange,
+        operatorUnionId: loaded.session.unionId,
+        operatorName: loaded.session.name,
       })
       return { ok: true }
     } catch (error) {

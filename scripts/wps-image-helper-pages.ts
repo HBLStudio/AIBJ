@@ -18,8 +18,7 @@ export function sendWpsHelperPage(res: ServerResponse, options: {
     <h2>记住的网站</h2>${settings.trustedOrigins.length ? settings.trustedOrigins.map(site => `
       <div class="trust"><span class="site">${escape(site)}</span><button class="secondary revoke" data-origin="${escape(site)}">撤销网站信任</button></div>`).join('')
       : '<p class="hint">尚未记住网站，请从生产数据页面完成授权。</p>'}
-    <label class="startup"><input id="startup" type="checkbox"${settings.startAtLogin ? ' checked' : ''}${startupAvailable ? '' : ' disabled'}>开机启动</label>
-    ${startupAvailable ? '' : '<p class="hint">请安装完整图片助手后设置开机启动。</p>'}
+    ${startupAvailable ? '<p class="startup">开机后台启动为必备设置。当前用户登录 Windows 后，助手自动在后台运行。</p>' : '<p class="startup">开机后台启动为必备设置，安装图片助手后生效。</p>'}
     <p class="hint">仅在粘贴时读取原图，不读取工作簿，不持续监视剪贴板。撤销会立即停止该网站读取；退出保留已记住的网站。</p>
     <button class="secondary" id="quit">退出本次运行</button>`
   const script = `
@@ -43,11 +42,8 @@ export function sendWpsHelperPage(res: ServerResponse, options: {
     document.querySelectorAll('.revoke').forEach(button=>button.onclick=()=>act(async()=>{
       await post('/manage/revoke',{origin:button.dataset.origin});location.reload();
     }));
-    document.querySelector('#startup').onchange=event=>{const enabled=event.target.checked;act(async()=>{
-      await post('/startup',{enabled});location.reload();
-    });};
     document.querySelector('#quit').onclick=()=>act(async()=>{
-      await post('/quit',{});document.querySelector('main').textContent='图片助手已退出，已记住的网站仍保留。需要时请手动打开助手。';
+      await post('/quit',{});document.querySelector('main').textContent='图片助手已退出，下次登录 Windows 后会自动运行。也可从开始菜单重新打开。';
     });`}
   `
   res.setHeader('Content-Security-Policy', `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'`)
@@ -58,7 +54,7 @@ export function sendWpsHelperPage(res: ServerResponse, options: {
     main{max-width:360px;margin:0 auto;padding:22px;background:white;border:1px solid #dbe4df;border-radius:12px}
     h1{font-size:22px;line-height:1.3;margin:0 0 8px}h2{font-size:16px;margin:20px 0 8px}p{margin:12px 0}
     .hint{font-size:14px;color:#586861}.site{overflow-wrap:anywhere;min-width:0}.trust{padding:12px 0;border-bottom:1px solid #e4ebe7}
-    .trust button{margin-top:8px}.startup{margin-top:20px}label{display:flex;align-items:center;gap:8px}
+    .trust button{margin-top:8px}.startup{margin-top:20px;color:#344f45}label{display:flex;align-items:center;gap:8px}
     input{width:18px;height:18px;flex-shrink:0;accent-color:#14745d}
     button{font:inherit;border:1px solid #14745d;border-radius:7px;padding:8px 12px;color:white;background:#14745d;cursor:pointer}
     button.secondary{background:white;color:#344f45;border-color:#cbd8d0}button:disabled{opacity:.6;cursor:default}

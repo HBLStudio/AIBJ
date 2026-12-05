@@ -7,22 +7,33 @@ import { ProductionGridAttachmentSlot } from './ProductionGridAttachmentSlot'
 import { PersonBadge } from './PersonBadge'
 import type { ProductionCreationRole } from '../../shared/production-creation-role'
 import { creationGridDisplayColumns, gridColumnId, gridCellValue, requiredGridFields, type GridDisplayColumn, type GridField, type GridRow, type ProductionGridHandler } from './productionOrderGridModel'
+import type { ProductionGridIssue } from './productionGridValidation'
 
 type Position = { row: number; column: number }
 type FillRange = Position & { endRow: number }
 const pinnedColumns = [{ left: 44 }]
 const fieldWidths: Record<string, number> = {
-  sku: 156, handlerId: 144, orderType: 108, needsCadConfirmation: 160, needsMold: 144, urgency: 124, orderQuantity: 96, expectedQuantity: 112,
+  sku: 156, handlerId: 144, orderType: 108, needsCadConfirmation: 160, needsProductImages: 188, needsMold: 144, urgency: 124, orderQuantity: 96, expectedQuantity: 112,
   style: 180, material: 112, importedTotal: 140, supplier: 156, supplierUnitPrice: 112, confirmedLaborFee: 112, supplierNote: 200, gramWeight: 112, castingWeight: 112,
   mabangOrder: 132, salePrice: 96, saleCurrency: 96, customerVersionFee: 108, productionRequirements: 200, quoteDetails: 180, remark: 180,
 }
 const numericGridFields = new Set<GridField>(['orderQuantity', 'expectedQuantity', 'salePrice', 'customerVersionFee', 'supplierUnitPrice', 'confirmedLaborFee', 'gramWeight', 'castingWeight'])
 const numericDraftPattern = /^(?:\d+(?:\.\d*)?|\.\d*)?$/
+function focusGridCell(cell: HTMLElement | null | undefined, revealIssue = false) {
+  if (!cell) return false
+  const control = cell.querySelector<HTMLElement>('input:not([type="hidden"]):not([type="file"]):not(:disabled), textarea:not(:disabled), button[role="combobox"]:not(:disabled)')
+    ?? (revealIssue ? cell.querySelector<HTMLElement>('button[data-grid-attachment]:not(:disabled)') : null)
+  ;(control ?? cell).focus({ preventScroll: true })
+  cell.scrollIntoView({ block: 'nearest', inline: revealIssue ? 'center' : 'nearest' })
+  return true
+}
 type Props = {
   creationRole?: ProductionCreationRole; rows: GridRow[]; busy: boolean; handlers?: readonly ProductionGridHandler[]; handlersLoading?: boolean
   columnOrder?: readonly string[]
   displayColumns?: GridDisplayColumn[]; requiredFields?: ReadonlySet<GridField>; requireProductImage?: boolean; ariaLabel?: string
   rowHeight: number
+  focusTarget?: { rowId: string; field: string } | null
+  validationRows?: readonly { rowId: string; issues: readonly ProductionGridIssue[] }[]
   onUpdate: (rowId: string, key: GridField, value: string) => void
   onFiles: (rowId: string, slot: ProductionOrderFile['slot'], files: File[]) => void
   onRemoveFile: (rowId: string, index: number) => void
@@ -31,11 +42,18 @@ type Props = {
   onFill: (sourceRow: number, endRow: number, column: number) => void
 }
 
-export function ProductionOrderGridTable({ creationRole = 'sales', columnOrder, displayColumns, requiredFields = requiredGridFields, requireProductImage = true, ariaLabel = '生产单编辑表格', rows, busy, handlers = [], handlersLoading = false, rowHeight: defaultRowHeight, onUpdate, onFiles, onRemoveFile, onDelete, onPaste, onFill }: Props) {
+export function ProductionOrderGridTable({ creationRole = 'sales', columnOrder, displayColumns, requiredFields = requiredGridFields, requireProductImage = true, ariaLabel = '生产单编辑表格', rows, busy, handlers = [], handlersLoading = false, rowHeight: defaultRowHeight, focusTarget, validationRows, onUpdate, onFiles, onRemoveFile, onDelete, onPaste, onFill }: Props) {
   const [selected, setSelected] = useState<Position>({ row: 0, column: 0 })
   const [preview, setPreview] = useState<FillRange | null>(null)
   const dragging = useRef<FillRange | null>(null)
   const table = useRef<HTMLTableElement>(null)
+  const lastFocus = useRef<typeof focusTarget>(null)
+
+  useEffect(() => {
+    if (!focusTarget || busy || lastFocus.current === focusTarget) return
+    lastFocus.current = focusTarget
+    focusGridCell(table.current?.querySelector<HTMLElement>(`[data-grid-row-id="${CSS.escape(focusTarget.rowId)}"][data-grid-field="${CSS.escape(focusTarget.field)}"]`), true)
+  }, [busy, focusTarget])
 
   useEffect(() => {
     const move = (event: PointerEvent) => {
@@ -68,23 +86,18 @@ export function ProductionOrderGridTable({ creationRole = 'sales', columnOrder, 
 
   const columns = displayColumns ?? creationGridDisplayColumns(creationRole, columnOrder)
   const gridColumnCount = columns.length
-  const focusCell = (row: number, column: number) => {
-    const cell = table.current?.querySelector<HTMLElement>(`[data-grid-row="${row}"][data-grid-column="${column}"]`)
-    if (!cell) return false
-    const target = cell.querySelector<HTMLElement>('input:not([type="hidden"]):not([type="file"]), textarea, button[role="combobox"]') ?? cell
-    target.focus()
-    cell.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-    setSelected({ row, column })
-    return true
-  }
-  const cellProps = (row: number, column: number, pinned = false) => ({
+  const invalidFieldsByRow = new Map(validationRows?.map(({ rowId, issues }) => [rowId, new Set(issues.map(({ field }) => field))]))
+  const focusCell = (row: number, column: number) => focusGridCell(table.current?.querySelector<HTMLElement>(`[data-grid-row="${row}"][data-grid-column="${column}"]`))
+  const cellProps = (row: number, column: number, field: string, invalid: boolean, pinned = false) => ({
     'data-grid-row': row, 'data-grid-column': column, tabIndex: 0,
+    'data-grid-row-id': rows[row].rowId, 'data-grid-field': field, 'aria-invalid': invalid || undefined,
     onFocus: () => setSelected({ row, column }),
     onPointerDown: () => setSelected({ row, column }),
     onPaste: (event: ClipboardEvent) => { event.stopPropagation(); onPaste(event, row, column) },
     onKeyDown: (event: React.KeyboardEvent) => {
       if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return
       if (event.key === 'Enter' && event.target instanceof HTMLTextAreaElement) return
+      if (event.key === 'Enter' && event.target instanceof HTMLButtonElement && event.target.hasAttribute('data-grid-attachment')) return
       if (!event.defaultPrevented && (event.key === 'Enter' || event.key === 'Tab')) {
         let nextRow = row
         let nextColumn = column
@@ -102,8 +115,8 @@ export function ProductionOrderGridTable({ creationRole = 'sales', columnOrder, 
       }
     },
     style: pinned ? { position: 'sticky' as const, left: pinnedColumns[0]!.left } : undefined,
-    className: `relative border-b border-r border-[#e6ecec] p-0 align-middle outline-none ${pinned ? `z-10 ${rows[row].ok ? 'bg-[#f1faf6]' : 'bg-white'}` : ''} ${
-      preview && preview.column === column && row >= preview.row && row <= preview.endRow ? 'bg-[#e8f8f1] ring-1 ring-inset ring-brand' :
+    className: `relative scroll-mt-9 border-b border-r border-[#e6ecec] p-0 align-middle outline-none ${pinned ? `z-10 ${rows[row].ok ? 'bg-[#f1faf6]' : 'bg-white'}` : ''} ${
+      invalid ? 'bg-danger-surface ring-2 ring-inset ring-danger' : preview && preview.column === column && row >= preview.row && row <= preview.endRow ? 'bg-[#e8f8f1] ring-1 ring-inset ring-brand' :
       selected.row === row && selected.column === column ? 'ring-1 ring-inset ring-brand' : ''}`,
   })
   const handle = (row: number, column: number, label: string) => selected.row === row && selected.column === column && !busy && !rows[row].ok && (
@@ -139,9 +152,11 @@ export function ProductionOrderGridTable({ creationRole = 'sales', columnOrder, 
           {index + 1}
         </td>
         {columns.map((col, column) => {
+          const field = gridColumnId(col)
+          const invalid = invalidFieldsByRow.get(row.rowId)?.has(field) ?? false
           if ('slot' in col) {
             const items = (row.attachments ?? []).map((item, fileIndex) => ({ ...item, fileIndex })).filter((item) => item.slot === col.slot)
-            const props = cellProps(index, column)
+            const props = cellProps(index, column, field, invalid)
             return <td key={col.slot} {...props} aria-label={`第${index + 1}行${col.label}附件单元格`} className={`${props.className} h-10`}
               onDragOver={(event) => { event.preventDefault(); event.dataTransfer.dropEffect = busy || row.ok ? 'none' : 'copy' }}
               onDrop={(event) => { event.preventDefault(); if (!busy && !row.ok) onFiles(row.rowId, col.slot, Array.from(event.dataTransfer.files)) }}>
@@ -150,7 +165,7 @@ export function ProductionOrderGridTable({ creationRole = 'sales', columnOrder, 
               {handle(index, column, col.label)}
             </td>
           }
-          const props = cellProps(index, column, column === 0 && col.key === 'sku')
+          const props = cellProps(index, column, field, invalid, column === 0 && col.key === 'sku')
           const value = gridCellValue(row, col.key)
           if (col.key === 'handlerId') {
             const renderPerson = (option: { value: string; label: string }) => {
@@ -160,7 +175,7 @@ export function ProductionOrderGridTable({ creationRole = 'sales', columnOrder, 
             return <td key={col.key} {...props} style={{ ...props.style, width: fieldWidths[col.key] }}>
               <div className="flex h-full items-center px-1"><FieldSelect ariaLabel={'第' + (index + 1) + '行跟单员'} value={value}
                 options={handlers.map((person) => ({ value: person.unionId, label: person.name }))} includeEmpty emptyLabel={handlersLoading ? '正在加载…' : '请选择'}
-                searchable clipboard disabled={busy || Boolean(row.ok) || handlersLoading} size="sm" renderValue={renderPerson} renderOption={renderPerson}
+                searchable clipboard disabled={busy || Boolean(row.ok) || handlersLoading} invalid={invalid} size="sm" renderValue={renderPerson} renderOption={renderPerson}
                 onChange={(next) => onUpdate(row.rowId, col.key, next)} /></div>
               {handle(index, column, col.label)}
             </td>
@@ -168,6 +183,7 @@ export function ProductionOrderGridTable({ creationRole = 'sales', columnOrder, 
           const numeric = numericGridFields.has(col.key)
           const inputProps = {
             'aria-label': `第${index + 1}行${col.key === 'sku' ? ' ' : ''}${col.label}`,
+            'aria-invalid': invalid || undefined,
             value, disabled: busy || Boolean(row.ok),
             onChange: (event: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
               const next = event.target.value
@@ -176,17 +192,12 @@ export function ProductionOrderGridTable({ creationRole = 'sales', columnOrder, 
             },
             className: `block w-full min-w-0 bg-transparent px-2.5 text-[13px] text-[#2a3c45] outline-none placeholder:text-[#9aa7a8] disabled:text-[#607078] ${col.multiline ? 'resize-none overflow-auto py-2 leading-6 focus:bg-white focus:ring-2 focus:ring-inset focus:ring-[#087f68]' : 'focus:bg-[#f7fbf8]'} ${['orderQuantity', 'expectedQuantity', 'salePrice', 'customerVersionFee', 'supplierUnitPrice', 'confirmedLaborFee', 'gramWeight', 'castingWeight'].includes(col.key) ? 'text-right' : ''}`,
           }
+          const beadWorkflow = row.orderType[0] === '串珠款' && (col.key === 'needsCadConfirmation' || col.key === 'needsProductImages')
           return <td key={col.key} {...props} style={{ ...props.style, width: fieldWidths[col.key] }}>
-            {col.key === 'needsCadConfirmation' ? <div className="flex h-full items-center px-2.5">
-              <input type="checkbox" aria-label={`第${index + 1}行${col.label}`} aria-checked={value === '' ? 'mixed' : value === '是'}
-                checked={value === '是'} ref={(element) => { if (element) element.indeterminate = value === '' }} disabled={busy || Boolean(row.ok) || row.orderType[0] === '串珠款'}
-                title={row.orderType[0] === '串珠款' ? '串珠款无需确认CAD' : undefined}
-                onChange={(event) => onUpdate(row.rowId, col.key, event.target.checked ? '是' : '否')}
-                className="size-4 cursor-pointer accent-[#087f68] disabled:cursor-not-allowed" />
-            </div> : col.key === 'needsMold' && row.orderType[0] !== '大货' ? <div aria-label={`第${index + 1}行需要确认版种`} aria-disabled="true" className="flex h-full items-center px-2.5 text-[#9aa7a8]">—</div> : col.options ? <div className="flex h-full items-center px-1">
+            {col.key === 'needsMold' && row.orderType[0] !== '大货' ? <div aria-label={`第${index + 1}行需要确认版种`} aria-disabled="true" className="flex h-full items-center px-2.5 text-[#9aa7a8]">—</div> : col.options ? <div className="flex h-full items-center px-1">
               <FieldSelect ariaLabel={`第${index + 1}行${col.key === 'sku' ? ' ' : ''}${col.label}`} value={value} options={col.options}
                 includeEmpty emptyLabel="请选择" searchable={col.key === 'style' || col.key === 'material'} clipboard
-                disabled={busy || Boolean(row.ok)} size="sm" renderValue={(option) => option.value ? <DataWorkspaceSelectTag value={option.value} /> : option.label}
+                disabled={busy || Boolean(row.ok) || beadWorkflow} invalid={invalid} size="sm" renderValue={(option) => beadWorkflow ? '不适用' : option.value ? <DataWorkspaceSelectTag value={option.value} /> : option.label}
                 onChange={(next) => onUpdate(row.rowId, col.key, next)} />
             </div> : !numeric ? <textarea {...inputProps} rows={1} wrap="soft" title={value}
               style={{ height: rowHeight - 1 }} /> : <input {...inputProps} type={numeric ? 'number' : 'text'} min={numeric ? 0 : undefined} step={numeric ? 'any' : undefined}

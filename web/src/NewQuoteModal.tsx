@@ -1,4 +1,4 @@
-import { ChangeEvent, useCallback, useEffect, useRef, useState } from "react";
+import { ChangeEvent, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 import {
   ImportedProduct,
@@ -25,6 +25,7 @@ import { useNewQuoteDialogFocus } from './useNewQuoteDialogFocus';
 import { useNewQuoteSubmit } from './useNewQuoteSubmit';
 import { QuoteCreationFeedback } from './QuoteCreationFeedback';
 import type { QuoteCreationSubmit } from './quoteCreationResult';
+import { QUOTE_CAD_UPLOAD_FORBIDDEN, QuoteCadUploadPermission } from './quoteCadUploadPermission';
 
 export function NewQuoteModal({
   onClose,
@@ -33,6 +34,7 @@ export function NewQuoteModal({
   onClose: () => void;
   onSubmit: QuoteCreationSubmit;
 }) {
+  const canUploadCad = useContext(QuoteCadUploadPermission);
   const [tab, setTab] = useState<ImportTab>("single");
   const [pasteHover, setPasteHover] = useState(false);
   const [products, setProducts] = useState<ImportedProduct[]>([]);
@@ -207,6 +209,10 @@ export function NewQuoteModal({
     setError("");
     try {
       const result = await parseExcelProducts(file);
+      if (!canUploadCad && result.products.some((product) => product.cadImages?.length)) {
+        releaseProductImages(result.products);
+        throw new Error(QUOTE_CAD_UPLOAD_FORBIDDEN);
+      }
       setProducts((current) => [...current, ...result.products]);
       setWarnings(result.warnings);
     } catch (reason) {

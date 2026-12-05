@@ -4,6 +4,7 @@ import { sanitizeDataWorkspaceDuplicateKeyFields } from '../../shared/data-works
 export const DATA_WORKSPACE_VIEWS_MAX = 40
 export const viewStateSchema = z.object({
   search: z.string().max(200).default(''),
+  searchScope: z.string().max(80).default(''),
   columnFilters: z.array(z.object({
     field: z.string().min(1).max(80), values: z.array(z.string().max(200)).max(50),
     empty: z.enum(['empty', 'not_empty']).optional(), operator: z.string().max(40).optional(),

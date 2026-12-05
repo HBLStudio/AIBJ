@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperti
 import { Check, ChevronDown, Search, UserRound } from 'lucide-react'
 import { createPortal } from 'react-dom'
 import { popupMenuPosition } from './popupMenuPosition'
+import { HighlightedText } from './SearchHighlight'
 
 export type PersonIdentity = {
   unionId?: string | null
@@ -22,20 +23,21 @@ function avatarSources(person: PersonIdentity) {
 
 export function PersonAvatar({ person, size = 'sm' }: { person: PersonIdentity; size?: 'xs' | 'sm' | 'md' }) {
   const sizeClass = size === 'md' ? 'size-9 text-sm' : size === 'xs' ? 'size-6 text-[10px]' : 'size-7 text-xs'
+  const avatarPx = size === 'md' ? 36 : size === 'xs' ? 24 : 28
   const sources = avatarSources(person)
   const sourceKey = sources.join('\n')
   const [sourceIndex, setSourceIndex] = useState(0)
   useEffect(() => setSourceIndex(0), [sourceKey])
   const avatarSrc = sources[sourceIndex]
   return <span className={`grid shrink-0 place-items-center overflow-hidden rounded-full bg-[#e7ddc8] font-semibold text-[#725d37] ${sizeClass}`} title={person.name}>
-    {avatarSrc ? <img src={avatarSrc} alt={`${person.name}头像`} onError={() => setSourceIndex((index) => index + 1)} className="size-full object-cover" /> : person.name ? initials(person.name) : <UserRound size={size === 'md' ? 16 : 13} />}
+    {avatarSrc ? <img src={avatarSrc} alt={`${person.name}头像`} width={avatarPx} height={avatarPx} loading="lazy" decoding="async" onError={() => setSourceIndex((index) => index + 1)} className="size-full object-cover" /> : person.name ? initials(person.name) : <UserRound size={size === 'md' ? 16 : 13} />}
   </span>
 }
 
-export function PersonBadge({ person, size = 'sm' }: { person: PersonIdentity; size?: 'xs' | 'sm' | 'md' }) {
+export function PersonBadge({ person, size = 'sm', highlightField }: { person: PersonIdentity; size?: 'xs' | 'sm' | 'md'; highlightField?: string }) {
   return <span className="inline-flex max-w-full min-w-0 items-center gap-2" title={person.name}>
     <PersonAvatar person={person} size={size} />
-    <span className="min-w-0 truncate text-[#40525b]">{person.name || '未分配'}</span>
+    <span className="min-w-0 truncate text-[#40525b]">{person.name ? (highlightField ? <HighlightedText text={person.name} field={highlightField} /> : person.name) : '未分配'}</span>
   </span>
 }
 

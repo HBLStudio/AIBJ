@@ -2,12 +2,13 @@ import { expect, test, type Page } from '@playwright/test'
 
 async function mockContracts(page: Page) {
   const requests: URL[] = []
+  const fileRequests: Array<{ action: string; recordIds: string[] }> = []
   let failCategory = false
   const records = [
-    { id: 'pending', contractStatus: '已变更', changed: true },
-    { id: 'reissued', contractStatus: '已下发', changed: true },
-    { id: 'withdrawn', contractStatus: '已撤回', changed: true },
-    { id: 'unchanged', contractStatus: '已下发', changed: false },
+    { id: 'pending', contractStatus: '已变更' },
+    { id: 'reissued', contractStatus: '已变更已下发' },
+    { id: 'withdrawn', contractStatus: '已撤回' },
+    { id: 'unchanged', contractStatus: '已下发' },
   ].map((record) => ({
     ...record, feishuRecordId: record.id, sku: `SKU-${record.id}`, quantity: '1',
     material: 'S925', style: '戒指', productionRequirements: `生产要求-${record.id}`,
@@ -22,31 +23,87 @@ async function mockContracts(page: Page) {
       roles: [{ code: 'purchaser', name: '采购员' }],
     } } })
     if (url.pathname === '/api/quotes/events') return route.fulfill({ contentType: 'text/event-stream', body: '' })
+    const action = url.pathname.split('/').at(-1) ?? ''
+    if (['export-file', 'issue'].includes(action)) {
+      const { recordIds } = route.request().postDataJSON() as { recordIds: string[] }
+      fileRequests.push({ action, recordIds })
+      if (action === 'issue') {
+        const selection = records.filter(record => recordIds.includes(record.id))
+        if (selection.length !== recordIds.length || selection.some(record => !['未下发', '已变更'].includes(record.contractStatus))) {
+          return route.fulfill({ status: 403, json: { error: 'contract_issue_status_forbidden' } })
+        }
+        for (const record of selection) record.contractStatus = record.contractStatus === '已变更' ? '已变更已下发' : '已下发'
+      }
+      return route.fulfill({ contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        headers: { 'content-disposition': 'attachment; filename=contract.xlsx' }, body: Buffer.from('xlsx') })
+    }
     if (url.pathname === '/api/supplier-contracts') {
       requests.push(url)
       if (failCategory && url.searchParams.get('category') === 'changed') {
         return route.fulfill({ status: 503, json: { error: 'contract_list_unavailable' } })
       }
-      const selected = records.filter((record) =>
-        (url.searchParams.get('category') !== 'changed' || record.changed)
-        && (!url.searchParams.get('status') || record.contractStatus === url.searchParams.get('status')),
-      )
+      const changed = records.filter(record => ['已变更', '已变更已下发'].includes(record.contractStatus))
+      const categoryRecords = url.searchParams.get('category') === 'changed' ? changed : records
+      const selected = categoryRecords.filter(record => !url.searchParams.get('status') || record.contractStatus === url.searchParams.get('status'))
       return route.fulfill({ json: {
+        canIssueContracts: true,
         records: selected, total: selected.length, page: Number(url.searchParams.get('page') || 1), pageSize: 10,
-        summary: { total: 4, byStatus: { 已变更: 1, 已下发: 2, 已撤回: 1 }, byCategory: { changed: 3 } },
+        summary: { total: records.length, byStatus: categoryRecords.reduce<Record<string, number>>((counts, record) => {
+          counts[record.contractStatus] = (counts[record.contractStatus] ?? 0) + 1
+          return counts
+        }, {}), byCategory: { changed: changed.length } },
         columnFilterFields: [],
       } })
     }
     return route.fulfill({ json: { users: [], notifications: [], unreadCount: 0, records: [] } })
   })
-  return { requests, failNextCategory: () => { failCategory = true }, recover: () => { failCategory = false } }
+  return { requests, fileRequests, failNextCategory: () => { failCategory = true }, recover: () => { failCategory = false } }
 }
 
-test('contract change category keeps reissued and withdrawn records and survives refresh', async ({ page }) => {
+test('contract download and issue are separate and reissue moves to its own tab', async ({ page }) => {
+  const { fileRequests } = await mockContracts(page)
+  await page.goto('/supplier-contracts')
+  const bar = page.getByRole('region', { name: '合同工作台分类筛选' })
+  const issue = page.getByRole('button', { name: '下发供应商（导出文件）', exact: true })
+  const download = page.getByRole('button', { name: '导出合同（不变更状态）', exact: true })
+  const select = (id: string) => page.getByRole('checkbox', { name: `选择合同记录 ${id}`, exact: true })
+  await expect(issue).toBeDisabled()
+  await expect(download).toBeDisabled()
+  const issueBox = (await issue.boundingBox())!
+  const downloadBox = (await download.boundingBox())!
+  expect(issueBox.x + issueBox.width).toBeLessThan(downloadBox.x)
+  expect(issueBox.y).toBe(downloadBox.y)
+  await expect(issue).toHaveClass(/bg-brand/)
+  await expect(download).toHaveClass(/border-border-strong/)
+  await select('reissued').check()
+  await expect(issue).toBeDisabled()
+  await expect(download).toBeEnabled()
+  await select('pending').check()
+  await expect(issue).toBeDisabled()
+  await select('reissued').uncheck()
+  await expect(issue).toBeEnabled()
+  const downloadEvent = page.waitForEvent('download')
+  await download.click()
+  expect((await downloadEvent).suggestedFilename()).toBe('contract.xlsx')
+  await expect(select('pending')).toBeChecked()
+  await expect(bar.getByRole('button', { name: /^已变更未下发 1$/ })).toBeVisible()
+  const issueEvent = page.waitForEvent('download')
+  await issue.click()
+  expect((await issueEvent).suggestedFilename()).toBe('contract.xlsx')
+  expect(fileRequests).toEqual([{ action: 'export-file', recordIds: ['pending'] }, { action: 'issue', recordIds: ['pending'] }])
+  await bar.getByRole('button', { name: /^已变更已下发 2$/ }).click()
+  await expect(select('pending')).toBeVisible()
+  await expect(select('reissued')).toBeVisible()
+  await expect(select('unchanged')).toHaveCount(0)
+  await expect(page.locator('[data-status="已变更已下发"]')).toHaveCount(2)
+  await page.screenshot({ path: test.info().outputPath('contract-separated-actions.png'), fullPage: true })
+})
+
+test('contract change category excludes pending changes until approved and survives refresh', async ({ page }) => {
   const { requests } = await mockContracts(page)
   await page.goto('/supplier-contracts?status=已下发&page=2')
   const bar = page.getByRole('region', { name: '合同工作台分类筛选' })
-  const changed = bar.getByRole('button', { name: /^变更 3$/ })
+  const changed = bar.getByRole('button', { name: /^变更 2$/ })
   const pending = bar.getByRole('button', { name: /^已变更未下发 1$/ })
   await expect(changed).toBeVisible()
   await expect(pending).toBeVisible()
@@ -61,9 +118,11 @@ test('contract change category keeps reissued and withdrawn records and survives
   expect(requests.at(-1)?.searchParams.get('status') ?? '').toBe('')
   await expect(existingSelection).toHaveCount(0)
   await expect(page.getByRole('button', { name: '取消选择', exact: true })).toHaveCount(0)
-  for (const id of ['pending', 'reissued', 'withdrawn']) {
+  for (const id of ['pending', 'reissued']) {
     await expect(page.getByRole('checkbox', { name: `选择合同记录 ${id}`, exact: true })).toBeVisible()
   }
+  await expect(page.getByRole('checkbox', { name: '选择合同记录 withdrawn', exact: true })).toHaveCount(0)
+  await expect(bar.getByRole('button', { name: /^待提交变更 0$/ })).toBeVisible()
   await page.reload()
   await expect(changed).toHaveAttribute('aria-pressed', 'true')
   await expect(page.getByRole('checkbox', { name: '选择合同记录 reissued', exact: true })).toBeVisible()
@@ -73,12 +132,16 @@ test('contract change category keeps reissued and withdrawn records and survives
   await expect.poll(() => requests.at(-1)?.searchParams.get('status')).toBe('已变更')
   expect(requests.at(-1)?.searchParams.get('category')).toBeNull()
   await expect(page.getByRole('checkbox', { name: '选择合同记录 reissued', exact: true })).toHaveCount(0)
-  await expect(changed).toHaveText('变更3')
+  await expect(changed).toHaveText('变更2')
   await changed.click()
   await page.getByRole('button', { name: '重置筛选', exact: true }).click()
   await expect(bar.getByRole('button', { name: /^全部 4$/ })).toHaveAttribute('aria-pressed', 'true')
   await expect(existingSelection).toBeVisible()
   expect(requests.at(-1)?.searchParams.get('category')).toBeNull()
+  await bar.getByRole('button', { name: /^待提交变更 1$/ }).click()
+  await expect.poll(() => requests.at(-1)?.searchParams.get('status')).toBe('已撤回')
+  await expect(page.getByRole('checkbox', { name: '选择合同记录 withdrawn', exact: true })).toBeVisible()
+  await expect(page.getByRole('checkbox', { name: '选择合同记录 reissued', exact: true })).toHaveCount(0)
 })
 
 test('contract change category reports a failed load and allows retry', async ({ page }) => {
@@ -87,11 +150,25 @@ test('contract change category reports a failed load and allows retry', async ({
   const bar = page.getByRole('region', { name: '合同工作台分类筛选' })
   await expect(bar.getByRole('button', { name: /^全部 4$/ })).toBeVisible()
   mock.failNextCategory()
-  await bar.getByRole('button', { name: /^变更 3$/ }).click()
+  await bar.getByRole('button', { name: /^变更 2$/ }).click()
   await expect(page.getByRole('alert')).toBeVisible()
   mock.recover()
   await page.getByRole('button', { name: '重试', exact: true }).click()
   await expect(page.getByRole('alert')).toHaveCount(0)
   await expect(page.getByRole('checkbox', { name: '选择合同记录 reissued', exact: true })).toBeVisible()
   await expect(page.getByRole('checkbox', { name: '选择合同记录 unchanged', exact: true })).toHaveCount(0)
+})
+
+test('mobile contract list shows both issued outcomes and opens the legacy pending-change link', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const { requests } = await mockContracts(page)
+  await page.goto('/supplier-contracts?status=已撤回')
+  await expect(page.getByRole('button', { name: '待提交变更', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  const list = page.getByRole('list', { name: '合同下单列表' })
+  await expect(list.getByText('待提交变更', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: '已变更已下发', exact: true }).click()
+  await expect.poll(() => requests.at(-1)?.searchParams.get('status')).toBe('已变更已下发')
+  await expect(list.getByText('SKU-reissued', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: '已下发', exact: true }).click()
+  await expect(list.getByText('SKU-unchanged', { exact: true })).toBeVisible()
 })

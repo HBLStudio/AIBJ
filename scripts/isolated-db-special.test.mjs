@@ -101,7 +101,8 @@ test('cleanup failure changes success into failure and retains the owned path fo
     assert.equal(report.ok, false)
     assert.equal(report.cleanup.ok, false)
     assert.equal(report.cleanup.retainedPath, path.dirname(clusterDir))
-    assert.equal(report.steps.length, 10)
+    assert.equal(report.steps.length, 12)
+    assert.equal(report.steps.at(-1)?.name, 'project-owner-quote-cad')
     assert.equal(report.steps.every((step) => step.ok), true)
   } finally {
     if (clusterDir) await rm(path.dirname(clusterDir), { recursive: true, force: true })

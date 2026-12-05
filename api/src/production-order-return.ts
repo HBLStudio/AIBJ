@@ -25,6 +25,7 @@ export function assertProductionReturnTarget(row: OrderRow, returnToStatus?: str
     workflowEvents: productionWorkflowEvents(row.workflow_events),
     sourceSkipLaborConfirmation: row.source_skip_labor_confirmation,
     needsMold: payload.needsMold === true,
+    needsProductImages: payload.needsProductImages !== false,
     needsCadConfirmation: productionNeedsCadConfirmation(payload),
     skipLaborConfirmation: payload[SKIP_LABOR_CONFIRMATION_KEY] === true,
   })

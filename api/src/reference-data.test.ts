@@ -148,7 +148,7 @@ test('update keeps single-select values as string arrays', async () => {
   assert.deepEqual(payload.fields.商品名, ['海水珠'])
 })
 
-test('clears a supplier purchaser while preserving the supplier and queuing Feishu writeback', async () => {
+test('clears a supplier purchaser locally and preserves historical provenance and audit', async () => {
   const queries: Array<{ sql: string; params?: unknown[] }> = []
   const pool = mockPool(async (sql, params) => {
     queries.push({ sql, params })
@@ -177,12 +177,11 @@ test('clears a supplier purchaser while preserving the supplier and queuing Feis
         business_id: '15',
         feishu_record_id: 'rec-supplier',
         source_version: 4,
-        sync_status: 'pending',
+        sync_status: 'synced',
         last_sync_error: null,
         payload: JSON.parse(String(params?.[2])),
       }], rowCount: 1 }
     }
-    if (sql.includes('INSERT INTO outbox_messages')) return { rows: [{ id: 'outbox-supplier-clear' }] }
     return { rows: [], rowCount: 1 }
   }) as never
   const updated = await updateReferenceDataRecord(pool, {
@@ -195,12 +194,13 @@ test('clears a supplier purchaser while preserving the supplier and queuing Feis
   assert.equal(updated.values.供应商名称, '银唯美')
   assert.equal(updated.values.采购员, '')
   const payloadQuery = queries.find((item) => item.sql.includes('UPDATE reference_records') && item.sql.includes('payload'))
-  const fields = (JSON.parse(String(payloadQuery?.params?.[2])) as { fields: Record<string, unknown> }).fields
-    assert.deepEqual(fields, { 供应商名称: '银唯美', 采购员: null, 序号: '15', 货期: '20' })
-    assert.equal(queries.some((item) => item.sql.includes("BTRIM(COALESCE(payload #>> '{fields,供应商名称}'")), false, 'buyer changes on imported duplicate names remain editable')
+  const payload = JSON.parse(String(payloadQuery?.params?.[2]))
+  assert.equal(payload.source.table_id, 'tbl-supplier')
+  assert.deepEqual(payload.fields, { 供应商名称: '银唯美', 采购员: null, 序号: '15', 货期: '20' })
+  assert.equal(payloadQuery?.params?.[4], true)
+  assert.equal(queries.some((item) => item.sql.includes("BTRIM(COALESCE(payload #>> '{fields,供应商名称}'")), false, 'buyer changes on imported duplicate names remain editable')
   assert.ok(queries.some((item) => item.sql.includes('INSERT INTO audit_logs')))
-  assert.ok(queries.some((item) => item.sql.includes('INSERT INTO outbox_messages')))
-  assert.ok(queries.some((item) => item.sql.includes('INSERT INTO jobs')))
+  assert.ok(!queries.some((item) => /INSERT INTO (outbox_messages|jobs)/.test(item.sql)))
 })
 
 test('public records expose image ids for Feishu tokens', async () => {

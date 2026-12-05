@@ -56,16 +56,16 @@ test('registers local-only 上架款K金素链 with Excel column order', () => {
   assert.equal(writesReferenceToFeishu('石头表'), true)
   assert.equal(referenceIdFieldFor('上架款K金素链'), '素链ID')
   assert.equal(isKnownReferenceTable('供应商花名册'), true)
-  assert.equal(isLocalOnlyReferenceTable('供应商花名册'), false)
-  assert.equal(writesReferenceToFeishu('供应商花名册'), true)
+  assert.equal(isLocalOnlyReferenceTable('供应商花名册'), true)
+  assert.equal(writesReferenceToFeishu('供应商花名册'), false)
   assert.equal(referenceIdFieldFor('供应商花名册'), '序号')
   assert.deepEqual(
     orderedReferenceColumns('供应商花名册', ['序号', '供应商名称', '采购员']),
-    ['供应商名称', '采购员', '货期'],
+    ['供应商唯一编号', '供应商名称', '采购员', '货期'],
   )
   assert.deepEqual(
     orderedReferenceColumns('供应商花名册', ['ID', 'SourceID', '序号', '供应商名称', '供应商类型', '采购员']),
-    ['供应商名称', '采购员', '货期'],
+    ['供应商唯一编号', '供应商名称', '采购员', '货期'],
   )
   assert.deepEqual(applyDerivedReferenceFields('供应商花名册', { 供应商名称: '佳思不锈钢' }), {
     供应商名称: '佳思不锈钢', 货期: '10',

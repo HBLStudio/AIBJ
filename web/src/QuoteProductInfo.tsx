@@ -28,16 +28,18 @@ export function QuoteProductInfo({ quote, titleId, workflowRoles, workflowEnable
       <h2 className="shrink-0 text-sm font-semibold text-[#2a3c45]">产品信息</h2>
       <div data-workspace-action-bar className="flex flex-wrap items-center justify-end gap-2">
         {canEditQuote && <DetailSaveFeedback dirty={globalCanSave} saving={globalIsSaving} outcome={saveOutcome} autoSave={autoSave} />}
-        {canEditQuote && <>{canSyncQuote && <UiButton aria-label="从其他报价同步" title="从其他报价同步" disabled={globalIsSaving} icon={ArrowLeftRight} onClick={onOpenSyncCandidates}>同步报价</UiButton>}<UiButton disabled={!globalCanSave || globalIsSaving} icon={Save} onClick={onSaveRequested}>{globalIsSaving ? '保存中...' : '保存'}</UiButton></>}
+        {canEditQuote && <>{canSyncQuote && <UiButton aria-label="复用其他报价明细" title="复用其他报价明细" disabled={globalIsSaving} icon={ArrowLeftRight} onClick={onOpenSyncCandidates}>复用报价明细</UiButton>}<UiButton disabled={!globalCanSave || globalIsSaving} icon={Save} onClick={onSaveRequested}>{globalIsSaving ? '保存中...' : '保存'}</UiButton></>}
         <QuoteWorkflowActions scope={quote.recordScope} recordId={titleId} recordTitle={quote.item} status={quote.status} roles={workflowRoles} enabled={workflowEnabled} canEdit={quote.canEditForWorkflow ?? canEditQuote} canAccess={quote.canAccessForWorkflow ?? true} compact beforeAction={onSaveAll} onCompleted={onWorkflowCompleted} />
       </div>
     </div>
     <div className="grid gap-4 lg:grid-cols-2">
       <QuoteProductImagePane
+        key={titleId}
         quoteId={titleId}
         recordId={quote.feishuRecordId}
         recordTitle={quote.item}
         images={productImages}
+        cadImages={quote.cadImages}
         index={productImageIndex}
         canEdit={Boolean(quote.canEditImages)}
         onSelect={onSelectImage}

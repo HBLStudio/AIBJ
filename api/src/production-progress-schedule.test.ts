@@ -22,6 +22,24 @@ test('disabled or unconfirmed configuration never schedules deliveries; configur
   assert.match(String(calls[1]![2]), /2026-11-03/)
 })
 
+test('the confirmed day-six source defaults to follower production requirements', () => {
+  assert.equal(loadConfig({ NODE_ENV: 'test' }).PRODUCTION_PROGRESS_REQUIREMENTS_SOURCE, 'follower')
+})
+
+test('the candidate cannot enqueue a summary until the deployment is settled', async () => {
+  let calls = 0
+  let active = false
+  const db = { query: async () => { calls++; return { rows: [] } } }
+  const config = { ...loadConfig({ NODE_ENV: 'test' }), PRODUCTION_PROGRESS_ENABLED: true,
+    FEISHU_PRODUCTION_PROGRESS_CHAT_ID: 'oc_example', PRODUCTION_PROGRESS_REQUIREMENTS_SOURCE: 'follower' as const }
+  const maintain = progressScheduleMaintainer(db as never, config, 60_000, () => active)
+  await maintain(new Date('2026-11-26T07:00:00Z'))
+  assert.equal(calls, 0)
+  active = true
+  await maintain(new Date('2026-11-26T07:01:00Z'))
+  assert.equal(calls, 2)
+})
+
 test('schedule watchdog retries a failed startup without a process restart and throttles concurrent slots', async () => {
   let calls = 0
   const db = { query: async () => { calls++; if (calls === 1) throw new Error('temporary_database_outage'); return { rows: [] } } }

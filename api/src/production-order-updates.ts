@@ -82,6 +82,7 @@ export async function applyProductionContractExportStatus(client: QueryClient, r
     `UPDATE production_orders
         SET workflow_status = CASE
           WHEN order_type = '大货' AND payload->>'needsMold' = 'true' THEN '待提交模具影像'
+          WHEN order_type IN ('样品', '大货') AND payload->'needsProductImages' = 'false'::jsonb THEN '待确认样品'
           WHEN order_type IN ('样品', '大货') THEN '待提交样品图'
           ELSE '已完成'
         END
@@ -99,7 +100,8 @@ export async function revertProductionContractExportStatus(client: QueryClient, 
     `UPDATE production_orders
         SET workflow_status = '工费确认中'
       WHERE (feishu_record_id = $1 OR id::text = $1) AND deleted_at IS NULL
-        AND workflow_status IN ('已完成', '待寄回样品', '待提交模具影像', '待确认模具影像', '待提交样品图')`,
+        AND (workflow_status IN ('已完成', '待寄回样品', '待提交模具影像', '待确认模具影像', '待提交样品图')
+          OR (workflow_status = '待确认样品' AND payload->'needsProductImages' = 'false'::jsonb))`,
     [id],
   )
 }
@@ -112,7 +114,8 @@ export async function revertProductionContractIssueStatus(client: QueryClient, r
     `UPDATE production_orders
         SET workflow_status = '待合同下单'
       WHERE (feishu_record_id = $1 OR id::text = $1) AND deleted_at IS NULL
-        AND workflow_status IN ('已完成', '待寄回样品', '待提交模具影像', '待确认模具影像', '待提交样品图')`,
+        AND (workflow_status IN ('已完成', '待寄回样品', '待提交模具影像', '待确认模具影像', '待提交样品图')
+          OR (workflow_status = '待确认样品' AND payload->'needsProductImages' = 'false'::jsonb))`,
     [id],
   )
 }

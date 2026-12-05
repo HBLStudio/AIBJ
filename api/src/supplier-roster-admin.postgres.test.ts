@@ -142,7 +142,7 @@ test('both reminder generators select actual admin editors and drop them when th
     }
     if (sql.includes('FROM reference_records')) return { rows: [{ supplier: '供应商样本', purchasers: ['甲', '乙'], rows: 2 }] }
     if (sql.includes('UPDATE reference_records')) return { rows: [], rowCount: 1 }
-    if (sql.includes('INSERT INTO outbox_messages')) return { rows: [{ id: 'fixture-outbox' }] }
+    assert.doesNotMatch(sql, /INSERT INTO outbox_messages/)
     if (sql.includes('INSERT INTO notifications')) recipients.push(String(params?.[0]))
     return { rows: [] }
   }

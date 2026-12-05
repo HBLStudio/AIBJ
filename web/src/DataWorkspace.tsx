@@ -6,6 +6,7 @@ import { useDataWorkspaceRecordRequests } from './useDataWorkspaceRecordRequests
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { RotateCcw, Search } from 'lucide-react'
+import { FieldSelect } from './FieldSelect'
 import { DataWorkspaceChangeLogPanel, type DataWorkspaceChangeLogFilter } from './DataWorkspaceChangeLogPanel'
 import { useDataWorkspaceRecordDialogs } from './useDataWorkspaceRecordDialogs'
 import { DataWorkspaceNav } from './DataWorkspaceNav'
@@ -40,9 +41,11 @@ import { referenceColumnFilterType } from '../../shared/reference-field-types'
 import type { WorkspaceColumnFilter, WorkspaceColumnFilterMeta } from './workspaceListModel'
 import type { WorkspaceHeaderFilterConfig } from './WorkspaceListControls'
 import { DataTablePermissions } from './DataTablePermissions'
-import { referenceColumnDisplayLabel } from '../../shared/reference-config'
+import { referenceColumnDisplayLabel, referenceTableDisplayName, SUPPLIER_ROSTER_TABLE } from '../../shared/reference-config'
 import { useOperationSettingsReturnState } from './useOperationSettingsReturnState'
 import type { DataWorkspaceNamedView } from './dataWorkspaceViewStore'
+import { SearchHighlightProvider } from './SearchHighlight'
+import { isReferenceImageField, isDataWorkspaceDuplicateColumn } from '../../shared/reference-field-types'
 
 const SEARCH_DEBOUNCE_MS = 280
 
@@ -70,6 +73,7 @@ export function DataWorkspace() {
   viewStateRef.current = viewState
   const listQueryKey = JSON.stringify({
     search: viewState.search,
+    searchScope: viewState.searchScope ?? '',
     columnFilters: viewState.columnFilters,
     filterLogic: viewState.filterLogic,
     sorts: viewState.sorts,
@@ -84,7 +88,10 @@ export function DataWorkspace() {
   }, [requestedTable, settingsReturn, tables])
   const currentTable = tables.find((item) => item.category === category) ?? null
   const canEdit = Boolean(currentTable?.permissions?.canEdit)
-  const visibleTables = tables.filter((item) => !tableQuery.trim() || item.category.includes(tableQuery.trim()))
+  const visibleTables = tables.filter((item) => {
+    const keyword = tableQuery.trim()
+    return !keyword || item.category.includes(keyword) || referenceTableDisplayName(item.category).includes(keyword)
+  })
   const pinTable = useCallback((next: string) => { setParams({ table: next }) }, [setParams])
   const { applyIncomingTables, reorder: reorderNav } = useDataWorkspaceNavOrder({
     tables,
@@ -235,12 +242,21 @@ export function DataWorkspace() {
       }),
     }
   }
+  const searchScopeOptions = useMemo(() => [
+    { value: '', label: '全部' },
+    ...orderedColumns
+      .filter((column) => !isReferenceImageField(column) && !isDataWorkspaceDuplicateColumn(column))
+      .map((column) => ({ value: column, label: referenceColumnDisplayLabel(category, column) })),
+  ], [category, orderedColumns])
+  const activeSearchScope = viewState.searchScope && searchScopeOptions.some((option) => option.value === viewState.searchScope)
+    ? viewState.searchScope
+    : ''
   const searchPlaceholder = currentTable
     ? `搜索${currentTable.idField}或其他字段，多个关键词用空格分隔`
     : '搜索参考记录，多个关键词用空格分隔'
 
   return (
-    <div data-reference-page className="flex min-h-0 flex-1 gap-3">
+    <div data-data-workspace className="flex min-h-0 flex-1 gap-3">
       <DataWorkspaceNav
         collapsed={navCollapsed}
         tableQuery={tableQuery}
@@ -285,7 +301,7 @@ export function DataWorkspace() {
             <DataWorkspaceControls category={category} allColumns={allColumns} viewState={viewState} setViewState={setViewState} changeLogCollapsed={changeLogCollapsed} changeLog={changeLog} setChangeLog={setChangeLog} toggleChangeLog={toggleChangeLog} fieldControls={fieldControls} orderedColumns={orderedColumns} visibleFieldIds={visibleFieldIds} />
           </div>
         </div>
-        <div data-workspace-condition-toolbar className="mb-2 grid shrink-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 md:grid-cols-[minmax(208px,1fr)_minmax(120px,640px)_minmax(208px,1fr)]">
+        <div data-workspace-condition-toolbar className="mb-2 grid shrink-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 md:grid-cols-[auto_minmax(180px,1fr)_auto] xl:grid-cols-[minmax(208px,1fr)_minmax(220px,640px)_minmax(208px,1fr)]">
           <div className="col-span-2 flex min-w-0 items-center gap-2 md:col-span-1">
             <WorkspaceFilterSortControl
               compact
@@ -305,8 +321,20 @@ export function DataWorkspace() {
               interactionMode={filterInteractionMode}
             />
           </div>
-          <label className="relative min-w-0">
-            <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#849087]" />
+          <div className="flex h-9 min-w-0 items-center gap-1.5 rounded-control border border-border bg-surface pr-2.5 pl-1 text-muted transition-colors focus-within:border-brand focus-within:ring-2 focus-within:ring-brand-surface-hover">
+            <FieldSelect
+              ariaLabel="搜索范围"
+              variant="search-scope"
+              includeEmpty={false}
+              value={activeSearchScope}
+              options={searchScopeOptions}
+              onChange={(nextScope) => {
+                setViewState((current) => current.searchScope === nextScope ? current : { ...current, searchScope: nextScope })
+                searchRef.current?.focus()
+              }}
+            />
+            <span aria-hidden="true" className="mx-0.5 h-4 w-px shrink-0 bg-border" />
+            <Search size={15} aria-hidden="true" className="shrink-0 text-muted" />
             <input
               ref={searchRef}
               value={searchInput}
@@ -320,35 +348,36 @@ export function DataWorkspace() {
               })}
               placeholder={searchPlaceholder}
               aria-label="搜索"
-              className="h-9 w-full rounded-control border border-border bg-surface pl-9 pr-3 text-sm outline-none focus:border-focus focus:ring-2 focus:ring-focus"
+              className="min-w-0 flex-1 bg-transparent text-sm text-ink outline-none placeholder:text-muted"
             />
-          </label>
+          </div>
           <div className="flex min-w-0 items-center justify-end gap-2 md:justify-self-end">
-          <div className="inline-flex shrink-0 rounded-control border border-border bg-surface p-0.5 text-xs" role="group" aria-label="同步状态">
+          {category !== SUPPLIER_ROSTER_TABLE && <div className="inline-flex shrink-0 rounded-control border border-border bg-surface p-0.5 text-xs" role="group" aria-label="同步状态">
             {([['', '全部'], ['pending', '待同步'], ['failed', '失败']] as const).map(([value, label]) => (
               <button
                 key={value || 'all'}
                 type="button"
                 aria-pressed={viewState.syncStatus === value}
                 onClick={() => setViewState((current) => ({ ...current, syncStatus: value as DataWorkspaceSyncFilter }))}
-                className={`h-8 rounded px-2.5 ${viewState.syncStatus === value ? 'bg-brand-surface font-semibold text-brand-ink' : 'text-muted hover:bg-surface-muted'}`}
+                className={`h-8 rounded px-2.5 ${viewState.syncStatus === value ? 'bg-brand-surface font-semibold text-brand' : 'text-muted hover:bg-surface-muted'}`}
               >
                 {label}
               </button>
             ))}
-          </div>
-          <button type="button" aria-label="重置筛选" title="重置筛选" onClick={resetQuery} className="grid size-9 place-items-center rounded-control border border-border bg-surface text-muted hover:border-focus hover:text-brand">
+          </div>}
+          <button type="button" aria-label="重置筛选" title="重置筛选" onClick={resetQuery} className="grid size-9 place-items-center rounded-control border border-border bg-surface text-muted transition-colors hover:border-border-strong hover:bg-brand-surface hover:text-brand">
             <RotateCcw size={16} />
           </button>
           </div>
         </div>
         {error && (
-          <div role="alert" className="mb-2 flex shrink-0 items-center justify-between gap-3 rounded-md border border-[#f4c8be] bg-danger-surface px-3 py-2 text-sm text-danger">
+          <div role="alert" className="mb-2 flex shrink-0 items-center justify-between gap-3 rounded-md border border-danger-border bg-danger-surface px-3 py-2 text-sm text-danger">
             <span>{error}</span>
-            <button type="button" onClick={() => void load(category, 1, viewState, false)} className="inline-flex items-center gap-1 text-[#1f5f46]"><RotateCcw size={14} />重新加载列表</button>
+            <button type="button" onClick={() => void load(category, 1, viewState, false)} className="inline-flex items-center gap-1 text-brand"><RotateCcw size={14} />重新加载列表</button>
           </div>
         )}
         <DataWorkspaceFeedback saveError={saveError} syncError={syncError} canEdit={canEdit} viewHasChanges={viewHasChanges} viewBusy={viewBusy} setSaveError={setSaveError} saveView={saveView} reloadViews={reloadViews} />
+        <SearchHighlightProvider query={viewState.search} scope={activeSearchScope || 'all'} module="data">
         {activeView?.kind === 'kanban' ? (
         <DataWorkspaceKanban
           category={category}
@@ -409,6 +438,7 @@ export function DataWorkspace() {
           }}
         />
         )}
+        </SearchHighlightProvider>
       </section>
       {category && (
         <DataWorkspaceChangeLogPanel

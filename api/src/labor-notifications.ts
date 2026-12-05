@@ -260,11 +260,18 @@ export async function notifyLaborSuccess(
     operatorName?: string | null
     action: string
     entityId: string
+    productionQuoteId?: string | null
+    feishuRecordId?: string | null
     actionUrl?: string | null
     extraUnionIds?: string[]
     purchaserUnionId?: string | null
     supplierName?: string | null
     contractActionUrl?: string | null
+    beforeContractStatus?: string | null
+    afterContractStatus?: string | null
+    actedAt?: Date | string
+    auditId?: string | null
+    config?: Pick<AppConfig, 'PUBLIC_BASE_URL' | 'WEB_BASE_URL'>
     reason?: string | null
     label: string
     urgent?: boolean
@@ -286,11 +293,18 @@ export async function notifyLaborSuccess(
     operatorUnionId: input.operatorUnionId,
     operatorName: input.operatorName,
     laborId: input.entityId,
+    productionQuoteId: input.productionQuoteId,
+    feishuRecordId: input.feishuRecordId,
     actionUrl: input.actionUrl ?? '',
     extraUnionIds: input.extraUnionIds,
     purchaserUnionId: input.purchaserUnionId,
     supplierName: input.supplierName,
     contractActionUrl: input.contractActionUrl,
+    beforeContractStatus: input.beforeContractStatus,
+    afterContractStatus: input.afterContractStatus,
+    actedAt: input.actedAt,
+    auditId: input.auditId,
+    config: input.config,
     reason: input.reason,
   })) return
   await notifyLaborResult(pool, { ...input, ok: true })

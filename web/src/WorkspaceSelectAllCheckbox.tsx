@@ -1,4 +1,5 @@
 import { useCallback, type Dispatch, type SetStateAction } from 'react'
+import { Check } from 'lucide-react'
 import {
   clearWorkspacePageIds,
   selectWorkspacePageIds,
@@ -12,8 +13,8 @@ import {
 } from './workspaceListSelection'
 
 function SelectAllMark({ state }: { state: WorkspaceHeaderSelectSnapshot['state'] }) {
-  if (state === 'page') return <span className="block size-2 rounded-[2px] bg-[#087f68]" />
-  if (state === 'mixed') return <span className="block h-0.5 w-2.5 rounded-full bg-[#087f68]" />
+  if (state === 'page') return <Check size={12} strokeWidth={3} aria-hidden="true" className="text-brand" />
+  if (state === 'mixed') return <span className="block h-0.5 w-2.5 rounded-full bg-brand" />
   return null
 }
 
@@ -61,7 +62,12 @@ export function WorkspaceSelectionStatus({
   extra?: string
   onClear: () => void
 }) {
+  const menu = useWorkspaceActionMenu()
   if (snapshot.selectedCount <= 0) return null
+  if (menu) return <div className="my-1 border-y border-border py-1">
+    <p className="px-2.5 py-1 text-xs text-muted">{`${workspaceSelectionCountText(snapshot)}${extra ?? ''}`}</p>
+    <WorkspaceActionButton onClick={onClear}>取消选择</WorkspaceActionButton>
+  </div>
   return (
     <span className="inline-flex items-center gap-2 text-xs text-[#607078]">
       <span>{`${workspaceSelectionCountText(snapshot)}${extra ?? ''}`}</span>
@@ -87,3 +93,5 @@ export function useWorkspaceHeaderSelection({
   const clear = useCallback(() => { setSelectedIds(new Set()) }, [setSelectedIds])
   return { snapshot, cycle, clear }
 }
+import { useWorkspaceActionMenu } from './workspaceActionMenuContext'
+import { WorkspaceActionButton } from './WorkspaceActionButton'

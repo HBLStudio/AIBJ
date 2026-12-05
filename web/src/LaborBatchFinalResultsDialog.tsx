@@ -139,8 +139,8 @@ export function LaborBatchFinalResultsDialog({
     <div className="ui-overlay fixed inset-0 z-[120] grid place-items-center p-4" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onCancel() }}>
       <section role="dialog" aria-modal="true" aria-labelledby="labor-batch-final-results-title" className="ui-dialog w-full max-w-md overflow-hidden rounded-xl border border-[#dce5e6] bg-white shadow-2xl shadow-[#17352b]/20">
         <header className="flex items-center justify-between border-b border-[#edf1f2] px-5 py-4">
-          <h2 id="labor-batch-final-results-title" className="text-base font-semibold text-[#2a3c45]">批量修改</h2>
-          <button type="button" aria-label="关闭批量修改" title="关闭" onClick={onCancel} className="grid size-8 place-items-center rounded-md text-[#607078] hover:bg-[#f3f6f5]"><X size={17} /></button>
+          <h2 id="labor-batch-final-results-title" className="text-base font-semibold text-[#2a3c45]">批量改终价/版费</h2>
+          <button type="button" aria-label="关闭批量改终价/版费" title="关闭" onClick={onCancel} className="grid size-8 place-items-center rounded-md text-[#607078] hover:bg-[#f3f6f5]"><X size={17} /></button>
         </header>
         <div className="space-y-3 px-5 py-5 text-sm leading-6 text-[#52645c]">
           <p>将修改已选的 {count} 条记录。未填写的字段保持原值。右侧 +/- 只选择增加或减少（可先点再填，或先填再点），点「确认修改」后才提交。不选 +/- 时，已填字段写成同一数值。增减时空值按 0，结果不能小于 0。仅 {statusHint} 状态可以修改。</p>
@@ -168,14 +168,14 @@ export function LaborBatchFinalResultsDialog({
             {invalidSupplierSelection && <p className="mt-1.5 text-xs text-[#a94a36]">请选择有效的供应商。</p>}
           </div>
           <AmountField
-            label="最终价格"
+            label="核定工费"
             value={finalPrice}
             operation={priceOperation}
             onChange={setFinalPrice}
             onOperation={setPriceOperation}
           />
           <AmountField
-            label="最终版费"
+            label="供应商版费"
             value={finalPlateFee}
             operation={plateOperation}
             onChange={setFinalPlateFee}

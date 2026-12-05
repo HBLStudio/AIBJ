@@ -2,7 +2,10 @@ import crypto from 'node:crypto'
 import type { FastifyInstance } from 'fastify'
 import type { Pool } from 'pg'
 import type { AppConfig } from '../../shared/config.js'
-import { canBatchUpdateLaborFinalResults, contractStatusAfterFinalAmountChange, laborWithinJobScope } from '../../shared/labor-actions.js'
+import { canBatchUpdateLaborFinalResults, contractStatusAfterFinalAmountChange, laborEditAllowed, laborWithinJobScope } from '../../shared/labor-actions.js'
+import { diffLaborFinalAmountChanges, enqueueLaborContractChangeNotifications } from './contract-change-list.js'
+import { notifyContractFieldsChanged, type ContractFieldChangeSummary } from './contract-change-notifications.js'
+import { laborFollowerUnionId } from './labor-notifications.js'
 import { laborBatchResult, type LaborBatchResultItem } from './labor-batch-result.js'
 import { getSessionUser } from './feishu-auth.js'
 import { hasPolicyAction } from './permission-policies.js'
@@ -134,6 +137,7 @@ export async function applyLaborBatchFinalResult(
   operation: LaborBatchFinalOperation = 'set',
   roles: Iterable<string> = ['boss'],
   request?: LaborBatchFinalRequest,
+  onCommit?: (change: ContractFieldChangeSummary) => void,
 ) {
   const change: LaborBatchFinalChange = 'amounts' in changeInput
     ? changeInput
@@ -195,7 +199,8 @@ export async function applyLaborBatchFinalResult(
       return receipt
     }
     if (!canBatchUpdateLaborFinalResults(roles, current.labor_status)) throw new Error('labor_edit_forbidden')
-    if (change.supplier !== undefined && current.labor_type?.trim() === '涨价工费') {
+    if (change.supplier !== undefined && (current.labor_type?.trim() === '涨价工费'
+      || !laborEditAllowed(roles, current.labor_status, { actorUnionId: session.unionId, assignedQuoterUnionId: current.quoter_union_id }))) {
       throw new Error('labor_batch_supplier_forbidden')
     }
     const supplierBefore = current.supplier_name?.trim() || null
@@ -311,9 +316,10 @@ export async function applyLaborBatchFinalResult(
       } : {}),
       confirmation: confirmationAfter,
     }
+    const auditId = crypto.randomUUID()
     await client.query(
       'INSERT INTO audit_logs (id, actor_id, action, entity_type, entity_id, before_value, after_value, source) VALUES ($1, $2, \'labor.fields.batch_save\', \'labor_fee_confirmation\', $3, $4, $5, \'web\')',
-      [crypto.randomUUID(), session.userId, row.id, beforeValue, afterValue],
+      [auditId, session.userId, row.id, beforeValue, afterValue],
     )
     await insertLaborSaveRecord(client, {
       laborId: row.id,
@@ -325,6 +331,25 @@ export async function applyLaborBatchFinalResult(
     const result = laborBatchResult(row, request?.recordId ?? row.id, { ok: true })
     if (request) await insertLaborBatchFinalReceipt(client, request.requestId, row.id, result)
     await client.query('COMMIT')
+    onCommit?.({
+      laborId: row.id,
+      productionQuoteId: current.production_quote_id,
+      feishuRecordId: current.feishu_record_id ?? row.feishu_record_id ?? null,
+      laborStatus: current.labor_status,
+      beforeContractStatus: current.contract_status,
+      afterContractStatus: contractWasChanged ? '已变更' : current.contract_status,
+      beforeSupplierName: supplierBefore,
+      afterSupplierName: supplierAfter,
+      beforePurchaserUnionId: current.purchaser_union_id,
+      afterPurchaserUnionId: supplierSync ? supplierSync.purchaserUnionId : current.purchaser_union_id,
+      beforeFinalPrice: confirmationBefore.最终价格,
+      afterFinalPrice: confirmationAfter.最终价格,
+      beforeFinalPlateFee: confirmationBefore.最终版费,
+      afterFinalPlateFee: confirmationAfter.最终版费,
+      auditId,
+      actedAt: new Date().toISOString(),
+      sourceAction: 'labor.fields.batch_save',
+    })
     return result
   } catch (error) {
     await client.query('ROLLBACK').catch(() => undefined)
@@ -372,11 +397,48 @@ export async function registerLaborBatchFinalResultsRoutes(app: FastifyInstance,
             results.push(laborBatchResult(null, id, { ok: false, error: 'labor_not_found' }))
             continue
           }
+          let contractChange: ContractFieldChangeSummary | undefined
           const result = await applyLaborBatchFinalResult(pool, row, { ...session, userId: session.userId }, {
             amounts: parsed.amounts,
             ...(parsed.supplier !== undefined ? { supplier: parsed.supplier } : {}),
           }, parsed.operation, roles,
-            batchRequest ? { ...batchRequest, recordId: id } : undefined)
+            batchRequest ? { ...batchRequest, recordId: id } : undefined,
+            (change) => { contractChange = change })
+          if (contractChange) {
+            const finalChanges = diffLaborFinalAmountChanges(
+              { finalPrice: contractChange.beforeFinalPrice, finalPlateFee: contractChange.beforeFinalPlateFee },
+              { finalPrice: contractChange.afterFinalPrice, finalPlateFee: contractChange.afterFinalPlateFee },
+            )
+            if (finalChanges.length > 0) {
+              let followerUnionId: string | null = null
+              try { followerUnionId = await laborFollowerUnionId(pool, row.fields) } catch { followerUnionId = null }
+              await enqueueLaborContractChangeNotifications(pool, config, {
+                laborId: row.id,
+                productionQuoteId: contractChange.productionQuoteId,
+                feishuRecordId: contractChange.feishuRecordId ?? row.feishu_record_id,
+                sourceLabel: '老板已批量修改最终价格/最终版费',
+                changes: finalChanges,
+                operatorUnionId: session.unionId,
+                operatorName: session.name,
+                actedAt: contractChange.actedAt,
+                eventKey: `batch-final:${contractChange.auditId ?? row.id}`,
+                quoterUnionId: row.quoter_union_id,
+                followerUnionId,
+                purchaserUnionIds: [contractChange.afterPurchaserUnionId, contractChange.beforePurchaserUnionId],
+                supplierNames: [contractChange.afterSupplierName, contractChange.beforeSupplierName],
+                beforeContractStatus: contractChange.beforeContractStatus,
+                afterContractStatus: contractChange.afterContractStatus,
+              })
+            }
+            const supplierChanged = (contractChange.beforeSupplierName ?? '') !== (contractChange.afterSupplierName ?? '')
+            if (!finalChanges.length || supplierChanged) {
+              await notifyContractFieldsChanged(pool, config, {
+                change: contractChange,
+                operatorUnionId: session.unionId,
+                operatorName: session.name,
+              })
+            }
+          }
           results.push({ ...result, recordId: id })
         } catch (error) {
           const code = error instanceof Error ? error.message : ''

@@ -40,7 +40,7 @@ test(`CAD confirmation keeps dropdown actions without a standalone void button: 
   const voidAction = actions.getByRole('button', { name: '申请作废', exact: true })
   await expect(confirm).toBeVisible()
   await expect(voidAction).toHaveCount(0)
-  await actions.getByRole('button', { name: '确认 CAD 的其他处理', exact: true }).click()
+  await actions.getByRole('button', { name: '确认CAD图的其他处理', exact: true }).click()
   await expect(page.getByRole('menuitem', { name: '申请作废', exact: true })).toBeVisible()
   await expect(page.getByRole('menuitem', { name: '退回重画', exact: true })).toBeVisible()
   await expect(page.getByRole('menuitem')).toHaveCount(2)
@@ -61,7 +61,7 @@ test(`CAD confirmation keeps dropdown actions without a standalone void button: 
   if (cadResult === '可生产') {
     await confirm.click()
   } else {
-    await actions.getByRole('button', { name: '确认 CAD 的其他处理', exact: true }).click()
+    await actions.getByRole('button', { name: '确认CAD图的其他处理', exact: true }).click()
     await page.getByRole('menuitem', { name: cadResult === '重画' ? '退回重画' : '申请作废', exact: true }).click()
     const reasonDialog = page.getByRole('dialog', { name: cadResult, exact: true })
     const reason = reasonDialog.getByRole('textbox', { name: '原因', exact: true })

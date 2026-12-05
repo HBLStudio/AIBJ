@@ -48,11 +48,7 @@ test('sizes quote list columns so headers and datetimes stay on one line', () =>
   assert.ok((quoteTableColumns.find((column) => column.id === 'reviewSubmittedAt')?.width ?? 0) >= QUOTE_LIST_DATETIME_COLUMN_MIN_WIDTH)
   assert.ok((quoteTableColumns.find((column) => column.id === 'approvedAt')?.width ?? 0) >= QUOTE_LIST_DATETIME_COLUMN_MIN_WIDTH)
   assert.equal(quoteTableColumns.find((column) => column.id === 'reviewSubmittedAt')?.label, '业务提交时间')
-  assert.equal(quoteTableColumns.find((column) => column.id === 'progress')?.label, '流程进度')
-  assert.equal(quoteTableColumns.find((column) => column.id === 'progress')?.type, 'progress')
-  assert.equal(quoteTableColumns.find((column) => column.id === 'progress')?.width, 420)
-  assert.ok(defaultQuoteColumnOrder.indexOf('progress') === defaultQuoteColumnOrder.indexOf('quoter') + 1)
-  assert.ok(defaultQuoteColumnOrder.indexOf('submittedAt') === defaultQuoteColumnOrder.indexOf('progress') + 1)
+  assert.ok(defaultQuoteColumnOrder.indexOf('submittedAt') === defaultQuoteColumnOrder.indexOf('quoter') + 1)
   assert.ok(defaultQuoteColumnOrder.indexOf('reviewSubmittedAt') === defaultQuoteColumnOrder.indexOf('submittedAt') + 1)
   assert.ok((quoteTableColumns.find((column) => column.id === 'purchaseCost')?.width ?? 0) >= quoteColumnHeaderMinWidth('采购成本'))
   assert.equal(quoteTableColumns.find((column) => column.id === 'image')?.label, '产品图')
@@ -60,6 +56,7 @@ test('sizes quote list columns so headers and datetimes stay on one line', () =>
   assert.equal(quoteTableColumns.find((column) => column.id === 'sku')?.label, 'SKU')
   const columnIds = quoteTableColumns.map((column) => column.id as string)
   assert.equal(columnIds.includes('material') || columnIds.includes('style'), false)
+  assert.equal(columnIds.includes('progress'), false)
   assert.ok(columnIds.indexOf('sku') > columnIds.indexOf('materialStyle'))
 })
 
@@ -67,9 +64,9 @@ test('inserts newly added quote columns after their default neighbors', () => {
   assert.deepEqual(mergeQuoteColumnOrder([]), defaultQuoteColumnOrder)
   assert.deepEqual(
     mergeQuoteColumnOrder(['image', 'materialStyle', 'description', 'customer', 'status']),
-    ['status', 'image', 'materialStyle', 'sku', 'legacySystemId', 'description', 'customer', 'salesperson', 'quoter', 'progress', 'submittedAt', 'reviewSubmittedAt', 'approvedAt', 'totalWeight', 'metalPrice', 'purchaseCost', 'designFees'],
+    ['status', 'image', 'materialStyle', 'cadImages', 'sku', 'legacySystemId', 'description', 'customer', 'salesperson', 'quoter', 'submittedAt', 'reviewSubmittedAt', 'approvedAt', 'totalWeight', 'metalPrice', 'purchaseCost', 'designFees'],
   )
-  assert.equal(quoteTableColumns.find((column) => column.id === 'legacySystemId')?.label, '旧报价ID')
+  assert.equal(quoteTableColumns.find((column) => column.id === 'legacySystemId')?.label, '原报价单号')
   assert.equal(quoteTableColumns.find((column) => column.id === 'status')?.label, '状态')
   assert.equal(quoteTableColumns.some((column) => column.id === 'orderStatus'), false)
   assert.equal(quoteTableColumns.find((column) => column.id === 'quoter')?.label, '报价员')

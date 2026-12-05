@@ -166,12 +166,13 @@ export function effectiveLaborType(value: string | null | undefined) {
   return value?.trim() || '原始工费'
 }
 
-export function mapContractList(row: LaborQueryRow) {
+export function mapContractList(row: LaborQueryRow, workspaceStatus = row.contract_status) {
   const fields = payloadFields(row.fields)
   return {
     ...mapLaborList(row, '/api/supplier-contracts'),
+    supplierCode: row.supplier_code ?? null,
     laborType: effectiveLaborType(row.labor_type),
-    contractStatus: effectiveContractStatus(row.contract_status),
+    contractStatus: effectiveContractStatus(workspaceStatus),
     finalPrice: numericOrNull(row.final_price) ?? payloadNumber(laborConfirmationFallback(fields, '最终价格')),
     finalPlateFee: row.legacy_labor_id ? numericOrNull(row.final_plate_fee) : numericOrNull(row.final_plate_fee) ?? payloadNumber(laborConfirmationFallback(fields, '最终版费')),
     ownerConfirmedAt: row.owner_confirmed_at instanceof Date
@@ -213,6 +214,7 @@ export function mapLaborDetail(row: LaborQueryRow, related?: RelatedQuoteSnapsho
     finalPrice: moneyText(row.final_price) ?? payloadFieldText(laborConfirmationFallback(fields, '最终价格')),
     finalPlateFee: row.legacy_labor_id ? moneyText(row.final_plate_fee) : moneyText(row.final_plate_fee) ?? payloadFieldText(laborConfirmationFallback(fields, '最终版费')),
     modifiedSupplier: payloadFieldText(fields.修改供应商),
+    supplierCode: row.supplier_code ?? null,
     laborFee: value('工费'),
     supplierPlateFee: value('给供应商的版费'),
     expectedWarehouseTime: fieldDisplayTime(fields.预计到仓库时间) ?? fieldDisplayTime(relatedFields.预计到仓库时间),

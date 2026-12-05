@@ -8,6 +8,7 @@ import { getProductionWorkspaceRoles, hasProductionWorkspaceAccess } from './pro
 const endpoint = '/api/production-workspace/public-columns'
 const fields = z.array(z.string().trim().min(1).max(100)).max(100)
 const schema = z.object({
+  requiredColumnsVersion: z.literal(1).optional(),
   order: fields.min(1), visible: fields.min(1), frozen: fields,
   widths: z.record(z.string().max(100), z.number().finite().min(40).max(2000)).refine((value) => Object.keys(value).length <= 100),
 }).strict()

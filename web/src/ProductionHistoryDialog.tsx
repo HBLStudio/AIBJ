@@ -8,8 +8,11 @@ import { formatBeijingDateTime } from './dateTime'
 import { LoadingStatus } from './LoadingStatus'
 import { UiButton } from './UiButton'
 import { ProductionHistoryValue } from './ProductionHistoryValue'
+import { DocumentHistoryViewSwitch } from './DocumentHistoryViewSwitch'
+import { DocumentRelationshipTree } from './DocumentRelationshipTree'
 
-export function ProductionHistoryDialog({ recordId, recordLabel, sku, onClose }: { recordId: string; recordLabel: string; sku: string; onClose: () => void }) {
+export function ProductionHistoryDialog({ recordId, recordLabel, businessId, sku, initialRelationships = false, onClose }: { recordId: string; recordLabel: string; businessId: string | null; sku: string; initialRelationships?: boolean; onClose: () => void }) {
+  const [relationships, setRelationships] = useState(initialRelationships)
   const [history, setHistory] = useState<ProductionHistory | null>(null)
   const [page, setPage] = useState(1)
   const [loading, setLoading] = useState(true)
@@ -33,6 +36,7 @@ export function ProductionHistoryDialog({ recordId, recordLabel, sku, onClose }:
     return () => { document.removeEventListener('keydown', key); if (previous?.isConnected) previous.focus({ preventScroll: true }) }
   }, [])
   useEffect(() => {
+    if (relationships) return
     const controller = new AbortController()
     setLoading(true)
     setError(null)
@@ -42,7 +46,7 @@ export function ProductionHistoryDialog({ recordId, recordLabel, sku, onClose }:
       .catch((reason) => { if (!controller.signal.aborted) setError(readableApiError(reason, '历史暂时无法读取，请重试。')) })
       .finally(() => { if (!controller.signal.aborted) setLoading(false) })
     return () => controller.abort()
-  }, [recordId, page, retry])
+  }, [recordId, page, retry, relationships])
   const trapFocus = (event: KeyboardEvent<HTMLElement>) => {
     if (event.key !== 'Tab' || !dialog.current?.contains(event.target as Node)) return
     const controls = [...(dialog.current?.querySelectorAll<HTMLElement>('button:not(:disabled), a[href], input:not(:disabled), [tabindex]:not([tabindex="-1"])') ?? [])].filter((node) => node.getClientRects().length)
@@ -63,7 +67,11 @@ export function ProductionHistoryDialog({ recordId, recordLabel, sku, onClose }:
         </div>
         <UiButton aria-label="关闭历史" onClick={onClose}><X size={16} /></UiButton>
       </header>
-      <div className="min-h-0 overflow-y-auto bg-canvas p-3 sm:p-5">
+      <DocumentHistoryViewSwitch relationships={relationships} onChange={setRelationships} />
+      {relationships && <div className="min-h-0 overflow-y-auto overscroll-contain p-3 sm:p-5">
+        <DocumentRelationshipTree record={{ kind: 'production', id: recordId, businessId }} />
+      </div>}
+      <div hidden={relationships} className="min-h-0 overflow-y-auto bg-canvas p-3 sm:p-5">
         <div className="mb-4 flex items-start gap-2 rounded-control border border-border bg-surface px-3 py-2.5 text-xs leading-5 text-muted shadow-card">
           <History size={15} aria-hidden="true" className="mt-0.5 shrink-0 text-brand" />
           <p>按时间从新到旧展示已保存的修改及审批操作。未保存的编辑不计入历史；早期未留存的旧值显示“未记录”。</p>
@@ -85,10 +93,10 @@ export function ProductionHistoryDialog({ recordId, recordLabel, sku, onClose }:
           </li>)}
         </ol>}
       </div>
-      <footer className="flex items-center justify-between gap-3 border-t border-border bg-surface px-3 py-2.5 text-xs text-muted sm:px-4">
+      {!relationships && <footer className="flex items-center justify-between gap-3 border-t border-border bg-surface px-3 py-2.5 text-xs text-muted sm:px-4">
         <span>{loading ? '正在读取…' : error ? '读取失败' : entryCount ? `本页 ${entryCount} 条` : '暂无记录'}</span>
         <div className="flex items-center gap-3"><span>第 {page} 页</span><UiButton size="sm" disabled={loading || page <= 1} onClick={() => setPage((value) => value - 1)}>上一页</UiButton><UiButton size="sm" disabled={loading || Boolean(error) || !history?.hasMore} onClick={() => setPage((value) => value + 1)}>下一页</UiButton></div>
-      </footer>
+      </footer>}
     </section>
   </div>, document.body)
 }

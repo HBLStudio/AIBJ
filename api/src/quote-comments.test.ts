@@ -75,14 +75,14 @@ test('authors can later mark their own quote comments private', async () => {
   assert.match(source, /updateOwnedCommentType\(pool, \{[\s\S]*table: 'quote_comments'/)
 })
 
-test('quote comment authors can edit and withdraw content without new notifications', async () => {
+test('quote comment edits stay silent and withdrawals use the original notification records', async () => {
   const source = await import('node:fs/promises').then(({ readFile }) => readFile(new URL('./quote-comments.ts', import.meta.url), 'utf8'))
   const mutate = await import('node:fs/promises').then(({ readFile }) => readFile(new URL('./quote-comment-mutate.ts', import.meta.url), 'utf8'))
   assert.match(source, /registerQuoteCommentMutateRoutes/)
   assert.match(mutate, /app.put<\{ Params: \{ recordId: string; commentId: string \} \}>\('\/api\/quotes\/:recordId\/comments\/:commentId'/)
   assert.match(mutate, /\/comments\/:commentId\/withdraw/)
   assert.match(mutate, /updateOwnedCommentContent/)
-  assert.match(mutate, /withdrawOwnedComment/)
+  assert.match(mutate, /withdrawCommentAndNotify/)
   assert.match(mutate, /commentArchiveRevision/)
   assert.doesNotMatch(mutate, /enqueueCommentFeishuNotifications/)
 })

@@ -2,7 +2,7 @@ import crypto from 'node:crypto'
 import { createReadStream } from 'node:fs'
 import type { PoolClient } from 'pg'
 import { z } from 'zod'
-import type { ProductionWorkspaceUpload } from './production-workspace-uploads.js'
+import { isProductionWorkflowMedia, type ProductionWorkspaceUpload } from './production-workspace-uploads.js'
 import { removeProductionWorkspaceAttachments, type AttachmentRemoval } from './production-workspace-attachments.js'
 import { listProductionImages, productionFinalConfirmationImageSource } from './production-order-fields.js'
 
@@ -46,10 +46,17 @@ export function validateAttachmentMutation(input: AttachmentMutationInput, uploa
   const keys = Object.keys(input.attachmentModes ?? {})
   const expectedKeys = Object.keys(input.expectedAttachments ?? {})
   const touched = [...uploaded.map(file => file.slot), ...removals.map(item => item.slot)]
-  if (!input.attachmentMutationId || !keys.length || keys.length !== expectedKeys.length
+  const hasPasteMutation = keys.length > 0 || expectedKeys.length > 0
+  const hasWorkflowMedia = uploaded.some(file => isProductionWorkflowMedia(file.slot))
+  const invalidPasteMutation = hasPasteMutation && (
+    !keys.length || keys.length !== expectedKeys.length
     || expectedKeys.some(key => !keys.includes(key))
     || touched.some(slot => PASTE_ATTACHMENT_SLOTS.includes(slot as PasteSlot) && !keys.includes(slot))
-    || Object.values(input.expectedAttachments ?? {}).some(tokens => new Set(tokens).size !== tokens.length)) {
+    || Object.values(input.expectedAttachments ?? {}).some(tokens => new Set(tokens).size !== tokens.length)
+  )
+  if (!input.attachmentMutationId
+    || (!hasPasteMutation && !hasWorkflowMedia)
+    || invalidPasteMutation) {
     throw failure('production_order_attachment_intent_invalid', 400)
   }
 }

@@ -201,7 +201,7 @@ test('full toolbar keeps export, batch actions and creation usable at both width
   await expect(page.getByRole('button', { name: '新建生产单', exact: true })).toBeInViewport()
   const toggle = page.getByRole('button', { name: '导出与批量', exact: true })
   if (await toggle.isVisible()) await toggle.click()
-  for (const name of ['自定义导出', '批量导出', '批量提交', '批量作废']) await expect(page.getByRole('button', { name, exact: true })).toBeInViewport()
+  for (const name of ['自定义导出', '模板导出', '批量提交', '批量作废']) await expect(page.getByRole('button', { name, exact: true })).toBeInViewport()
   expect((await header.boundingBox())!.y).toBe(tableBefore!.y)
   await page.screenshot({ path: info.outputPath('batch-void-full-toolbar.png') })
 })

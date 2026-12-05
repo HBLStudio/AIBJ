@@ -117,6 +117,9 @@ const PRODUCTION_SAVE_ACTIONS = new Set([
 const MAINTENANCE_ACTIONS = new Set([
   'ops.production_workspace.clear',
   'local_labor.merge',
+  'quote.salesperson.reassign',
+  'quote.scope.correct',
+  'quote.assignment_scope.correct',
   'quote.detail.auto_repair',
   'quote.detail.reference.restore',
   'quote.status.sync',
@@ -138,6 +141,9 @@ const actionLabels: Record<string, string> = {
   'quote.approve': '报价审核通过',
   'quote.return': '报价退回业务',
   'quote.transfer': '报价转交报价员',
+  'quote.salesperson.reassign': '转交报价业务员',
+  'quote.scope.correct': '更正报价范围',
+  'quote.assignment_scope.correct': '转交业务员并更正报价范围',
   'quote.create': '创建报价',
   'quote.create.save': '创建报价',
   [LEGACY_QUOTE_IMPORT_ACTION]: '历史记录导入',
@@ -199,8 +205,8 @@ const actionLabels: Record<string, string> = {
   'production_order.create_manual': '创建生产单',
   'production_order.assignment_time_backfill': '补录业务指派跟单时间',
   'production_order.confirm_order': '业务指派跟单',
-  'production_order.submit_cad': '跟单提交 CAD',
-  'production_order.confirm_cad': '业务确认 CAD',
+  'production_order.submit_cad': '跟单提交CAD图',
+  'production_order.confirm_cad': '业务确认CAD图',
   'production_order.confirm_supplier': '跟单确认供应商',
   'production_order.fields.save': '保存生产资料',
   'production_order.save_assignment_draft': '保存业务资料',
@@ -332,14 +338,17 @@ export function mapOperationRecord(row: {
   created_at: Date | string
 }) {
   const derivedKind = operationKind(row.action)
+  const beforeStatus = row.before_value?.status
+  const afterStatus = row.after_value?.status
+  const issued = row.action === 'contract.export' && afterStatus === '已下发' && (beforeStatus === '未下发' || beforeStatus === '已变更')
   return {
     id: row.id,
     kind: derivedKind === 'maintenance' ? 'maintenance' : row.kind ?? derivedKind,
     action: row.action,
-    label: operationLabel(row.action),
+    label: issued ? '下发供应商（导出文件）' : operationLabel(row.action),
     actorName: row.actor_name ?? '系统',
     actorUnionId: row.actor_union_id,
-    ...operationStatusChange(row.before_value?.status, row.after_value?.status),
+    ...operationStatusChange(beforeStatus, afterStatus),
     reason: operationReason(row.action, row.after_value?.reason),
     sourceRecordId: operationSourceRecordId(row.after_value),
     createdAt: row.created_at,

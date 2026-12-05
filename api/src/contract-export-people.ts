@@ -49,6 +49,11 @@ export function contractExportFollowerName(
   return displayName(names?.get(follower.unionId)) || follower.name
 }
 
+export function contractExportFollowerIdentity(row: LaborQueryRow, mode: ExportMode): string | null {
+  const identity = exportFollower(row, mode)?.unionId.trim() ?? ''
+  return /^on_[A-Za-z0-9_-]{1,197}$/.test(identity) ? identity : null
+}
+
 export async function loadContractExportFollowerNames(pool: Pool, rows: LaborQueryRow[], mode: ExportMode) {
   const unionIds = [...new Set(rows.map((row) => exportFollower(row, mode)?.unionId).filter((id): id is string => Boolean(id)))]
   if (!unionIds.length) return new Map<string, string>()

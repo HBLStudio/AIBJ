@@ -7,9 +7,9 @@ import type { LaborQueryRow } from './labor-workspace-access.js'
 // quotation/labor/production maintenance paths; do not save a contract-only copy.
 export const CONTRACT_MAINTAINABLE_FIELDS = ['生产要求', '最终价格', '最终版费'] as const
 
-export function contractFieldSaveToken(row: Pick<LaborQueryRow, 'fields' | 'final_price' | 'final_plate_fee' | 'labor_status' | 'contract_status' | 'labor_id' | 'production_quote_id'>) {
+export function contractFieldSaveToken(row: Pick<LaborQueryRow, 'fields' | 'final_price' | 'final_plate_fee' | 'labor_status' | 'contract_status' | 'labor_id' | 'production_quote_id' | 'supplier_code'>) {
   return crypto.createHash('sha256').update(JSON.stringify([
     row.production_quote_id, row.labor_id, row.fields, row.final_price, row.final_plate_fee,
-    row.labor_status, row.contract_status,
+    row.labor_status, row.contract_status, row.supplier_code ?? null,
   ])).digest('hex')
 }

@@ -24,13 +24,18 @@ export function sourceRecordMatchSql(kind: 'quote' | 'production_order' | 'produ
       WHERE ${source} AND source_link.record_id = ${id}))`
 }
 
-export function operationsSyncRecordMatchSql(alias: string, kind: 'quote' | 'labor' | 'contract', localId: string) {
+export function operationsSyncRecordMatchSql(alias: string, kind: 'quote' | 'production' | 'labor' | 'contract', localId: string) {
   const id = `${alias}.record_id`
   const table = `${alias}.table_id`
   if (kind === 'quote') {
     return `EXISTS (SELECT 1 FROM quotes timeline_source_q
       WHERE timeline_source_q.id::text = ${localId}
         AND ${sourceRecordMatchSql('quote', 'timeline_source_q', id, table)})`
+  }
+  if (kind === 'production') {
+    return `EXISTS (SELECT 1 FROM production_orders timeline_source_po
+      WHERE timeline_source_po.id::text = ${localId}
+        AND ${sourceRecordMatchSql('production_order', 'timeline_source_po', id, table)})`
   }
   return `EXISTS (
     SELECT 1 FROM ${kind === 'labor' ? 'labor_fee_confirmations' : 'supplier_contracts'} timeline_source_record

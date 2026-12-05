@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties }
 import { uiButtonClass, UiButton } from './UiButton'
 import { productionOnboardingModules, productionShortcutTips, type ProductionOnboardingModuleId } from './productionOnboardingModel'
 import { useProductionOnboarding } from './useProductionOnboarding'
+import { useWorkspaceActionMenu } from './workspaceActionMenuContext'
 
 type ProductionOnboardingProps = {
   unionId?: string | null
@@ -169,6 +170,8 @@ function TourOverlay({ active, onClose, onFinish, onNext, onPrev }: { active: Ac
 }
 
 export function ProductionOnboarding({ unionId = null, ready }: ProductionOnboardingProps) {
+  const menu = useWorkspaceActionMenu()
+  const menuExpanded = menu?.expanded
   const rootRef = useRef<HTMLDivElement>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
   const [launcherOpen, setLauncherOpen] = useState(false)
@@ -176,6 +179,10 @@ export function ProductionOnboarding({ unionId = null, ready }: ProductionOnboar
   const [active, setActive] = useState<ActiveTour | null>(null)
   const [replayNotice, setReplayNotice] = useState(false)
   const { inviteOpen, setInviteOpen, markStarted, dismissInvite, markCompleted } = useProductionOnboarding(unionId, ready)
+
+  useEffect(() => {
+    if (menuExpanded === false) { setLauncherOpen(false); setShortcutsOpen(false) }
+  }, [menuExpanded])
 
   useEffect(() => {
     if (!launcherOpen && !shortcutsOpen) return
@@ -195,6 +202,7 @@ export function ProductionOnboarding({ unionId = null, ready }: ProductionOnboar
   }, [])
 
   const start = (moduleId: ProductionOnboardingModuleId) => {
+    menu?.close(true)
     markStarted()
     setInviteOpen(false)
     setLauncherOpen(false)
@@ -218,8 +226,8 @@ export function ProductionOnboarding({ unionId = null, ready }: ProductionOnboar
   }, [markCompleted])
 
   return <div ref={rootRef} className="relative shrink-0" data-production-onboarding="trigger">
-    <button ref={triggerRef} type="button" aria-haspopup="menu" aria-expanded={launcherOpen} aria-label="操作引导" title="操作引导和快捷键" onClick={() => { setLauncherOpen((value) => !value); setInviteOpen(false) }} className={uiButtonClass('secondary', 'cursor-pointer', 'md')}><CircleHelp size={14} aria-hidden="true" />操作引导</button>
-    {inviteOpen && <section role="dialog" aria-label="生产工作台快速上手" className="ui-menu absolute right-0 top-[calc(100%+8px)] z-[30] w-[min(350px,calc(100vw-24px))] rounded-lg border border-[#b9d8cf] bg-white p-4 shadow-xl shadow-[#17352b]/15">
+    <button ref={triggerRef} type="button" role={menu ? 'menuitem' : undefined} tabIndex={menu ? -1 : undefined} data-production-action-menu-toggle={menu ? '' : undefined} aria-haspopup="menu" aria-expanded={launcherOpen} aria-label="操作引导" title="操作引导和快捷键" onClick={() => { setLauncherOpen((value) => !value); setInviteOpen(false) }} className={menu ? 'flex min-h-9 w-full items-center gap-2 rounded-control px-2.5 py-2 text-left text-sm font-medium text-ink hover:bg-brand-surface focus:bg-brand-surface' : uiButtonClass('secondary', 'cursor-pointer', 'md')}><CircleHelp size={menu ? 16 : 14} aria-hidden="true" />操作引导</button>
+    {!menu && inviteOpen && <section role="dialog" aria-label="生产工作台快速上手" className="ui-menu absolute right-0 top-[calc(100%+8px)] z-[30] w-[min(350px,calc(100vw-24px))] rounded-lg border border-[#b9d8cf] bg-white p-4 shadow-xl shadow-[#17352b]/15">
       <div className="flex items-start gap-3"><span className="grid size-9 shrink-0 place-items-center rounded-full bg-[#eef8f5] text-[#087f68]"><Play size={16} fill="currentColor" aria-hidden="true" /></span><div><h2 className="text-sm font-semibold text-[#1f3038]">生产工作台快速上手</h2><p className="mt-1 text-xs leading-5 text-[#607078]">用 1 分钟认识视图、搜索、表格处理和流程办理入口。</p></div></div>
       <div className="mt-4 flex justify-end gap-2"><UiButton size="sm" onClick={dismissInvite}>以后再说</UiButton><UiButton size="sm" variant="primary" onClick={() => start('quickstart')}>开始学习</UiButton></div>
     </section>}

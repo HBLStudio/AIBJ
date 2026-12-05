@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
-import { createHash } from 'node:crypto'
-import { cp, mkdtemp, readFile, readdir, writeFile, mkdir, access } from 'node:fs/promises'
+import { createHash, randomUUID } from 'node:crypto'
+import { cp, mkdtemp, readFile, readdir, writeFile, mkdir, access, rm } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { promisify } from 'node:util'
@@ -78,6 +78,62 @@ try {
   }
 })
 
+test('denied task registration uses the current-user startup entry, launches silently and cleans up', { skip: !windows }, async () => {
+  const f = await fixture()
+  const probe = path.join(f.sandbox, 'startup-fallback.ps1')
+  const root = f.source.replaceAll("'", "''")
+  await writeFile(path.join(f.source, 'Watch-AIBJWpsImageHelper.ps1'), `
+param([switch]$OpenManagement)
+if ($OpenManagement) { exit 7 }
+[IO.File]::WriteAllText((Join-Path $PSScriptRoot 'startup-probe.txt'), 'started silently')
+`)
+  await writeFile(probe, `\uFEFF
+$ErrorActionPreference = 'Stop'
+$root = '${root}'
+. (Join-Path $root 'WpsImageHelper.Common.ps1')
+Import-Module ScheduledTasks
+$script:HelperRunKey = 'HKCU:\\Software\\AIBJ-Installer-Test-' + [guid]::NewGuid().ToString('N')
+$script:taskName = 'AIBJ-Installer-Test-' + [guid]::NewGuid().ToString('N')
+function Get-HelperScheduledTaskName { return $script:taskName }
+function Register-ScheduledTask {
+  $failure = [System.Management.Automation.ErrorRecord]::new(
+    [UnauthorizedAccessException]::new('Access is denied.'), $script:registrationError,
+    [System.Management.Automation.ErrorCategory]::PermissionDenied, $script:taskName)
+  throw $failure
+}
+$context = @{ Root = $root; TestMode = $false }
+try {
+  New-Item -Path $script:HelperRunKey | Out-Null
+  New-ItemProperty -LiteralPath $script:HelperRunKey -Name 'OtherApp' -Value 'keep' | Out-Null
+  $script:registrationError = 'UnrelatedRegistrationFailure'
+  try { $null = Sync-HelperStartup $context $true; throw 'unexpected fallback' }
+  catch { if ($_.FullyQualifiedErrorId -notlike 'UnrelatedRegistrationFailure*') { throw } }
+  if (Get-HelperStartupValue $context) { throw 'unrelated error created a startup entry' }
+
+  $script:registrationError = 'HRESULT 0x80070005,Register-ScheduledTask'
+  $mode = Sync-HelperStartup $context $true
+  if ($mode -ne 'CurrentUser') { throw 'fallback was not selected' }
+  $command = Get-HelperStartupValue $context
+  if (-not $command.EndsWith(' -Background') -or (Get-HelperScheduledTaskValue $context)) { throw 'unexpected startup state' }
+  if ((Sync-HelperStartup $context $true) -ne 'CurrentUser' -or (Get-HelperStartupValue $context) -ne $command) { throw 'fallback update not idempotent' }
+  Start-HelperBackground $context $mode
+  $marker = Join-Path $root 'startup-probe.txt'
+  $deadline = [datetime]::UtcNow.AddSeconds(12)
+  while (-not (Test-Path -LiteralPath $marker) -and [datetime]::UtcNow -lt $deadline) { Start-Sleep -Milliseconds 250 }
+  if ((Get-Content -LiteralPath $marker -Raw) -ne 'started silently') { throw 'expected silent launch' }
+  Sync-HelperStartup $context $false
+  if (Get-HelperStartupValue $context) { throw 'fallback startup entry was not removed' }
+  if ((Get-ItemPropertyValue -LiteralPath $script:HelperRunKey -Name 'OtherApp') -ne 'keep') { throw 'unrelated value changed' }
+  'fallback passed'
+} finally {
+  if (Test-Path -LiteralPath $script:HelperRunKey) { Remove-Item -LiteralPath $script:HelperRunKey }
+  if (Get-ScheduledTask -TaskName $script:taskName -ErrorAction SilentlyContinue) { Unregister-ScheduledTask -TaskName $script:taskName -Confirm:$false }
+}
+`)
+  const result = await exec('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', probe], { timeout: 45_000 })
+  assert.match(result.stdout, /fallback passed/)
+})
+
 test('cancel creates no installation, settings, registry or menu', { skip: !windows }, async () => {
   const f = await fixture()
   const result = await install(f, ['-StartupChoice', 'Enabled', '-TrustOfficialSite'])
@@ -86,51 +142,102 @@ test('cancel creates no installation, settings, registry or menu', { skip: !wind
   await assert.rejects(access(f.registry))
 })
 
-test('confirmed install saves exact official trust and isolated startup; updates preserve user choices', { skip: !windows }, async () => {
+test('installer logs the denied startup step and the rollback error separately', { skip: !windows }, async () => {
+  const original = await fixture('1.2.2')
+  const upgrade = await fixture('1.2.2')
+  await install(original, ['-ConfirmInstall', '-TrustOfficialSite'])
+  const previous = await readFile(path.join(original.installed, 'current.json'), 'utf8')
+  const commonName = 'WpsImageHelper.Common.ps1'
+  const source = path.join(upgrade.source, commonName)
+  const modified = Buffer.from(await readFile(source, 'utf8') + `
+function Set-HelperScheduledTaskValue($Context, [bool]$Enabled, [string]$PreviousXml = '') {
+  $script:taskWrites++
+  if ($script:taskWrites -gt 1) { throw 'isolated rollback failure' }
+}
+function Set-HelperStartupValue($Context, [string]$Value) {
+  if (-not $script:startupAttempted) {
+    $script:startupAttempted = $true
+    throw [UnauthorizedAccessException]::new('Access is denied.')
+  }
+}
+`)
+  await writeFile(source, modified)
+  const manifestFile = path.join(upgrade.source, 'manifest.json')
+  const manifest = await json(manifestFile)
+  Object.assign(manifest.files.find((entry: { path: string }) => entry.path === commonName), { sha256: sha(modified), size: modified.length })
+  await writeFile(manifestFile, JSON.stringify(manifest))
+  const attemptedUpgrade = exec('powershell.exe', [
+    '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', path.join(upgrade.source, 'Install-AIBJWpsImageHelper.ps1'),
+    '-InstallDirectory', original.installed, '-NoLaunch', '-NoShortcut', '-TestMode', '-TestRegistryFile', original.registry,
+    '-NonInteractive', '-ConfirmInstall',
+  ], { timeout: 30_000 })
+  await assert.rejects(attemptedUpgrade, (error: { stdout?: string }) => {
+    assert.match(error.stdout ?? '', /步骤：登记 Windows 登录后的后台启动\r?\n错误：Access is denied\./)
+    assert.match(error.stdout ?? '', /0x80070005/)
+    assert.match(error.stdout ?? '', /恢复启动设置时的错误：isolated rollback failure/)
+    return true
+  })
+  assert.equal(await readFile(path.join(original.installed, 'current.json'), 'utf8'), previous)
+  assert.deepEqual((await json(settings(original))).trustedOrigins, [official])
+})
+
+test('confirmed install requires startup and upgrades legacy disabled settings without restoring revoked trust', { skip: !windows }, async () => {
   const f = await fixture()
   await install(f, ['-ConfirmInstall', '-StartupChoice', 'Enabled', '-TrustOfficialSite'])
   assert.deepEqual(await json(settings(f)), { version: 1, trustedOrigins: [official], startAtLogin: true })
   const startup = await json(f.registry)
-  assert.match(startup.AIBJWpsImageHelper, /wscript\.exe.*Launch-AIBJWpsImageHelper\.vbs.*-Background/i)
-  assert.ok(!startup.AIBJWpsImageHelper.includes('versions'))
-  await run(path.join(f.installed, 'Set-AIBJWpsImageHelperStartup.ps1'), [
+  assert.equal(startup.AIBJWpsImageHelper, undefined, 'legacy logon launcher is removed')
+  assert.match(startup.AIBJWpsImageHelperTask, /Watch-AIBJWpsImageHelper\.ps1/)
+  assert.match(await readFile(path.join(f.installed, 'Launch-AIBJWpsImageHelper.vbs'), 'utf8'), /Watch-AIBJWpsImageHelper\.ps1/)
+  assert.ok((await readdir(f.installed)).includes('Watch-AIBJWpsImageHelper.ps1'))
+  await assert.rejects(run(path.join(f.installed, 'Set-AIBJWpsImageHelperStartup.ps1'), [
     '-Disabled', '-InstallRoot', f.installed, '-TestMode', '-TestRegistryFile', f.registry,
-  ])
-  assert.deepEqual(await json(f.registry), {})
-  // Local dev trust explicitly granted elsewhere survives, but is never added by installation.
-  await writeFile(settings(f), JSON.stringify({ version: 1, trustedOrigins: [official, 'http://localhost:5174'], startAtLogin: false }))
-  const before = await readFile(settings(f), 'utf8')
-  await install(f, ['-ConfirmInstall', '-StartupChoice', 'Enabled', '-TrustOfficialSite'])
-  assert.equal(await readFile(settings(f), 'utf8'), before)
-  assert.deepEqual(await json(f.registry), {})
+  ]), /必备项/)
+  assert.equal((await json(settings(f))).startAtLogin, true)
+  assert.ok((await json(f.registry)).AIBJWpsImageHelperTask)
+  await writeFile(f.registry, '{}')
+  await writeFile(settings(f), JSON.stringify({ version: 1, trustedOrigins: ['http://localhost:5174'], startAtLogin: false, futureSetting: 'keep' }))
+  await install(f, ['-ConfirmInstall', '-TrustOfficialSite'])
+  const upgraded = await json(settings(f))
+  assert.equal(upgraded.startAtLogin, true)
+  assert.deepEqual(upgraded.trustedOrigins, ['http://localhost:5174'])
+  assert.equal(upgraded.futureSetting, 'keep')
+  assert.ok((await json(f.registry)).AIBJWpsImageHelperTask)
   assert.equal((await json(path.join(f.installed, 'current.json'))).version, '1.1.0')
 })
 
-test('first install can decline both options and explicit startup toggles preserve trust', { skip: !windows }, async () => {
+test('first install requires startup, site trust remains optional, and startup cannot be disabled later', { skip: !windows }, async () => {
   const f = await fixture()
   await install(f, ['-ConfirmInstall', '-StartupChoice', 'Disabled'])
-  assert.deepEqual(await json(settings(f)), { version: 1, trustedOrigins: [], startAtLogin: false })
+  assert.deepEqual(await json(settings(f)), { version: 1, trustedOrigins: [], startAtLogin: true })
+  assert.ok((await json(f.registry)).AIBJWpsImageHelperTask)
   await run(path.join(f.installed, 'Set-AIBJWpsImageHelperStartup.ps1'), [
     '-Enabled', '-InstallRoot', f.installed, '-TestMode', '-TestRegistryFile', f.registry,
   ])
   assert.equal((await json(settings(f))).startAtLogin, true)
   assert.deepEqual((await json(settings(f))).trustedOrigins, [])
+  await assert.rejects(run(path.join(f.installed, 'Set-AIBJWpsImageHelperStartup.ps1'), [
+    '-Disabled', '-InstallRoot', f.installed, '-TestMode', '-TestRegistryFile', f.registry,
+  ]), /必备项/)
+  assert.ok((await json(f.registry)).AIBJWpsImageHelperTask)
 })
 
 test('shared settings lock blocks startup changes and preserves future settings fields', { skip: !windows }, async () => {
   const f = await fixture()
   await install(f, ['-ConfirmInstall', '-TrustOfficialSite'])
   await writeFile(settings(f), JSON.stringify({ version: 1, trustedOrigins: [official], startAtLogin: false, futureSetting: 'keep' }))
+  await writeFile(f.registry, '{}')
   await writeFile(settings(f) + '.lock', 'another process')
-  const args = ['-Enabled', '-InstallRoot', f.installed, '-TestMode', '-TestRegistryFile', f.registry]
-  await assert.rejects(run(path.join(f.installed, 'Set-AIBJWpsImageHelperStartup.ps1'), args))
+  await assert.rejects(install(f, ['-ConfirmInstall']), { code: 1, stdout: /设置正由其他操作/ })
   assert.equal((await json(settings(f))).startAtLogin, false)
   assert.deepEqual(await json(f.registry), {})
   const { unlink } = await import('node:fs/promises')
   await unlink(settings(f) + '.lock')
-  await run(path.join(f.installed, 'Set-AIBJWpsImageHelperStartup.ps1'), args)
+  await install(f, ['-ConfirmInstall'])
+  assert.equal((await json(settings(f))).startAtLogin, true)
   assert.equal((await json(settings(f))).futureSetting, 'keep')
   assert.deepEqual((await json(settings(f))).trustedOrigins, [official])
+  assert.ok((await json(f.registry)).AIBJWpsImageHelperTask)
   await assert.rejects(access(settings(f) + '.lock'))
 })
 
@@ -143,6 +250,29 @@ test('failed update keeps current version, settings and startup byte for byte', 
   assert.deepEqual(await Promise.all([settings(f), f.registry, path.join(f.installed, 'current.json')].map(p => readFile(p, 'utf8'))), before)
 })
 
+test('startup registration failure rolls back the attempted migration', { skip: !windows }, async () => {
+  const previous = await fixture()
+  await install(previous, ['-ConfirmInstall'])
+  await writeFile(settings(previous), JSON.stringify({ version: 1, trustedOrigins: [], startAtLogin: false }))
+  await writeFile(previous.registry, JSON.stringify({ AIBJWpsImageHelper: 'unrelated program' }))
+  const currentFile = path.join(previous.installed, 'current.json')
+  const savedFiles = [settings(previous), previous.registry, currentFile]
+  const before = await Promise.all(savedFiles.map(file => readFile(file, 'utf8')))
+  const update = await fixture('1.2.2')
+  await assert.rejects(install({ ...previous, source: update.source }, ['-ConfirmInstall', '-TrustOfficialSite']), { code: 1, stdout: /不属于图片助手/ })
+  assert.deepEqual(await Promise.all(savedFiles.map(file => readFile(file, 'utf8'))), before)
+  assert.equal((await readdir(path.join(previous.installed, 'versions'))).length, 1)
+
+  await writeFile(update.registry, JSON.stringify({ AIBJWpsImageHelper: 'unrelated program' }))
+  await assert.rejects(install(update, ['-ConfirmInstall']), { code: 1, stdout: /不属于图片助手/ })
+  await assert.rejects(access(settings(update)))
+  await assert.rejects(access(path.join(update.installed, 'versions')))
+  await writeFile(update.registry, '{}')
+  await install(update, ['-ConfirmInstall'])
+  assert.equal((await json(settings(update))).startAtLogin, true)
+  assert.ok((await json(update.registry)).AIBJWpsImageHelperTask)
+})
+
 test('management callback accepts installed version directory and resolves stable install root', { skip: !windows }, async () => {
   const f = await fixture()
   await install(f, ['-ConfirmInstall'])
@@ -150,10 +280,10 @@ test('management callback accepts installed version directory and resolves stabl
   const payload = path.join(f.installed, current.directory)
   await run(path.join(f.installed, 'Set-AIBJWpsImageHelperStartup.ps1'), ['-Enabled', '-InstallRoot', payload])
   assert.equal((await json(settings(f))).startAtLogin, true)
-  assert.ok((await json(f.registry)).AIBJWpsImageHelper.includes(f.installed))
+  assert.ok((await json(f.registry)).AIBJWpsImageHelperTask.includes(f.installed))
 })
 
-test('first install recommends both visible independent choices and requires explicit install or Cancel', { skip: !windows }, async () => {
+test('installer marks startup as required, leaves only site trust optional, and requires confirmation or Cancel', { skip: !windows }, async () => {
   const f = await fixture()
   const probe = path.join(f.sandbox, 'dialog-probe.ps1')
   const source = path.join(scripts, 'WpsImageHelper.InstallDialog.ps1').replaceAll("'", "''")
@@ -161,9 +291,9 @@ test('first install recommends both visible independent choices and requires exp
 . '${source}'
 $form = New-HelperInstallDialog $false
 try {
-  foreach ($name in @('StartAtLogin', 'TrustOfficialSite')) {
-    if (-not $form.Controls[$name].Checked -or -not $form.Controls[$name].Enabled) { throw 'recommended choices must be visible and independently changeable' }
-  }
+  if (-not $form.Controls['StartupRequired'].Text.Contains('必备') -or $form.Controls['StartupRequired'] -is [Windows.Forms.CheckBox]) { throw 'startup must be a required setting, not a choice' }
+  if (-not $form.Controls['TrustOfficialSite'].Checked -or -not $form.Controls['TrustOfficialSite'].Enabled) { throw 'initial site trust should remain optional and selected by default' }
+  if ($form.Controls | Where-Object { $_.Name -eq 'StartAtLogin' }) { throw 'startup toggle must not be exposed' }
   if ($form.CancelButton.DialogResult -ne 'Cancel' -or $form.AcceptButton.DialogResult -ne 'OK') { throw 'explicit confirmation or cancel missing' }
   if ($form.Controls | Where-Object { $_.Text -match 'localhost|127.0.0.1' }) { throw 'dev trust should never be preselected' }
   'dialog passed'
@@ -176,7 +306,7 @@ test('graphical update preserves displayed choices and running-helper prompt sup
   const f = await fixture()
   const probe = path.join(f.sandbox, 'graphical-probe.ps1')
   const dialog = path.join(f.source, 'WpsImageHelper.InstallDialog.ps1').replaceAll("'", "''")
-  const screenshots = path.resolve('outputs/wps-helper-setup').replaceAll("'", "''")
+  const screenshots = path.resolve('output/wps-helper-setup-dialog-review').replaceAll("'", "''")
   await writeFile(probe, `\uFEFF
 . '${dialog}'
 $script:HelperOfficialOrigin = '${official}'
@@ -185,12 +315,17 @@ New-Item -ItemType Directory -Path $output -Force | Out-Null
 $first = New-HelperInstallDialog $false
 $update = New-HelperInstallDialog $true @{ startAtLogin = $false; trustedOrigins = @() }
 $running = New-HelperRunningDialog
+$diagnostics = "步骤：登记 Windows 登录后的后台启动" + [Environment]::NewLine + "错误：Windows 拒绝访问（0x80070005）"
+$failure = New-HelperSetupFailureDialog '安装' 'Windows 拒绝访问' $diagnostics
 Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; public class SetupRender { [DllImport("user32.dll", EntryPoint="GetWindowLongW")] public static extern int GetStyle(IntPtr h, int index); [DllImport("user32.dll", EntryPoint="SetWindowLongW")] public static extern int SetStyle(IntPtr h, int index, int value); }'
 try {
-  if ($update.Controls['StartAtLogin'].Checked -or $update.Controls['TrustOfficialSite'].Checked) { throw 'update must show saved declined choices' }
-  if ($update.Controls['StartAtLogin'].Enabled -or $update.Controls['TrustOfficialSite'].Enabled) { throw 'update must preserve choices' }
+  if (-not $update.Controls['StartupRequired'].Text.Contains('必备') -or $update.Controls['StartupRequired'] -is [Windows.Forms.CheckBox]) { throw 'update must show required startup, not a saved toggle' }
+  if ($update.Controls['TrustOfficialSite'].Checked) { throw 'update must show saved site trust state' }
+  if ($update.Controls['TrustOfficialSite'].Enabled) { throw 'update must preserve site trust' }
   if ($running.AcceptButton.DialogResult -ne 'Retry' -or $running.CancelButton.DialogResult -ne 'Cancel') { throw 'retry/cancel missing' }
-  foreach ($entry in @(@{ name='首次安装'; form=$first }, @{ name='保留设置更新'; form=$update }, @{ name='运行中引导'; form=$running })) {
+  $details = $failure.Controls['FailureDetails']
+  if (-not $details.ReadOnly -or $details.Text -ne $diagnostics -or $failure.Controls['CopyFailureDetails'].Text -ne '复制详情') { throw 'inline diagnostics and copy button are required' }
+  foreach ($entry in @(@{ name='首次安装'; form=$first }, @{ name='保留设置更新'; form=$update }, @{ name='运行中引导'; form=$running }, @{ name='安装失败详情'; form=$failure })) {
     $form = $entry.form
     # Render outside the desktop, with no activation, taskbar button or visible pixels.
     $form.StartPosition = 'Manual'
@@ -204,7 +339,7 @@ try {
     $bitmap = New-Object Drawing.Bitmap($form.Width, $form.Height)
     try { $form.DrawToBitmap($bitmap, (New-Object Drawing.Rectangle(0, 0, $form.Width, $form.Height))); $bitmap.Save((Join-Path $output ($entry.name + '.png'))) } finally { $bitmap.Dispose(); $form.Hide() }
   }
-} finally { $first.Dispose(); $update.Dispose(); $running.Dispose() }
+} finally { $first.Dispose(); $update.Dispose(); $running.Dispose(); $failure.Dispose() }
 $global:checks = 0
 $global:dialogs = 0
 function Assert-HelperStopped { $global:checks++; if ($global:checks -eq 1) { throw 'running' } }
@@ -282,4 +417,84 @@ if ($global:wpsProbeCalls.Count -ne 1 -or $global:wpsProbeCalls[0].file -ne 'htt
 'background and manual behavior passed'
 `)
   assert.match((await run(harness)).stdout, /behavior passed/)
+})
+
+test('watcher restarts an unexpected helper exit but honors an explicit stop request', { skip: !windows }, async () => {
+  const f = await fixture()
+  await install(f, ['-ConfirmInstall', '-StartupChoice', 'Enabled'])
+  const harness = path.join(f.sandbox, 'watcher-probe.ps1')
+  const watcher = path.join(scripts, 'Watch-AIBJWpsImageHelper.ps1').replaceAll("'", "''")
+  const installed = f.installed.replaceAll("'", "''")
+  await writeFile(harness, `
+$ErrorActionPreference = 'Stop'
+$global:healthCalls = 0
+$global:starts = 0
+$global:sleeps = 0
+function Invoke-RestMethod {
+  $global:healthCalls++
+  if ($global:healthCalls -in @(1, 3)) { throw 'helper stopped' }
+  return @{ app = 'aibj-wps-images'; version = '1.1.0' }
+}
+function Start-Process { param($FilePath, $ArgumentList, $WindowStyle) if ($FilePath -like '*powershell.exe') { $global:starts++ } }
+function Start-Sleep { param($Seconds, $Milliseconds) $global:sleeps++; if ($global:sleeps -eq 4) { [IO.File]::WriteAllText('${installed}\\stop-this-session.json', '{}') } }
+& '${watcher}' -InstallRoot '${installed}'
+if ($global:starts -ne 2) { throw "expected two launches, got $global:starts" }
+if ($global:healthCalls -ne 4) { throw "expected watcher to stop after explicit stop, got $global:healthCalls probes" }
+if (-not (Get-Content '${installed}\\logs\\supervisor.log' -Raw).Contains('用户主动退出')) { throw 'stop reason not logged' }
+'watcher recovery passed'
+`)
+  assert.match((await run(harness)).stdout, /watcher recovery passed/)
+})
+
+test('Windows logon task uses a per-user principal, delayed restart policy and owned action', { skip: !windows }, async () => {
+  const f = await fixture()
+  await install(f, ['-ConfirmInstall', '-StartupChoice', 'Enabled'])
+  const harness = path.join(f.sandbox, 'scheduled-task-probe.ps1')
+  const common = path.join(f.installed, 'WpsImageHelper.Common.ps1').replaceAll("'", "''")
+  const installRoot = f.installed.replaceAll("'", "''")
+  const taskName = 'AIBJ-ImageHelper-Test-' + randomUUID().replaceAll('-', '')
+  await writeFile(harness, `
+$ErrorActionPreference = 'Stop'
+. '${common}'
+function Get-HelperScheduledTaskName { return '${taskName}' }
+function Get-HelperStartupValue { return $null }
+function Set-HelperStartupValue($Context, $Value) {}
+$context = @{ Root = '${installRoot}'; TestMode = $false }
+try {
+  Sync-HelperStartup $context $true
+  $task = Get-ScheduledTask -TaskName '${taskName}' -ErrorAction Stop
+  if ($task.Actions[0].Arguments -notmatch 'Launch-AIBJWpsImageHelper.vbs.*-Background -Wait') { throw 'waiting watcher launcher is not scheduled' }
+  $launcher = Get-Content '${installRoot}\\Launch-AIBJWpsImageHelper.vbs' -Raw
+  if ($launcher -notmatch 'Watch-AIBJWpsImageHelper.ps1' -or $launcher -notmatch 'waitForExit') { throw 'launcher does not return the watcher exit status' }
+  if ($task.Principal.LogonType -ne 'Interactive') { throw 'task should run only in the signed-in user session' }
+  if (-not $task.Settings.Enabled -or -not $task.Triggers[0].Enabled -or -not $task.Triggers[0].UserId) { throw 'per-user logon trigger must be enabled' }
+  if ($task.Settings.DisallowStartIfOnBatteries -or $task.Settings.StopIfGoingOnBatteries) { throw 'startup and recovery must run on battery power' }
+  if ($task.Settings.RestartCount -ne 999) { throw 'task restart policy missing' }
+  $startedFile = Join-Path '${installRoot}' 'started-probe.txt'
+  Set-Content -LiteralPath (Join-Path '${installRoot}' 'Watch-AIBJWpsImageHelper.ps1') -Value '[IO.File]::WriteAllText((Join-Path $PSScriptRoot "started-probe.txt"), "started")'
+  Start-HelperScheduledTask $context
+  $deadline = [DateTime]::UtcNow.AddSeconds(15)
+  while (-not (Test-Path -LiteralPath $startedFile) -and [DateTime]::UtcNow -lt $deadline) { Start-Sleep -Milliseconds 100 }
+  if (-not (Test-Path -LiteralPath $startedFile)) { throw 'Windows did not run the scoped test task launcher' }
+  Sync-HelperStartup $context $false
+  if (Get-ScheduledTask -TaskName '${taskName}' -ErrorAction SilentlyContinue) { throw 'task was not removed' }
+  'scheduled task passed'
+} finally {
+  Unregister-ScheduledTask -TaskName '${taskName}' -Confirm:$false -ErrorAction SilentlyContinue
+}
+`)
+  assert.match((await run(harness)).stdout, /scheduled task passed/)
+})
+
+test('hidden VBScript launcher waits for and returns the watcher exit code when scheduled', { skip: !windows }, async () => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'aibj-wps-launcher-'))
+  const launcher = path.join(directory, 'Launch-AIBJWpsImageHelper.vbs')
+  await writeFile(launcher, await readFile(path.join(scripts, 'Launch-AIBJWpsImageHelper.vbs')))
+  await writeFile(path.join(directory, 'Watch-AIBJWpsImageHelper.ps1'), 'exit 17\n')
+  try {
+    await assert.rejects(exec('wscript.exe', [launcher, '-Background', '-Wait'], { timeout: 15_000, windowsHide: true }), error => {
+      assert.equal((error as NodeJS.ErrnoException & { code?: number }).code, 17)
+      return true
+    })
+  } finally { await rm(directory, { recursive: true, force: true }) }
 })

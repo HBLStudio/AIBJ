@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, type Page } from '@playwright/test'
+import { test } from './wps-helper-fixture'
 import { openWorkspaceFieldFilter, openWorkspaceFilterSortPanel } from './workspace-condition-assertions'
 
 async function mockWorkspace(page: Page, role: string, canSeeSupplier: boolean) {

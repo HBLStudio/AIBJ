@@ -16,6 +16,7 @@ const shortMeanings: Record<string, string> = {
   sku: '第一行为业务 SKU，第二行为跟单 SKU；暂不可见时以星号遮挡。',
   followerSku: '跟单员维护的产品编码。',
   needsMold: '大货是否需要提交并确认版种影像。',
+  needsProductImages: '是否需要跟单提交产品影像。',
   sampleImages: '跟单提交的样品或大货照片（必填）、视频（可选）。',
   moldImages: '跟单提交、供业务确认的版种照片（必填）、视频（可选）。',
   finalConfirmationImages: '供业务最终确认的产品图片；确认供应商前必填。',

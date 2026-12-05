@@ -3,6 +3,7 @@ import type { ReferenceTableFilterField } from './ReferenceTableFilters'
 import type { WorkspaceField } from './workspaceListModel'
 import type { DataWorkspaceViewState } from './dataWorkspaceViewStore'
 import { isReferenceAuditPersonField, isReferenceAuditTimeField, referenceColumnFilterType } from '../../shared/reference-field-types'
+import { SUPPLIER_ROSTER_TABLE } from '../../shared/reference-config'
 
 export type DataTable = { category: string; total: number; pending: number; idField: string; permissions?: { canRead: boolean; canEdit: boolean; canManage: boolean } }
 export type ListResponse = {
@@ -38,6 +39,7 @@ export function dataWorkspaceField(column: string, filterFields: ReferenceTableF
 export function buildRecordsUrl(category: string, page: number, state: DataWorkspaceViewState) {
   const params = new URLSearchParams({ page: String(page), pageSize: String(LIST_PAGE_SIZE) })
   if (state.search) params.set('search', state.search)
+  if (state.searchScope && state.searchScope !== 'all') params.set('searchScope', state.searchScope)
   if (state.columnFilters.length) params.set('columnFilters', JSON.stringify(state.columnFilters))
   if (state.filterLogic === 'or' && state.columnFilters.length) params.set('columnFilterLogic', 'or')
   const sorts = state.sorts?.length
@@ -51,7 +53,7 @@ export function buildRecordsUrl(category: string, page: number, state: DataWorks
     params.set('sortDirection', sorts[0]!.direction)
   }
   if (state.groupField) params.set('groupField', state.groupField)
-  if (state.syncStatus) params.set('syncStatus', state.syncStatus)
+  if (state.syncStatus && category !== SUPPLIER_ROSTER_TABLE) params.set('syncStatus', state.syncStatus)
   if (state.duplicateKeyFields.length) params.set('duplicateKeyFields', JSON.stringify(state.duplicateKeyFields))
   return `/api/data/tables/${encodeURIComponent(category)}/records?${params}`
 }

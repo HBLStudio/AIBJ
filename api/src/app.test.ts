@@ -5,6 +5,7 @@ import { Readable } from 'node:stream'
 import test from 'node:test'
 import type { FastifyInstance } from 'fastify'
 import { loadConfig } from '../../shared/config.js'
+import { instrumentDbPool } from '../../shared/db-timing.js'
 import { buildApp } from './app.js'
 
 test('healthz stays live without a database connection', async () => {
@@ -28,6 +29,136 @@ test('valid browser attempt IDs match the response and malformed IDs are replace
     const invalid = await app.inject({ url: '/healthz', headers: { 'x-aibj-request-id': 'invalid-log-content' } })
     assert.match(String(invalid.headers['x-request-id']), /^[0-9a-f-]{36}$/)
     assert.notEqual(invalid.headers['x-request-id'], 'invalid-log-content')
+  } finally { await app.close() }
+})
+
+test('slow SQL timing links a safe fingerprint to its HTTP request without logging query values', async () => {
+  const logs: Array<Record<string, unknown>> = []
+  const client = {
+    query: async (_sql: string, values?: unknown[]) => ({ rows: [{ value: values?.[0] }] }),
+    release: () => undefined,
+  }
+  const pool = {
+    options: { max: 1, idleTimeoutMillis: 30_000 },
+    connect: async () => client,
+    query: async function (this: { connect: () => Promise<typeof client> }, sql: string, values?: unknown[]) {
+      const connected = await this.connect()
+      try { return await connected.query(sql, values) }
+      finally { connected.release() }
+    },
+  }
+  const instrumented = instrumentDbPool(pool as never, { slowMs: 0, onSlow: (sample) => logs.push(sample) })
+  const app = await buildApp(loadConfig({ NODE_ENV: 'test', API_HOST: '127.0.0.1', API_PORT: '8791' }), instrumented)
+  try {
+    app.get<{ Params: { quoteId: string } }>('/api/trace-db/:quoteId', async (request) => {
+      await (instrumented as never as { query: (sql: string, values: unknown[]) => Promise<unknown> })
+        .query('SELECT $1::text AS value', [request.params.quoteId])
+      return { ok: true }
+    })
+    const id = 'fdc9d22f-33dc-4577-bd77-bb5514dfb0e6'
+    const response = await app.inject({ url: '/api/trace-db/quote-private-value?token=private-query-value', headers: { 'x-aibj-request-id': id } })
+    assert.equal(response.statusCode, 200)
+    const execute = logs.find((sample) => sample.phase === 'execute')
+    assert.ok(execute)
+    assert.equal(execute.requestId, id)
+    assert.equal(execute.route, '/api/trace-db/:quoteId')
+    assert.match(String(execute.fingerprint), /^[0-9a-f]{16}$/)
+    assert.doesNotMatch(JSON.stringify(execute), /quote-private-value|private-query-value|SELECT \$1/)
+    const wait = logs.find((sample) => sample.phase === 'wait')
+    assert.ok(wait)
+    assert.equal(wait.requestId, id)
+    assert.equal(wait.route, '/api/trace-db/:quoteId')
+    assert.equal(wait.fingerprint, execute.fingerprint)
+    assert.equal(wait.operation, 'SELECT')
+    assert.doesNotMatch(JSON.stringify(wait), /quote-private-value|private-query-value|SELECT \$1/)
+
+    await (instrumented as never as { query: (sql: string, values?: unknown[]) => Promise<unknown> }).query('SELECT 1')
+    const backgroundExecute = logs.filter((sample) => sample.phase === 'execute').at(-1)
+    assert.equal(backgroundExecute?.requestId, undefined)
+    assert.equal(backgroundExecute?.route, undefined)
+  } finally { await app.close() }
+})
+
+test('queued pg-pool callback keeps the caller request context when released by another request', async () => {
+  const logs: Array<Record<string, unknown>> = []
+  let busy = false
+  const pending: Array<(err: Error | undefined, client: typeof clientObj, release: () => void) => void> = []
+  let releaseFirst!: () => void
+  const firstInFlight = new Promise<void>((resolve) => { releaseFirst = resolve })
+  const release = () => {
+    const next = pending.shift()
+    if (next) {
+      // Simulate pg-pool invoking a queued callback synchronously during another request's release().
+      next(undefined, clientObj, release)
+      return
+    }
+    busy = false
+  }
+  const clientObj = {
+    query: async (sql: string) => {
+      if (sql === 'SELECT 1 AS readyz_probe') await firstInFlight
+      return { rows: [{ ok: true }] }
+    },
+    release,
+  }
+  const pool = {
+    options: { max: 1, idleTimeoutMillis: 30_000 },
+    connect: function (cb?: (err: Error | undefined, client: typeof clientObj, done: () => void) => void) {
+      if (cb) {
+        if (!busy) {
+          busy = true
+          cb(undefined, clientObj, release)
+        } else {
+          pending.push(cb)
+        }
+        return
+      }
+      return new Promise((resolve) => {
+        const deliver = (_err: Error | undefined, c: typeof clientObj) => resolve(c)
+        if (!busy) {
+          busy = true
+          deliver(undefined, clientObj)
+        } else {
+          pending.push(deliver)
+        }
+      })
+    },
+    query: function (this: { connect: (cb: (err: Error | undefined, client: typeof clientObj, done: () => void) => void) => void }, sql: string) {
+      return new Promise((resolve, reject) => {
+        this.connect((err, client, done) => {
+          if (err) { reject(err); return }
+          client.query(sql).then((res) => { done(); resolve(res) }, (e) => { done(); reject(e) })
+        })
+      })
+    },
+  }
+  const instrumented = instrumentDbPool(pool as never, { slowMs: 0, onSlow: (sample) => logs.push(sample) })
+  const app = await buildApp(loadConfig({ NODE_ENV: 'test', API_HOST: '127.0.0.1', API_PORT: '8791' }), instrumented)
+  try {
+    app.get('/api/trace-holder', async () => {
+      await (instrumented as never as { query: (sql: string) => Promise<unknown> }).query('SELECT 1 AS readyz_probe')
+      return { ok: true }
+    })
+    app.get('/api/trace-waiter', async () => {
+      await (instrumented as never as { query: (sql: string) => Promise<unknown> }).query('SELECT 2 AS quote_list_probe')
+      return { ok: true }
+    })
+    const holderId = '11111111-1111-4111-8111-111111111111'
+    const waiterId = '22222222-2222-4222-8222-222222222222'
+    const holderPromise = app.inject({ url: '/api/trace-holder', headers: { 'x-aibj-request-id': holderId } })
+    await new Promise((r) => setTimeout(r, 15))
+    const waiterPromise = app.inject({ url: '/api/trace-waiter', headers: { 'x-aibj-request-id': waiterId } })
+    await new Promise((r) => setTimeout(r, 15))
+    releaseFirst()
+    const [holderRes, waiterRes] = await Promise.all([holderPromise, waiterPromise])
+    assert.equal(holderRes.statusCode, 200)
+    assert.equal(waiterRes.statusCode, 200)
+    const executes = logs.filter((sample) => sample.phase === 'execute')
+    assert.equal(executes.length, 2)
+    assert.equal(executes[0]?.requestId, holderId)
+    assert.equal(executes[0]?.route, '/api/trace-holder')
+    assert.equal(executes[1]?.requestId, waiterId)
+    assert.equal(executes[1]?.route, '/api/trace-waiter')
   } finally { await app.close() }
 })
 

@@ -1,6 +1,7 @@
 import { useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { ChevronLeft, ChevronRight, GripVertical, Search } from 'lucide-react'
 import { dataWorkspaceNavGroup, groupDataWorkspaceTables } from '../../shared/data-workspace-nav-order'
+import { referenceTableDisplayName } from '../../shared/reference-config'
 
 type DataTable = { category: string; total: number; pending: number }
 
@@ -56,7 +57,7 @@ export function DataWorkspaceNav({
     <nav aria-label="参考表" className="flex w-56 shrink-0 flex-col rounded-lg border border-[#dce5e6] bg-white p-2">
       <div className="mb-2 flex items-center gap-1">
         <label className="relative min-w-0 flex-1">
-          <Search size={14} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[#849087]" />
+          <Search size={14} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted" />
           <input
             value={tableQuery}
             onChange={(event) => onQueryChange(event.target.value)}
@@ -73,7 +74,7 @@ export function DataWorkspaceNav({
         {tables.length === 0 && <p className="px-2 py-6 text-center text-xs text-[#607078]">没有匹配的参考表</p>}
         {groupDataWorkspaceTables(tables).map((group) => group.tables.length > 0 && (
           <section key={group.name} aria-label={group.name} className="mb-3 last:mb-0">
-            <h2 className="px-2 pb-1 pt-2 text-[11px] font-semibold text-[#849087]">{group.name}</h2>
+            <h2 className="px-2 pb-1 pt-2 text-[11px] font-semibold text-muted">{group.name}</h2>
             {group.tables.map((item) => {
           const active = item.category === category
           const target = dropTarget?.id === item.category
@@ -93,15 +94,15 @@ export function DataWorkspaceNav({
                 setDragged(null)
                 setDropTarget(null)
               }}
-              className={`relative mb-0.5 flex w-full items-center rounded-md ${active ? 'bg-[#edf6ef] font-semibold text-[#1f5f46]' : 'text-[#405049] hover:bg-[#f4f6f2]'}`}
+              className={`relative mb-0.5 flex w-full items-center rounded-md ${active ? 'bg-brand-surface font-semibold text-brand' : 'text-text hover:bg-surface-muted'}`}
             >
               {target && <span className={`pointer-events-none absolute ${dropTarget?.after ? '-bottom-px' : '-top-px'} left-2 right-2 z-10 h-0.5 rounded bg-[#087f68]`} />}
               {canReorder && (
                 <button
                   type="button"
                   draggable
-                  title={`拖拽调整${item.category}顺序`}
-                  aria-label={`调整${item.category}顺序；可用上下箭头移动`}
+                  title={`拖拽调整${referenceTableDisplayName(item.category)}顺序`}
+                  aria-label={`调整${referenceTableDisplayName(item.category)}顺序；可用上下箭头移动`}
                   onKeyDown={(event) => moveWithKeyboard(event, item.category)}
                   onDragStart={(event) => {
                     event.dataTransfer.effectAllowed = 'move'
@@ -123,8 +124,8 @@ export function DataWorkspaceNav({
                 onClick={() => onSelect(item.category)}
                 className={`flex min-w-0 flex-1 items-center justify-between py-1.5 pr-2 text-left text-[13px] ${canReorder ? 'pl-0' : 'pl-2'}`}
               >
-                <span className="truncate">{item.category}</span>
-                <span className="ml-2 flex shrink-0 items-center gap-1 text-[11px] text-[#849087]">
+                <span className="truncate">{referenceTableDisplayName(item.category)}</span>
+                <span className="ml-2 flex shrink-0 items-center gap-1 text-[11px] text-muted">
                   {item.total}
                   {item.pending > 0 && (
                     <span className="rounded bg-[#fff4e5] px-1 font-medium text-[#a45c2c]" title={`${item.pending} 条待同步`}>{item.pending}</span>

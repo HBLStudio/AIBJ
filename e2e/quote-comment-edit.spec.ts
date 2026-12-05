@@ -87,8 +87,8 @@ const otherComment = {
   mentions: [],
 }
 
-async function mockQuoteDetail(page: Page) {
-  await page.route('**/api/auth/me', async (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(salesUser) }))
+async function mockQuoteDetail(page: Page, identity = salesUser) {
+  await page.route('**/api/auth/me', async (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(identity) }))
   await page.route('**/api/quotes/events', async (route) => route.fulfill({ status: 200, contentType: 'text/event-stream', body: '' }))
   await page.route('**/api/quotes/e2e-local-001', async (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(quotePayload) }))
   await page.route('**/api/quotes/e2e-quote-001/detail-rows', async (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ initialized: true, rows: [] }) }))
@@ -181,6 +181,22 @@ test('own comments can be withdrawn and stay marked for the author', async ({ pa
   await page.getByRole('menuitem', { name: '撤回' }).click()
   await expect(ownCard).toHaveAttribute('data-comment-state', 'withdrawn')
   await expect(ownCard.getByText('已撤回')).toBeVisible()
+  await expect(ownCard.getByText(/撤回时间：2026-09-17 10:20/)).toBeVisible()
+})
+
+test('a super admin opening the quote can read a withdrawn comment with its withdrawal time', async ({ page }) => {
+  await mockQuoteDetail(page, { user: { ...salesUser.user, unionId: 'e2e-admin', roles: [{ code: 'super_admin', name: '超级管理员' }] } })
+  const withdrawn = { ...otherComment, withdrawnAt: '2026-09-17T02:20:00.000Z' }
+  await page.route('**/api/quotes/*/comments', (route) => route.fulfill({ json: { comments: [withdrawn] } }))
+  await page.goto('/quotes/e2e-local-001')
+  const panel = await expectDockedCommentPanel(page)
+  const card = panel.locator('[data-comment-state="withdrawn"]')
+  await expect(card.getByText('测试报价员')).toBeVisible()
+  await expect(card.getByText('别人的评论')).toBeVisible()
+  await expect(card.getByText('已撤回')).toBeVisible()
+  await expect(card.getByText(/撤回时间：2026-09-17 10:20/)).toBeVisible()
+  await card.click({ button: 'right' })
+  await expect(page.getByRole('menu', { name: '评论操作' })).toHaveCount(0)
 })
 
 test('copied sync notes can be edited and withdrawn by their author', async ({ page }) => {

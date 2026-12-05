@@ -77,6 +77,20 @@ test('orders that do not need CAD hide both CAD workflow steps', () => {
   assert.equal(steps.find((step) => step.key === 'supplier')?.state, 'current')
 })
 
+test('orders that do not need product images skip upload but retain business outcome handling', () => {
+  for (const status of ['待提交样品图', '待确认样品']) {
+    const steps = productionWorkflowSteps(status, '样品', { needsProductImages: false })
+    assert.equal(steps.some(step => step.key === 'sample-media'), false)
+    assert.equal(steps.find(step => step.key === 'sample-review')?.label, '业务办理样品结果')
+  }
+  assert.equal(productionWorkflowSteps('待提交样品图', '大货', { needsProductImages: false }).some(step => step.key === 'sample-media'), false)
+  for (const sourceNeedsProductImages of [true, false]) {
+    const steps = productionWorkflowSteps('待确认样品', '大货', { createMethod: 'sample_to_bulk', sourceNeedsProductImages, needsProductImages: !sourceNeedsProductImages })
+    assert.equal(steps.some(step => step.key === 'sample-media'), sourceNeedsProductImages)
+    assert.equal(steps.some(step => step.key === 'bulk-sample-media'), !sourceNeedsProductImages)
+  }
+})
+
 test('sample-to-bulk copies keep the CAD path skipped', () => {
   const bulk = productionWorkflowSteps('待确认供应商', '大货', { createMethod: 'sample_to_bulk', hasCadImages: false, cadResult: '可生产' })
   assert.deepEqual(bulk.map((step) => step.key), ['handler-assign', 'cad-submit', 'cad-review', 'supplier', 'labor', 'contract', 'sample-media', 'sample-review', 'bulk-supplier', 'bulk-labor', 'bulk-contract', 'bulk-sample-media', 'bulk-sample-review', 'bulk-complete'])
@@ -93,7 +107,7 @@ test('saved CAD result keeps the completed CAD path visible', () => {
 test('CAD redo is a warning outcome even though the workflow has returned to CAD submission', () => {
   const steps = productionWorkflowSteps('待提交CAD', '样品', { cadResult: '重画' })
   assert.deepEqual(steps.find((step) => step.key === 'cad-review'), {
-    key: 'cad-review', label: '业务确认CAD', state: 'done', tone: 'warning', marker: 'x',
+    key: 'cad-review', label: '业务确认CAD图', state: 'done', tone: 'warning', marker: 'x',
   })
   assert.equal(steps.find((step) => step.key === 'cad-submit')?.state, 'current')
 })
@@ -124,6 +138,7 @@ test('bulk orders continue directly through media and confirmation', () => {
   assert.equal(bulk.find((step) => step.key === 'sample-review')?.label, '业务确认大货')
   assert.deepEqual(bulk.map((step) => step.key), ['handler-assign', 'cad-submit', 'cad-review', 'supplier', 'labor', 'contract', 'sample-media', 'sample-review', 'complete'])
   assert.match(productionStepDescription('待提交样品图', '大货'), /大货照片.*视频可选/)
+  assert.equal(productionStepDescription('待确认样品', '大货'), '查看大货影像并确认入库发货。')
 })
 
 test('bulk orders needing mold include follower submission then business review', () => {
@@ -154,7 +169,7 @@ test('voids expose a confirmation step', () => {
   assert.equal(voided.find((step) => step.key === 'handler-assign')?.state, 'done')
   assert.equal(voided.find((step) => step.key === 'cad-submit')?.state, 'done')
   assert.deepEqual(voided.find((step) => step.key === 'cad-review'), {
-    key: 'cad-review', label: '业务确认CAD', state: 'done', tone: 'warning', marker: 'x',
+    key: 'cad-review', label: '业务确认CAD图', state: 'done', tone: 'warning', marker: 'x',
   })
   assert.deepEqual(voided.at(-1), { key: 'void', label: '跟单确认是否作废', state: 'current', tone: 'warning', marker: 'x' })
 })
@@ -170,7 +185,7 @@ test('a normal CAD confirmation stays successful when a later action voids the o
     ],
   })
   assert.deepEqual(voided.find((step) => step.key === 'cad-review'), {
-    key: 'cad-review', label: '业务确认CAD', state: 'done',
+    key: 'cad-review', label: '业务确认CAD图', state: 'done',
   })
 })
 

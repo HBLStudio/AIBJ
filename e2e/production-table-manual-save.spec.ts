@@ -57,7 +57,7 @@ test('manual drafts survive reopening and refresh, and fill waits for save', asy
   await expect(cell(page, 'mabangOrder', 1)).toContainText('MANUAL-DRAFT')
   expect(f.writes).toHaveLength(0)
   const reads = f.reads()
-  await page.getByRole('combobox', { name: '每页条数' }).selectOption('20')
+  await page.getByRole('combobox', { name: '每页条数' }).selectOption('50')
   await expect.poll(() => f.reads()).toBeGreaterThan(reads)
   await expect(cell(page, 'mabangOrder')).toContainText('MANUAL-DRAFT')
   await expect(cell(page, 'mabangOrder', 1)).toContainText('MANUAL-DRAFT')

@@ -12,7 +12,6 @@ import {
 isProductionCadResult,
 isProductionRemakeResult,
 isProductionSampleResult,
-isProductionShipped,
 productionActionAllowed,
 productionCanDirectVoid,
 productionActionReasonRequired,
@@ -69,6 +68,7 @@ export async function applyProductionAction(
     shipped?: string
     orderType?: string
     needsCadConfirmation?: boolean
+    needsProductImages?: boolean
     needsMold?: boolean
     orderQuantity?: number | null
     handlerId?: string
@@ -172,7 +172,7 @@ export async function applyProductionAction(
         throw Object.assign(new Error('production_order_action_forbidden'), { statusCode: 403 })
       }
     }
-    if (!roles.has('super_admin') && ['submit_mold_photos', 'confirm_mold', 'submit_sample_photos', 'confirm_sample'].includes(action)) {
+    if (!roles.has('super_admin') && ['submit_mold_photos', 'confirm_mold', 'submit_sample_photos', 'confirm_sample', 'mark_shipped'].includes(action)) {
       const allowedActor = action === 'submit_mold_photos' || action === 'submit_sample_photos'
         ? hasProductionFollowerRole(roles) && (row.handler_union_id || payload.handlerId) === session.unionId
         : hasProductionOwnerRole(roles) && row.salesperson_union_id === session.unionId
@@ -209,6 +209,7 @@ export async function applyProductionAction(
       moldConfirmedAt: typeof payload.moldConfirmedAt === 'string' ? payload.moldConfirmedAt : null,
       needsMold: payload.needsMold === true,
       needsCadConfirmation: productionNeedsCadConfirmation(payload),
+      needsProductImages: payload.needsProductImages !== false,
       sampleReturnedAt: null as Date | string | null,
       cadSubmittedAt: typeof payload.cadSubmittedAt === 'string' ? payload.cadSubmittedAt : null,
     }
@@ -249,6 +250,9 @@ export async function applyProductionAction(
       if (input.sampleResult === '确认做大货' && row.order_type !== '样品') {
         throw Object.assign(new Error('production_order_bulk_conversion_sample_only'), { statusCode: 409 })
       }
+      if (row.order_type === '大货' && input.sampleResult !== '入库发货') {
+        throw Object.assign(new Error('production_order_sample_result_invalid'), { statusCode: 400 })
+      }
       column.sample_result = input.sampleResult
       column.sample_confirmed_at = now
       Object.assign(patch, productionUpdateFields({ sampleResult: input.sampleResult }))
@@ -267,10 +271,9 @@ export async function applyProductionAction(
         Object.assign(patch, productionUpdateFields({ voidStatus: '作废' }))
       }
     } else if (action === 'mark_shipped') {
-      const shipped = input.shipped || '已发货'
-      if (!isProductionShipped(shipped)) throw Object.assign(new Error('production_order_shipped_invalid'), { statusCode: 400 })
-      column.shipped = shipped
-      Object.assign(patch, productionUpdateFields({ shipped }))
+      if (input.shipped !== undefined && input.shipped !== '已发货') throw Object.assign(new Error('production_order_shipped_invalid'), { statusCode: 400 })
+      column.shipped = '已发货'
+      Object.assign(patch, productionUpdateFields({ shipped: '已发货' }))
     } else if (action === 'confirm_order') {
       const assignment = await assignProductionHandler(client, row.id, payload, input, row.workflow_status !== '待指派跟单员', session.unionId)
       Object.assign(column, assignment.column)
@@ -314,7 +317,7 @@ export async function applyProductionAction(
     }
     const nextStatus = action === 'void' && state.designSalesperson ? '已作废' : action === 'confirm_order' && row.workflow_status !== '待指派跟单员'
         ? row.workflow_status
-        : productionNextStatus(action, extra, typeof column.order_type === 'string' ? column.order_type : row.order_type, productionHasAttachment(payload, 'cadImages', 'CAD图'), productionNeedsCadConfirmation(payload))
+        : productionNextStatus(action, extra, typeof column.order_type === 'string' ? column.order_type : row.order_type, productionHasAttachment(payload, 'cadImages', 'CAD图'), productionNeedsCadConfirmation(payload), payload.needsProductImages !== false)
     if (nextStatus) column.workflow_status = productionSameOwnerSupplierStep(nextStatus, row.salesperson_union_id, typeof column.handler_union_id === 'string' ? column.handler_union_id : state.handlerUnionId) ? '待确认供应商' : nextStatus
     Object.assign(patch, syncProductionDesignSources(payload, productionDesignSyncActive(payload, row.salesperson_union_id,
       'handler_union_id' in column ? column.handler_union_id as string | null : row.handler_union_id || payload.handlerId as string | undefined)))

@@ -12,6 +12,8 @@ import { hasPolicyAction } from './permission-policies.js'
 import { payloadFields } from './new-quote-fields.js'
 import { laborRequirementsSnapshot } from './labor-requirements.js'
 import { ensureApprovedLaborContract } from './labor-approved-contract.js'
+import { enqueueIssuedContractsForQuoteIfEnabled } from './supplier-collaboration-outbox.js'
+import type { AppConfig } from '../../shared/config.js'
 
 type LaborActor = {
   userId: string
@@ -25,6 +27,17 @@ export type LaborActionResult = {
   laborType: string | null
   contractStatus: string | null
   urgentAt: string | null
+}
+
+export type LaborActionCommitMeta = {
+  beforeContractStatus: string | null
+  afterContractStatus: string | null
+  actedAt: string
+  auditId: string | null
+  purchaserUnionId: string | null
+  supplierName: string | null
+  productionQuoteId: string
+  feishuRecordId: string | null
 }
 
 function laborUrgentMode(action: string, nextStatus: string, urgent?: boolean) {
@@ -65,7 +78,7 @@ export async function applyLaborAction(
   session: LaborActor | null,
   action: string,
   reason: string,
-  options?: { urgent?: boolean; roles?: Iterable<string> },
+  options?: { urgent?: boolean; roles?: Iterable<string>; config?: AppConfig; onCommit?: (meta: LaborActionCommitMeta) => void },
 ): Promise<LaborActionResult> {
   if (!session) throw new Error('invalid_labor_action')
   const client = await pool.connect()
@@ -80,13 +93,16 @@ export async function applyLaborAction(
       production_record_id: string | null
       production_quote_id: string
       effective_quoter_union_id: string | null
+      purchaser_union_id?: string | null
+      supplier_name?: string | null
       urgent_at: Date | string | null
       version: string | number
       payload: unknown
     }>(
       `SELECT pq.labor_status, pq.labor_type, pq.contract_status, pq.feishu_record_id,
               COALESCE(pq.production_record_id, pq.production_order_id::text) AS production_record_id,
-              pq.id AS production_quote_id, pq.effective_quoter_union_id, l.urgent_at, l.version, pq.payload
+              pq.id AS production_quote_id, pq.effective_quoter_union_id, pq.purchaser_union_id, pq.supplier_name,
+              l.urgent_at, l.version, pq.payload
          FROM labor_fee_confirmations l
          JOIN production_quotes pq ON pq.id = l.production_quote_id
         WHERE l.id = $1 AND l.deleted_at IS NULL AND pq.deleted_at IS NULL
@@ -211,6 +227,7 @@ export async function applyLaborAction(
         `UPDATE supplier_contracts SET status = $2, sync_status = CASE WHEN $3::boolean THEN 'pending' ELSE sync_status END WHERE production_quote_id = $1 AND deleted_at IS NULL`,
         [current.production_quote_id, transition.contractStatus, Boolean(current.feishu_record_id)],
       )
+      await enqueueIssuedContractsForQuoteIfEnabled(client, options?.config, current.production_quote_id, '来源状态变化')
     }
     if (action === 'approve') {
       await ensureApprovedLaborContract(client, row.id, current.production_quote_id)
@@ -255,9 +272,10 @@ export async function applyLaborAction(
     const afterValue = { status: transition.laborStatus, laborType: nextLaborType, contractStatus: nextContractStatus, reason: reason || null,
       ...(action === 'approve' ? { productionRequirements: localFields.生产要求 } : {}),
     }
-    await client.query(
+    const auditResult = await client.query<{ id: string }>(
       `INSERT INTO audit_logs (actor_id, acting_as_role, action, entity_type, entity_id, before_value, after_value, source)
-       VALUES ($1, $2, $3, 'labor_fee_confirmation', $4, $5, $6, 'web')`,
+       VALUES ($1, $2, $3, 'labor_fee_confirmation', $4, $5, $6, 'web')
+       RETURNING id::text AS id`,
       [
         session.userId,
         session.actingAsRole ?? null,
@@ -275,6 +293,16 @@ export async function applyLaborAction(
       afterValue,
     })
     await client.query('COMMIT')
+    options?.onCommit?.({
+      beforeContractStatus: current.contract_status ?? null,
+      afterContractStatus: nextContractStatus,
+      actedAt: new Date(enteredAt).toISOString(),
+      auditId: auditResult?.rows?.[0]?.id ?? null,
+      purchaserUnionId: current.purchaser_union_id ?? row.purchaser_union_id ?? null,
+      supplierName: current.supplier_name ?? row.supplier_name ?? null,
+      productionQuoteId: current.production_quote_id,
+      feishuRecordId: current.feishu_record_id ?? null,
+    })
     return {
       status: transition.laborStatus,
       laborType: nextLaborType,

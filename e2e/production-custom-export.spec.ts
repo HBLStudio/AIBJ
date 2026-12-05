@@ -1,4 +1,6 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, type Page } from '@playwright/test'
+import { test } from './wps-helper-fixture'
+import { PRODUCTION_ONBOARDING_VERSION, productionOnboardingStorageKey } from '../web/src/productionOnboardingModel'
 
 async function mockWorkspace(page: Page, role: 'sales' | 'order_follower', saved: string[] | null = null) {
   const saves: string[][] = []
@@ -75,6 +77,50 @@ test('an existing account preference is reused instead of the current view', asy
   await expect(dialog.getByRole('checkbox', { name: '导出产品图' })).not.toBeChecked()
   await page.waitForTimeout(300)
   expect(fixture.saves).toEqual([])
+})
+
+test('the two export panels keep field selection, ordering and confirmation usable in a short viewport', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: testInfo.project.name === 'desktop' ? 900 : 320, height: 560 })
+  const fixture = await mockWorkspace(page, 'sales', ['remark', 'sku'])
+  await page.addInitScript(({ key, version }) => localStorage.setItem(key, JSON.stringify({ version, dismissed: true })), {
+    key: productionOnboardingStorageKey('on_custom_export'), version: PRODUCTION_ONBOARDING_VERSION,
+  })
+  await page.goto('/production-orders')
+  await page.getByRole('checkbox', { name: '选择生产单 SC202611020001' }).check()
+  const trigger = page.getByRole('button', { name: '自定义导出', exact: true })
+  await trigger.click()
+  const dialog = page.getByRole('dialog', { name: '自定义导出' })
+  const confirm = dialog.getByRole('button', { name: '导出所选 1 条', exact: true })
+  const picker = dialog.getByRole('region', { name: '可选字段' })
+  const order = dialog.getByRole('list', { name: '已选字段顺序' })
+  const search = picker.getByRole('searchbox', { name: '搜索导出字段' })
+  await expect(dialog).toContainText('本次导出已勾选的 1 条生产单')
+  await expect(confirm).toBeInViewport({ ratio: 1 })
+  await search.fill('CAD图')
+  await expect(picker.getByRole('checkbox', { name: '导出SKU', exact: true })).toHaveCount(0)
+  await picker.getByRole('checkbox', { name: '导出CAD图', exact: true }).check()
+  await expect(order.locator('[data-export-field]').last()).toHaveText('3CAD图')
+  if (testInfo.project.name === 'desktop') {
+    await order.getByRole('button', { name: /调整CAD图顺序/ }).dragTo(order.locator('[data-export-field]').first(), { targetPosition: { x: 45, y: 4 } })
+  } else {
+    await order.getByRole('button', { name: '上移CAD图' }).click()
+    await order.getByRole('button', { name: '上移CAD图' }).click()
+  }
+  await expect(order.locator('[data-export-field]').first()).toHaveText('1CAD图')
+  await expect.poll(() => fixture.saves.at(-1)).toEqual(['cadImages', 'remark', 'sku'])
+  await expect(confirm).toBeInViewport({ ratio: 1 })
+  await page.screenshot({ path: testInfo.outputPath('production-export.png') })
+  await dialog.getByRole('button', { name: '清空', exact: true }).click()
+  await expect(confirm).toBeDisabled()
+  await expect(order).toContainText('尚未选择导出字段')
+  await expect.poll(() => fixture.saves.at(-1)).toEqual(['cadImages', 'remark', 'sku'])
+  await picker.getByRole('button', { name: '全选', exact: true }).click()
+  await expect(picker.getByRole('button', { name: '全选', exact: true })).toBeDisabled()
+  await dialog.getByRole('button', { name: '使用当前列表字段' }).click()
+  await expect(confirm).toBeEnabled()
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeHidden()
+  await expect(trigger).toBeFocused()
 })
 
 for (const personalView of [false, true]) {

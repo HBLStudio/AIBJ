@@ -1,4 +1,5 @@
-import { expect, test } from '@playwright/test'
+import { expect } from '@playwright/test'
+import { test } from './wps-helper-fixture'
 import { edit, fixture } from './production-table-fixture'
 
 for (const device of [

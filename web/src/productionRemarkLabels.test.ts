@@ -32,7 +32,7 @@ const detail: ProductionDetail = {
 function Assignment() {
   const draft = useProductionAssignmentDetails(detail, true)
   return h(ProductionAssignmentDetails, { draft, detail, busy: false,
-    fields: { orderType: null, urgency: null, quantity: null, handler: null, cad: null, mold: null, completed: 0, total: 0 },
+    fields: { orderType: null, urgency: null, quantity: null, handler: null, cad: null, productImages: null, mold: null, completed: 0, total: 0 },
     sku: '', onSkuChange: noop, productionRequirements: '', onProductionRequirementsChange: noop })
 }
 
@@ -68,8 +68,8 @@ test('both assignment and subsequent production details display the unchanged re
       sku: '', productionRequirements: '', followerSku: '', followerRequirements: '',
       canSalesAct: false, canFollowAct: false, busy: false, onSkuChange: noop, onProductionRequirementsChange: noop,
       onFollowerSkuChange: noop, onFollowerRequirementsChange: noop }) }) }))
-    assert.match(html, /生产单业务备注/)
+    assert.match(html, /业务备注/)
     assert.match(html, /原有生产备注/)
-    assert.doesNotMatch(html, />业务备注</)
+    assert.doesNotMatch(html, />生产单业务备注</)
   }
 })

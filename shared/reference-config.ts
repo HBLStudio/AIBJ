@@ -162,6 +162,7 @@ export const K_GOLD_PLAIN_CHAIN_TABLE = "上架款K金素链";
 export const K_GOLD_PLAIN_CHAIN_ID_FIELD = "素链ID";
 export const SUPPLIER_ROSTER_TABLE = "供应商花名册";
 export const SUPPLIER_ROSTER_ID_FIELD = "序号";
+export const SUPPLIER_ROSTER_CODE_FIELD = "供应商唯一编号";
 export const SUPPLIER_ROSTER_NAME_FIELD = "供应商名称";
 export const SUPPLIER_ROSTER_PURCHASER_FIELD = "采购员";
 export const SUPPLIER_ROSTER_LEAD_TIME_FIELD = "货期";
@@ -176,7 +177,7 @@ export function isPearlUnitPriceField(name: string) {
 export function isPearlUnitPriceReadOnly(category: string, name: string) {
   return category === PEARL_TABLE && isPearlUnitPriceField(name);
 }
-export const LOCAL_ONLY_REFERENCE_TABLES = [STONE_SHAPE_CATALOG_TABLE, K_GOLD_PLAIN_CHAIN_TABLE, EXCHANGE_RATE_CATEGORY] as const;
+export const LOCAL_ONLY_REFERENCE_TABLES = [STONE_SHAPE_CATALOG_TABLE, K_GOLD_PLAIN_CHAIN_TABLE, EXCHANGE_RATE_CATEGORY, SUPPLIER_ROSTER_TABLE] as const;
 export const NO_FEISHU_WRITEBACK_REFERENCE_TABLES = [PEARL_TABLE] as const;
 
 export const DATA_WORKSPACE_TABLE_NAMES = [
@@ -188,6 +189,14 @@ export const DATA_WORKSPACE_TABLE_NAMES = [
   ...REFERENCE_TABLE_NAMES.filter((name) => name !== STONE_TABLE),
 ];
 
+export function referenceTableDisplayName(category: string): string {
+  const trimmed = category.trim();
+  if (!trimmed) return category;
+  if (trimmed === SUPPLIER_ROSTER_TABLE) return "供应商名册";
+  if (trimmed.endsWith("表") && trimmed.length > 1) return trimmed.slice(0, -1);
+  return trimmed;
+}
+
 export function isLocalOnlyReferenceTable(category: string): boolean {
   return (LOCAL_ONLY_REFERENCE_TABLES as readonly string[]).includes(category);
 }
@@ -198,7 +207,7 @@ export function writesReferenceToFeishu(category: string): boolean {
 }
 
 export function isFeishuSyncedReferenceTable(category: string): boolean {
-  return REFERENCE_TABLE_NAMES.includes(category) || category === SUPPLIER_ROSTER_TABLE;
+  return REFERENCE_TABLE_NAMES.includes(category);
 }
 
 export function referenceWorkspaceImageColumns(category: string): readonly string[] {
@@ -268,6 +277,7 @@ export function referenceDisplayFieldsForTable(category: string): readonly Refer
   }
   if (category === SUPPLIER_ROSTER_TABLE) {
     return [
+      { label: SUPPLIER_ROSTER_CODE_FIELD, keys: [SUPPLIER_ROSTER_CODE_FIELD] },
       { label: SUPPLIER_ROSTER_NAME_FIELD, keys: [SUPPLIER_ROSTER_NAME_FIELD] },
       { label: SUPPLIER_ROSTER_PURCHASER_FIELD, keys: [SUPPLIER_ROSTER_PURCHASER_FIELD] },
       { label: SUPPLIER_ROSTER_LEAD_TIME_FIELD, keys: [SUPPLIER_ROSTER_LEAD_TIME_FIELD] },
@@ -276,7 +286,7 @@ export function referenceDisplayFieldsForTable(category: string): readonly Refer
   if (category === K_GOLD_PLAIN_CHAIN_TABLE) {
     return [
       { label: "SKU", keys: ["SKU"] },
-      { label: "图样", keys: ["图样"] },
+      { label: "款式图", keys: ["图样"] },
       { label: "确认工费", keys: ["确认工费"] },
       { label: "电镀费", keys: ["电镀费"] },
       { label: "预估金重", keys: ["预估金重"] },
@@ -287,7 +297,7 @@ export function referenceDisplayFieldsForTable(category: string): readonly Refer
       { label: "总工费", keys: ["总工费"] },
       { label: "基础工费", keys: ["基础工费"] },
       { label: "补口费", keys: ["补口费"] },
-      { label: "图片", keys: ["图片"] },
+      { label: "实物图", keys: ["图片"] },
       { label: "材质", keys: ["材质"] },
       { label: "颜色", keys: ["颜色"] },
       { label: "详情", keys: ["详情"] },

@@ -1,13 +1,14 @@
-import type { ReactNode } from 'react'
+import { useId, type ReactNode } from 'react'
 import {
   setAutoSaveDetailEdits,
   setOpenLegacyRecordsInDialog,
   setOpenRecordsInNewTab,
   setSelectOnlyFromCheckboxColumn,
   setUseGridCreateForms,
+  setWorkspaceActionMode,
   useOperationSettings,
 } from './operationSettings'
-import { CheckCircle2, FilePlus2, Monitor, PanelTop, Save, SlidersHorizontal } from 'lucide-react'
+import { CheckCircle2, FilePlus2, Monitor, Mouse, PanelTop, Save, SlidersHorizontal } from 'lucide-react'
 import './referenceWorkspace.css'
 import { WpsImageSettings } from './WpsImageSettings'
 import { WorkspaceFilterModeSettings } from './WorkspaceFilterModeSettings'
@@ -16,21 +17,33 @@ import { useWorkspaceFilterInteractionMode } from './workspaceFilterMode'
 export function OperationSettingsPage() {
   const settings = useOperationSettings()
   const [filterInteractionMode, setFilterInteractionMode] = useWorkspaceFilterInteractionMode()
+  const actionModeName = useId()
 
   return <div data-reference-page className="operation-settings-page mx-auto w-full max-w-4xl pb-8">
     <header className="pb-2">
       <div className="flex items-start justify-between gap-4">
-        <div><h1 className="text-xl font-semibold text-ink-strong">操作设置</h1><p className="mt-1 text-sm text-muted">操作偏好保存在当前浏览器，图片助手在本机单独管理。</p></div>
+        <div><h1 className="text-xl font-semibold text-ink-strong">个人设置</h1><p className="mt-1 text-sm text-muted">个人偏好保存在当前浏览器，图片助手在本机单独管理。</p></div>
         <div className="inline-flex shrink-0 items-center gap-1.5 rounded-control bg-brand-surface px-2.5 py-1.5 text-xs font-medium text-brand"><CheckCircle2 size={14} aria-hidden="true" /><span className="hidden sm:inline">偏好</span>已自动保存</div>
       </div>
     </header>
 
     <section aria-label="当前配置" className="mt-3">
-      <div className="flex flex-wrap items-center gap-2"><span className="mr-1 text-xs font-medium text-muted">当前配置</span><StatusChip label="新版表格" enabled={settings.useGridCreateForms} /><StatusChip label="新标签页" enabled={settings.openRecordsInNewTab} /><StatusChip label="自动保存" enabled={settings.autoSaveDetailEdits} /></div>
+      <div className="flex flex-wrap items-center gap-2"><span className="mr-1 text-xs font-medium text-muted">当前配置</span><span className="inline-flex items-center gap-1.5 rounded-full border border-border-strong bg-brand-surface px-2.5 py-1 text-xs font-medium text-brand">操作方式：{settings.workspaceActionMode === 'context-menu' ? '右键菜单' : '点击按钮'}</span><span className="inline-flex items-center gap-1.5 rounded-full border border-border-strong bg-brand-surface px-2.5 py-1 text-xs font-medium text-brand">筛选模式：{filterInteractionMode === 'multidimensional' ? '多维表格' : '表头筛选'}</span><StatusChip label="新版表格" enabled={settings.useGridCreateForms} /><StatusChip label="新标签页" enabled={settings.openRecordsInNewTab} /><StatusChip label="自动保存" enabled={settings.autoSaveDetailEdits} /></div>
     </section>
 
     <div className="mt-5 space-y-4">
-      <SettingsSection icon={SlidersHorizontal} title="列表筛选与排序" description="适用于珠宝报价、生产数据、工费审核、合同下单和数据管理；切换后保留当前列表条件。">
+      <SettingsSection icon={Mouse} title="列表操作方式" description="适用于报价管理、生产管理、工费管理和合同管理。">
+        <fieldset className="grid gap-2 py-4 sm:grid-cols-2" aria-label="列表操作方式">
+          {([
+            ['buttons', '点击按钮', '在列表顶部和行尾点击操作按钮。'],
+            ['context-menu', '右键菜单', '右键点击列表，也可点击「右键菜单」或单据行号。'],
+          ] as const).map(([value, label, description]) => <label key={value} className={`flex cursor-pointer items-start gap-2 rounded-control border px-3 py-2 focus-within:ring-2 focus-within:ring-brand ${settings.workspaceActionMode === value ? 'border-brand bg-brand-surface text-brand' : 'border-border text-muted'}`}>
+            <input type="radio" name={actionModeName} aria-label={label} checked={settings.workspaceActionMode === value} onChange={() => setWorkspaceActionMode(value)} className="mt-1 shrink-0 accent-brand" />
+            <span><span className="block text-sm font-medium">{label}</span><span className="mt-0.5 block text-xs leading-5 text-muted">{description}</span></span>
+          </label>)}
+        </fieldset>
+      </SettingsSection>
+      <SettingsSection icon={SlidersHorizontal} title="列表筛选与排序" description="适用于报价管理、生产管理、工费管理、合同管理和基础数据；切换后保留当前列表条件。">
         <div className="py-4"><WorkspaceFilterModeSettings mode={filterInteractionMode} onChange={setFilterInteractionMode} /></div>
       </SettingsSection>
 

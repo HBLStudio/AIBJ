@@ -32,6 +32,7 @@ export async function registerPublicQuoteApi(app: FastifyInstance, config: AppCo
     let imageBytes = 0
     try {
       for await (const part of request.parts()) {
+        if (part.type === 'field' && part.fieldname === 'context') return reply.code(400).send({ error: 'versioned_creation_endpoint_required', requestId: request.id })
         if (part.type === 'field' && part.fieldname === 'products') {
           if (productsFieldSeen) return reply.code(400).send({ error: 'invalid_products_json', requestId: request.id })
           productsFieldSeen = true
@@ -70,6 +71,7 @@ export async function registerPublicQuoteApi(app: FastifyInstance, config: AppCo
     } catch (error) {
       request.log.error({ err: error, app: identity.app }, 'Public quote creation failed')
       const code = error instanceof Error ? error.message : ''
+      if (code === 'quote_cad_upload_forbidden') return reply.code(403).send({ error: code, requestId: request.id })
       if (code === 'image_too_large' || code === 'image_total_too_large') return reply.code(413).send({ error: code, requestId: request.id })
       if (code === 'product_cad_images_invalid' || code === 'product_image_invalid' || code === 'product_image_type_invalid' || code === 'product_fields_required' || code === 'product_images_required' || code === 'image_too_small') return reply.code(400).send({ error: code, requestId: request.id })
       if (code === 'quote_creation_idempotency_key_reused' || code === 'quote_creation_idempotency_key_invalid' || code === 'quote_creation_idempotency_in_progress') return reply.code(409).send({ error: code, requestId: request.id })

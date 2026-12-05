@@ -3,7 +3,8 @@ import { productionStepDescription } from '../../shared/production-workflow-step
 import type { ProductionDetail } from './productionWorkspaceTypes'
 
 export function ProductionWorkflowSummary({ detail }: { detail: ProductionDetail }) {
-  const options = { skipLaborConfirmation: Boolean(detail.payload && typeof detail.payload === 'object' && !Array.isArray(detail.payload) && (detail.payload as Record<string, unknown>).skipLaborConfirmation === true) }
+  const payload = detail.payload && typeof detail.payload === 'object' && !Array.isArray(detail.payload) ? detail.payload as Record<string, unknown> : {}
+  const options = { skipLaborConfirmation: payload.skipLaborConfirmation === true, needsProductImages: payload.needsProductImages !== false }
   const summary = productionWorkflowSummaryState(detail.status, options)
   const waitingTitle = summary.role ? `等待${summary.role}处理` : summary.message
   const nextStep = productionStepDescription(detail.status, detail.orderType, options)

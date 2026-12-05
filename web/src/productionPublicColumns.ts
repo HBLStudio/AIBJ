@@ -3,14 +3,14 @@ import { loadProductionColumnWidths, productionColumnWidthKey } from './producti
 import { normalizeProductionView, productionViewStateKey, type ProductionViewState } from './productionSavedViews'
 import { RequestTimeoutError } from './apiClient'
 
-export type ProductionColumns = Pick<ProductionViewState, 'order' | 'visible' | 'frozen' | 'widths'>
+export type ProductionColumns = Pick<ProductionViewState, 'order' | 'visible' | 'frozen' | 'widths' | 'requiredColumnsVersion'>
 export type ProductionColumnsCache = { columns: ProductionColumns; pending: boolean; retryRequired?: boolean }
 export type ProductionColumnsErrorPhase = 'load' | 'save'
 export type ProductionColumnsSnapshot = { columns: ProductionColumns; status: 'loading' | 'saving' | 'saved' | 'error'; error: string; errorPhase: ProductionColumnsErrorPhase | null }
 export const productionPublicColumnsKey = (unionId?: string | null) => 'aibj.production-public-columns.v1.' + encodeURIComponent(unionId || 'anonymous')
 export function normalizeProductionColumns(raw: unknown): ProductionColumns {
-  const { order, visible, frozen, widths } = normalizeProductionView(raw)
-  return { order, visible, frozen, widths }
+  const { order, visible, frozen, widths, requiredColumnsVersion } = normalizeProductionView(raw)
+  return { order, visible, frozen, widths, requiredColumnsVersion }
 }
 export const productionColumnsStateKey = (columns: ProductionColumns) => productionViewStateKey(columns)
 export function productionPublicViewBaseline(current: ProductionViewState): ProductionViewState {

@@ -5,7 +5,7 @@ import console from 'node:console'
 
 config({ quiet: true })
 const mode = process.argv[2] ?? '--status'
-if (!['--status', '--pause', '--resume'].includes(mode) || process.argv.length > 3) throw new Error('usage: node scripts/pause-supplier-roster-sync.mjs [--status|--pause|--resume]')
+if (!['--status', '--pause'].includes(mode) || process.argv.length > 3) throw new Error('供应商花名册已停止双向同步。此命令仅支持 --status 和 --pause。')
 if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL is required')
 const key = 'supplier_roster_sync_pause'
 const marker = '_aibjSupplierRosterPause'
@@ -104,19 +104,6 @@ try {
       const held = await client.query("UPDATE public.jobs SET available_at=available_at WHERE " + targetSql + " AND status IN ('pending','retrying','running')", [tableId])
       await client.query('COMMIT')
       console.info('Paused supplier roster sync; active tasks held=' + held.rowCount)
-    } catch (error) {
-      await client.query('ROLLBACK')
-      throw error
-    }
-  } else if (mode === '--resume') {
-    await client.query('BEGIN')
-    try {
-      await client.query("SELECT pg_advisory_xact_lock(hashtext('aibj-supplier-roster-sync-pause'))")
-      await client.query('LOCK TABLE public.jobs IN SHARE ROW EXCLUSIVE MODE')
-      await setPause(false)
-      const released = await client.query("UPDATE public.jobs SET available_at=CASE WHEN status IN ('pending','retrying','running') THEN GREATEST((payload->$1->>'availableAt')::timestamptz,now()) ELSE (payload->$1->>'availableAt')::timestamptz END,payload=payload-$1 WHERE payload ? $1", [marker])
-      await client.query('COMMIT')
-      console.info('Resumed supplier roster sync; preserved tasks released=' + released.rowCount)
     } catch (error) {
       await client.query('ROLLBACK')
       throw error

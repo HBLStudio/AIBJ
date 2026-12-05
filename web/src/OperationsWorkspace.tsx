@@ -1,4 +1,3 @@
-import { LoadingStatus } from './LoadingStatus'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { RotateCcw } from 'lucide-react'
 import { useSearchParams } from 'react-router'
@@ -7,12 +6,28 @@ import { runMutationWithReadReconciliation } from './mutationReconcile'
 import { readableApiError } from './errorMessages'
 import { normalizePersonnelWorkspaceScopes, type PersonnelWorkspaceScopes } from '../../shared/workspace-scopes'
 import { RetryDeadLetterDialog, type DeadLetterJob } from './OperationsDeadLetters'
-import { OperationsHealthTab, type OperationsMetrics } from './OperationsHealthTab'
-import { OperationsPeopleTab, PEOPLE_PAGE_SIZE, type ContactSyncStatus, type DefaultQuoterOption, type OperationsAccessRequest, type OperationsUser, type PeopleEmploymentFilter, type PeopleRoleFilter } from './OperationsPeopleTab'
+import type { OperationsMetrics } from './OperationsHealthTab'
+import {
+  OperationsPeopleTab,
+  PEOPLE_PAGE_SIZE,
+  type ContactSyncStatus,
+  type DefaultQuoterOption,
+  type OperationsAccessRequest,
+  type OperationsUser,
+  type PeopleEmploymentFilter,
+  type PeopleRoleFilter,
+} from './OperationsPeopleTab'
 import { OperationsRecordsTab } from './OperationsRecordsTab'
 import { OperationsSettingsTab } from './OperationsSettingsTab'
-import { OperationsMonitoringNavigation, initialOperationsTab, type OpsTab } from './OperationsMonitoringNavigation'
+import {
+  OperationsMonitoringNavigation,
+  initialOperationsTab,
+  initialOperationsTasksSubTab,
+  type OpsTab,
+  type OpsTasksSubTab,
+} from './OperationsMonitoringNavigation'
 import { OperationsMonitoringTab } from './OperationsMonitoringTab'
+import { OperationsTasksTab } from './OperationsTasksTab'
 import {
   PERSONNEL_BATCH_SAVE_KEY,
   orderedPersonnelSaveSteps,
@@ -31,21 +46,38 @@ function readableError(reason: unknown) {
 export function OperationsWorkspace() {
   const [searchParams, setSearchParams] = useSearchParams()
   const tab = initialOperationsTab(searchParams.toString())
+  const tasksSubTab = initialOperationsTasksSubTab(searchParams.toString())
   const [visited, setVisited] = useState<Set<OpsTab>>(() => new Set([tab]))
-  const selectTab = (next: OpsTab) => {
-    setSearchParams(current => {
+
+  const selectTab = (next: OpsTab, sub?: OpsTasksSubTab) => {
+    setSearchParams((current) => {
       const params = new URLSearchParams(current)
-      if (next === 'health') params.delete('view')
+      if (next === 'monitor') params.delete('view')
       else params.set('view', next)
+      if (next === 'tasks' && sub && sub !== 'queue') params.set('sub', sub)
+      else params.delete('sub')
       return params
     })
   }
-  useEffect(() => { setVisited(current => current.has(tab) ? current : new Set([...current, tab])) }, [tab])
+
+  const selectTasksSubTab = (next: OpsTasksSubTab) => {
+    setSearchParams((current) => {
+      const params = new URLSearchParams(current)
+      params.set('view', 'tasks')
+      if (next === 'queue') params.delete('sub')
+      else params.set('sub', next)
+      return params
+    })
+  }
+
+  useEffect(() => { setVisited((current) => current.has(tab) ? current : new Set([...current, tab])) }, [tab])
+
   const [metrics, setMetrics] = useState<OperationsMetrics | null>(null)
   const [jobs, setJobs] = useState<DeadLetterJob[]>([])
   const [deadLetterTotal, setDeadLetterTotal] = useState(0)
   const [deadLetterPage, setDeadLetterPage] = useState(1)
-  const [recordsRefreshSeq, setRecordsRefreshSeq] = useState(0)
+  const [tasksRefreshSeq, setTasksRefreshSeq] = useState(0)
+  const [auditRefreshSeq, setAuditRefreshSeq] = useState(0)
   const [settingsRefreshSeq, setSettingsRefreshSeq] = useState(0)
   const [users, setUsers] = useState<OperationsUser[]>([])
   const [userTotal, setUserTotal] = useState(0)
@@ -55,7 +87,8 @@ export function OperationsWorkspace() {
   const [userRole, setUserRole] = useState<PeopleRoleFilter>('')
   const [defaultQuoterOptions, setDefaultQuoterOptions] = useState<DefaultQuoterOption[]>([])
   const [requests, setRequests] = useState<OperationsAccessRequest[]>([])
-  const [loading, setLoading] = useState(true)
+  const [pendingRequestCount, setPendingRequestCount] = useState(0)
+  const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [retryingJobId, setRetryingJobId] = useState<string | null>(null)
   const [jobToRetry, setJobToRetry] = useState<DeadLetterJob | null>(null)
@@ -68,9 +101,24 @@ export function OperationsWorkspace() {
   const retryControllerRef = useRef<AbortController | null>(null)
   const loadRequestVersionRef = useRef(0)
   const mountedRef = useRef(true)
+
   const invalidateLoad = useCallback(() => {
     loadControllerRef.current?.abort()
     loadRequestVersionRef.current++
+  }, [])
+
+  // Lightweight badge summary on mount so admins see pending access requests and dead-letter alerts from any tab.
+  useEffect(() => {
+    const controller = new AbortController()
+    void Promise.all([
+      requestJson<{ total?: number }>('/api/admin/access-requests?status=pending&limit=1', { signal: controller.signal }).catch(() => null),
+      requestJson<{ total?: number }>('/api/admin/dead-letter-jobs?limit=1&page=1', { signal: controller.signal }).catch(() => null),
+    ]).then(([reqSummary, deadSummary]) => {
+      if (controller.signal.aborted || !mountedRef.current) return
+      if (typeof reqSummary?.total === 'number') setPendingRequestCount(reqSummary.total)
+      if (typeof deadSummary?.total === 'number') setDeadLetterTotal(deadSummary.total)
+    })
+    return () => controller.abort()
   }, [])
 
   const loadHealth = useCallback(async (signal: AbortSignal) => {
@@ -104,6 +152,7 @@ export function OperationsWorkspace() {
     setDefaultQuoterOptions(nextUsers.defaultQuoterOptions ?? [])
     if (nextUsers.page !== userPage) setUserPage(nextUsers.page)
     setRequests(nextRequests.requests)
+    setPendingRequestCount(nextRequests.requests.filter((item) => item.status === 'pending').length)
     setContactSync(nextContact)
   }, [userPage, userQuery, userRole, userStatus])
 
@@ -118,19 +167,27 @@ export function OperationsWorkspace() {
       loadControllerRef.current = null
       return
     }
-    if (tab === 'records') {
-      setRecordsRefreshSeq((value) => value + 1)
+    if (tab === 'audit') {
+      setAuditRefreshSeq((value) => value + 1)
+      setLoading(false)
       if (loadControllerRef.current === controller) loadControllerRef.current = null
       return
     }
     if (tab === 'settings') {
       setSettingsRefreshSeq((value) => value + 1)
+      setLoading(false)
+      if (loadControllerRef.current === controller) loadControllerRef.current = null
+      return
+    }
+    if (tab === 'tasks' && tasksSubTab !== 'queue') {
+      setTasksRefreshSeq((value) => value + 1)
+      setLoading(false)
       if (loadControllerRef.current === controller) loadControllerRef.current = null
       return
     }
     setLoading(true)
     try {
-      if (tab === 'health') await loadHealth(controller.signal)
+      if (tab === 'tasks') await loadHealth(controller.signal)
       else await loadPeople(controller.signal)
     } catch (reason) {
       if (controller.signal.aborted || requestVersion !== loadRequestVersionRef.current || !mountedRef.current) return
@@ -141,16 +198,14 @@ export function OperationsWorkspace() {
         if (!controller.signal.aborted && requestVersion === loadRequestVersionRef.current && mountedRef.current) setLoading(false)
       }
     }
-  }, [tab, loadHealth, loadPeople])
+  }, [tab, tasksSubTab, loadHealth, loadPeople])
 
   useEffect(() => {
     mountedRef.current = true
-    // Revisiting personnel rechecks current authorization; its mounted
-    // component keeps independent drafts. Configuration reload stays explicit.
-    if (tab === 'health' || tab === 'people') void load()
+    if ((tab === 'tasks' && tasksSubTab === 'queue') || tab === 'people') void load()
     else setLoading(false)
     return invalidateLoad
-  }, [load, tab, userPage, userQuery, userRole, userStatus, invalidateLoad])
+  }, [load, tab, tasksSubTab, userPage, userQuery, userRole, userStatus, invalidateLoad])
 
   useEffect(() => () => {
     mountedRef.current = false
@@ -287,23 +342,6 @@ export function OperationsWorkspace() {
     }
   }
 
-  const toggleGrayEnabled = async (user: OperationsUser, enabled: boolean) => {
-    setSavingUnionId(user.unionId)
-    setError(null)
-    try {
-      const payload = await requestJson<{ user: OperationsUser }>(`/api/admin/users/${encodeURIComponent(user.unionId)}/gray-enabled`, {
-        method: 'PUT',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ enabled }),
-      })
-      if (mountedRef.current) setUsers((current) => current.map((item) => item.unionId === user.unionId ? { ...item, grayEnabled: payload.user.grayEnabled } : item))
-    } catch (reason) {
-      if (mountedRef.current) setError(readableError(reason))
-    } finally {
-      if (mountedRef.current) setSavingUnionId(null)
-    }
-  }
-
   const runContactSync = async () => {
     setSyncingContact(true)
     setError(null)
@@ -345,41 +383,70 @@ export function OperationsWorkspace() {
   const userPageCount = Math.max(1, Math.ceil(userTotal / PEOPLE_PAGE_SIZE))
 
   return <section className="min-w-0 space-y-4" aria-label="运维中心">
-    <OperationsMonitoringNavigation tab={tab} onSelect={selectTab} loading={loading} onRefresh={() => void load()} />
-    {error && (tab === 'health' || tab === 'people') && <div role="alert" className="flex items-center justify-between gap-3 rounded-md border border-[#f4c8be] bg-[#fff7f5] px-3 py-2 text-sm text-[#a94a36]"><span>{error}</span><button type="button" onClick={() => void load()} title="重试加载" aria-label="重试加载" className="grid size-8 shrink-0 place-items-center rounded-md border border-[#e6aa9c] bg-white hover:bg-[#fff7f5]"><RotateCcw size={14} /></button></div>}
-    <div role="tabpanel" id="operations-panel-health" aria-labelledby="operations-tab-health" hidden={tab !== 'health'}>{tab === 'health' && (loading && !metrics ? <div className="rounded-lg border border-dashed border-[#cfdcdf] bg-white px-4 py-12 text-center text-sm text-[#607078]"><LoadingStatus>正在加载运维数据...</LoadingStatus></div> : metrics && <OperationsHealthTab metrics={metrics} jobs={jobs} deadLetterTotal={deadLetterTotal} deadLetterPage={deadLetterPage} deadLetterPageCount={deadLetterPageCount} loading={loading} retryingJobId={retryingJobId} onSelectJob={setJobToRetry} onPreviousPage={() => setDeadLetterPage((value) => Math.max(1, value - 1))} onNextPage={() => setDeadLetterPage((value) => Math.min(deadLetterPageCount, value + 1))} />)}</div>
-    <div role="tabpanel" id="operations-panel-monitor" aria-labelledby="operations-tab-monitor" hidden={tab !== 'monitor'}>{(visited.has('monitor') || tab === 'monitor') && <OperationsMonitoringTab active={tab === 'monitor'} />}</div>
-    <div role="tabpanel" id="operations-panel-records" aria-labelledby="operations-tab-records" hidden={tab !== 'records'}>{tab === 'records' && <OperationsRecordsTab refreshSeq={recordsRefreshSeq} />}</div>
-    <div role="tabpanel" id="operations-panel-settings" aria-labelledby="operations-tab-settings" hidden={tab !== 'settings'}>{(visited.has('settings') || tab === 'settings') && <OperationsSettingsTab refreshSeq={settingsRefreshSeq} />}</div>
-    <div role="tabpanel" id="operations-panel-people" aria-labelledby="operations-tab-people" hidden={tab !== 'people'}>{(visited.has('people') || tab === 'people') && <OperationsPeopleTab
-      active={tab === 'people'}
-      users={users}
-      userTotal={userTotal}
-      userPage={userPage}
-      userPageCount={userPageCount}
-      userQuery={userQuery}
-      userStatus={userStatus}
-      userRole={userRole}
-      defaultQuoterOptions={defaultQuoterOptions}
-      requests={requests}
+    <OperationsMonitoringNavigation
+      tab={tab}
+      onSelect={(next) => selectTab(next)}
       loading={loading}
-      reviewingId={reviewingId}
-      savingUnionId={savingUnionId}
-      onToggleGrayEnabled={(user, enabled) => void toggleGrayEnabled(user, enabled)}
-      contactSync={contactSync}
-      syncingContact={syncingContact}
-      pendingDecision={pendingDecision}
-      onDecide={(request, decision) => setPendingDecision({ request, decision })}
-      onCancelDecision={() => setPendingDecision(null)}
-      onConfirmDecision={() => void confirmAccessDecision()}
-      onSavePeople={(changes) => void savePersonnelChanges(changes)}
-      onSyncContact={() => void runContactSync()}
-      onUserQueryChange={changeUserQuery}
-      onUserStatusChange={changeUserStatus}
-      onUserRoleChange={changeUserRole}
-      onUserPreviousPage={() => setUserPage((value) => Math.max(1, value - 1))}
-      onUserNextPage={() => setUserPage((value) => Math.min(userPageCount, value + 1))}
-    />}</div>
+      onRefresh={() => void load()}
+      badges={{ tasks: deadLetterTotal, people: pendingRequestCount }}
+    />
+    {error && ((tab === 'tasks' && tasksSubTab === 'queue') || tab === 'people') && <div role="alert" className="flex items-center justify-between gap-3 rounded-md border border-[#f4c8be] bg-[#fff7f5] px-3 py-2 text-sm text-[#a94a36]"><span>{error}</span><button type="button" onClick={() => void load()} title="重试加载" aria-label="重试加载" className="grid size-8 shrink-0 place-items-center rounded-md border border-[#e6aa9c] bg-white hover:bg-[#fff7f5]"><RotateCcw size={14} /></button></div>}
+    <div role="tabpanel" id="operations-panel-monitor" aria-labelledby="operations-tab-monitor" hidden={tab !== 'monitor'}>
+      {(visited.has('monitor') || tab === 'monitor') && <OperationsMonitoringTab active={tab === 'monitor'} onOpenTasks={() => selectTab('tasks', 'queue')} />}
+    </div>
+    <div role="tabpanel" id="operations-panel-tasks" aria-labelledby="operations-tab-tasks" hidden={tab !== 'tasks'}>
+      {(visited.has('tasks') || tab === 'tasks') && <OperationsTasksTab
+        subTab={tasksSubTab}
+        onSubTabChange={selectTasksSubTab}
+        metrics={metrics}
+        jobs={jobs}
+        deadLetterTotal={deadLetterTotal}
+        deadLetterPage={deadLetterPage}
+        deadLetterPageCount={deadLetterPageCount}
+        loading={loading}
+        retryingJobId={retryingJobId}
+        refreshSeq={tasksRefreshSeq}
+        onSelectJob={setJobToRetry}
+        onPreviousPage={() => setDeadLetterPage((value) => Math.max(1, value - 1))}
+        onNextPage={() => setDeadLetterPage((value) => Math.min(deadLetterPageCount, value + 1))}
+      />}
+    </div>
+    <div role="tabpanel" id="operations-panel-audit" aria-labelledby="operations-tab-audit" hidden={tab !== 'audit'}>
+      {tab === 'audit' && <OperationsRecordsTab refreshSeq={auditRefreshSeq} />}
+    </div>
+    <div role="tabpanel" id="operations-panel-people" aria-labelledby="operations-tab-people" hidden={tab !== 'people'}>
+      {(visited.has('people') || tab === 'people') && <OperationsPeopleTab
+        active={tab === 'people'}
+        users={users}
+        userTotal={userTotal}
+        userPage={userPage}
+        userPageCount={userPageCount}
+        userQuery={userQuery}
+        userStatus={userStatus}
+        userRole={userRole}
+        defaultQuoterOptions={defaultQuoterOptions}
+        requests={requests}
+        loading={loading}
+        reviewingId={reviewingId}
+        savingUnionId={savingUnionId}
+        contactSync={contactSync}
+        syncingContact={syncingContact}
+        pendingDecision={pendingDecision}
+        onDecide={(request, decision) => setPendingDecision({ request, decision })}
+        onCancelDecision={() => setPendingDecision(null)}
+        onConfirmDecision={() => void confirmAccessDecision()}
+        onSavePeople={(changes) => void savePersonnelChanges(changes)}
+        onSyncContact={() => void runContactSync()}
+        onUserQueryChange={changeUserQuery}
+        onUserStatusChange={changeUserStatus}
+        onUserRoleChange={changeUserRole}
+        onUserPreviousPage={() => setUserPage((value) => Math.max(1, value - 1))}
+        onUserNextPage={() => setUserPage((value) => Math.min(userPageCount, value + 1))}
+      />}
+    </div>
+    <div role="tabpanel" id="operations-panel-settings" aria-labelledby="operations-tab-settings" hidden={tab !== 'settings'}>
+      {(visited.has('settings') || tab === 'settings') && <OperationsSettingsTab refreshSeq={settingsRefreshSeq} />}
+    </div>
     <RetryDeadLetterDialog job={jobToRetry} retrying={retryingJobId !== null} onClose={() => setJobToRetry(null)} onConfirm={() => void retryJob()} />
   </section>
 }

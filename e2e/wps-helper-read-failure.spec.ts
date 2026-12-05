@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { cell, fixture } from './production-table-fixture'
+import { WPS_HELPER_VERSION } from '../web/src/productionWpsOriginalImages'
 
 test.setTimeout(120_000)
 const png = 'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAEUlEQVR4nGMQqc/8D8IMMAYAQggH7Q4qcOUAAAAASUVORK5CYII='
@@ -24,7 +25,7 @@ async function helper(page: Page, options: { failure: Failure }) {
     const path = new URL(route.request().url()).pathname
     calls.push(path)
     const headers = { 'Access-Control-Allow-Origin': new URL(page.url()).origin }
-    if (path === '/health') return route.fulfill({ headers, json: { app: 'aibj-wps-images', version: '1.2.0' } })
+    if (path === '/health') return route.fulfill({ headers, json: { app: 'aibj-wps-images', version: WPS_HELPER_VERSION } })
     if (path === '/session') return route.fulfill({ headers, json: { token } })
     if (path !== '/images') return route.fulfill({ headers, status: 404, json: {} })
     if (options.failure === 'rejected') return route.fulfill({ headers, status: 422, json: { error: contentError } })
@@ -84,7 +85,7 @@ for (const failure of ['rejected', 'stream', 'decode'] as const) {
     await expect(page.locator('.production-attachment-draft')).toHaveCount(0)
 
     // A fresh settings hook must check connectivity and retain the separate read failure.
-    await page.getByRole('link', { name: '操作设置', exact: true }).click()
+    await page.getByRole('link', { name: '个人设置', exact: true }).click()
     await page.getByRole('region', { name: '图片助手设置' }).getByRole('button', { name: '管理', exact: true }).click()
     await expect(dialog).toContainText('助手已连接，上次图片未读取成功')
     await expect(dialog.getByRole('link', { name: '安装图片助手', exact: true })).toHaveCount(0)
@@ -118,7 +119,7 @@ for (const failure of ['rejected', 'stream', 'decode'] as const) {
 test('opening settings checks an installed helper before offering installation', async ({ page }) => {
   await fixture(page, 'order_follower', false, false, ['cadImages'])
   const calls = await helper(page, { failure: 'none' })
-  await page.getByRole('link', { name: '操作设置', exact: true }).click()
+  await page.getByRole('link', { name: '个人设置', exact: true }).click()
   expect(calls).toEqual([])
   await page.getByRole('region', { name: '图片助手设置' }).getByRole('button', { name: '管理', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: '图片助手', exact: true })

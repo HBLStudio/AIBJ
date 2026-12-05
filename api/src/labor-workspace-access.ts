@@ -1,5 +1,6 @@
 import { businessRecordIdJoin, businessRecordIdSql } from './business-record-ids.js'
 import type { Pool } from 'pg'
+import { productionFinalFromCadSql } from './production-final-cad.js'
 import { hasLaborQuoterRole } from '../../shared/labor-actions.js'
 import { getPolicyRoles, type PermissionSession } from './permission-policies.js'
 import { contractListStatusSql, contractVoidedAtSql } from './contract-void-status.js'
@@ -20,6 +21,7 @@ export type QueueRow = {
   labor_type: string | null
   labor_status: string | null
   contract_status: string | null
+  workspace_contract_status?: string
   quoter_union_id: string | null
   quoter_name: string | null
   purchaser_union_id: string | null
@@ -39,6 +41,7 @@ export type LaborQueryRow = Omit<QueueRow, 'sku' | 'quantity'> & {
   production_source_origin?: string | null
   production_workflow_entry?: string | null
   fields: unknown
+  supplier_code?: string | null
   production_order_payload?: unknown
   production_business_note_payload?: unknown
   production_final_confirmation_images?: unknown
@@ -60,7 +63,7 @@ export const MAX_ROWS = 200
 export const MAX_RECORD_ID_LENGTH = 200
 export const MAX_IMAGE_TOKEN_LENGTH = 500
 export const laborStatuses = new Set(['报价处理', '老板审核', '审核通过', '退回报价', '退回跟单'])
-export const contractStatuses = new Set(['未下发', '已下发', '已变更', '已撤回', '已作废'])
+export const contractStatuses = new Set(['未下发', '已下发', '已变更', '已变更已下发', '已撤回', '已作废'])
 export const effectiveContractStatusSql = `COALESCE(NULLIF(BTRIM(pq.contract_status), ''), '未下发')`
 export const CONTRACT_WORKSPACE_VISIBLE_SQL = `(pq.labor_status = '审核通过' OR (pq.labor_status = '老板审核' AND pq.contract_status = '已撤回'))`
 export const effectiveLaborTypeSql = `COALESCE(NULLIF(BTRIM(pq.labor_type), ''), '原始工费')`
@@ -106,10 +109,11 @@ export const contractSelect = `c.id, contract_business.business_id AS business_i
               COALESCE(l.final_amount, c.final_amount) AS final_amount,
               l.final_price, l.final_plate_fee,
               COALESCE(c.sync_status, pq.sync_status) AS sync_status, c.updated_at::text, c.created_at::text,
-              l.id AS labor_id`
+              l.id AS labor_id, c.supplier_code`
 
 export const contractProductionOrderJoin = `LEFT JOIN LATERAL (
              SELECT po.id AS production_order_id, po.payload AS production_order_payload,
+                    ${productionFinalFromCadSql('po')} AS final_confirmation_from_cad,
                     po.workflow_status AS production_order_workflow_status,
                     po.void_status AS production_order_void_status,
                     po.void_confirmed_at AS production_order_void_confirmed_at,
@@ -117,12 +121,14 @@ export const contractProductionOrderJoin = `LEFT JOIN LATERAL (
                     source_quote.feishu_record_id AS production_order_quote_record_id
                FROM production_orders po
                LEFT JOIN quotes source_quote ON source_quote.id = po.quote_id AND source_quote.deleted_at IS NULL
-              WHERE po.deleted_at IS NULL
-                AND (pq.production_order_id = po.id
-                  OR (pq.production_record_id IS NOT NULL AND pq.production_record_id = po.feishu_record_id))
-              ORDER BY CASE WHEN pq.production_order_id = po.id THEN 0 ELSE 1 END,
-                       po.updated_at DESC, po.id DESC
-              LIMIT 1
+              WHERE po.id = COALESCE(
+                (SELECT direct.id FROM production_orders direct
+                  WHERE direct.id = pq.production_order_id AND direct.deleted_at IS NULL),
+                (SELECT fallback.id FROM production_orders fallback
+                  WHERE fallback.feishu_record_id = pq.production_record_id AND fallback.deleted_at IS NULL
+                  ORDER BY fallback.updated_at DESC, fallback.id DESC
+                  LIMIT 1)
+              )
            ) production_order ON true`
 
 export async function getWorkspaceRoles(pool: Pool, session: PermissionSession) {
@@ -178,7 +184,12 @@ export async function loadVisibleLaborRow(pool: Pool, recordId: string, roles: S
     `SELECT ${laborSelect},
               pq.payload #>> '{source,origin}' AS production_source_origin,
               production_order.production_order_payload AS production_business_note_payload,
-              production_order.production_order_payload -> 'finalConfirmationImages' AS production_final_confirmation_images,
+              CASE WHEN production_order.final_confirmation_from_cad THEN
+                CASE WHEN production_order.production_order_payload ? 'cadImages'
+                     THEN production_order.production_order_payload -> 'cadImages'
+                     ELSE production_order.production_order_payload #> '{fields,CAD图}' END
+                ELSE production_order.production_order_payload -> 'finalConfirmationImages'
+              END AS production_final_confirmation_images,
               (SELECT po.payload FROM production_orders po
                 WHERE po.id = pq.production_order_id AND po.deleted_at IS NULL
                   AND pq.payload #>> '{source,origin}' = 'local_production_order'

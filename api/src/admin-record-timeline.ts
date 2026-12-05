@@ -27,6 +27,26 @@ import { operationsSyncRecordMatchSql, operationsSyncRecordVisibleSql } from './
 const TIMELINE_LIMIT = 200
 const JOB_LIMIT = 50
 
+const PRODUCTION_ACTION_LABELS: Record<string, string> = {
+  'production_order.create': '创建生产单',
+  'production_order.manual_create': '新建生产单',
+  'production_order.assign': '指派跟单员',
+  'production_order.update': '修改生产资料',
+  'production_order.submit_cad': '提交CAD图',
+  'production_order.confirm_cad': '确认CAD图',
+  'production_order.confirm_supplier': '确认供应商',
+  'production_order.submit_mold_photos': '提交模具影像',
+  'production_order.confirm_mold_photos': '确认模具影像',
+  'production_order.submit_sample_photos': '提交样品图',
+  'production_order.confirm_sample': '业务确认样品',
+  'production_order.confirm_remake': '确认重做',
+  'production_order.confirm_shipment': '确认发货',
+  'production_order.confirm_return': '确认退货',
+  'production_order.request_void': '发起作废',
+  'production_order.confirm_void': '确认作废',
+  'production_order.withdraw_submission': '撤回提交',
+}
+
 type TimelineKind = keyof typeof TIMELINE_KIND_LABELS
 
 type TimelineRow = {
@@ -49,9 +69,9 @@ function clip(value: string | null | undefined, max = 240) {
 
 function publicTimelineEvent(row: TimelineRow) {
   const kindLabel = TIMELINE_KIND_LABELS[row.kind] ?? row.kind
-  const typeLabel = row.kind === 'save' ? operationLabel(row.type)
+  const typeLabel = row.kind === 'save' ? (PRODUCTION_ACTION_LABELS[row.type] ?? operationLabel(row.type))
     : row.kind === 'comment' ? (COMMENT_TYPE_LABELS[row.type] ?? row.type)
-      : row.kind === 'approval' ? (APPROVAL_TYPE_LABELS[row.type] ?? operationLabel(row.type))
+      : row.kind === 'approval' ? (APPROVAL_TYPE_LABELS[row.type] ?? PRODUCTION_ACTION_LABELS[row.type] ?? operationLabel(row.type))
         : row.kind === 'notification' ? (NOTIFICATION_TYPE_LABELS[row.type] ?? row.type)
           : row.kind === 'job' ? jobTypeLabel(row.type)
             : row.kind === 'sync' ? (SYNC_TYPE_LABELS[row.type] ?? row.type)
@@ -74,9 +94,24 @@ function publicTimelineEvent(row: TimelineRow) {
   }
 }
 
+function entityTypeFor(kind: AdminRecordKind) {
+  if (kind === 'quote') return 'quote'
+  if (kind === 'production') return 'production_order'
+  if (kind === 'labor') return 'labor_fee_confirmation'
+  return 'supplier_contract'
+}
+
+function syncTableFor(kind: AdminRecordKind) {
+  if (kind === 'quote') return 'quotes'
+  if (kind === 'production') return 'production_orders'
+  if (kind === 'labor') return 'labor_fee_confirmations'
+  return 'supplier_contracts'
+}
+
 async function loadTimeline(pool: Pool, kind: AdminRecordKind, record: { id: string; feishu_record_id: string | null }, unionId: string) {
   const localId = record.id
   const approvalActions = Object.keys(APPROVAL_TYPE_LABELS)
+  const entityType = entityTypeFor(kind)
   const [saves, comments, approvals, notifications, jobs, syncs, exports] = await Promise.all([
     kind === 'quote'
       ? pool.query<TimelineRow>(
@@ -90,73 +125,97 @@ async function loadTimeline(pool: Pool, kind: AdminRecordKind, record: { id: str
          LIMIT $2`,
         [localId, TIMELINE_LIMIT],
       )
-      : kind === 'labor'
+      : kind === 'production'
         ? pool.query<TimelineRow>(
-          `SELECT s.id, 'save'::text AS kind, s.action AS type, NULL::text AS title,
-                  ('第 ' || s.version::text || ' 版') AS detail, u.name AS actor_name,
-                  COALESCE(s.after_value->>'status', '') AS status, s.created_at, NULL::text AS download_id
-           FROM labor_save_records s
-           LEFT JOIN users u ON u.id = s.actor_id
-           WHERE s.labor_fee_confirmation_id = $1
-           ORDER BY s.created_at DESC, s.id DESC
+          `SELECT a.id, 'save'::text AS kind, a.action AS type, NULL::text AS title,
+                  left(COALESCE(NULLIF(a.after_value->>'reason', ''), NULLIF(a.after_value->>'workflowStatus', ''), NULLIF(a.after_value->>'workflow_status', '')), 240) AS detail,
+                  COALESCE(u.name, a.acting_as_role) AS actor_name,
+                  COALESCE(NULLIF(a.after_value->>'workflowStatus', ''), NULLIF(a.after_value->>'workflow_status', ''), NULLIF(a.after_value->>'status', ''), '') AS status,
+                  a.created_at, NULL::text AS download_id
+           FROM audit_logs a
+           LEFT JOIN users u ON u.id = a.actor_id
+           WHERE a.entity_id = $1
+             AND a.entity_type = 'production_order'
+           ORDER BY a.created_at DESC, a.id DESC
            LIMIT $2`,
           [localId, TIMELINE_LIMIT],
         )
-        : pool.query<TimelineRow>(
-          `SELECT s.id, 'save'::text AS kind, s.action AS type, NULL::text AS title,
-                  ('第 ' || s.version::text || ' 版') AS detail, u.name AS actor_name,
-                  COALESCE(s.after_value->>'status', '') AS status, s.created_at, NULL::text AS download_id
-           FROM contract_save_records s
-           LEFT JOIN users u ON u.id = s.actor_id
-           WHERE s.supplier_contract_id = $1
-           ORDER BY s.created_at DESC, s.id DESC
-           LIMIT $2`,
-          [localId, TIMELINE_LIMIT],
-        ),
+        : kind === 'labor'
+          ? pool.query<TimelineRow>(
+            `SELECT s.id, 'save'::text AS kind, s.action AS type, NULL::text AS title,
+                    ('第 ' || s.version::text || ' 版') AS detail, u.name AS actor_name,
+                    COALESCE(s.after_value->>'status', '') AS status, s.created_at, NULL::text AS download_id
+             FROM labor_save_records s
+             LEFT JOIN users u ON u.id = s.actor_id
+             WHERE s.labor_fee_confirmation_id = $1
+             ORDER BY s.created_at DESC, s.id DESC
+             LIMIT $2`,
+            [localId, TIMELINE_LIMIT],
+          )
+          : pool.query<TimelineRow>(
+            `SELECT s.id, 'save'::text AS kind, s.action AS type, NULL::text AS title,
+                    ('第 ' || s.version::text || ' 版') AS detail, u.name AS actor_name,
+                    COALESCE(s.after_value->>'status', '') AS status, s.created_at, NULL::text AS download_id
+             FROM contract_save_records s
+             LEFT JOIN users u ON u.id = s.actor_id
+             WHERE s.supplier_contract_id = $1
+             ORDER BY s.created_at DESC, s.id DESC
+             LIMIT $2`,
+            [localId, TIMELINE_LIMIT],
+          ),
     kind === 'contract'
       ? Promise.resolve({ rows: [] as TimelineRow[] })
-      : kind === 'quote'
+      : kind === 'production'
         ? pool.query<TimelineRow>(
           `SELECT c.id, 'comment'::text AS kind, COALESCE(c.comment_type, 'general') AS type,
                   left(c.body, 240) AS title,
                   CASE WHEN c.withdrawn_at IS NOT NULL THEN '已撤回' WHEN c.edited_at IS NOT NULL THEN '已修改' ELSE NULL END AS detail,
                   c.author_name AS actor_name, NULL::text AS status, c.created_at, NULL::text AS download_id
-           FROM quote_comments c
-           WHERE c.quote_id = $1
+           FROM production_order_comments c
+           WHERE c.production_order_id = $1
            ORDER BY c.created_at DESC, c.id DESC
            LIMIT $2`,
           [localId, TIMELINE_LIMIT],
         )
-        : pool.query<TimelineRow>(
-          `SELECT c.id, 'comment'::text AS kind, COALESCE(c.comment_type, 'general') AS type,
-                  left(c.body, 240) AS title,
-                  CASE WHEN c.withdrawn_at IS NOT NULL THEN '已撤回' WHEN c.edited_at IS NOT NULL THEN '已修改' ELSE NULL END AS detail,
-                  c.author_name AS actor_name, NULL::text AS status, c.created_at, NULL::text AS download_id
-           FROM labor_comments c
-           WHERE c.labor_fee_confirmation_id = $1
-           ORDER BY c.created_at DESC, c.id DESC
-           LIMIT $2`,
-          [localId, TIMELINE_LIMIT],
-        ),
-    pool.query<TimelineRow>(
-      `SELECT a.id, 'approval'::text AS kind, a.action AS type, NULL::text AS title,
-              left(COALESCE(a.after_value->>'reason', ''), 240) AS detail,
-              COALESCE(u.name, a.acting_as_role) AS actor_name,
-              COALESCE(a.after_value->>'status', '') AS status, a.created_at, NULL::text AS download_id
-       FROM audit_logs a
-       LEFT JOIN users u ON u.id = a.actor_id
-       WHERE a.entity_id = $1
-         AND a.entity_type = $2
-         AND a.action = ANY($3::text[])
-       ORDER BY a.created_at DESC, a.id DESC
-       LIMIT $4`,
-      [
-        localId,
-        kind === 'quote' ? 'quote' : kind === 'labor' ? 'labor_fee_confirmation' : 'supplier_contract',
-        approvalActions,
-        TIMELINE_LIMIT,
-      ],
-    ),
+        : kind === 'quote'
+          ? pool.query<TimelineRow>(
+            `SELECT c.id, 'comment'::text AS kind, COALESCE(c.comment_type, 'general') AS type,
+                    left(c.body, 240) AS title,
+                    CASE WHEN c.withdrawn_at IS NOT NULL THEN '已撤回' WHEN c.edited_at IS NOT NULL THEN '已修改' ELSE NULL END AS detail,
+                    c.author_name AS actor_name, NULL::text AS status, c.created_at, NULL::text AS download_id
+             FROM quote_comments c
+             WHERE c.quote_id = $1
+             ORDER BY c.created_at DESC, c.id DESC
+             LIMIT $2`,
+            [localId, TIMELINE_LIMIT],
+          )
+          : pool.query<TimelineRow>(
+            `SELECT c.id, 'comment'::text AS kind, COALESCE(c.comment_type, 'general') AS type,
+                    left(c.body, 240) AS title,
+                    CASE WHEN c.withdrawn_at IS NOT NULL THEN '已撤回' WHEN c.edited_at IS NOT NULL THEN '已修改' ELSE NULL END AS detail,
+                    c.author_name AS actor_name, NULL::text AS status, c.created_at, NULL::text AS download_id
+             FROM labor_comments c
+             WHERE c.labor_fee_confirmation_id = $1
+             ORDER BY c.created_at DESC, c.id DESC
+             LIMIT $2`,
+            [localId, TIMELINE_LIMIT],
+          ),
+    kind === 'production'
+      ? Promise.resolve({ rows: [] as TimelineRow[] })
+      : pool.query<TimelineRow>(
+        `SELECT a.id, 'approval'::text AS kind, a.action AS type, NULL::text AS title,
+                left(COALESCE(a.after_value->>'reason', ''), 240) AS detail,
+                COALESCE(u.name, a.acting_as_role) AS actor_name,
+                COALESCE(a.after_value->>'status', '') AS status, a.created_at, NULL::text AS download_id
+         FROM audit_logs a
+         LEFT JOIN users u ON u.id = a.actor_id
+         WHERE a.entity_id = $1
+           AND a.entity_type = $2
+           AND a.action = ANY($3::text[])
+         ORDER BY a.created_at DESC, a.id DESC
+         LIMIT $4`,
+        [localId, entityType, approvalActions, TIMELINE_LIMIT],
+      ),
     pool.query<TimelineRow>(
       `SELECT n.id, 'notification'::text AS kind, n.notification_type AS type, n.title,
               left(n.body, 240) AS detail, u.name AS actor_name, NULL::text AS status,
@@ -167,11 +226,7 @@ async function loadTimeline(pool: Pool, kind: AdminRecordKind, record: { id: str
          AND NOT (${unscopedNotificationAlertSql('n')})
        ORDER BY n.created_at DESC, n.id DESC
        LIMIT $3`,
-      [
-        localId,
-        kind === 'quote' ? 'quote' : kind === 'labor' ? 'labor_fee_confirmation' : 'supplier_contract',
-        TIMELINE_LIMIT,
-      ],
+      [localId, entityType, TIMELINE_LIMIT],
     ),
     pool.query<TimelineRow>(
       `SELECT j.id, 'job'::text AS kind, j.job_type AS type, NULL::text AS title,
@@ -194,7 +249,7 @@ async function loadTimeline(pool: Pool, kind: AdminRecordKind, record: { id: str
          AND ${operationsSyncRecordMatchSql('s', kind, '$1')}
        ORDER BY s.started_at DESC, s.id DESC
        LIMIT $2`,
-      [localId, TIMELINE_LIMIT, kind === 'quote' ? 'quotes' : kind === 'labor' ? 'labor_fee_confirmations' : 'supplier_contracts'],
+      [localId, TIMELINE_LIMIT, syncTableFor(kind)],
     ),
     kind === 'contract'
       ? pool.query<TimelineRow>(

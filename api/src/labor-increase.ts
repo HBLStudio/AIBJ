@@ -118,8 +118,9 @@ export async function increaseLaborFee(pool: Pool, row: LaborQueryRow, session: 
     await client.query(
       `INSERT INTO production_orders (
           id, quote_id, quote_version, created_by, handler_union_id, payload, create_method,
-          salesperson_union_id, sku, order_type, cad_result, cad_confirmed_at, source_production_order_id, sync_status, workflow_status
-        ) VALUES ($1, $2, $3, $4, $5, $6, 'price_increase', $7, $8, $9, '可生产', now(), $10, $11, '工费确认中')`,
+          salesperson_union_id, sku, order_type, cad_result, cad_confirmed_at, source_production_order_id, sync_status, workflow_status,
+          source_production_quote_id
+        ) VALUES ($1, $2, $3, $4, $5, $6, 'price_increase', $7, $8, $9, '可生产', now(), $10, $11, '工费确认中', $12)`,
       [
         productionOrderId,
         sourcePo?.quote_id ?? null,
@@ -132,6 +133,7 @@ export async function increaseLaborFee(pool: Pool, row: LaborQueryRow, session: 
         sourcePo ? sourcePo.order_type : fallback.orderType,
         sourcePo?.id ?? null,
         syncStatus,
+        quote.id,
       ],
     )
     const nextPayload = increaseQuotePayload(quote.payload)

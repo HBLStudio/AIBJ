@@ -86,7 +86,7 @@ test('view switching offers save, discard and return without losing failed draft
 test('another order can save business changes and then continue its own action', async ({ page }) => {
   const state = await fixture(page)
   Object.assign(state.records[1], { actions: ['confirm_order'] })
-  await page.getByRole('combobox', { name: '每页条数' }).selectOption('20')
+  await page.getByRole('combobox', { name: '每页条数' }).selectOption('50')
   const input = await edit(page, 'businessSku')
   await input.fill('OTHER-ORDER-DRAFT')
   await input.press('Tab')

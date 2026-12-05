@@ -1,7 +1,7 @@
 import { WORKSPACE_LIST_DATETIME_COLUMN_MIN_WIDTH, workspaceColumnHeaderMinWidth, type WorkspaceColumnFilter, type WorkspaceField } from './WorkspaceListControls'
 import type { ProductionCategory } from '../../shared/production-workspace-views'
 import type { ProductionWorkflowEventFacts } from '../../shared/production-workflow-events'
-import { productionStatusDisplayLabel } from '../../shared/production-workspace-views'
+import { normalizeProductionStatusFilterValues, PRODUCTION_COMPLETION_OUTCOMES, productionStatusDisplayLabel } from '../../shared/production-workspace-views'
 import { SALE_CURRENCIES } from '../../shared/currencies'
 import { MATERIAL_OPTIONS, STYLE_OPTIONS } from '../../shared/quote-product-options'
 import { productionListAttachmentFields, productionListBooleanFields, productionListNumberFields, productionListRestrictedFields, productionListTextFields, type ProductionListExtraValues } from '../../shared/production-list-fields'
@@ -37,6 +37,7 @@ export type ProductionListRecord = ProductionListExtraValues & Partial<Record<(t
   createMethod: string
   createMethodLabel: string
   orderType: string | null
+  supplierMissingDetails?: string[]
   status: string
   outcome?: string | null
   laborStatus?: string | null
@@ -58,20 +59,19 @@ export type ProductionListRecord = ProductionListExtraValues & Partial<Record<(t
   saleCurrency?: string | null
 }
 
-const legacyCreateMethodLabels = new Set(['报价系统', 'Excel 直建', '涨价', '样品转大货'])
+const legacyCreateMethodLabels = new Set(['报价系统', 'Excel 直建', '涨价', '样品转大货', '系统创建'])
 
 export function normalizeProductionColumnFilters(filters: WorkspaceColumnFilter[]) {
   return filters.filter((filter) => !['cadResult', 'confirmedLaborFee', 'supplierNote'].includes(filter.field)).map((filter) => {
     if (filter.field === 'status') {
-      const values = [...new Set(filter.values.flatMap((value) => value === '已完成' ? ['入库发货'] : value === '已作废' ? ['退货', '作废'] : [value]))]
-      return { ...filter, values }
+      return { ...filter, values: normalizeProductionStatusFilterValues(filter.values) }
     }
     if (filter.field === 'laborFlow') {
       const values = [...new Set(filter.values.map((value) => value === '需要工费审核' ? '是' : value === '直接合同下单' ? '否' : value))]
       return { ...filter, values }
     }
     if (filter.field !== 'createMethod') return filter
-    const values = [...new Set(filter.values.map((value) => legacyCreateMethodLabels.has(value) ? '系统创建' : value))]
+    const values = [...new Set(filter.values.map((value) => value === '人工创建' ? '手动新建' : legacyCreateMethodLabels.has(value) ? '关联生成' : value))]
     return { ...filter, values }
   })
 }
@@ -92,6 +92,7 @@ export type ProductionDetail = ProductionListRecord & {
   canEditSalesFields?: boolean
   canEditMabangOrder?: boolean
   canEditFollowerFields?: boolean
+  canEditFollowerContractFields?: boolean
   canEditAcrossWorkflow?: boolean
   canSeeSupplier?: boolean
   canSeeConfirmedLaborFee?: boolean
@@ -112,6 +113,7 @@ export type ProductionDetail = ProductionListRecord & {
   moldImages?: ProductionAttachment[]
   workflowEvents?: ProductionWorkflowEvent[]
   sourceSkipLaborConfirmation?: boolean | null
+  sourceNeedsProductImages?: boolean | null
 }
 
 export type ProductionListResponse = {
@@ -133,58 +135,59 @@ function productionField(id: string, label: string, type: WorkspaceField['type']
 }
 
 export const productionFields: WorkspaceField[] = [
-  productionField('status', '状态', 'status', 184, { options: ['待指派跟单员', '待提交CAD', '待确认CAD', '待确认供应商', '工费确认中', '待合同下单', '待提交模具影像', '待确认模具影像', '待提交样品图', '待确认样品', '待重新做判断', '待确认作废', '入库发货', '退货', '作废'] }),
+  productionField('status', '状态', 'status', 184, { options: ['待指派跟单员', '待提交CAD', '待确认CAD', '待确认供应商', '工费确认中', '待合同下单', '待提交模具影像', '待确认模具影像', '待提交样品图', '待确认样品', '待重新做判断', '待确认作废', ...PRODUCTION_COMPLETION_OUTCOMES, '退货', '作废'] }),
   productionField('image', '产品图', 'image', 184),
   productionField('mabangOrder', '马帮单号', 'text', 160),
-  productionField('sku', 'SKU', 'text', 160),
-  productionField('businessSku', '业务 SKU', 'text', 160),
-  productionField('followerSku', '跟单 SKU', 'text', 160),
+  productionField('sku', '当前SKU', 'text', 160),
+  productionField('businessSku', '业务SKU', 'text', 160),
+  productionField('followerSku', '跟单SKU', 'text', 160),
   productionField('productionRequirements', '业务生产要求', 'text', 300),
   productionField('followerRequirements', '跟单生产要求', 'text', 300),
   productionField('orderType', '订单类型', 'status', 96, { options: ['样品', '大货', '串珠款'] }),
   productionField('urgency', '紧急程度', 'status', 116, { options: ['紧急', '正常交期'] }),
   productionField('orderQuantity', '下单数量', 'number', 112),
+  productionField('needsCadConfirmation', '需确认CAD图', 'status', 164, { options: ['是', '否'] }),
+  productionField('needsProductImages', '需产品影像', 'status', 164, { options: ['是', '否'] }),
+  productionField('needsMold', '需确认版种', 'status', 164, { options: ['是', '否'] }),
   productionField('style', '款式', 'status', 128, { options: [...STYLE_OPTIONS] }),
   productionField('material', '材质', 'status', 112, { options: [...MATERIAL_OPTIONS] }),
   productionField('expectedQuantity', '预计大货数量', 'number', 132),
-  productionField('needsCadConfirmation', '需要确认CAD', 'status', 164, { options: ['是', '否'] }),
-  productionField('needsMold', '需要确认版种', 'status', 164, { options: ['是', '否'] }),
-  productionField('salePrice', '售价（原币）', 'number', 116),
-  productionField('saleCurrency', '售价单位', 'status', 100, { options: [...SALE_CURRENCIES] }),
+  productionField('salePrice', '客户售价（原币）', 'number', 132),
+  productionField('saleCurrency', '售价币种', 'status', 100, { options: [...SALE_CURRENCIES] }),
   productionField('saleExchangeRate', '汇率', 'number', 100),
-  productionField('salePriceRmb', '售价（人民币）', 'number', 132),
+  productionField('salePriceRmb', '客户售价（人民币）', 'number', 148),
   productionField('customerVersionFee', '客户版费', 'number', 112),
   productionField('quoteDetails', '报价明细', 'text', 240),
-  productionField('remark', '生产单业务备注', 'text', 240),
+  productionField('remark', '业务备注', 'text', 240),
   productionField('sampleResult', '产品确认结果', 'status', 112, { options: ['入库发货', '确认做大货', '重新做'] }),
   productionField('handler', '跟单员', 'person', 120),
   productionField('salesperson', '业务员', 'person', 120),
   productionField('quoter', '报价员', 'person', 120),
   productionField('purchaser', '采购员', 'person', 120),
   productionField('supplier', '供应商', 'text', 160),
-  productionField('laborFlow', '需要工费审核', 'status', 164, { options: ['是', '否'] }),
-  productionField('supplierUnitPrice', '供应商单价（参考）', 'number', 112),
+  productionField('laborFlow', '需工费审核', 'status', 148, { options: ['是', '否'] }),
+  productionField('supplierUnitPrice', '供应商参考价', 'number', 128),
   productionField('gramWeight', '克重', 'number', 100),
   productionField('castingWeight', '倒模重量', 'number', 112),
-  productionField('importedTotal', '原表合计（参考）', 'text', 164),
+  productionField('importedTotal', '旧表参考合计', 'text', 164),
   productionField('customerLogos', 'LOGO图', 'image', 160),
-  productionField('dxfFiles', 'DXF', 'image', 180),
+  productionField('dxfFiles', 'DXF图纸', 'image', 180),
   productionField('packagingImages', '包装图', 'image', 160),
-  productionField('cadImages', 'CAD 图', 'image', 160),
+  productionField('cadImages', 'CAD图', 'image', 160),
   productionField('sampleImages', '产品影像', 'image', 176),
   productionField('moldImages', '版种影像', 'image', 176),
-  productionField('finalConfirmationImages', '最终确认图片', 'image', 176),
+  productionField('finalConfirmationImages', '合同确认图', 'image', 176),
   productionField('createMethod', '创建方式', 'text', 112),
   productionField('createdAt', '创建时间', 'time', WORKSPACE_LIST_DATETIME_COLUMN_MIN_WIDTH),
   productionField('updatedAt', '更新时间', 'time', WORKSPACE_LIST_DATETIME_COLUMN_MIN_WIDTH),
   productionField('pushedAt', '业务指派跟单时间', 'time', WORKSPACE_LIST_DATETIME_COLUMN_MIN_WIDTH),
-  productionField('recordId', '记录编号', 'text', 168),
+  productionField('recordId', '单据编号', 'text', 168),
 ]
 
 export const defaultProductionColumnOrder = productionFields.map((field) => field.id)
 export const defaultProductionVisibleFields = [...defaultProductionColumnOrder]
 export const defaultProductionFrozenFieldIds = ['status', 'sku', 'image'] as const
-export const productionOrderStatusFilterField = productionField('orderStatus', '下单状态', 'status', 128, { options: ['未下发', '已下发', '已变更', '已撤回'] })
+export const productionOrderStatusFilterField = productionField('orderStatus', '关联进度', 'status', 128, { options: ['未下发', '已下发', '已变更', '已撤回'] })
 export const productionColumnStorageKey = 'aibj.production-table-columns.v2'
 export const productionFieldById = new Map(productionFields.map((field) => [field.id, field]))
 export const productionLeftAlignedFields = new Set(productionFields.filter((field) => ['text', 'time', 'person'].includes(field.type)).map((field) => field.id))

@@ -139,7 +139,7 @@ test('CAD new version can replace ten existing drawings from the homepage', asyn
     if (route.request().method() === 'PATCH') { uploaded = route.request().postData() ?? ''; return route.fulfill({ json: { saved: true } }) }
     return route.fulfill({ json: { ...f.records[5], payload: {}, cadImages: files, actions: ['submit_cad'] } })
   })
-  await cad.getByLabel('选择CAD 图', { exact: true }).setInputFiles({ name: 'new.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j7mQAAAAASUVORK5CYII=', 'base64') })
+  await cad.getByLabel('选择CAD图', { exact: true }).setInputFiles({ name: 'new.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j7mQAAAAASUVORK5CYII=', 'base64') })
   const save = page.getByRole('button', { name: /^保存/ })
   await save.click()
   await expect(save).not.toHaveText('保存中…')

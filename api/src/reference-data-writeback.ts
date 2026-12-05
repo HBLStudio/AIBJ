@@ -1,6 +1,5 @@
 import type { Pool, PoolClient, QueryResult } from 'pg'
 import type { AppConfig } from '../../shared/config.js'
-import { supplierRosterBaseToken, supplierRosterTableId } from '../../shared/config.js'
 import { SUPPLIER_ROSTER_TABLE, referenceIdFieldFor, writesReferenceToFeishu } from '../../shared/reference-config.js'
 import {
   feishuWriteFieldSchema,
@@ -46,9 +45,9 @@ async function resolveTableId(pool: ReferenceWriteClient, config: AppConfig, row
        FROM feishu_tables
       WHERE app_token = $1 AND table_name = $2 AND entity_type = 'reference' AND enabled = true
       LIMIT 1`,
-    [row.category === SUPPLIER_ROSTER_TABLE ? supplierRosterBaseToken(config) : config.FEISHU_QUOTE_BASE_TOKEN, row.category],
+    [config.FEISHU_QUOTE_BASE_TOKEN, row.category],
   )
-  return result.rows[0]?.table_id ?? (row.category === SUPPLIER_ROSTER_TABLE ? supplierRosterTableId(config) : null)
+  return result.rows[0]?.table_id ?? null
 }
 
 async function loadReferenceWriteRow(pool: ReferenceWriteClient, referenceId: string) {
@@ -190,13 +189,12 @@ export async function writeReferenceRecordToFeishu(dbPool: Pool, config: AppConf
     locked = true
     const row = await loadReferenceWriteRow(pool, referenceId)
     if (!row) return
+    if (row.category === SUPPLIER_ROSTER_TABLE) return 'retired'
     if (!writesReferenceToFeishu(row.category)) {
       await markLocalOnlySynced(pool, row)
       return
     }
-    const baseToken = row.category === SUPPLIER_ROSTER_TABLE
-      ? supplierRosterBaseToken(config)
-      : config.FEISHU_QUOTE_BASE_TOKEN
+    const baseToken = config.FEISHU_QUOTE_BASE_TOKEN
     if (!baseToken) throw new Error('feishu_quote_base_not_configured')
     const tableId = await resolveTableId(pool, config, row)
     if (!tableId) throw new Error('reference_table_id_missing')

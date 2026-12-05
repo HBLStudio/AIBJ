@@ -86,6 +86,25 @@ test('list preserves the independently saved currency when sale price is empty',
   } finally { await app.close() }
 })
 
+test('supplier list marks only choices that actually block the same-owner submission', async (t) => {
+  for (const [name, owner, values, missing] of [
+    ['missing', 'on_user', { workflowChoicesDeferred: true, needsMold: true }, ['是否需要提供产品影像']],
+    ['saved false', 'on_user', { workflowChoicesDeferred: true, needsProductImages: false, needsMold: false }, undefined],
+    ['legacy', 'on_user', {}, undefined],
+    ['different owner', 'on_other', { workflowChoicesDeferred: true }, undefined],
+  ] as const) await t.test(name, async () => {
+    const { app, get, queries } = await fixture('super_admin', { orderQuantity: 0, ...values }, { salesperson_union_id: 'on_user', handler_union_id: owner })
+    try {
+      const response = await get()
+      assert.equal(response.statusCode, 200, response.body)
+      const record = response.json().records[0]
+      assert.deepEqual(record.supplierMissingDetails, missing)
+      assert.equal(record.orderQuantity, '0')
+      assert(queries.some((sql) => sql.includes("'workflowChoicesDeferred', po.payload->'workflowChoicesDeferred'")))
+    } finally { await app.close() }
+  })
+})
+
 test('sales never receive procurement fields or candidates and cannot filter/sort them, including idsOnly', async () => {
   const { app, get } = await fixture('sales')
   try {

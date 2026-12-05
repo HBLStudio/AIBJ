@@ -18,7 +18,7 @@ const fields: Field[] = [
   { label: '预计大货数量', keys: ['expectedQuantity'] },
   { label: '款式', keys: ['style'] },
   { label: '材质', keys: ['material'] },
-  { label: '是否确认 CAD', keys: ['needsCadConfirmation'] },
+  { label: '需要确认CAD图', keys: ['needsCadConfirmation'] },
   { label: '是否需要版种', keys: ['needsMold'] },
   { label: '销售价', keys: ['salePrice'] },
   { label: '销售币种', keys: ['saleCurrency'] },
@@ -38,7 +38,7 @@ const fields: Field[] = [
   { label: '倒模重量', keys: ['castingWeight'] },
   { label: '是否需要工费审核', keys: ['skipLaborConfirmation'] },
   { label: '流程状态', keys: ['workflow_status', 'status'] },
-  { label: 'CAD 确认结果', keys: ['cad_result', 'cadResult'] },
+  { label: 'CAD图确认结果', keys: ['cad_result', 'cadResult'] },
   { label: '样品确认结果', keys: ['sample_result', 'sampleResult'] },
   { label: '重做确认结果', keys: ['remake_result', 'remakeResult'] },
   { label: '作废状态', keys: ['void_status', 'voidStatus'] },
@@ -46,7 +46,7 @@ const fields: Field[] = [
   { label: '产品图片', keys: ['productImages', '产品图片', '产品图'], files: true },
   { label: 'LOGO图', keys: ['customerLogos', '客户logo'], files: true },
   { label: '镭射 DXF 文件', keys: ['dxfFiles', '镭射DXF文件'], files: true },
-  { label: 'CAD 图片', keys: ['cadImages', 'CAD图'], files: true },
+  { label: 'CAD图', keys: ['cadImages', 'CAD图'], files: true },
   { label: '样品/大货影像', keys: ['sampleImages', '样品实物图'], files: true },
   { label: '版种影像', keys: ['moldImages', '模具影像'], files: true },
   { label: '最终确认图片', keys: ['finalConfirmationImages'], files: true },
@@ -61,8 +61,8 @@ const labels: Record<string, string> = {
   'production_order.manual_create': '创建生产单',
   'production_order.create_manual': '创建生产单',
   'production_order.confirm_order': '业务指派跟单',
-  'production_order.submit_cad': '跟单提交CAD',
-  'production_order.confirm_cad': '业务确认CAD',
+  'production_order.submit_cad': '跟单提交CAD图',
+  'production_order.confirm_cad': '业务确认CAD图',
   'production_order.confirm_supplier': '跟单确认供应商',
   'production_order.confirm_mold': '业务确认版种影像',
   'production_order.submit_sample_photos': '跟单提交样品/大货影像',
@@ -136,6 +136,8 @@ function format(value: unknown, field: Field, people: ReadonlyMap<string, string
     return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).format(new Date(value))
   }
   if (field.keys[0] === 'workflow_status' && typeof value === 'string') {
+    if (value === '待提交CAD') return '待提交CAD图'
+    if (value === '待确认CAD') return '待确认CAD图'
     if (value === '待提交模具影像') return '待提交版种影像'
     if (value === '待确认模具影像') return '待确认版种影像'
   }

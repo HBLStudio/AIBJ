@@ -4,6 +4,7 @@ import { DEFAULT_WORKSPACE_LIST_DENSITY, type WorkspaceListDensity } from './wor
 export const OPERATION_SETTINGS_STORAGE_KEY = 'aibj.operation-settings.v1'
 
 export type ListHorizontalScrollbarPosition = 'top' | 'bottom'
+export type WorkspaceActionMode = 'buttons' | 'context-menu'
 
 export type OperationSettings = {
   openRecordsInNewTab: boolean
@@ -14,6 +15,7 @@ export type OperationSettings = {
   openLegacyRecordsInDialog: boolean
   useGridCreateForms: boolean
   listDensity: WorkspaceListDensity
+  workspaceActionMode: WorkspaceActionMode
 }
 
 export const defaultOperationSettings: OperationSettings = {
@@ -25,6 +27,7 @@ export const defaultOperationSettings: OperationSettings = {
   openLegacyRecordsInDialog: true,
   useGridCreateForms: false,
   listDensity: DEFAULT_WORKSPACE_LIST_DENSITY,
+  workspaceActionMode: 'buttons',
 }
 
 const listeners = new Set<() => void>()
@@ -55,6 +58,7 @@ export function parseOperationSettings(raw: unknown): OperationSettings {
     openLegacyRecordsInDialog?: unknown
     useGridCreateForms?: unknown
     listDensity?: unknown
+    workspaceActionMode?: unknown
   }
   return {
     openRecordsInNewTab: parseBooleanSetting(record.openRecordsInNewTab, defaultOperationSettings.openRecordsInNewTab),
@@ -68,6 +72,7 @@ export function parseOperationSettings(raw: unknown): OperationSettings {
     openLegacyRecordsInDialog: parseBooleanSetting(record.openLegacyRecordsInDialog, defaultOperationSettings.openLegacyRecordsInDialog),
     useGridCreateForms: parseBooleanSetting(record.useGridCreateForms, defaultOperationSettings.useGridCreateForms),
     listDensity: parseListDensity(record.listDensity),
+    workspaceActionMode: record.workspaceActionMode === 'context-menu' ? 'context-menu' : 'buttons',
   }
 }
 
@@ -182,6 +187,10 @@ function subscribe(onStoreChange: () => void) {
 
 export function useOperationSettings() {
   return useSyncExternalStore(subscribe, readOperationSettings, () => defaultOperationSettings)
+}
+
+export function setWorkspaceActionMode(workspaceActionMode: WorkspaceActionMode) {
+  writeOperationSettings({ ...readOperationSettings(), workspaceActionMode })
 }
 
 export function useOpenRecordsInNewTab() {

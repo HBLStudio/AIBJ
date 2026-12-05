@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, type Page } from '@playwright/test'
+import { test } from './wps-helper-fixture'
 
 const stages = ['待指派跟单员', '待提交CAD', '待确认CAD', '待确认供应商', '工费确认中', '待合同下单', '待提交模具影像', '待确认模具影像', '待提交样品图', '待确认样品', '待重新做判断']
 
@@ -74,7 +75,7 @@ test('independent void is visible in every unfinished step and outside the CAD m
     await page.reload()
     await expect(page.getByRole('button', { name: status === '待指派跟单员' ? '直接作废' : '申请作废', exact: true })).toBeVisible()
     if (status === '待确认CAD') {
-      await page.getByRole('button', { name: '确认 CAD 的其他处理' }).click()
+      await page.getByRole('button', { name: '确认CAD图的其他处理' }).click()
       await expect(page.getByRole('menuitem', { name: '退回重画' })).toBeVisible()
       await expect(page.getByRole('menuitem', { name: /作废/ })).toHaveCount(0)
       await page.keyboard.press('Escape')

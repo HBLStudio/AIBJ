@@ -1,10 +1,13 @@
 import { createPortal } from 'react-dom'
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
-import { AlignLeft, ArrowDown, ArrowUp, CalendarDays, ChevronLeft, ChevronRight, CircleDot, Columns3, Eye, EyeOff, Filter, GripVertical, Hash, Image as ImageIcon, Pin, PinOff, RotateCcw, Search, UserRound } from 'lucide-react'
+import { AlignLeft, ArrowDown, ArrowUp, CalendarDays, ChevronLeft, ChevronRight, CircleDot, Columns3, Eye, EyeOff, Filter, GripVertical, Hash, Image as ImageIcon, Pin, PinOff, RotateCcw, Search, UserRound, X } from 'lucide-react'
 import { useWorkspaceSearch } from './useWorkspaceSearch'
+import { FieldSelect } from './FieldSelect'
 import { useFocusSearchOnFind } from './focusSearchShortcut'
 import { WorkspaceHeaderCell } from './WorkspaceTableHead'
 import { WorkspaceDisplayControls } from './WorkspaceDisplayControls'
+import { WorkspaceListActionMenu } from './WorkspaceActionMenu'
+import { useWorkspaceActionMenu } from './workspaceActionMenuContext'
 import { QuoteListColumnFilterMenu, type QuoteListColumnFilter, type QuoteListColumnFilterField, type QuoteListColumnFilterMeta } from './QuoteListColumnFilter'
 import {
   columnFilterMenuPosition,
@@ -43,6 +46,9 @@ export function WorkspaceToolbar({
   placeholder,
   query,
   onQueryChange,
+  searchScope,
+  searchScopeOptions,
+  onSearchScopeChange,
   onStatusChange,
   onReset,
   action,
@@ -54,6 +60,9 @@ export function WorkspaceToolbar({
   placeholder: string
   query: string
   onQueryChange: (value: string) => void
+  searchScope?: string
+  searchScopeOptions?: readonly { value: string; label: string }[]
+  onSearchScopeChange?: (value: string) => void
   status: string
   onStatusChange: (value: string) => void
   onReset?: () => void
@@ -68,32 +77,67 @@ export function WorkspaceToolbar({
   useFocusSearchOnFind(searchRef)
   const resetFilters = () => {
     search.clear()
+    if (onSearchScopeChange && searchScope && searchScope !== 'all') onSearchScopeChange('all')
     if (onReset) onReset()
     else onStatusChange('all')
   }
+  const hasScopePicker = Boolean(searchScopeOptions?.length && onSearchScopeChange)
   return (
     <div data-workspace-condition-toolbar={leading ? '' : undefined} className={leading ? 'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 py-1 min-[800px]:grid-cols-[minmax(312px,1fr)_minmax(120px,640px)_minmax(312px,1fr)]' : 'flex flex-col gap-2 py-1 md:flex-row md:flex-wrap md:items-center 2xl:flex-nowrap'}>
       {leading && <div className="col-span-2 min-w-0 min-[800px]:col-span-1">{leading}</div>}
-      <label data-production-onboarding={onboardingTarget} className="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-control border border-border bg-surface px-3 text-muted transition-colors focus-within:border-brand focus-within:ring-2 focus-within:ring-brand-surface-hover">
-        <Search size={16} />
-        <input ref={searchRef} value={search.draftQuery} autoComplete="off" aria-label="搜索" onChange={(event) => search.setDraftQuery(event.target.value)} onBlur={() => { if (commitSearchOnBlur) search.flush() }} onCompositionStart={search.onCompositionStart} onCompositionEnd={(event) => search.onCompositionEnd(event.currentTarget.value)} onKeyDown={search.onKeyDown} placeholder={placeholder} className="min-w-0 flex-1 bg-transparent text-sm text-ink outline-none placeholder:text-muted" />
-      </label>
+      <div data-production-onboarding={onboardingTarget} className={`group/search flex h-9 min-w-0 flex-1 items-center gap-1.5 rounded-control border border-border bg-surface pr-2 text-muted transition-colors focus-within:border-brand focus-within:ring-2 focus-within:ring-brand-surface-hover ${hasScopePicker ? 'pl-1' : 'pl-2.5'}`}>
+        {hasScopePicker && <>
+          <FieldSelect
+            ariaLabel="搜索范围"
+            variant="search-scope"
+            includeEmpty={false}
+            value={searchScope || 'all'}
+            options={searchScopeOptions!}
+            onChange={(nextScope) => {
+              onSearchScopeChange?.(nextScope)
+              searchRef.current?.focus()
+            }}
+          />
+          <span aria-hidden="true" className="mx-0.5 h-4 w-px shrink-0 bg-border" />
+        </>}
+        <Search size={15} aria-hidden="true" className="shrink-0" />
+        <input ref={searchRef} value={search.draftQuery} autoComplete="off" aria-label="搜索" title="快捷键 Ctrl+F 定位搜索，Esc 清空或退出" onChange={(event) => search.setDraftQuery(event.target.value)} onBlur={() => { if (commitSearchOnBlur) search.flush() }} onCompositionStart={search.onCompositionStart} onCompositionEnd={(event) => search.onCompositionEnd(event.currentTarget.value)} onKeyDown={search.onKeyDown} placeholder={placeholder} className="min-w-0 flex-1 bg-transparent text-sm text-ink outline-none placeholder:text-muted" />
+        {search.draftQuery ? (
+          <button
+            type="button"
+            aria-label="清空搜索"
+            title="清空搜索"
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => { search.clear(); searchRef.current?.focus({ preventScroll: true }) }}
+            className="grid size-6 shrink-0 place-items-center rounded text-muted transition-colors hover:bg-surface-muted hover:text-ink"
+          >
+            <X size={14} aria-hidden="true" />
+          </button>
+        ) : (
+          <kbd aria-hidden="true" className="pointer-events-none hidden h-5 shrink-0 items-center rounded border border-border bg-surface-muted px-1.5 font-mono text-[11px] leading-none text-subtle transition-opacity group-focus-within/search:opacity-0 sm:inline-flex">Ctrl+F</kbd>
+        )}
+      </div>
       <div className={`flex shrink-0 items-center gap-2 ${leading ? 'min-[800px]:justify-self-end' : ''}`}>
         <WorkspaceDisplayControls showRowHeight={showRowHeight} />
         {action}
-        <button type="button" aria-label="重置筛选" title="重置筛选" onMouseDown={(event) => event.preventDefault()} onClick={resetFilters} className="grid size-10 place-items-center rounded-control border border-border bg-surface text-muted transition-colors hover:border-border-strong hover:bg-brand-surface hover:text-brand">
-          <RotateCcw size={16} />
+        <button type="button" aria-label="重置筛选" title="重置筛选" onMouseDown={(event) => event.preventDefault()} onClick={resetFilters} className="grid size-9 place-items-center rounded-control border border-border bg-surface text-muted transition-colors hover:border-border-strong hover:bg-brand-surface hover:text-brand active:scale-[0.97]">
+          <RotateCcw size={15} />
         </button>
       </div>
     </div>
   )
 }
 
-export function WorkspaceBatchBar({ children, end, label }: { children: ReactNode; end?: ReactNode; label: string }) {
+export function WorkspaceBatchBar({ children, end, label, persistent }: { children: ReactNode; end?: ReactNode; label: string; persistent?: ReactNode }) {
+  const menu = useWorkspaceActionMenu()
+  if (menu) return <div data-workspace-batch-bar className="my-1 flex flex-wrap items-center gap-2">
+    <WorkspaceListActionMenu label={label}>{children}{end}</WorkspaceListActionMenu>
+    {persistent}
+  </div>
   return (
     <div data-workspace-batch-bar className="mt-1 mb-1 flex flex-col gap-3 bg-transparent md:flex-row md:items-center md:justify-between">
       <div className="min-w-0">
-        <div data-workspace-action-bar className="flex flex-wrap items-center gap-2" aria-label={label}>{children}</div>
+        <div data-workspace-action-bar className="flex flex-wrap items-center gap-2" aria-label={label}>{children}{persistent}</div>
       </div>
       {end}
     </div>
@@ -330,6 +374,7 @@ export function WorkspaceFieldControls({ fields, columnOrder, visibleFieldIds, f
   const [dragged, setDragged] = useState<string | null>(null)
   const [dropTarget, setDropTarget] = useState<{ id: string; after: boolean } | null>(null)
   const rootRef = useRef<HTMLDivElement>(null)
+  const triggerRef = useRef<HTMLButtonElement>(null)
   const visibleSet = useMemo(() => new Set(visibleFieldIds), [visibleFieldIds])
   const frozenSet = useMemo(() => new Set(frozenFieldIds ?? []), [frozenFieldIds])
   const lockedSet = useMemo(() => new Set(lockedFieldIds ?? []), [lockedFieldIds])
@@ -339,7 +384,13 @@ export function WorkspaceFieldControls({ fields, columnOrder, visibleFieldIds, f
   useEffect(() => {
     if (!open) return
     const close = (event: PointerEvent) => { if (!rootRef.current?.contains(event.target as Node)) setOpen(false) }
-    const escape = (event: globalThis.KeyboardEvent) => { if (event.key === 'Escape') setOpen(false) }
+    const escape = (event: globalThis.KeyboardEvent) => {
+      if (event.key === 'Escape' && !event.isComposing && !event.defaultPrevented) {
+        event.preventDefault()
+        setOpen(false)
+        triggerRef.current?.focus({ preventScroll: true })
+      }
+    }
     document.addEventListener('pointerdown', close, true)
     document.addEventListener('keydown', escape)
     return () => { document.removeEventListener('pointerdown', close, true); document.removeEventListener('keydown', escape) }
@@ -355,8 +406,8 @@ export function WorkspaceFieldControls({ fields, columnOrder, visibleFieldIds, f
   }
 
   return <div ref={rootRef} className="relative shrink-0">
-    <button type="button" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen((value) => !value)} className={`inline-flex h-9 items-center gap-1.5 rounded-md border bg-white px-3 text-sm ${open ? 'border-[#6fb9aa] text-[#087f68]' : 'border-[#dce5e6] text-[#52645c]'}`}><Columns3 size={15} />字段配置</button>
-    {open && <section role="dialog" aria-label="字段配置" className="ui-menu absolute right-0 top-[calc(100%+8px)] z-30 w-80 overflow-hidden rounded-lg border border-[#d7e0df] bg-white py-3 shadow-xl shadow-[#17352b]/10"><label className="mx-3 flex h-9 items-center gap-2 rounded-md border border-[#dce5e6] px-2 text-[#607078] focus-within:border-[#6fb9aa] focus-within:ring-2 focus-within:ring-[#d9f3eb]"><Search size={15} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="搜索字段" aria-label="搜索字段" className="min-w-0 flex-1 bg-transparent text-sm text-[#2a3c45] outline-none" /></label><div className="mt-2 max-h-[min(480px,calc(100vh-180px))] overflow-y-auto px-2">{filtered.map((id) => { const field = byId.get(id)!; const visible = visibleSet.has(id); const frozen = frozenSet.has(id); const locked = lockedSet.has(id); const onlyVisible = visible && visibleFieldIds.length === 1; const target = dropTarget?.id === id; return <div key={id} data-workspace-field={id} data-workspace-field-fixed={locked || undefined} onDragOver={(event) => { if (!dragged || dragged === id || locked) return; event.preventDefault(); setDropTarget({ id, after: event.clientY > event.currentTarget.getBoundingClientRect().top + event.currentTarget.getBoundingClientRect().height / 2 }) }} onDrop={(event) => { event.preventDefault(); if (!locked && dragged && dragged !== id) onReorder(dragged, id, dropTarget?.after ?? false); setDragged(null); setDropTarget(null) }} className={`relative flex h-10 items-center gap-2 rounded-md px-2 ${fieldClassName?.(field) ?? ''} ${visible ? 'text-[#40525b] hover:bg-[#f5f9f7]' : 'text-[#607078] hover:bg-[#fafafa]'}`}>{target && <span className={`pointer-events-none absolute ${dropTarget?.after ? '-bottom-px' : '-top-px'} left-2 right-2 z-10 h-0.5 rounded bg-[#087f68]`} />}<button type="button" draggable={!locked} disabled={locked} title={locked ? '状态固定在第一列并冻结' : `拖拽${field.label}调整顺序`} aria-label={locked ? '状态固定在第一列并冻结' : `调整${field.label}顺序；可用上下箭头移动`} onKeyDown={(event) => moveWithKeyboard(event, id)} onDragStart={() => setDragged(id)} onDragEnd={() => { setDragged(null); setDropTarget(null) }} className="grid size-7 shrink-0 cursor-grab place-items-center rounded text-[#8aa19a] hover:bg-[#eaf5f1] active:cursor-grabbing"><GripVertical size={16} /></button><WorkspaceFieldIcon field={field} size={16} />{onLocate ? <button type="button" aria-label={'定位' + field.label + '列'} title={'显示并定位' + field.label + '列'} onClick={() => { onLocate(id); setOpen(false) }} className="min-w-0 flex-1 truncate text-left text-sm hover:text-[#087f68] focus-visible:outline-2 focus-visible:outline-[#087f68]">{field.label}</button> : <span className="min-w-0 flex-1 truncate text-sm">{field.label}</span>}{onToggleFrozen && <button type="button" title={frozen ? "取消冻结" + field.label + "列" : "冻结" + field.label + "列"} aria-label={frozen ? "取消冻结" + field.label + "列" : "冻结" + field.label + "列"} aria-pressed={frozen} disabled={locked} onClick={() => onToggleFrozen(id)} className={frozen ? "grid size-7 place-items-center rounded text-[#087f68] hover:bg-[#eaf5f1]" : "grid size-7 place-items-center rounded text-[#61727b] hover:bg-[#eaf5f1] hover:text-[#087f68]"}>{frozen ? <Pin size={15} /> : <PinOff size={15} />}</button>}<button type="button" title={visible ? `隐藏${field.label}` : `显示${field.label}`} aria-label={`${visible ? '隐藏' : '显示'}${field.label}`} aria-pressed={visible} disabled={locked || onlyVisible} onClick={() => onToggle(id)} className="grid size-7 place-items-center rounded text-[#61727b] hover:bg-[#eaf5f1] hover:text-[#087f68] disabled:opacity-50">{visible ? <Eye size={15} /> : <EyeOff size={15} />}</button></div> })}</div><button type="button" onClick={onReset} className="mx-3 mt-2 inline-flex h-8 items-center gap-1 rounded px-1 text-sm font-medium text-[#087f68] hover:bg-[#eef8f5]"><RotateCcw size={14} />恢复默认</button></section>}
+    <button ref={triggerRef} type="button" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen((value) => !value)} className={`inline-flex h-9 items-center gap-1.5 rounded-control border bg-surface px-3 text-sm transition-colors ${open ? 'border-border-strong bg-brand-surface text-brand' : 'border-border text-text hover:border-border-strong hover:bg-brand-surface/60 hover:text-brand'}`}><Columns3 size={15} />字段配置</button>
+    {open && <section role="dialog" aria-label="字段配置" className="ui-menu absolute right-0 top-[calc(100%+8px)] z-30 w-80 max-w-[calc(100vw-24px)] overflow-hidden rounded-lg border border-border bg-surface py-3 shadow-popover"><label className="mx-3 flex h-9 items-center gap-2 rounded-md border border-[#dce5e6] px-2 text-[#607078] focus-within:border-[#6fb9aa] focus-within:ring-2 focus-within:ring-[#d9f3eb]"><Search size={15} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="搜索字段" aria-label="搜索字段" className="min-w-0 flex-1 bg-transparent text-sm text-[#2a3c45] outline-none" /></label><div className="mt-2 max-h-[min(480px,calc(100vh-180px))] overflow-y-auto px-2">{filtered.map((id) => { const field = byId.get(id)!; const visible = visibleSet.has(id); const frozen = frozenSet.has(id); const locked = lockedSet.has(id); const onlyVisible = visible && visibleFieldIds.length === 1; const target = dropTarget?.id === id; return <div key={id} data-workspace-field={id} data-workspace-field-fixed={locked || undefined} onDragOver={(event) => { if (!dragged || dragged === id || locked) return; event.preventDefault(); setDropTarget({ id, after: event.clientY > event.currentTarget.getBoundingClientRect().top + event.currentTarget.getBoundingClientRect().height / 2 }) }} onDrop={(event) => { event.preventDefault(); if (!locked && dragged && dragged !== id) onReorder(dragged, id, dropTarget?.after ?? false); setDragged(null); setDropTarget(null) }} className={`relative flex h-10 items-center gap-2 rounded-md px-2 ${fieldClassName?.(field) ?? ''} ${visible ? 'text-[#40525b] hover:bg-[#f5f9f7]' : 'text-[#607078] hover:bg-[#fafafa]'}`}>{target && <span className={`pointer-events-none absolute ${dropTarget?.after ? '-bottom-px' : '-top-px'} left-2 right-2 z-10 h-0.5 rounded bg-[#087f68]`} />}<button type="button" draggable={!locked} disabled={locked} title={locked ? '状态固定在第一列并冻结' : `拖拽${field.label}调整顺序`} aria-label={locked ? '状态固定在第一列并冻结' : `调整${field.label}顺序；可用上下箭头移动`} onKeyDown={(event) => moveWithKeyboard(event, id)} onDragStart={() => setDragged(id)} onDragEnd={() => { setDragged(null); setDropTarget(null) }} className="grid size-7 shrink-0 cursor-grab place-items-center rounded text-[#8aa19a] hover:bg-[#eaf5f1] active:cursor-grabbing"><GripVertical size={16} /></button><WorkspaceFieldIcon field={field} size={16} />{onLocate ? <button type="button" aria-label={'定位' + field.label + '列'} title={'显示并定位' + field.label + '列'} onClick={() => { onLocate(id); setOpen(false) }} className="min-w-0 flex-1 truncate text-left text-sm hover:text-[#087f68] focus-visible:outline-2 focus-visible:outline-[#087f68]">{field.label}</button> : <span className="min-w-0 flex-1 truncate text-sm">{field.label}</span>}{onToggleFrozen && <button type="button" title={frozen ? "取消冻结" + field.label + "列" : "冻结" + field.label + "列"} aria-label={frozen ? "取消冻结" + field.label + "列" : "冻结" + field.label + "列"} aria-pressed={frozen} disabled={locked} onClick={() => onToggleFrozen(id)} className={frozen ? "grid size-7 place-items-center rounded text-[#087f68] hover:bg-[#eaf5f1]" : "grid size-7 place-items-center rounded text-[#61727b] hover:bg-[#eaf5f1] hover:text-[#087f68]"}>{frozen ? <Pin size={15} /> : <PinOff size={15} />}</button>}<button type="button" title={visible ? `隐藏${field.label}` : `显示${field.label}`} aria-label={`${visible ? '隐藏' : '显示'}${field.label}`} aria-pressed={visible} disabled={locked || onlyVisible} onClick={() => onToggle(id)} className="grid size-7 place-items-center rounded text-[#61727b] hover:bg-[#eaf5f1] hover:text-[#087f68] disabled:opacity-50">{visible ? <Eye size={15} /> : <EyeOff size={15} />}</button></div> })}</div><button type="button" onClick={onReset} className="mx-3 mt-2 inline-flex h-8 items-center gap-1 rounded px-1 text-sm font-medium text-[#087f68] hover:bg-[#eef8f5]"><RotateCcw size={14} />恢复默认</button></section>}
   </div>
 }
 

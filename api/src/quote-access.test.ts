@@ -190,3 +190,33 @@ test('authorization SQL never falls back to an explicitly typed open_id', () => 
   assert.match(condition ?? '', /= 'union_id'/)
   assert.match(condition ?? '', /LIKE 'ou_%'/)
 })
+
+test('quoteScopeCondition avoids duplicating test-record predicate when caller supplies list test fence', () => {
+  const withDefault = quoteScopeCondition(
+    { userId: 'user-1', unionId: 'on_sales', isSuperAdmin: false, hasSalesRole: true, hasQuoterRole: false },
+    () => '$1',
+  )
+  assert.match(withDefault ?? '', /testRecordOwnerUnionId/)
+
+  const withoutDuplicate = quoteScopeCondition(
+    { userId: 'user-1', unionId: 'on_sales', isSuperAdmin: false, hasSalesRole: true, hasQuoterRole: false },
+    () => '$1',
+    { includeTestAccess: false },
+  )
+  assert.doesNotMatch(withoutDuplicate ?? '', /testRecordOwnerUnionId/)
+  assert.match(withoutDuplicate ?? '', /q\.owner_id = \$1/)
+
+  const adminWithoutDuplicate = quoteScopeCondition(
+    { userId: 'user-1', unionId: 'on_admin', isSuperAdmin: true, hasSalesRole: false, hasQuoterRole: false },
+    () => '$1',
+    { includeTestAccess: false },
+  )
+  assert.equal(adminWithoutDuplicate, null)
+
+  const quoterCondition = quoteScopeCondition(
+    { userId: 'user-2', unionId: 'on_quoter', isSuperAdmin: false, hasSalesRole: false, hasQuoterRole: true },
+    () => '$1',
+    { includeTestAccess: false },
+  )
+  assert.match(quoterCondition ?? '', /q\.status <> 'business_confirmation' AND q\.id IN \(SELECT qqa\.quote_id FROM quote_quoter_access qqa WHERE qqa\.quoter_union_id = \$1 UNION SELECT q_assigned\.id FROM quotes q_assigned/)
+})

@@ -87,7 +87,7 @@ test('infers linear CAD statuses from files and results', () => {
     skipLaborConfirmation: true,
   }), '待合同下单')
   assert.equal(inferProductionWorkflowStatus({ ...openCad, needsCadConfirmation: false }), '待确认供应商')
-  assert.equal(productionCreateMethodLabel('manual'), '人工创建')
+  assert.equal(productionCreateMethodLabel('manual'), '手动新建')
 })
 
 test('串珠款 waits only for the follower SKU and then completes', () => {
@@ -105,14 +105,14 @@ test('串珠款 waits only for the follower SKU and then completes', () => {
   assert.equal(productionIsComplete({ ...state, workflowStatus: '已完成', hasFollowerSku: true }), true)
 })
 
-test('uses 人工创建 and 系统创建 consistently in production source labels and filter options', () => {
-  assert.match(productionCreateMethodLabelSql, /WHEN 'manual' THEN '人工创建'/)
-  assert.match(productionCreateMethodLabelSql, /ELSE '系统创建'/)
-  assert.equal(productionCreateMethodLabel('manual'), '人工创建')
+test('uses 手动新建 and 关联生成 consistently in production source labels and filter options', () => {
+  assert.match(productionCreateMethodLabelSql, /WHEN 'manual' THEN '手动新建'/)
+  assert.match(productionCreateMethodLabelSql, /ELSE '关联生成'/)
+  assert.equal(productionCreateMethodLabel('manual'), '手动新建')
   for (const value of ['quote_system', 'excel', 'price_increase', 'sample_to_bulk', null, 'unknown']) {
-    assert.equal(productionCreateMethodLabel(value), '系统创建')
+    assert.equal(productionCreateMethodLabel(value), '关联生成')
   }
-  assert.deepEqual(productionColumnFilterExpressions.createMethod.options, ['人工创建', '系统创建'])
+  assert.deepEqual(productionColumnFilterExpressions.createMethod.options, ['手动新建', '关联生成'])
 })
 
 test('does not expose the ambiguous labor association as a selectable order status', () => {
@@ -122,7 +122,8 @@ test('does not expose the ambiguous labor association as a selectable order stat
 test('production status column filter separates inbound, returned and void terminal outcomes', () => {
   const sql = productionStatusFilterSql('orders')
   assert.match(sql, /WHEN COALESCE\(orders\.remake_result, ''\) = '确认退货' THEN '退货'/)
-  assert.match(sql, /WHEN NOT .*orders\.void_status.* AND .*orders\.workflow_status.* THEN '入库发货'/s)
+  assert.match(sql, /WHEN NOT .*orders\.void_status.* AND .*orders\.shipped.* THEN '入库发货'/s)
+  assert.match(sql, /THEN '已转大货' ELSE '流程完成'/)
   assert.match(sql, /WHEN \(COALESCE\(orders\.workflow_status, ''\) = '已作废' OR COALESCE\(orders\.void_status, ''\) = '作废'\)/)
   assert.match(sql, /AND COALESCE\(orders\.remake_result, ''\) <> '确认退货' THEN '作废'/)
   assert.ok(sql.indexOf("THEN '退货'") < sql.indexOf("THEN '入库发货'"), 'return must win over completion')
@@ -130,6 +131,8 @@ test('production status column filter separates inbound, returned and void termi
   assert.ok(!productionStatusFilterOptions.includes('已作废'))
   assert.deepEqual(productionColumnFilterExpressions.status.options, productionStatusFilterOptions)
   assert.ok(productionStatusFilterOptions.includes('入库发货'))
+  assert.ok(productionStatusFilterOptions.includes('已转大货'))
+  assert.ok(productionStatusFilterOptions.includes('流程完成'))
   assert.ok(productionStatusFilterOptions.includes('退货'))
   assert.ok(productionStatusFilterOptions.includes('作废'))
 })
@@ -145,6 +148,12 @@ test('complete and void views use workflow status first', () => {
   assert.equal(productionMatchesView('done', { ...cadOk, orderType: '大货', workflowStatus: '已完成', contractExportedAt: '2026-10-09' }), true)
   const inbound = { ...cadOk, orderType: '大货', workflowStatus: '已完成', contractExportedAt: '2026-10-09', shipped: '已发货' }
   assert.equal(productionMatchesView('inbound', inbound), true)
+  const converted = { ...inbound, orderType: '样品', sampleResult: '确认做大货' }
+  assert.equal(productionMatchesView('done', converted), true)
+  assert.equal(productionMatchesView('inbound', converted), false)
+  const bead = { ...inbound, orderType: '串珠款', shipped: null }
+  assert.equal(productionMatchesView('done', bead), true)
+  assert.equal(productionMatchesView('inbound', bead), false)
   assert.equal(productionMatchesView('returned', { ...cadOk, workflowStatus: '已作废', remakeResult: '确认退货' }), true)
   assert.equal(productionMatchesView('void', { ...cadOk, workflowStatus: '已作废', remakeResult: '确认退货' }), false)
   assert.equal(productionMatchesView('void', { ...cadOk, workflowStatus: '已作废' }), true)
@@ -171,6 +180,8 @@ test('orders skipping CAD match only the effective supplier view, never every vi
 test('CAD submit/review and supplier actions follow the linear status', () => {
   assert.equal(productionActionReasonRequired('confirm_cad', '重画'), true)
   assert.equal(productionActionReasonRequired('confirm_cad', '作废'), true)
+  assert.equal(productionActionReasonRequired('confirm_remake', '确认退货'), true)
+  assert.equal(productionActionReasonRequired('confirm_remake', '可以重新提供样品'), false)
   assert.equal(productionActionReasonRequired('confirm_cad', '可生产'), false)
   assert.equal(productionActionReasonRequired('void'), true)
   assert.equal(productionCanSubmitCad(openCad), true)
@@ -197,8 +208,11 @@ test('CAD submit/review and supplier actions follow the linear status', () => {
   assert.equal(productionCanSubmitMoldPhotos({ ...openCad, orderType: '大货', needsMold: true, workflowStatus: '待提交模具影像' }), true)
   assert.equal(productionStatusAfterContractExport('大货', true), '待提交模具影像')
   assert.equal(productionStatusAfterContractExport('大货', false), '待提交样品图')
+  assert.equal(productionStatusAfterContractExport('大货', false, false), '待确认样品')
+  assert.equal(productionStatusAfterContractExport('大货', true, false), '待提交模具影像')
   assert.equal(inferProductionWorkflowStatus({ ...openCad, orderType: '大货', needsMold: true, cadResult: '可生产', contractExportedAt: '2026-10-09' }), '待提交模具影像')
   assert.equal(inferProductionWorkflowStatus({ ...openCad, orderType: '大货', cadResult: '可生产', contractExportedAt: '2026-10-09' }), '待提交样品图')
+  assert.equal(inferProductionWorkflowStatus({ ...openCad, orderType: '大货', needsProductImages: false, cadResult: '可生产', contractExportedAt: '2026-10-09' }), '待确认样品')
   assert.equal(inferProductionWorkflowStatus({ ...openCad, orderType: '大货', cadResult: '可生产', contractExportedAt: '2026-10-09', sampleReturnedAt: '2026-10-10' }), '待提交样品图')
   assert.equal(productionNextStatus('submit_cad'), '待确认CAD')
   assert.equal(productionNextStatus('confirm_cad', '可生产'), '待确认供应商')
@@ -210,6 +224,8 @@ test('CAD submit/review and supplier actions follow the linear status', () => {
   assert.equal(productionNextStatus('confirm_sample', '确认做大货'), '已完成')
   assert.equal(productionStatusAfterContractExport('样品'), '待提交样品图')
   assert.equal(productionStatusAfterContractExport('大货'), '待提交样品图')
+  assert.equal(productionNextStatus('confirm_mold', undefined, '大货', false, true, false), '待确认样品')
+  assert.equal(productionNextStatus('confirm_remake', '可以重新提供样品', '样品', false, true, false), '待确认样品')
   assert.equal(productionStatusDisplayLabel('待寄回样品', '大货'), '跟单提交产品影像')
   assert.equal(productionStatusDisplayLabel('待寄回样品', '样品'), '跟单提交产品影像')
 })
@@ -262,8 +278,9 @@ test('list view SQL uses workflow_status and hides excel rows', () => {
   assert.match(productionViewSql('all'), /create_method <> 'excel'/)
   assert.match(productionViewSql('all', 'po', true), /payload->>'origin' = 'test'/)
   assert.match(productionViewSql('follow'), /工费确认中/)
-  assert.match(productionViewSql('inbound'), /production_quotes/)
-  assert.match(productionViewSql('inbound'), /remake_result IS DISTINCT FROM '确认退货'/)
+  assert.match(productionViewSql('inbound'), /shipped, ''\) = '已发货'/)
+  assert.match(productionViewSql('inbound'), /remake_result, ''\) = '确认退货'/)
+  assert.doesNotMatch(productionViewSql('done'), /contract_status/)
   assert.match(productionViewSql('returned'), /remake_result, ''\) = '确认退货'/)
   assert.match(productionViewSql('void'), /remake_result, ''\) <> '确认退货'/)
 })
@@ -313,8 +330,8 @@ test('follower can withdraw only before the labor review is submitted to the bos
 
 test('production display labels name the responsible role without changing stored values', () => {
   const labels = {
-    待指派跟单员: '业务指派跟单', 待提交CAD: '跟单提交CAD', 待确认CAD: '业务确认CAD',
-    待确认供应商: '跟单确认供应商', 工费确认中: '等待工费审核', 待合同下单: '等待合同下单',
+    待指派跟单员: '业务指派跟单', 待提交CAD: '跟单提交CAD图', 待确认CAD: '业务确认CAD图',
+    待确认供应商: '跟单确认供应商', 工费确认中: '工费核算中', 待合同下单: '待下发合同',
     待重新做判断: '跟单确认是否重做', 待确认作废: '跟单确认是否作废',
   }
   for (const [status, label] of Object.entries(labels)) assert.equal(productionStatusDisplayLabel(status, null), label)
@@ -322,8 +339,8 @@ test('production display labels name the responsible role without changing store
   assert.equal(productionStatusDisplayLabel('待确认样品', '样品'), '业务确认样品')
   assert.equal(productionStatusDisplayLabel('待确认样品'), '业务确认产品')
   assert.equal(productionStatusDisplayLabel('未知状态'), '未知状态')
-  assert.equal(productionStatusDisplayLabel('工费确认中', null, '报价处理'), '报价处理工费')
-  assert.equal(productionStatusDisplayLabel('工费确认中', null, '退回报价'), '报价处理工费')
-  assert.equal(productionStatusDisplayLabel('工费确认中', null, '老板审核'), '老板审核工费')
-  assert.equal(productionStatusDisplayLabel('工费确认中', null, '审核通过'), '工费确认中')
+  assert.equal(productionStatusDisplayLabel('工费确认中', null, '报价处理'), '工费核算中')
+  assert.equal(productionStatusDisplayLabel('工费确认中', null, '退回报价'), '工费核算中')
+  assert.equal(productionStatusDisplayLabel('工费确认中', null, '老板审核'), '工费终审中')
+  assert.equal(productionStatusDisplayLabel('工费确认中', null, '审核通过'), '工费核算中')
 })

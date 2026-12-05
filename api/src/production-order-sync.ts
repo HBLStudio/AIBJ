@@ -31,6 +31,7 @@ export function productionOrderCreateFields(input: {
   payload: Record<string, unknown>
   sourceImages: Array<{ file_token: string }>
   cadImages?: Array<{ file_token: string }>
+  finalConfirmationFromCad?: boolean
   customerLogos: Array<{ file_token: string }>
   dxfFiles: Array<{ file_token: string }>
   quoteDetails: unknown
@@ -49,6 +50,7 @@ export function productionOrderCreateFields(input: {
     ...(excelNoQuote ? { 'SKU(跟单提供)': input.payload.sku } : {}),
     产品图片: input.sourceImages,
     CAD图: input.cadImages?.length ? input.cadImages : undefined,
+    最终确认图片: input.finalConfirmationFromCad && input.cadImages?.length ? input.cadImages : undefined,
     客户logo: input.customerLogos,
     镭射DXF文件: input.dxfFiles,
     '生产要求(业务填写)': input.payload.productionRequirements,
@@ -78,7 +80,16 @@ async function markQuoterAssigned(pool: Pool, orderId: string) {
   )
 }
 
-const ATTACHMENT_UPDATE_FIELDS = ['CAD图', '样品实物图', '生产进度图', '产品图片', '客户logo', '镭射DXF文件'] as const
+const ATTACHMENT_UPDATE_FIELDS = ['CAD图', '最终确认图片', '样品实物图', '生产进度图', '产品图片', '客户logo', '镭射DXF文件'] as const
+
+async function copyQuoteAttachmentToProduction(config: AppConfig, destinationBase: string, fileToken: string, name: unknown) {
+  const response = await downloadQuoteImage(config, fileToken)
+  return uploadBitableFile(config, {
+    filename: typeof name === 'string' && name ? name : 'product-image',
+    mimetype: response.headers.get('content-type') ?? 'application/octet-stream',
+    buffer: await readResponseBufferWithLimit(response, 16 * 1024 * 1024),
+  }, destinationBase, 'bitable_file')
+}
 
 export async function resolveProductionOrderUpdateFields(
   pool: Pool,
@@ -88,7 +99,8 @@ export async function resolveProductionOrderUpdateFields(
   const next = { ...fields }
   for (const key of ATTACHMENT_UPDATE_FIELDS) {
     if (!(key in next)) continue
-    next[key] = await uploadProductionOrderAssets(pool, config, next[key])
+    next[key] = key === '最终确认图片' && Array.isArray(fields.CAD图) && JSON.stringify(fields[key]) === JSON.stringify(fields.CAD图)
+      ? next.CAD图 : await uploadProductionOrderAssets(pool, config, next[key])
   }
   return next
 }
@@ -100,7 +112,10 @@ async function uploadProductionOrderAssets(pool: Pool, config: AppConfig, items:
     const image = item as Record<string, unknown>
     const fileToken = typeof image.file_token === 'string' ? image.file_token : typeof image.attachmentToken === 'string' ? image.attachmentToken : ''
     if (fileToken) {
-      uploaded.push({ file_token: fileToken })
+      const base = config.FEISHU_PRODUCTION_ORDER_BASE_TOKEN
+      const token = image.inheritedQuoteCad === true && base && config.FEISHU_QUOTE_BASE_TOKEN !== base
+        ? await copyQuoteAttachmentToProduction(config, base, fileToken, image.name) : fileToken
+      uploaded.push({ file_token: token })
       continue
     }
     const assetId = typeof image.asset_id === 'string' ? image.asset_id : ''
@@ -218,14 +233,10 @@ export async function pushProductionOrderToFeishu(pool: Pool, config: AppConfig,
       if (!item || typeof item !== 'object') continue
       const image = item as Record<string, unknown>
       const fileToken = typeof image.file_token === 'string' ? image.file_token : ''
-      if (fileToken && sourceBaseToken === baseToken) { uploaded.push({ file_token: fileToken }); continue }
+      const attachmentBaseToken = image.inheritedQuoteCad === true ? config.FEISHU_QUOTE_BASE_TOKEN : sourceBaseToken
+      if (fileToken && attachmentBaseToken === baseToken) { uploaded.push({ file_token: fileToken }); continue }
       if (fileToken) {
-        const response = await downloadQuoteImage(config, fileToken)
-        const token = await uploadBitableFile(config, {
-          filename: typeof image.name === 'string' && image.name ? image.name : 'product-image',
-          mimetype: response.headers.get('content-type') ?? 'application/octet-stream',
-          buffer: await readResponseBufferWithLimit(response, 16 * 1024 * 1024),
-        }, baseToken, 'bitable_file')
+        const token = await copyQuoteAttachmentToProduction(config, baseToken, fileToken, image.name)
         uploaded.push({ file_token: token })
         continue
       }
@@ -268,6 +279,8 @@ export async function pushProductionOrderToFeishu(pool: Pool, config: AppConfig,
       payload: fields,
       sourceImages,
       cadImages,
+      finalConfirmationFromCad: order.create_method === 'quote_system' && Array.isArray(fields.finalConfirmationImages)
+        && JSON.stringify(fields.finalConfirmationImages) === JSON.stringify(fields.cadImages),
       customerLogos,
       dxfFiles,
       quoteDetails: JSON.stringify(quoteFields),

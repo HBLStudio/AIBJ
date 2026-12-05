@@ -33,13 +33,16 @@ test('same-owner saved supplier columns download through the actual export route
     for (const label of ['供应商', '供应商单价（参考）', '原表合计（参考）']) {
       await expect(dialog.getByRole('checkbox', { name: `导出${label}`, exact: true })).toBeChecked()
     }
+    await dialog.getByRole('button', { name: '上移跟单 SKU', exact: true }).click()
+    await expect(dialog.getByRole('list', { name: '已选字段顺序' }).getByRole('listitem').nth(3)).toContainText('跟单 SKU')
     const download = page.waitForEvent('download')
     await dialog.getByRole('button', { name: '导出所选 2 条', exact: true }).click()
     const file = await download
     const book = new ExcelJS.Workbook()
     await book.xlsx.load(await fs.readFile((await file.path())!) as never)
     const sheet = book.worksheets[0]!
-    assertRow(2, ['SC-EXPORT-1', '供应商1', '0', '0', 'FOLLOWER-1'])
+    assertRow(1, ['记录编号', '供应商', '供应商单价（参考）', '跟单 SKU', '原表合计（参考）'])
+    assertRow(2, ['SC-EXPORT-1', '供应商1', '0', 'FOLLOWER-1', '0'])
     assertRow(3, ['SC-EXPORT-2', null, null, null, null])
     function assertRow(row: number, values: unknown[]) {
       expect([1, 2, 3, 4, 5].map(col => sheet.getCell(row, col).value)).toEqual(values)

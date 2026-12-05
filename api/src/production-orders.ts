@@ -13,7 +13,7 @@ import { getSessionUser } from './feishu-auth.js'
 import { enqueueJob } from './job-enqueue.js'
 import { notifyProductionCreated } from './production-order-notifications.js'
 import type { OrderInput, QuoteOrderMetrics } from './production-order-quote-fields.js'
-import { buildProductionOrderQuoteDetails, MAX_ORDER_IMAGE_COUNT, orderSchema, quoteOrderFieldsSchema, resolveProductionOrderTextFields } from './production-order-quote-fields.js'
+import { buildProductionOrderQuoteDetails, MAX_ORDER_IMAGE_COUNT, orderSchema, productionOrderQuoteCadImages, quoteOrderFieldsSchema, resolveProductionOrderTextFields } from './production-order-quote-fields.js'
 import { getQuoteScope, quoteBelongsToSalesScope } from './quote-access.js'
 import { getQuoteByIdOrFeishu } from './quote-store.js'
 import { selectProductionOrderQuoteImages } from './production-order-source-images.js'
@@ -21,6 +21,7 @@ export { selectProductionOrderQuoteImages } from './production-order-source-imag
 import { convertSalePriceToRmb } from '../../shared/currencies.js'
 import { getSaleExchangeRate } from './exchange-rates.js'
 import { productionQuoteCreatorMode, productionQuoteDesignDefaults } from './production-quote-design-defaults.js'
+import { syncProductionFinalCad } from './production-final-cad.js'
 export { buildProductionOrderQuoteDetails, resolveProductionOrderTextFields } from './production-order-quote-fields.js'
 
 const MAX_ORDER_ATTACHMENT_TOTAL_BYTES = 16 * 1024 * 1024
@@ -92,26 +93,11 @@ async function resolveQuote(pool: Pool, scope: Awaited<ReturnType<typeof getQuot
 }
 
 async function createOne(pool: Pool, config: AppConfig, session: { userId: string | null; unionId: string; actingAsRole?: string | null }, recordId: string, input: OrderInput, request: FastifyRequest, uploadedFiles: UploadedOrderFile[] = [], idempotency?: ProductionOrderIdempotency) {
-  const { localFlow, designDeveloper } = await productionQuoteCreatorMode(pool, session.unionId)
-  const handlerId = designDeveloper ? session.unionId : input.handlerId || null
   const scope = await getQuoteScope(pool, session)
   const quote = await resolveQuote(pool, scope, recordId)
-  if (handlerId) {
-    const handler = await pool.query(
-      `SELECT 1 FROM users u
-        WHERE u.feishu_union_id = $1 AND ${productionHandlerEligibilitySql('$2')} LIMIT 1`,
-      [handlerId, session.unionId],
-    )
-    if (!handler.rows[0]) throw Object.assign(new Error('production_order_handler_invalid'), { statusCode: 400 })
-  }
   const defaults = buildProductionOrderQuoteDetails(quote, await loadQuoteOrderMetrics(pool, quote.id))
   const selectedQuoteImages = selectProductionOrderQuoteImages(defaults.productImages, input.productImageKeepIds)
   if (selectedQuoteImages.error) throw Object.assign(new Error(selectedQuoteImages.error), { statusCode: 400 })
-  const selectedCadImages = selectProductionOrderQuoteImages(defaults.cadImages, input.cadImageKeepIds)
-  if (selectedCadImages.error) throw Object.assign(new Error('production_order_cad_images_invalid'), { statusCode: 400 })
-  if (selectedCadImages.images.length + uploadedFiles.filter((file) => file.slot === 'cadImages').length > MAX_ORDER_IMAGE_COUNT) {
-    throw Object.assign(new Error('production_order_too_many_cad_images'), { statusCode: 400 })
-  }
   if (selectedQuoteImages.images.length + input.productImages.length + uploadedFiles.filter((file) => file.slot === 'productImages').length > MAX_ORDER_IMAGE_COUNT) {
     throw Object.assign(new Error('production_order_too_many_product_images'), { statusCode: 400 })
   }
@@ -123,9 +109,6 @@ async function createOne(pool: Pool, config: AppConfig, session: { userId: strin
   const createdAt = new Date()
   const saleRate = salePrice === null ? null : await getSaleExchangeRate(pool, input.saleCurrency, createdAt)
   const payload = {
-    origin: localFlow ? 'test' : 'feishu',
-    productionFlow: localFlow ? 'local' : 'feishu',
-    handlerId,
     mabangOrder: input.mabangOrder,
     sku: textFields.sku,
     style: defaults.style,
@@ -134,6 +117,7 @@ async function createOne(pool: Pool, config: AppConfig, session: { userId: strin
     orderType: [...new Set(input.orderType)],
     ...(!input.orderType.length ? { workflowChoicesDeferred: true } : {}),
     needsCadConfirmation: input.needsCadConfirmation,
+      needsProductImages: input.needsProductImages,
     needsMold: input.needsMold,
     urgency: input.urgency,
     orderQuantity: optionalNumber(input.orderQuantity),
@@ -149,7 +133,6 @@ async function createOne(pool: Pool, config: AppConfig, session: { userId: strin
     productImages: [...selectedQuoteImages.images, ...input.productImages].slice(0, 10),
     customerLogos: input.customerLogos,
     dxfFiles: input.dxfFiles,
-    cadImages: selectedCadImages.images,
     quoteId: quote.id,
   }
   const client = await pool.connect()
@@ -197,6 +180,21 @@ async function createOne(pool: Pool, config: AppConfig, session: { userId: strin
       if (!inserted) throw new Error('production_order_idempotency_in_progress')
     }
     await authorizeLocked()
+    const { localFlow, designDeveloper, hasDesignIdentity } = await productionQuoteCreatorMode(client, session.unionId)
+    const handlerId = designDeveloper ? session.unionId : input.handlerId || null
+    if (handlerId) {
+      const handler = await client.query(
+        `SELECT 1 FROM users u
+          WHERE u.feishu_union_id = $1 AND ${productionHandlerEligibilitySql('$2')} LIMIT 1`,
+        [handlerId, session.unionId],
+      )
+      if (!handler.rows[0]) throw Object.assign(new Error('production_order_handler_invalid'), { statusCode: 400 })
+    }
+    const selectedCadImages = selectProductionOrderQuoteImages(productionOrderQuoteCadImages(locked.rows[0].payload), input.cadImageKeepIds)
+    if (selectedCadImages.error) throw Object.assign(new Error('production_order_cad_images_invalid'), { statusCode: 400 })
+    if (selectedCadImages.images.length + uploadedFiles.filter((file) => file.slot === 'cadImages').length > MAX_ORDER_IMAGE_COUNT) {
+      throw Object.assign(new Error('production_order_too_many_cad_images'), { statusCode: 400 })
+    }
     for (const file of uploadedFiles) {
       const assetId = crypto.randomUUID()
       const safeName = file.filename.replace(/[^\w.-]+/g, '_') || 'attachment.bin'
@@ -214,12 +212,16 @@ async function createOne(pool: Pool, config: AppConfig, session: { userId: strin
     }
     const orderFiles = {
       ...payload,
+      origin: localFlow ? 'test' : 'feishu',
+      productionFlow: localFlow ? 'local' : 'feishu',
+      handlerId,
       productImages: [...payload.productImages, ...uploadedMeta.productImages],
       customerLogos: [...payload.customerLogos, ...uploadedMeta.customerLogos],
       dxfFiles: [...payload.dxfFiles, ...uploadedMeta.dxfFiles],
-      cadImages: [...payload.cadImages, ...uploadedMeta.cadImages],
+      cadImages: [...selectedCadImages.images.map(image => typeof image.file_token === 'string' ? { ...image, inheritedQuoteCad: true } : image), ...uploadedMeta.cadImages],
     }
     const payloadWithFiles = { ...orderFiles, ...(designDeveloper ? productionQuoteDesignDefaults(orderFiles) : {}) }
+    syncProductionFinalCad(payloadWithFiles, hasDesignIdentity)
     const orderType = [...new Set(input.orderType)][0] === '大货'
       ? '大货'
       : input.orderType.includes('串珠款')

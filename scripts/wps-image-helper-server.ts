@@ -3,14 +3,17 @@ import { once } from 'node:events'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import type { WpsOriginalRequest, WpsOriginalImage } from './wps-image-originals'
 import { PRODUCTION_IMAGE_MAX_BYTES, WPS_IMAGE_CHUNK_BYTES } from '../shared/production-image-limits'
+import { WPS_HELPER_VERSION } from '../shared/wps-image-helper-version'
 import { sendWpsHelperPage } from './wps-image-helper-pages'
 import type { WpsHelperSettingsStore } from './wps-image-helper-settings'
 
-export const WPS_HELPER_VERSION = '1.2.0'
+export { WPS_HELPER_VERSION }
+
 type Options = {
   origins: string[]; read: (request: WpsOriginalRequest, onImage?: (image: WpsOriginalImage) => Promise<void>) => Promise<unknown[]>; now?: () => number
   settings?: WpsHelperSettingsStore
   setStartAtLogin?: (enabled: boolean) => Promise<void>
+  onQuit?: () => void
 }
 const random = () => randomBytes(32).toString('hex')
 async function body(req: IncomingMessage) {
@@ -129,6 +132,8 @@ export function createWpsHelperServer(options: Options) {
         if (quitting || !nonce || nonce.expires < now() || nonce.origin !== (url.pathname === '/grant' ? value.origin : base)) { send(res, 403, { error: '授权页面已失效，请重新打开' }); return }
         nonces.delete(value.nonce)
         if (url.pathname === '/quit') {
+          try { options.onQuit?.() }
+          catch { send(res, 503, { error: '退出状态未能保存，请重试；助手仍在运行' }); return }
           quitting = true
           tokens.clear(); nonces.clear()
           send(res, 200, { ok: true })
@@ -136,9 +141,10 @@ export function createWpsHelperServer(options: Options) {
           return
         }
         if (url.pathname === '/startup') {
-          if (typeof value.enabled !== 'boolean') { send(res, 400, { error: '请选择是否开机启动' }); return }
+          if (typeof value.enabled !== 'boolean') { send(res, 400, { error: '开机后台启动为必备项' }); return }
+          if (!value.enabled) { send(res, 400, { error: '开机后台启动为必备项，不支持关闭；如需停止，请退出本次运行' }); return }
           if (changingStartup) { send(res, 409, { error: '正在更新开机启动，请稍后重试' }); return }
-          if (!options.setStartAtLogin) { send(res, 503, { error: '请安装完整图片助手后设置开机启动' }); return }
+          if (!options.setStartAtLogin) { send(res, 503, { error: '请安装完整图片助手以启用开机后台启动' }); return }
           changingStartup = true
           try {
             await write(async () => {
@@ -146,7 +152,7 @@ export function createWpsHelperServer(options: Options) {
               settings.setStartAtLogin(value.enabled)
             })
             send(res, 200, { ok: true })
-          } catch { send(res, 503, { error: '开机启动未能更新，请重新打开管理页检查后重试' }) }
+          } catch { send(res, 503, { error: '开机后台启动未能启用，请重新打开管理页检查后重试' }) }
           finally { changingStartup = false }
           return
         }

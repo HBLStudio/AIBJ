@@ -53,12 +53,16 @@ export function hasLaborQuoterPowers(roles: Iterable<string>) {
   return roleSet(roles).has('super_admin') || hasLaborQuoterRole(roles)
 }
 
+export const LABOR_BOSS_ALWAYS_EDITABLE_FIELDS = ['最终价格', '最终版费'] as const
+const bossAlwaysEditableFieldSet = new Set<string>(LABOR_BOSS_ALWAYS_EDITABLE_FIELDS)
+const bossVisibleStatuses = new Set(['老板审核', '审核通过', '退回报价', '退回跟单'])
+
 export function canBatchUpdateLaborFinalResults(roles: Iterable<string>, status?: string | null) {
   const assigned = roleSet(roles)
   if (assigned.has('workspace_editor')) return true
-  if (assigned.has('super_admin')) return status == null || status === '老板审核' || status === '报价处理'
+  if (assigned.has('super_admin')) return status == null || status === '报价处理' || bossVisibleStatuses.has(status)
   if (status == null) return assigned.has('boss') || assigned.has('quoter')
-  return (assigned.has('boss') && status === '老板审核') || (assigned.has('quoter') && status === '报价处理')
+  return (assigned.has('boss') && bossVisibleStatuses.has(status)) || (assigned.has('quoter') && status === '报价处理')
 }
 
 export type ExcelProductionOrderOrigin = 'design_dev' | 'quoter'
@@ -132,6 +136,33 @@ export function laborWithinJobScope(
   return quoter || boss
 }
 
+export function laborDetailRowsEditAllowed(
+  roles: Iterable<string>,
+  status: string | null | undefined,
+  options?: Parameters<typeof laborEditAllowed>[2],
+) {
+  const assigned = roleSet(roles)
+  if (laborEditAllowed(assigned, status, options)) return true
+  if (!hasLaborQuoterPowers(assigned)) return false
+  if (assigned.has('super_admin')) return true
+  if (options && 'actorUnionId' in options) {
+    return Boolean(options.actorUnionId && options.actorUnionId === options.assignedQuoterUnionId)
+  }
+  return true
+}
+
+export function laborFinalAmountsEditAllowed(
+  roles: Iterable<string>,
+  status: string | null | undefined,
+  options?: Parameters<typeof laborEditAllowed>[2],
+) {
+  const assigned = roleSet(roles)
+  if (laborEditAllowed(assigned, status, options)) return true
+  if (!laborWithinJobScope(assigned, status, options)) return false
+  if (assigned.has('super_admin')) return true
+  return assigned.has('boss') && bossVisibleStatuses.has(status ?? '')
+}
+
 export function laborFieldsSaveAllowed(
   roles: Iterable<string>,
   status: string | null | undefined,
@@ -140,9 +171,11 @@ export function laborFieldsSaveAllowed(
 ) {
   const assigned = roleSet(roles)
   const normalAllowed = laborEditAllowed(assigned, status, options)
-  return fields.every((key) => key === '生产要求'
-    ? laborRequirementsEditAllowed(assigned, status, options)
-    : normalAllowed)
+  return fields.every((key) => {
+    if (key === '生产要求') return laborRequirementsEditAllowed(assigned, status, options)
+    if (bossAlwaysEditableFieldSet.has(key)) return laborFinalAmountsEditAllowed(assigned, status, options)
+    return normalAllowed
+  })
 }
 
 export function laborActionExpectedStatuses(action: string) {

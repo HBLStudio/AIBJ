@@ -22,8 +22,9 @@ async function openGrid(page: Page) {
   return page.getByRole('dialog', { name: '新建生产单', exact: true })
 }
 
-async function importFile(page: Page, count = 1, numbered = false, large = false) {
-  const columns = numbered ? [...headers.filter((label) => label !== '产品图'), '产品图3', '产品图1', '产品图2'] : headers
+async function importFile(page: Page, count = 1, numbered = false, large = false, legacy = false) {
+  const sourceHeaders = legacy ? headers.filter((label) => label !== '是否需要提供产品影像') : headers
+  const columns = numbered ? [...sourceHeaders.filter((label) => label !== '产品图'), '产品图3', '产品图1', '产品图2'] : sourceHeaders
   const workbook = new ExcelJS.Workbook()
   const sheet = workbook.addWorksheet('生产单')
   sheet.addRow(columns)
@@ -36,8 +37,8 @@ async function importFile(page: Page, count = 1, numbered = false, large = false
   const imageBytes = Buffer.from(image.split(',')[1], 'base64')
   const imageId = workbook.addImage({ base64: large ? `data:image/png;base64,${Buffer.concat([imageBytes, Buffer.alloc(17 * 1024 * 1024)]).toString('base64')}` : image, extension: 'png' })
   for (let row = 0; row < count; row++) {
-    const values: Record<string, string> = { 业务SKU: `IMPORT-${row + 1}`, 订单类型: '样品', 需要确认CAD: '否', 紧急程度: '正常交期',
-      下单数量: '2', 款式: '戒指', 材质: 'S925', 售价: '12.5', 售价单位: 'CNY', 生产要求: '按图制作，保留换行\n第二行要求', 业务备注: '客户业务备注' }
+    const values: Record<string, string> = { 业务SKU: `IMPORT-${row + 1}`, 订单类型: '样品', 需要确认CAD图: '否', 是否需要提供产品影像: row === 0 ? '是' : '否', 紧急程度: '正常交期',
+      下单数量: '2', 款式: '戒指', 材质: 'S925', 售价: '12.5', 售价单位: 'CNY', 生产要求: '按图制作，保留换行\n第二行要求', 生产单业务备注: '客户业务备注' }
     sheet.addRow(columns.map((label) => values[label] ?? (label === '跟单员' ? '导入跟单员' : '')))
     for (const label of numbered ? ['产品图3', '产品图1', '产品图2', 'LOGO图'] : ['产品图', 'LOGO图']) {
       if (large && label === 'LOGO图') continue
@@ -56,21 +57,23 @@ test('downloads the current blank template with no DXF column', async ({ page })
   const bytes = await readFile((await download.path())!)
   const book = new ExcelJS.Workbook()
   await book.xlsx.load(bytes as never)
+  const imageChoiceColumn = book.worksheets[0].getRow(1).values as string[]
   for (let row = 2; row <= 101; row++) {
     expect(book.worksheets[0].getCell(row, headers.indexOf('订单类型') + 1).dataValidation.formulae).toEqual(['"样品,大货,串珠款"'])
+    expect(book.worksheets[0].getCell(row, imageChoiceColumn.indexOf('是否需要提供产品影像')).dataValidation.formulae).toEqual(['"是,否"'])
   }
-  expect(await readSheet(Uint8Array.from(bytes).buffer)).toEqual([[...headers.filter((label) => label !== '跟单员').flatMap((label) => label === '产品图' ? ['产品图1', '产品图2', '产品图3'] : [label]), '跟单员']])
+  expect(await readSheet(Uint8Array.from(bytes).buffer)).toEqual([[...headers.filter((label) => !['跟单员', '是否需要提供产品影像'].includes(label)).flatMap((label) => label === '产品图' ? ['产品图1', '产品图2', '产品图3'] : [label]), '跟单员', '是否需要提供产品影像']])
   expect(headers).not.toContain('DXF')
 })
 
 test('imports pictures and fields, adds DXF separately, and retries only failed rows', async ({ page }, testInfo) => {
   const dialog = await openGrid(page)
-  const posts: Array<{ sku: string; remark: string; key: string; body: string }> = []
+  const posts: Array<{ sku: string; remark: string; key: string; body: string; needsProductImages: boolean }> = []
   await page.route('**/api/production-workspace', async (route) => {
     if (route.request().method() !== 'POST') return route.fallback()
     const body = route.request().postDataBuffer()!.toString('utf8')
     const payload = JSON.parse(body.match(/name="payload"\r\n\r\n([^\r\n]+)/)![1]!)
-    posts.push({ sku: payload.sku, remark: payload.remark, key: route.request().headers()['idempotency-key']!, body })
+    posts.push({ sku: payload.sku, remark: payload.remark, key: route.request().headers()['idempotency-key']!, body, needsProductImages: payload.needsProductImages })
     if (payload.sku === 'IMPORT-2' && posts.filter(({ sku }) => sku === 'IMPORT-2').length === 1) {
       return route.fulfill({ status: 400, json: { error: 'production_order_upload_invalid' } })
     }
@@ -93,7 +96,7 @@ test('imports pictures and fields, adds DXF separately, and retries only failed 
   await expect(dialog.getByRole('alert')).toContainText('第 2 行')
   expect(posts.map(({ sku }) => sku)).toEqual(['IMPORT-1', 'IMPORT-2'])
   expect(posts[0]!.remark).toBe('客户业务备注')
-  await expect(dialog.getByRole('columnheader', { name: '业务备注', exact: true })).toHaveCount(1)
+  await expect(dialog.getByRole('columnheader', { name: '生产单业务备注', exact: true })).toHaveCount(1)
   expect(posts[0]!.body).toContain('on-import-follower')
   expect(posts[0]!.body).toContain('name="productImages"')
   expect(posts[0]!.body.match(/name="productImages"/g)).toHaveLength(3)
@@ -104,6 +107,7 @@ test('imports pictures and fields, adds DXF separately, and retries only failed 
   await expect(dialog).not.toBeVisible()
   await expect(page).toHaveURL(/\/production-orders$/)
   expect(posts.map(({ sku }) => sku)).toEqual(['IMPORT-1', 'IMPORT-2', 'IMPORT-2'])
+  expect(posts.map(({ needsProductImages }) => needsProductImages)).toEqual([true, false, false])
   expect(posts[1]!.key).toBe(posts[2]!.key)
 })
 
@@ -122,6 +126,30 @@ test('an imported product image above 16MB remains visible and reaches submissio
   await dialog.getByRole('button', { name: '提交生产单', exact: true }).click()
   await expect(dialog).not.toBeVisible()
   expect(uploadedBytes).toBeGreaterThan(17 * 1024 * 1024)
+})
+
+test('a legacy workbook without a product-image choice opens the exact cell for completion', async ({ page }) => {
+  const dialog = await openGrid(page)
+  const posts: string[] = []
+  await page.route('**/api/production-workspace', async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback()
+    posts.push(route.request().postDataBuffer()!.toString('utf8'))
+    return route.fulfill({ status: 201, json: { orderId: 'legacy-completed' } })
+  })
+  await dialog.getByLabel('导入生产单 Excel', { exact: true }).setInputFiles(await importFile(page, 1, false, false, true))
+  await expect(dialog.getByLabel('第1行 业务SKU', { exact: true })).toHaveValue('IMPORT-1')
+  const imageChoice = dialog.getByRole('combobox', { name: '第1行是否需要提供产品影像', exact: true })
+  await expect(imageChoice).toHaveText('请选择')
+  await dialog.getByRole('button', { name: '提交生产单', exact: true }).click()
+  await expect(imageChoice).toBeFocused()
+  expect(posts).toHaveLength(0)
+  await imageChoice.click()
+  await page.getByRole('option', { name: '否', exact: true }).click()
+  await dialog.getByRole('button', { name: '提交生产单', exact: true }).click()
+  await expect(dialog).toHaveCount(0)
+  expect(posts).toHaveLength(1)
+  expect(posts[0]).toContain('"needsProductImages":false')
+  expect(posts[0]).toContain('name="productImages"')
 })
 
 test('failed import preserves the draft and a valid import appends without overwriting', async ({ page }) => {

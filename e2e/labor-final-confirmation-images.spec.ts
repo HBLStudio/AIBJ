@@ -65,7 +65,13 @@ test('final confirmation pictures follow CAD and support switching, enlargement 
   await expect(viewer.getByRole('img', { name: '确认侧面.svg' })).toBeVisible()
   await viewer.getByRole('button', { name: '关闭图片预览' }).click()
   await tabs.getByRole('tab', { name: 'CAD图', exact: true }).click()
-  await expect(page.getByRole('img', { name: 'CAD图.svg', exact: true })).toBeVisible()
+  const cadGallery = page.getByRole('region', { name: 'CAD图预览', exact: true })
+  await expect(cadGallery.getByRole('img', { name: 'CAD图.svg', exact: true })).toBeVisible()
+  const cadBounds = (await cadGallery.boundingBox())!
+  const tabBounds = (await tabs.boundingBox())!
+  expect(tabBounds.y).toBeGreaterThanOrEqual(cadBounds.y + cadBounds.height)
+  expect(tabBounds.x).toBeCloseTo(cadBounds.x, 0)
+  expect(tabBounds.width).toBeCloseTo(cadBounds.width, 0)
   await finalTab.click()
   await expect(gallery.getByRole('img', { name: '确认正面.svg' })).toBeVisible()
   await page.mouse.move(0, 0)

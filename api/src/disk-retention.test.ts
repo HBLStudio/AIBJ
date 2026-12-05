@@ -6,6 +6,7 @@ import {
   DISK_RETENTION_JOB_TYPE,
   ensureDiskRetentionSchedule,
   persistDiskRetentionResult,
+  purgeExpiredAuthRecords,
   scheduleNextDiskRetention,
 } from './disk-retention.js'
 
@@ -94,4 +95,16 @@ test('scheduleNextDiskRetention and persistDiskRetentionResult write the next ru
   const persist = pool.queries.find((item) => item.sql.includes('UPDATE jobs'))
   assert.equal(persist?.params?.[0], 'job-1')
   assert.match(String(persist?.params?.[1]), /"completedJobsDeleted":5/)
+})
+
+test('purgeExpiredAuthRecords deletes only expired auth_sessions and oauth_states in bounded batches', async () => {
+  const pool = mockPool(async (sql) => {
+    if (sql.includes('DELETE FROM auth_sessions')) return { rows: [], rowCount: 7 }
+    if (sql.includes('DELETE FROM oauth_states')) return { rows: [], rowCount: 4 }
+    throw new Error(`Unexpected query: ${sql}`)
+  })
+  const result = await purgeExpiredAuthRecords(pool as never)
+  assert.deepEqual(result, { expiredSessionsDeleted: 7, expiredOAuthStatesDeleted: 4 })
+  assert.match(pool.queries[0]?.sql ?? '', /expires_at < now\(\) - interval '1 day'/)
+  assert.match(pool.queries[1]?.sql ?? '', /expires_at < now\(\) - interval '1 hour'/)
 })

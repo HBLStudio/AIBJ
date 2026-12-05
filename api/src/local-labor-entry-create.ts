@@ -12,6 +12,7 @@ import { canCreateExcelProductionOrders, excelProductionOrderOriginsForRoles } f
 import type { PreparedOrder } from './design-dev-orders.js'
 import { findSupplierRoster, listSupplierRosterNames } from './purchaser-users.js'
 import { parseQuoterProductionRequirements, insertDesignDevSupplierNote } from './design-dev-inbound.js'
+import { authorizeProjectCreation, claimProjectCreation, type PublicProjectCreation } from './public-project-owner.js'
 
 type SessionUser = NonNullable<Awaited<ReturnType<typeof getSessionUser>>>
 export type TrustedExternalLaborIdentity = { app: string; user: SessionUser }
@@ -42,7 +43,7 @@ async function loadTrustedExternalLaborUser(
     name: current.name,
     avatarUrl: current.avatar_url,
     actingAsRole: null,
-    grayEnabled: current.gray_enabled,
+    grayEnabled: true,
   }
 }
 
@@ -115,16 +116,20 @@ export async function createLocalLaborEntries(
   request: FastifyRequest,
   idempotency?: { key: string; fingerprint: string },
   trustedExternalIdentity?: TrustedExternalLaborIdentity,
+  project?: PublicProjectCreation,
 ) {
   if (!session.userId) throw Object.assign(new Error('design_dev_order_create_failed'), { statusCode: 500 })
+  if (project && (orders.length !== 1 || project.kind !== 'labor')) throw Object.assign(new Error('invalid_orders'), { statusCode: 400 })
   if (trustedExternalIdentity && (trustedExternalIdentity.user.userId !== session.userId || trustedExternalIdentity.user.unionId !== session.unionId)) {
     throw Object.assign(new Error('design_dev_order_forbidden'), { statusCode: 403 })
   }
   const client = await pool.connect()
   const writtenPaths: string[] = []
+  let commitAttempted = false
   try {
     await client.query('BEGIN')
     const authorizeCurrent = async () => {
+      if (project) await authorizeProjectCreation(client, config, project)
       const current = trustedExternalIdentity
         ? await loadTrustedExternalLaborUser(client, trustedExternalIdentity)
         : await getSessionUser(request, config, client)
@@ -142,7 +147,19 @@ export async function createLocalLaborEntries(
       session = current
     }
     await authorizeCurrent()
-    if (idempotency) {
+    const people = project ? await authorizeProjectCreation(client, config, project) : null
+    const salesperson = people?.owner ?? session
+    const laborQuoter = people?.quoter ?? session
+    const projectClaim = project ? await claimProjectCreation(client, project) : null
+    if (projectClaim?.replay) {
+      const existing = (await client.query<{ id: string }>('SELECT id FROM labor_fee_confirmations WHERE production_quote_id=$1 AND deleted_at IS NULL', [projectClaim.entityId])).rows[0]
+      if (!existing) throw Object.assign(new Error('creation_receipt_unavailable'), { statusCode: 409 })
+      const records = await loadExistingOrders(client, [existing.id])
+      await authorizeCurrent()
+      await client.query('COMMIT')
+      return { created: records.length, records }
+    }
+    if (idempotency && !project) {
       const claimed = await client.query<{ owner_union_id: string; request_fingerprint: string; order_ids: string[] }>(
         `INSERT INTO design_dev_order_requests (idempotency_key, owner_union_id, request_fingerprint)
          VALUES ($1, $2, $3)
@@ -185,7 +202,7 @@ export async function createLocalLaborEntries(
       const castingWeight = optionalNumber(order.castingWeight, 'design_dev_order_casting_weight_invalid')
       const supplier = order.supplier ? await findSupplierRoster(client, order.supplier) : null
       const quoter = await client.query<{ id: string; name: string | null }>(
-        'SELECT id, name FROM users WHERE feishu_union_id = $1 AND is_active = true LIMIT 1', [session.unionId],
+        'SELECT id, name FROM users WHERE feishu_union_id = $1 AND is_active = true LIMIT 1', [laborQuoter.unionId],
       )
       const numericPrice = optionalNumber(order.unitPrice, 'design_dev_order_unit_price_invalid')
       const quantity = optionalNumber(order.orderQuantity, 'design_dev_order_quantity_invalid')
@@ -207,28 +224,30 @@ export async function createLocalLaborEntries(
         ...(order.origin === 'design_dev' ? { 订单类型: [order.orderType], 设计开发上传: true, 单价: numericPrice ?? '', 克重: order.gramWeight } : {}),
         ...(order.origin === 'quoter' ? { 工费: numericPrice ?? '', 倒模重量: castingWeight ?? '' } : {}),
         业务备注: order.origin === 'design_dev' ? order.businessNote : order.remark,
-        业务员: [{ id: session.unionId, id_type: 'union_id', name: session.name }],
+        业务员: [{ id: salesperson.unionId, id_type: 'union_id', name: salesperson.name }],
         跟单员: [],
-        报价员: [{ id: session.unionId, id_type: 'union_id', name: quoter.rows[0]?.name ?? session.name }],
+        报价员: [{ id: laborQuoter.unionId, id_type: 'union_id', name: quoter.rows[0]?.name ?? laborQuoter.name }],
         采购员: supplier?.purchaserUnionId ? [{ id: supplier.purchaserUnionId, id_type: 'union_id', name: supplier.purchaserName }] : [],
         确认工费状态: initialStatus,
         合同状态: '未下发',
       }
-      const payload = {
+      let payload: Record<string, unknown> = {
         source: { origin: 'local_labor_entry', created_by_union_id: session.unionId },
         fields,
       }
-      const productionQuote = await client.query<{ id: string }>(
+      const rootId = projectClaim?.entityId ?? crypto.randomUUID()
+      const productionQuote = await client.query<{ id: string; payload: Record<string, unknown> }>(
         `INSERT INTO production_quotes
           (source_base_token, source_table_id, feishu_record_id, status, labor_type, labor_status,
            contract_status, primary_quoter_union_id, effective_quoter_union_id, purchaser_union_id,
-           supplier_name, final_amount, payload, sync_status)
-         VALUES ($1, 'labor_fee_confirmations', NULL, $6, '原始工费', $6, '未下发', $2, $2, $3, $4, NULL, $5, 'synced')
-         RETURNING id`,
-        [`local_labor_entry:${orderId}`, session.unionId, supplier?.purchaserUnionId ?? null, order.supplier, JSON.stringify(payload), initialStatus],
+           supplier_name, final_amount, payload, sync_status, id)
+         VALUES ($1, 'labor_fee_confirmations', NULL, $6, '原始工费', $6, '未下发', $2, $2, $3, $4, NULL, $5, 'synced', $7)
+         RETURNING id, payload`,
+        [`local_labor_entry:${orderId}`, laborQuoter.unionId, supplier?.purchaserUnionId ?? null, order.supplier, JSON.stringify(payload), initialStatus, rootId],
       )
       const productionQuoteId = productionQuote.rows[0]?.id
       if (!productionQuoteId) throw new Error('design_dev_order_create_failed')
+      if (project) payload = productionQuote.rows[0].payload
       const insertedLabor = await client.query<{ id: string }>(
         `INSERT INTO labor_fee_confirmations
           (id, production_quote_id, status, owner_id, final_price, snapshot, sync_status)
@@ -254,19 +273,19 @@ export async function createLocalLaborEntries(
       )
       records.push({ orderId: laborId, status: initialStatus, syncStatus: 'synced' })
     }
-    if (idempotency) {
+    if (idempotency && !project) {
       await client.query(
         'UPDATE design_dev_order_requests SET order_ids = $2 WHERE idempotency_key = $1',
         [idempotency.key, records.map((item) => item.orderId)],
       )
     }
     await authorizeCurrent()
+    commitAttempted = true
     await client.query('COMMIT')
     return { created: records.length, records }
   } catch (error) {
-    try { await client.query('ROLLBACK') } finally {
-      await Promise.all(writtenPaths.map(async (filePath) => fs.unlink(filePath).catch(() => undefined)))
-    }
+    await client.query('ROLLBACK').catch(() => undefined)
+    if (!commitAttempted) await Promise.all(writtenPaths.map(async (filePath) => fs.unlink(filePath).catch(() => undefined)))
     throw error
   } finally {
     client.release()

@@ -5,7 +5,7 @@ import type { AppConfig } from '../../shared/config.js'
 import { isLaborBatchAction, laborActionDenial, laborReasonRequired } from '../../shared/labor-actions.js'
 import { contractEntityUrl } from './contract-notifications.js'
 import { getSessionUser } from './feishu-auth.js'
-import { applyLaborAction } from './labor-actions.js'
+import { applyLaborAction, type LaborActionCommitMeta } from './labor-actions.js'
 import { laborBatchResult } from './labor-batch-result.js'
 import { increaseLaborFee } from './labor-increase.js'
 import { extraLaborRecipients, laborActionLabels, laborEntityUrl, laborFollowerUnionId, loadActiveBossUnionIds, notifyLaborResult, notifyLaborSuccess } from './labor-notifications.js'
@@ -55,7 +55,13 @@ export async function registerLaborWorkspaceActionRoutes(app: FastifyInstance, c
         })
         return { ok: true, status: result.status, laborType: result.laborType, contractStatus: result.contractStatus, laborId: result.laborId, productionQuoteId: result.productionQuoteId }
       }
-      const result = await applyLaborAction(pool, row, { ...session, userId: session.userId }, action, reason, { urgent, roles })
+      let commitMeta: LaborActionCommitMeta | undefined
+      const result = await applyLaborAction(pool, row, { ...session, userId: session.userId }, action, reason, {
+        urgent,
+        roles,
+        config,
+        onCommit: (meta) => { commitMeta = meta },
+      })
       const recordId = row.feishu_record_id || row.id
       if (action === 'urgent') {
         await enqueueLaborUrgentNotifications(pool, {
@@ -71,6 +77,8 @@ export async function registerLaborWorkspaceActionRoutes(app: FastifyInstance, c
           operatorName: session.name,
           action,
           entityId: row.id,
+          productionQuoteId: commitMeta?.productionQuoteId ?? row.production_quote_id,
+          feishuRecordId: commitMeta?.feishuRecordId ?? row.feishu_record_id,
           actionUrl: laborEntityUrl(config, recordId),
           extraUnionIds: await extraLaborRecipients(
             pool,
@@ -78,9 +86,14 @@ export async function registerLaborWorkspaceActionRoutes(app: FastifyInstance, c
             row.quoter_union_id,
             action === 'return' || action === 'return_to_follower' ? await laborFollowerUnionId(pool, row.fields) : null,
           ),
-          purchaserUnionId: row.purchaser_union_id,
-          supplierName: row.supplier_name,
+          purchaserUnionId: commitMeta?.purchaserUnionId ?? row.purchaser_union_id,
+          supplierName: commitMeta?.supplierName ?? row.supplier_name,
           contractActionUrl: contractEntityUrl(config, recordId),
+          beforeContractStatus: commitMeta?.beforeContractStatus ?? row.contract_status,
+          afterContractStatus: commitMeta?.afterContractStatus ?? result.contractStatus,
+          actedAt: commitMeta?.actedAt,
+          auditId: commitMeta?.auditId,
+          config,
           reason,
           label,
           urgent,
@@ -125,7 +138,18 @@ export async function registerLaborWorkspaceActionRoutes(app: FastifyInstance, c
     if (laborForbidden(roles)) return reply.code(403).send({ error: 'labor_workspace_forbidden' })
     if (!await hasPolicyAction(pool, session, 'labor', `labor.${action}`)) return reply.code(403).send({ error: 'labor_action_forbidden' })
     if (!session.userId) return reply.code(403).send({ error: 'labor_action_forbidden' })
-    const results: Array<ReturnType<typeof laborBatchResult> & { laborId?: string; quoterUnionId?: string | null; purchaserUnionId?: string | null; supplierName?: string | null; followerUnionId?: string | null }> = []
+    const results: Array<ReturnType<typeof laborBatchResult> & {
+      laborId?: string
+      productionQuoteId?: string
+      quoterUnionId?: string | null
+      purchaserUnionId?: string | null
+      supplierName?: string | null
+      followerUnionId?: string | null
+      beforeContractStatus?: string | null
+      afterContractStatus?: string | null
+      actedAt?: string
+      auditId?: string | null
+    }> = []
     const label = action === 'submit_review' && urgent
       ? '加急提交'
       : action in laborActionLabels ? laborActionLabels[action as keyof typeof laborActionLabels] : action
@@ -140,14 +164,25 @@ export async function registerLaborWorkspaceActionRoutes(app: FastifyInstance, c
           results.push(laborBatchResult(row, id, { ok: false, error: denial }))
           continue
         }
-        const result = await applyLaborAction(pool, row, { ...session, userId: session.userId }, action, reason, { urgent, roles })
+        let commitMeta: LaborActionCommitMeta | undefined
+        const result = await applyLaborAction(pool, row, { ...session, userId: session.userId }, action, reason, {
+          urgent,
+          roles,
+          config,
+          onCommit: (meta) => { commitMeta = meta },
+        })
         results.push({
           ...laborBatchResult(row, id, { ok: true, status: result.status }),
           laborId: row.id,
+          productionQuoteId: commitMeta?.productionQuoteId ?? row.production_quote_id,
           quoterUnionId: row.quoter_union_id,
-          purchaserUnionId: row.purchaser_union_id,
-          supplierName: row.supplier_name,
+          purchaserUnionId: commitMeta?.purchaserUnionId ?? row.purchaser_union_id,
+          supplierName: commitMeta?.supplierName ?? row.supplier_name,
           followerUnionId: action === 'return_to_follower' ? await laborFollowerUnionId(pool, row.fields) : null,
+          beforeContractStatus: commitMeta?.beforeContractStatus ?? row.contract_status,
+          afterContractStatus: commitMeta?.afterContractStatus ?? result.contractStatus,
+          actedAt: commitMeta?.actedAt,
+          auditId: commitMeta?.auditId,
         })
       } catch (error) {
         const code = error instanceof Error ? error.message : ''
@@ -198,11 +233,18 @@ export async function registerLaborWorkspaceActionRoutes(app: FastifyInstance, c
         operatorName: session.name,
         action,
         entityId: item.laborId,
+        productionQuoteId: item.productionQuoteId,
+        feishuRecordId: item.feishuRecordId,
         actionUrl: laborEntityUrl(config, recordId),
         extraUnionIds: extras,
         purchaserUnionId: item.purchaserUnionId,
         supplierName: item.supplierName,
         contractActionUrl: contractEntityUrl(config, recordId),
+        beforeContractStatus: item.beforeContractStatus,
+        afterContractStatus: item.afterContractStatus,
+        actedAt: item.actedAt,
+        auditId: item.auditId,
+        config,
         reason,
         label,
         urgent,

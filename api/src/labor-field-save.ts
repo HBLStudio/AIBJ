@@ -1,15 +1,48 @@
 import crypto from 'node:crypto'
 import type { Pool, PoolClient } from 'pg'
 import { contractStatusAfterFinalAmountChange, laborFieldsSaveAllowed } from '../../shared/labor-actions.js'
+import { normalizeSafeHttpUrl } from '../../shared/safe-url.js'
+import type { ContractFieldChangeSummary } from './contract-change-notifications.js'
 import { lockProductionLaborOrder, syncProductionLaborSupplier } from './production-labor-entry.js'
 import { moneyText, parseLaborConfirmationAmounts, splitLaborSaveFields } from './labor-money.js'
 import { insertLaborFeishuUpdate } from './labor-outbox.js'
 import { insertLaborSaveRecord } from './labor-save-records.js'
+import { enqueueIssuedContractsForQuoteIfEnabled } from './supplier-collaboration-outbox.js'
+import type { AppConfig } from '../../shared/config.js'
 import { getWorkspaceRoles, type LaborQueryRow, type WorkspaceRole } from './labor-workspace-access.js'
 import { hasPolicyAction } from './permission-policies.js'
 import { canAccessTestRecord, testRecordAccessibleSql } from './test-record-scope.js'
 
-type LockedLaborFields = { payload: Record<string, unknown>; labor_status: string | null; contract_status: string | null; quoter_union_id: string | null; legacy_labor_id: string | null; final_price: number | string | null; final_plate_fee: number | string | null; version: number | string }
+type LockedLaborFields = { payload: Record<string, unknown>; labor_status: string | null; contract_status: string | null; quoter_union_id: string | null; purchaser_union_id?: string | null; supplier_name?: string | null; feishu_record_id?: string | null; legacy_labor_id: string | null; final_price: number | string | null; final_plate_fee: number | string | null; version: number | string }
+
+export function normalizeLaborLinksField(value: string | number | null): string {
+  if (value === null) return ''
+  const raw = String(value).trim()
+  if (!raw) return ''
+  let items: string[]
+  if (raw.startsWith('[')) {
+    try {
+      const parsed = JSON.parse(raw) as unknown
+      if (!Array.isArray(parsed)) throw new Error('quote_links_invalid')
+      items = parsed.map((entry) => {
+        if (typeof entry !== 'string') throw new Error('quote_links_invalid')
+        return entry.trim()
+      }).filter(Boolean)
+    } catch {
+      throw new Error('quote_links_invalid')
+    }
+  } else {
+    items = raw.split(/[\n,，]+/).map((item) => item.trim()).filter(Boolean)
+  }
+  if (items.length > 20) throw new Error('quote_links_invalid')
+  const normalized = items.map((item) => {
+    const safe = normalizeSafeHttpUrl(item)
+    if (!safe) throw new Error('quote_links_invalid')
+    return safe
+  })
+  if (new Set(normalized).size !== normalized.length) throw new Error('quote_links_duplicate')
+  return normalized.length <= 1 ? (normalized[0] ?? '') : JSON.stringify(normalized)
+}
 
 // Contract callers supply a server-only authorization callback for this exact
 // linked record. It replaces labor authorization solely within this transaction.
@@ -18,13 +51,20 @@ export async function saveLaborFields(pool: Pool, input: {
   roles: Set<WorkspaceRole>
   row: LaborQueryRow
   fields: Record<string, string | number | null>
+  sourceAction?: 'labor.fields.save' | 'contract.fields.save'
+  contractId?: string | null
   authorizeLocked?: (client: PoolClient, current: LockedLaborFields | undefined) => Promise<void>
   afterSave?: (client: PoolClient) => Promise<void>
+  onCommit?: (change: ContractFieldChangeSummary) => void
+  config?: Partial<AppConfig>
 }) {
-  const { session, row, fields, authorizeLocked, afterSave } = input
+  const { session, row, fields, authorizeLocked, afterSave, onCommit, config } = input
   let { roles } = input
   const saveFieldNames = Object.keys(fields)
     const { feishuFields, localPayloadFields, localConfirmationFields } = splitLaborSaveFields(fields)
+    if (Object.prototype.hasOwnProperty.call(feishuFields, '链接')) {
+      feishuFields.链接 = normalizeLaborLinksField(feishuFields.链接)
+    }
     if (row.labor_type === '涨价工费') delete feishuFields.供应商
     const amounts = parseLaborConfirmationAmounts(localConfirmationFields)
     if (!amounts.ok) throw new Error(amounts.error)
@@ -34,8 +74,9 @@ export async function saveLaborFields(pool: Pool, input: {
     try {
       await client.query('BEGIN')
       await lockProductionLaborOrder(client, row.production_quote_id)
-      const current = await client.query<{ payload: Record<string, unknown>; labor_status: string | null; contract_status: string | null; quoter_union_id: string | null; legacy_labor_id: string | null; final_price: number | string | null; final_plate_fee: number | string | null; version: number | string }>(
+      const current = await client.query<LockedLaborFields>(
         `SELECT pq.payload, pq.labor_status, pq.contract_status, pq.effective_quoter_union_id AS quoter_union_id,
+                pq.purchaser_union_id, pq.supplier_name, pq.feishu_record_id,
                 l.legacy_labor_id,
                 l.final_price, l.final_plate_fee, l.version
            FROM production_quotes pq JOIN labor_fee_confirmations l ON l.production_quote_id = pq.id
@@ -106,8 +147,9 @@ export async function saveLaborFields(pool: Pool, input: {
         await client.query('UPDATE labor_fee_confirmations SET final_plate_fee = $2 WHERE id = $1', [row.id, amounts.finalPlateFee])
       }
       await client.query('UPDATE labor_fee_confirmations SET version = version + 1 WHERE id = $1', [row.id])
-      await syncProductionLaborSupplier(client, row.production_quote_id, feishuFields)
-      await client.query('INSERT INTO audit_logs (id, actor_id, action, entity_type, entity_id, before_value, after_value, source) VALUES ($1, $2, \'labor.fields.save\', \'labor_fee_confirmation\', $3, $4, $5, \'web\')', [crypto.randomUUID(), session.userId, row.id, { fields: currentFields, confirmation: confirmationBefore }, { fields: payloadUpdates, confirmation: confirmationAfter }])
+      const supplierSync = await syncProductionLaborSupplier(client, row.production_quote_id, feishuFields)
+      const auditId = crypto.randomUUID()
+      await client.query('INSERT INTO audit_logs (id, actor_id, action, entity_type, entity_id, before_value, after_value, source) VALUES ($1, $2, \'labor.fields.save\', \'labor_fee_confirmation\', $3, $4, $5, \'web\')', [auditId, session.userId, row.id, { fields: currentFields, confirmation: confirmationBefore }, { fields: payloadUpdates, confirmation: confirmationAfter }])
       await insertLaborSaveRecord(client, {
         laborId: row.id,
         actorId: session.userId,
@@ -116,7 +158,36 @@ export async function saveLaborFields(pool: Pool, input: {
         afterValue: { fields: { ...currentFields, ...savedPayloadUpdates }, confirmation: confirmationAfter },
       })
       if (afterSave) await afterSave(client)
+      else await enqueueIssuedContractsForQuoteIfEnabled(client, config, row.production_quote_id, '内容变化')
       await client.query('COMMIT')
+      const beforeSupplierName = lockedRow.supplier_name ?? row.supplier_name ?? null
+      const beforePurchaserUnionId = lockedRow.purchaser_union_id ?? row.purchaser_union_id ?? null
+      const hasReqUpdate = Object.prototype.hasOwnProperty.call(payloadUpdates, '生产要求')
+      const currentFieldMap = currentFields as Record<string, unknown>
+      onCommit?.({
+        laborId: row.id,
+        productionQuoteId: row.production_quote_id,
+        contractId: input.contractId ?? null,
+        feishuRecordId: lockedRow.feishu_record_id ?? row.feishu_record_id ?? null,
+        laborStatus: lockedRow.labor_status,
+        beforeContractStatus: lockedRow.contract_status,
+        afterContractStatus: contractWasChanged ? '已变更' : lockedRow.contract_status,
+        beforeSupplierName,
+        afterSupplierName: supplierSync?.supplierName ?? (typeof feishuFields.修改供应商 === 'string' ? feishuFields.修改供应商 : beforeSupplierName),
+        beforePurchaserUnionId,
+        afterPurchaserUnionId: supplierSync ? supplierSync.purchaserUnionId : beforePurchaserUnionId,
+        beforeFinalPrice: confirmationBefore.最终价格,
+        afterFinalPrice: confirmationAfter.最终价格,
+        beforeFinalPlateFee: confirmationBefore.最终版费,
+        afterFinalPlateFee: confirmationAfter.最终版费,
+        ...(hasReqUpdate ? {
+          beforeRequirements: currentFieldMap.生产要求 == null ? '' : String(currentFieldMap.生产要求),
+          afterRequirements: payloadUpdates.生产要求 == null ? '' : String(payloadUpdates.生产要求),
+        } : {}),
+        auditId,
+        actedAt: new Date().toISOString(),
+        sourceAction: input.sourceAction ?? 'labor.fields.save',
+      })
       return { ok: true }
     } catch (error) {
       await client.query('ROLLBACK').catch(() => undefined)

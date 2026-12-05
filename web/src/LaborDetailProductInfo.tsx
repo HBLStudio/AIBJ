@@ -26,7 +26,7 @@ function ReadValue({ value }: { value: string | null | undefined }) {
   return <div className="flex min-h-10 items-center rounded-md border border-[#dce5e6] bg-[#f8fafb] px-3 text-sm text-[#2a3c45]">{value?.trim() ? value : '—'}</div>
 }
 function EditValue({ value, onChange }: { value: string; onChange: (value: string) => void }) {
-  return <input value={value} onChange={(event) => onChange(event.target.value)} className="min-h-10 w-full rounded-md border border-[#dce5e6] bg-white px-3 text-sm text-[#2a3c45] outline-none focus:border-[#6fb9aa]" />
+  return <input value={value} onChange={(event) => onChange(event.target.value)} className="min-h-10 w-full rounded-control border border-border bg-surface px-3 text-sm text-ink outline-none transition-colors focus:border-brand focus:ring-2 focus:ring-brand-surface-hover" />
 }
 
 function QuoteDrivenSummary({ detail, canEdit, draft, onDraftChange }: { detail: LaborDetail; canEdit: boolean; draft?: Record<string, string>; onDraftChange?: (key: string, value: string) => void }) {
@@ -126,7 +126,7 @@ export function LaborDetailProductInfo({
           <Field label="下单数量">{canEdit ? <EditValue value={draft?.下单数量 ?? detail.quoteQuantity ?? detail.quantity ?? ''} onChange={(value) => onDraftChange?.('下单数量', value)} /> : <ReadValue value={detail.quoteQuantity ?? detail.quantity} />}</Field>
           <QuoteLinkField links={links} canEdit={editable} inputClass={inputClass} onChange={(next) => onDraftChange?.('链接', serializeQuoteLinks(next))} />
         </div>
-        <div className="grid grid-cols-4 gap-3" role="group" aria-label="相关人员">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4" role="group" aria-label="相关人员">
           <PersonField label="业务员" person={detail.salesperson} />
           <PersonField label="报价员" person={detail.quoter} />
           <PersonField label="跟单员" person={detail.follower} />

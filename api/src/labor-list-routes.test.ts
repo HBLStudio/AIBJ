@@ -13,7 +13,7 @@ async function requestLabor(query: string, listRows: unknown[] = []) {
       captured.push({ sql, params })
       if (sql.includes('FROM auth_sessions')) return { rows: [{ union_id: 'on-admin', name: '管理员', user_id: 'admin-id', acting_as_role: null }] }
       if (sql.includes('FROM role_assignments')) return { rows: [{ code: 'super_admin' }] }
-      if (sql.startsWith('SELECT l.id,')) return { rows: listRows }
+      if (sql.startsWith('WITH paged_labors AS (')) return { rows: listRows }
       if (sql.includes('WITH list_facets AS MATERIALIZED')) {
         const inCategory = sql.includes('SELECT status, bulk AS in_category')
         return { rows: [
@@ -44,7 +44,7 @@ test('labor list returns supplier note text and accepts its filter and sort', as
   }])
   assert.equal(response.statusCode, 200, response.body)
   assert.equal(response.json().records[0].supplierNotes, '报价保留字样\n工费保留字样')
-  const list = captured.find(({ sql }) => sql.startsWith('SELECT l.id,'))
+  const list = captured.find(({ sql }) => sql.startsWith('WITH paged_labors AS ('))
   assert.ok(list)
   assert.match(list.sql, /AS list_supplier_notes/)
   assert.match(list.sql, /ORDER BY COALESCE\(\(/)
@@ -67,7 +67,7 @@ test('labor list returns its own creation and update times and supports Beijing 
     assert.equal(records[0].updatedAt, '2026-11-07T08:12:34Z')
     assert.equal(records[1].createdAt, null)
     assert.equal(records[1].updatedAt, null)
-    const list = captured.find(({ sql }) => sql.startsWith('SELECT l.id,'))
+    const list = captured.find(({ sql }) => sql.startsWith('WITH paged_labors AS ('))
     assert.ok(list)
     const column = field === 'createdAt' ? 'created_at' : 'updated_at'
     assert.ok(list.sql.includes(`l.${column} AT TIME ZONE 'Asia/Shanghai'`))
@@ -161,6 +161,12 @@ test('labor and contract list rows select list_production_requirements', () => {
   const source = fs.readFileSync(new URL('./labor-list-routes.ts', import.meta.url), 'utf8')
   assert.match(source, /laborListRequirementsSql\} AS list_production_requirements/)
   assert.equal((source.match(/laborListRequirementsSql\} AS list_production_requirements/g) ?? []).length, 2)
+})
+
+test('labor and contract list rows return the saved order type for display', () => {
+  const source = fs.readFileSync(new URL('./labor-list-routes.ts', import.meta.url), 'utf8')
+  assert.match(source, /laborOrderTypeSql\} AS list_order_type/)
+  assert.equal((source.match(/laborOrderTypeSql\} AS list_order_type/g) ?? []).length, 2)
 })
 
 test('labor and contract lists reject invalid filters and sort fields with dedicated error codes', () => {

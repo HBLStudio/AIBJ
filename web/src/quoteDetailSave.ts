@@ -2,14 +2,14 @@ import type { Dispatch, SetStateAction } from 'react'
 import type { KGoldPlainChainSnapshot } from '../../shared/k-gold-plain-chain'
 import { parseQuoteCastingWeight } from '../../shared/quote-casting-weight'
 import type { ProductDraft } from './QuoteProductInfo'
-import { requestJson, requestJsonWithIdempotency } from './apiClient'
+import { ApiError, requestJson, requestJsonWithIdempotency } from './apiClient'
 import { combinedSaveError, readableApiError } from './errorMessages'
 import { castingWeightFieldValue, parseRecognition, qualityRequirementValue } from './quote-detail-format'
 import { quoteProductSaveReloadsPricing } from './quoteAutoSave'
 import type { QuoteRow, QuoteSyncPreview } from './quoteTypes'
 import { withWorkspaceRecordScope } from './workspaceRecordScope'
 
-export type QuoteDetailSaveState = { canSave: boolean; saving: boolean; save: () => Promise<boolean>; changeSeq?: number; dirtyLabels?: string[] }
+export type QuoteDetailSaveState = { canSave: boolean; saving: boolean; save: () => Promise<boolean>; changeSeq?: number; dirtyLabels?: string[]; validate?: () => string | null; loadError?: string | null }
 type Setter<T> = Dispatch<SetStateAction<T>>
 type SaveContext = {
   scope?: string
@@ -53,6 +53,10 @@ export async function saveQuoteDetailChanges({ scope, globalSaving, globalCanSav
       lastError ??= reason instanceof Error ? reason : new Error(fallback)
     }
     try {
+      if (!syncDraftId && detailSave?.canSave && detailSave.validate) {
+        const validationError = detailSave.validate()
+        if (validationError) throw new ApiError(validationError, 400, validationError, null)
+      }
       // Pricing and sync validate persisted weight, so first commit an explicit
       // correction. Do not reload pricing here: its pending gold price must survive.
       const correctedWeight = pendingProductFields.castingWeight

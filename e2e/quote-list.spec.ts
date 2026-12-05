@@ -620,6 +620,43 @@ test('browses every product image from the quote list thumbnail', async ({ page 
   await expect(viewer.getByRole('img', { name: '侧面.png' })).toBeVisible()
 })
 
+test('shows CAD drawings in a separate configurable column with an existing layout', async ({ page }) => {
+  const pixel = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw=='
+  const quote = quotePayload.quotes[0]
+  await page.addInitScript(() => {
+    const key = 'aibj.quote-table-columns.v4'
+    if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify({ order: ['status', 'image', 'sku'], hiddenIds: ['customer'] }))
+  })
+  await mockAuthenticatedList(page, async (route) => route.fulfill({ json: {
+    ...quotePayload, total: 2,
+    quotes: [{ ...quote, cadImages: [
+      { url: `${pixel}#cad-front`, name: '正面CAD图.png' },
+      { url: `${pixel}#cad-side`, name: '侧面CAD图.png' },
+    ] }, { ...quote, feishuRecordId: 'e2e-quote-002', localId: 'e2e-local-002', sku: 'GZR-E2E-2', image: pixel }],
+  } }))
+  await page.goto('/quotes')
+  const header = page.getByRole('columnheader', { name: 'CAD图', exact: true })
+  await expect(header).toBeVisible()
+  const headers = await page.locator('thead th').allTextContents()
+  expect(headers.indexOf('CAD图')).toBe(headers.indexOf('材质·款式') + 1)
+  await expect(page.getByRole('columnheader', { name: '客户名称', exact: true })).toHaveCount(0)
+  await expect(page.getByLabel('无CAD图')).toHaveText('—')
+  await expect(page.getByRole('button', { name: /放大查看.*产品图/ })).toHaveCount(1)
+  await page.getByRole('button', { name: '查看CAD图（2张）' }).click()
+  const viewer = page.getByRole('dialog', { name: '图片预览' })
+  await expect(viewer.getByRole('img', { name: '正面CAD图.png' })).toHaveAttribute('src', `${pixel}#cad-front`)
+  await viewer.getByRole('button', { name: '下一张图片' }).click()
+  await expect(viewer.getByRole('img', { name: '侧面CAD图.png' })).toHaveAttribute('src', `${pixel}#cad-side`)
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: '字段配置' }).click()
+  await page.getByRole('button', { name: '隐藏CAD图' }).click()
+  await page.reload()
+  await expect(header).toHaveCount(0)
+  await page.getByRole('button', { name: '字段配置' }).click()
+  await page.getByRole('button', { name: '显示CAD图' }).click()
+  await expect(header).toBeVisible()
+})
+
 test('zooms the image preview with the mouse wheel without scrolling the page', async ({ page }) => {
   const pixel = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw=='
   const quotes = Array.from({ length: 10 }, (_, index) => ({
@@ -767,7 +804,7 @@ test('shows full quote list headers and rounds purchase cost to two decimals', a
   await expect(page.getByText('¥16.00')).toBeVisible()
   await expect(page.getByText('¥0.00').first()).toBeVisible()
 
-  for (const name of ['流程进度', '创建时间', '业务提交时间', '审核通过时间', '采购成本', '材质·款式', 'SKU', '旧报价ID', '状态', '业务员', '报价员', '总重', '版费/画图费']) {
+  for (const name of ['创建时间', '业务提交时间', '审核通过时间', '采购成本', '材质·款式', 'SKU', '旧报价ID', '状态', '业务员', '报价员', '总重', '版费/画图费']) {
     const header = page.getByRole('columnheader', { name })
     await header.scrollIntoViewIfNeeded()
     await expect(header.getByText(name, { exact: true })).toBeVisible()
@@ -780,139 +817,53 @@ test('shows full quote list headers and rounds purchase cost to two decimals', a
   await expect(page.getByText('2026-09-02 12:00:00')).toBeVisible()
 })
 
-test('shows a quote workflow progress column without replacing datetime columns', async ({ page }) => {
+test('removes workflow progress from old quote layouts without removing status or times', async ({ page }) => {
+  const key = 'aibj.quote-table-columns.v4'
+  await page.addInitScript((storageKey) => {
+    if (!localStorage.getItem(storageKey)) localStorage.setItem(storageKey, JSON.stringify({
+      order: ['status', 'image', 'materialStyle', 'progress', 'submittedAt', 'reviewSubmittedAt', 'approvedAt'],
+      hiddenIds: ['customer'],
+    }))
+  }, key)
   await mockAuthenticatedList(page, async (route) => route.fulfill({
-    status: 200,
-    contentType: 'application/json',
-    body: JSON.stringify({
+    json: {
       ...quotePayload,
-      quotes: [
-        { ...quotePayload.quotes[0], status: '业务确认' },
-        {
-          ...quotePayload.quotes[0],
-          feishuRecordId: 'e2e-quote-002',
-          localId: 'e2e-local-002',
-          item: 'E2E 审核中',
-          status: '报价审核',
-          reviewSubmittedAt: '2026-09-02T04:00:00.000Z',
-          submittedByName: '测试业务员',
-          submittedByUnionId: 'e2e-sales-union',
-        },
-        {
-          ...quotePayload.quotes[0],
-          feishuRecordId: 'e2e-quote-003',
-          localId: 'e2e-local-003',
-          item: 'E2E 已通过',
-          status: '审核通过',
-          reviewSubmittedAt: '2026-09-02T04:00:00.000Z',
-          approvedAt: '2026-09-03T02:20:22.000Z',
-          submittedByName: '测试业务员',
-          submittedByUnionId: 'e2e-sales-union',
-          approvedByName: '测试报价员',
-          approvedByUnionId: 'e2e-quoter-union',
-        },
-        {
-          ...quotePayload.quotes[0],
-          feishuRecordId: 'e2e-quote-004',
-          localId: 'e2e-local-004',
-          item: 'E2E 已退回',
-          status: '退回业务',
-          reviewSubmittedAt: '2026-09-02T04:00:00.000Z',
-          returnedAt: '2026-09-04T03:00:00.000Z',
-          submittedByName: '测试业务员',
-          submittedByUnionId: 'e2e-sales-union',
-          returnedByName: '测试报价员',
-          returnedByUnionId: 'e2e-quoter-union',
-        },
-        {
-          ...quotePayload.quotes[0],
-          feishuRecordId: 'e2e-quote-005',
-          localId: 'e2e-local-005',
-          item: 'E2E 通过无审计',
-          status: '审核通过',
-        },
-      ],
-      total: 5,
-      summary: { all: 5, businessConfirmation: 1, quoteReview: 1, approved: 2, returned: 1 },
-    }),
-  }))
-  await page.route('**/api/users/*/avatar', async (route) => route.fulfill({
-    status: 200,
-    contentType: 'image/png',
-    body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64'),
+      quotes: [{
+        ...quotePayload.quotes[0],
+        status: '审核通过',
+        reviewSubmittedAt: '2026-09-02T04:00:00.000Z',
+        approvedAt: '2026-09-03T02:20:22.000Z',
+      }],
+      summary: { ...quotePayload.summary, businessConfirmation: 0, approved: 1 },
+    },
   }))
 
   await page.goto('/quotes')
-
-  const progressHeader = page.getByRole('columnheader', { name: '流程进度' })
-  await progressHeader.scrollIntoViewIfNeeded()
-  await expect(progressHeader.getByText('流程进度', { exact: true })).toBeVisible()
-  await expect(progressHeader.getByRole('button', { name: '筛选流程进度' })).toHaveCount(0)
-
-  for (const name of ['创建时间', '业务提交时间', '审核通过时间']) {
-    const header = page.getByRole('columnheader', { name })
-    await header.scrollIntoViewIfNeeded()
-    await expect(header.getByText(name, { exact: true })).toBeVisible()
+  const table = page.getByRole('table')
+  for (const name of ['状态', '创建时间', '业务提交时间', '审核通过时间']) {
+    await expect(table.getByRole('columnheader', { name, exact: true })).toBeVisible()
   }
+  const approvedStatus = table.getByRole('cell', { name: /^审核通过/ })
+  await expect(approvedStatus).toBeVisible()
+  for (const value of ['2026-09-01 17:00:00', '2026-09-02 12:00:00', '2026-09-03 10:20:22']) {
+    await expect(table.locator('tbody').getByText(value, { exact: true })).toBeVisible()
+  }
+  await expect(table.getByRole('columnheader', { name: '客户名称', exact: true })).toHaveCount(0)
+  const removedHeader = table.getByRole('columnheader', { name: '流程进度', exact: true })
+  await expect(removedHeader).toHaveCount(0)
+  await expect.poll(() => page.evaluate((storageKey) => JSON.parse(localStorage.getItem(storageKey) ?? '{}').order, key)).not.toContain('progress')
 
-  const confirmation = page.locator('[data-quote-workflow-progress="业务确认"]')
-  const review = page.locator('[data-quote-workflow-progress="报价审核"]')
-  const approved = page.locator('[data-quote-workflow-progress="审核通过"]').nth(0)
-  const returned = page.locator('[data-quote-workflow-progress="退回业务"]')
-  await expect(confirmation).toBeVisible()
-  await expect(review).toBeVisible()
-  await expect(approved).toBeVisible()
-  await expect(returned).toBeVisible()
-  await expect(confirmation.locator('[data-quote-workflow-step="created"]')).toHaveAttribute('data-quote-workflow-step-time', '09-01 17:00')
-  await expect(confirmation.locator('[data-quote-workflow-step="created"]')).toHaveAttribute('data-quote-workflow-step-actor', '测试业务员')
-  await expect(confirmation.locator('[data-quote-workflow-step="created"]')).toHaveAttribute('data-quote-workflow-avatar', 'true')
-  await expect(confirmation.locator('[data-quote-workflow-step="created"]').getByRole('img', { name: '测试业务员头像' })).toBeVisible()
-  await expect(confirmation.locator('[data-quote-workflow-step="created"]')).toContainText('测试业务员')
-  await expect(confirmation.locator('[data-quote-workflow-step="created"]')).toContainText('创建 09-01 17:00')
-  await expect(confirmation.locator('[data-quote-workflow-step="submitted"]')).toHaveAttribute('data-quote-workflow-step-time', '')
-  await expect(confirmation.locator('[data-quote-workflow-step="submitted"]')).toHaveAttribute('data-quote-workflow-avatar', 'false')
-  await expect(confirmation.locator('[data-quote-workflow-step="submitted"]')).toContainText('提交')
-  await expect(confirmation.locator('[data-quote-workflow-step="submitted"]')).not.toContainText('—')
-  await expect(confirmation.locator('[data-quote-workflow-step="approved"]')).toHaveAttribute('data-quote-workflow-step-time', '')
-  await expect(confirmation.locator('[data-quote-workflow-step="approved"]')).toContainText('通过')
-  await expect(confirmation.locator('[data-quote-workflow-step="approved"]')).not.toContainText('—')
-  await expect(review.locator('[data-quote-workflow-step="submitted"]')).toHaveAttribute('data-quote-workflow-step-time', '09-02 12:00')
-  await expect(review.locator('[data-quote-workflow-step="submitted"]')).toHaveAttribute('data-quote-workflow-step-actor', '测试业务员')
-  await expect(review.locator('[data-quote-workflow-step="submitted"]')).toHaveAttribute('data-quote-workflow-avatar', 'true')
-  await expect(review.locator('[data-quote-workflow-step="submitted"]').getByRole('img', { name: '测试业务员头像' })).toBeVisible()
-  await expect(review.locator('[data-quote-workflow-step="submitted"]')).toContainText('测试业务员')
-  await expect(review.locator('[data-quote-workflow-step="submitted"]')).toContainText('提交')
-  await expect(review.locator('[data-quote-workflow-step="submitted"]')).toContainText('提交 09-02 12:00')
-  await expect(approved.locator('[data-quote-workflow-step="submitted"]')).toHaveAttribute('data-quote-workflow-step-time', '09-02 12:00')
-  await expect(approved.locator('[data-quote-workflow-step="submitted"]')).toContainText('提交 09-02 12:00')
-  await expect(approved.locator('[data-quote-workflow-step="approved"]')).toHaveAttribute('data-quote-workflow-step-time', '09-03 10:20')
-  await expect(approved.locator('[data-quote-workflow-step="approved"]')).toHaveAttribute('data-quote-workflow-step-actor', '测试报价员')
-  await expect(approved.locator('[data-quote-workflow-step="approved"]')).toHaveAttribute('data-quote-workflow-avatar', 'true')
-  await expect(approved.locator('[data-quote-workflow-step="approved"]').getByRole('img', { name: '测试报价员头像' })).toBeVisible()
-  await expect(approved.locator('[data-quote-workflow-step="approved"]')).toContainText('测试报价员')
-  await expect(approved.locator('[data-quote-workflow-step="approved"]')).toContainText('通过 09-03 10:20')
-  await expect(returned.locator('[data-quote-workflow-step="returned"]')).toHaveAttribute('data-quote-workflow-step-state', 'returned')
-  await expect(returned.locator('[data-quote-workflow-step="returned"]')).toHaveAttribute('data-quote-workflow-step-time', '09-04 11:00')
-  await expect(returned.locator('[data-quote-workflow-step="returned"]')).toHaveAttribute('data-quote-workflow-step-actor', '测试报价员')
-  await expect(returned.locator('[data-quote-workflow-step="returned"]')).toHaveAttribute('data-quote-workflow-avatar', 'true')
-  await expect(returned.locator('[data-quote-workflow-step="returned"] .text-warning').first()).toBeVisible()
-  await expect(returned.locator('[data-quote-workflow-step="returned"]').getByRole('img', { name: '测试报价员头像' })).toBeVisible()
-  await expect(returned.locator('[data-quote-workflow-step="returned"]')).toContainText('测试报价员')
-  await expect(returned.locator('[data-quote-workflow-step="returned"]')).toContainText('退回 09-04 11:00')
-  const approvedFallback = page.locator('[data-quote-workflow-progress="审核通过"]').nth(1)
-  await expect(approvedFallback.locator('[data-quote-workflow-step="submitted"]')).toHaveAttribute('data-quote-workflow-avatar', 'true')
-  await expect(approvedFallback.locator('[data-quote-workflow-step="submitted"]')).toContainText('测试业务员')
-  await expect(approvedFallback.locator('[data-quote-workflow-step="submitted"]')).toContainText('提交')
-  await expect(approvedFallback.locator('[data-quote-workflow-step="approved"]')).toHaveAttribute('data-quote-workflow-avatar', 'true')
-  await expect(approvedFallback.locator('[data-quote-workflow-step="approved"]').getByRole('img', { name: '测试报价员头像' })).toBeVisible()
-  await expect(approvedFallback.locator('[data-quote-workflow-step="approved"]')).toContainText('测试报价员')
-  await expect(approvedFallback.locator('[data-quote-workflow-step="approved"]')).toContainText('通过')
-  await expect(page.getByText('2026-09-01 17:00:00').first()).toBeVisible()
-  await expect(page.getByText('2026-09-02 12:00:00').first()).toBeVisible()
-  await expect(page.getByText('2026-09-03 10:20:22')).toBeVisible()
+  await page.reload()
+  await expect(approvedStatus).toBeVisible()
+  await expect(removedHeader).toHaveCount(0)
+  await expect(table.getByRole('columnheader', { name: '客户名称', exact: true })).toHaveCount(0)
+  await page.getByRole('button', { name: '字段配置' }).click()
+  const settings = page.getByRole('dialog', { name: '报价字段配置' })
+  await expect(settings.getByText('业务提交时间', { exact: true })).toBeVisible()
+  await expect(settings.getByText('流程进度', { exact: true })).toHaveCount(0)
 })
 
-test('filters and sorts fused progress fields from the workflow column', async ({ page }) => {
+test('filters and sorts quote workflow fields independently', async ({ page }) => {
   const quoteRequests: string[] = []
   await mockAuthenticatedList(page, async (route) => {
     quoteRequests.push(route.request().url())
@@ -931,42 +882,37 @@ test('filters and sorts fused progress fields from the workflow column', async (
   })
 
   await page.goto('/quotes')
-  await expect(page.getByRole('columnheader', { name: '流程进度' })).toBeVisible()
   await expect(page.locator('tbody').getByText('测试客户', { exact: true })).toBeVisible()
 
-  const opened = await openWorkspaceFilterSortPanel(page)
+  await page.getByRole('button', { name: '筛选', exact: true }).click()
+  const opened = page.getByRole('dialog', { name: '设置筛选条件', exact: true })
   await opened.getByRole('button', { name: '添加条件', exact: true }).click()
-  const row = opened.locator('[data-workspace-filter-row]').first()
-  const options = await row.locator('option').allTextContents()
-  for (const label of ['业务员', '报价员', '流程状态', '创建时间', '业务提交时间', '审核通过时间']) expect(options).toContain(label)
-  await row.getByRole('combobox').selectOption({ label: '流程状态' })
-  for (const status of ['业务确认', '报价审核', '审核通过', '退回业务']) {
-    await expect(row.getByRole('checkbox', { name: status, exact: true })).toBeVisible()
+  await opened.getByRole('button', { name: '第1条筛选字段', exact: true }).click()
+  const filterFields = page.getByRole('listbox', { name: '第1条筛选字段', exact: true })
+  for (const label of ['业务员', '报价员', '流程状态', '创建时间', '业务提交时间', '审核通过时间']) {
+    await expect(filterFields.getByRole('option', { name: label, exact: true })).toBeVisible()
   }
-  await row.getByRole('combobox').selectOption({ label: '业务员' })
-  const salesperson = row.getByRole('checkbox', { name: '测试业务员', exact: true })
-  await expect(salesperson).toBeVisible()
-  await salesperson.evaluate((el: HTMLInputElement) => { if (!el.checked) el.click() })
-  await expect(salesperson).toBeChecked()
-  await row.getByRole('button', { name: '应用' }).click()
-  await opened.getByRole('button', { name: '应用', exact: true }).last().click()
-
-  await expect.poll(() => quoteRequests.length).toBeGreaterThan(1)
-  const filters = JSON.parse(new URL(quoteRequests.at(-1)!).searchParams.get('columnFilters') ?? '[]')
-  expect(filters).toEqual([expect.objectContaining({ field: 'salesperson', values: ['测试业务员'] })])
-  await expectWorkspaceCondition(page, '业务员：测试业务员')
-
-  const sortPanel = await openWorkspaceFilterSortPanel(page)
-  await sortPanel.getByLabel('排序字段').selectOption({ label: '创建时间' })
-  await sortPanel.getByRole('button', { name: '降序' }).click()
-  await sortPanel.getByRole('button', { name: '应用', exact: true }).last().click()
-
+  await expect(filterFields.getByRole('option', { name: '流程进度', exact: true })).toHaveCount(0)
+  await filterFields.getByRole('option', { name: '业务员', exact: true }).click()
+  await opened.getByRole('button', { name: '候选值', exact: true }).click()
+  await page.getByRole('listbox', { name: '候选值', exact: true }).getByRole('option').getByText('测试业务员', { exact: true }).click()
   await expect.poll(() => {
     const url = quoteRequests.at(-1)
-    return url ? new URL(url).searchParams.get('sortField') : null
-  }).toBe('submittedAt')
-  expect(new URL(quoteRequests.at(-1)!).searchParams.get('sortDirection')).toBe('desc')
-  await expectWorkspaceCondition(page, '创建时间')
+    return url ? JSON.parse(new URL(url).searchParams.get('columnFilters') ?? '[]') : []
+  }).toEqual([expect.objectContaining({ field: 'salesperson', values: ['测试业务员'] })])
+
+  await page.getByRole('button', { name: '排序', exact: true }).click()
+  const sortPanel = page.getByRole('dialog', { name: '设置排序条件', exact: true })
+  await sortPanel.getByRole('button', { name: '添加排序', exact: true }).click()
+  await sortPanel.getByRole('button', { name: '第1级排序字段', exact: true }).click()
+  const sortFields = page.getByRole('listbox', { name: '第1级排序字段', exact: true })
+  await expect(sortFields.getByRole('option', { name: '流程进度', exact: true })).toHaveCount(0)
+  await sortFields.getByRole('option', { name: '创建时间', exact: true }).click()
+  await sortPanel.getByRole('button', { name: '降序', exact: true }).click()
+  await expect.poll(() => {
+    const url = quoteRequests.at(-1)
+    return url ? JSON.parse(new URL(url).searchParams.get('sortRules') ?? '[]') : []
+  }).toEqual([{ field: 'submittedAt', direction: 'desc' }])
 })
 
 test('quoter list leaves the default shared order to the server', async ({ page }) => {
@@ -1168,8 +1114,8 @@ test('gray-enabled quote production order uses the production grid fields and re
   await expect(form.getByLabel('材质')).toHaveValue('S925')
   await expect(form.getByLabel('业务 SKU')).toHaveValue('GZR-E2E-1')
   await form.getByRole('button', { name: '创建生产单', exact: true }).click()
-  await expect(form.getByRole('alert')).toContainText('请选择是否需要确认 CAD')
-  await form.getByRole('radiogroup', { name: '需要确认 CAD', exact: true }).getByRole('radio', { name: '需要', exact: true }).click()
+  await expect(form.getByRole('alert')).toContainText('请选择是否需要确认CAD图')
+  await form.getByRole('radiogroup', { name: '需要确认CAD图', exact: true }).getByRole('radio', { name: '需要', exact: true }).click()
   await form.getByRole('button', { name: '创建生产单', exact: true }).click()
   await expect(form.getByRole('alert')).toContainText('请选择订单类型')
   await expect(form.getByRole('alert')).toContainText('请选择紧急程度')
@@ -1205,7 +1151,7 @@ test('removes selected original quote images from the production order', async (
   await form.getByRole('button', { name: '删除one.png' }).click()
   await expect(form.getByRole('button', { name: '恢复one.png' })).toBeVisible()
   await form.getByRole('radiogroup', { name: '订单类型', exact: true }).getByRole('radio', { name: '样品', exact: true }).click()
-  await form.getByRole('radiogroup', { name: '需要确认 CAD', exact: true }).getByRole('radio', { name: '需要', exact: true }).click()
+  await form.getByRole('radiogroup', { name: '需要确认CAD图', exact: true }).getByRole('radio', { name: '需要', exact: true }).click()
   await form.getByRole('button', { name: '创建生产单' }).click()
   await expect.poll(() => submittedPayload).not.toBeNull()
   expect(submittedPayload?.productImageKeepIds).toEqual(['asset:quote-image-2'])
@@ -1310,7 +1256,7 @@ test('sample hides mold confirmation while bulk requires an explicit choice', as
   await expect(sample).toHaveAttribute('aria-checked', 'true')
   await expect(bulk).toHaveAttribute('aria-checked', 'false')
   await expect(form.getByRole('radiogroup', { name: '需要确认版种', exact: true })).toHaveCount(0)
-  const cadChoice = form.getByRole('radiogroup', { name: '需要确认 CAD', exact: true })
+  const cadChoice = form.getByRole('radiogroup', { name: '需要确认CAD图', exact: true })
   const needsCad = cadChoice.getByRole('radio', { name: '需要', exact: true })
   const doesNotNeedCad = cadChoice.getByRole('radio', { name: '不需要', exact: true })
   await expect(needsCad).toHaveAttribute('aria-checked', 'false')
@@ -1324,7 +1270,7 @@ test('sample hides mold confirmation while bulk requires an explicit choice', as
   await expect(needsMold).toHaveAttribute('aria-checked', 'false')
   await expect(doesNotNeedMold).toHaveAttribute('aria-checked', 'false')
   await form.getByRole('button', { name: '创建生产单', exact: true }).click()
-  await expect(form.getByRole('alert')).toContainText('请选择是否需要确认 CAD')
+  await expect(form.getByRole('alert')).toContainText('请选择是否需要确认CAD图')
   await needsCad.click()
   await expect(needsCad).toHaveAttribute('aria-checked', 'true')
   await form.getByRole('button', { name: '创建生产单', exact: true }).click()
@@ -1353,7 +1299,7 @@ test('sample hides mold confirmation while bulk requires an explicit choice', as
   await expect(doesNotNeedMold).toHaveAttribute('aria-checked', 'true')
   await sample.click()
   await expect(form.getByRole('radiogroup', { name: '需要确认版种', exact: true })).toHaveCount(0)
-  await expect(form.getByRole('radiogroup', { name: '需要确认 CAD', exact: true })).toBeVisible()
+  await expect(form.getByRole('radiogroup', { name: '需要确认CAD图', exact: true })).toBeVisible()
 })
 
 test('filters purchase cost with numeric compare instead of text contains', async ({ page }) => {

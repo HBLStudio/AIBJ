@@ -1,4 +1,5 @@
 import { expect, test, type Request } from '@playwright/test'
+import ExcelJS from 'exceljs'
 import { makePng } from '../shared/test-image-bytes'
 import { selectFieldValue } from './fieldSelect'
 
@@ -13,7 +14,7 @@ for (const grid of [false, true]) {
     let recognized = false
     await page.route('**/api/**', async (route) => {
       const path = new URL(route.request().url()).pathname
-      if (path === '/api/auth/me') return route.fulfill({ json: { user: { unionId: 'cad-sales', name: 'CAD测试', roles: [{ code: 'sales', name: '业务员' }] } } })
+      if (path === '/api/auth/me') return route.fulfill({ json: { user: { unionId: 'cad-sales', name: 'CAD测试', roles: [{ code: 'sales', name: '业务员' }, { code: 'design_dev', name: '设计开发' }] } } })
       if (path === '/api/quotes/events') return route.fulfill({ contentType: 'text/event-stream', body: '' })
       if (path === '/api/quotes/pre-recognition') {
         const form = await readForm(route.request())
@@ -71,6 +72,49 @@ for (const grid of [false, true]) {
   })
 }
 
+for (const grid of [false, true]) {
+  test(`${grid ? 'grid' : 'card'} hides quote CAD upload for ordinary sales`, async ({ page }) => {
+    await page.route('**/api/**', async (route) => {
+      if (new URL(route.request().url()).pathname === '/api/auth/me') return route.fulfill({ json: { user: { unionId: 'sales', name: '普通业务员', roles: [{ code: 'sales', name: '业务员' }] } } })
+      return route.fulfill({ json: { quotes: [], total: 0, summary: { all: 0 }, notifications: [], unreadCount: 0, records: [] } })
+    })
+    if (grid) await page.addInitScript(() => localStorage.setItem('aibj.operation-settings.v1', JSON.stringify({ useGridCreateForms: true })))
+    await page.goto('/quotes')
+    await page.getByRole('button', { name: '新建报价', exact: true }).click()
+    const dialog = page.getByRole('dialog', { name: '新建报价', exact: true })
+    if (grid) {
+      await expect(dialog.getByRole('columnheader', { name: 'CAD图（选填）' })).toHaveCount(0)
+      await dialog.getByRole('textbox', { name: '第1行 SKU', exact: true }).evaluate((element) => {
+        const data = new DataTransfer()
+        data.setData('text/html', '<table><tr><td>CAD图</td><td>客户名称</td></tr><tr><td><img src="data:image/png;base64,iVBORw0KGgo="></td><td>客户甲</td></tr></table>')
+        element.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: data }))
+      })
+      await expect(dialog.getByRole('alert')).toHaveText('报价阶段仅设计开发可上传CAD图。')
+      await expect(dialog.getByRole('textbox', { name: '第1行 客户名称' })).toHaveValue('')
+      await expect(dialog.locator('[data-image-row="0"] img')).toHaveCount(0)
+      await dialog.getByRole('button', { name: '第1行添加产品图片', exact: true }).click()
+      await dialog.locator('input[type=file]').setInputFiles(image('product.png'))
+    } else {
+      await dialog.locator('input[type=file]').first().setInputFiles(image('product.png'))
+      await expect(dialog.locator('[data-quote-cad-field]')).toHaveCount(0)
+    }
+    await expect(dialog.getByRole('img', { name: 'product.png', exact: true })).toBeVisible()
+    if (!grid) {
+      const workbook = new ExcelJS.Workbook()
+      const sheet = workbook.addWorksheet('报价')
+      sheet.addRow(['补充描述', '材质', '款式', '客户名称', '图片', 'CAD图'])
+      sheet.addRow(['按图制作', 'S925', '戒指', '客户甲'])
+      const imageId = workbook.addImage({ base64: makePng(64, 64).toString('base64'), extension: 'png' })
+      sheet.addImage(imageId, { tl: { col: 4, row: 1 }, ext: { width: 64, height: 64 } })
+      sheet.addImage(imageId, { tl: { col: 5, row: 1 }, ext: { width: 64, height: 64 } })
+      await dialog.getByRole('tab', { name: 'Excel 导入', exact: true }).click()
+      await dialog.getByLabel('选择 Excel 文件').setInputFiles({ name: '含CAD图.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: Buffer.from(await workbook.xlsx.writeBuffer()) })
+      await expect(dialog.getByRole('alert')).toHaveText('报价阶段仅设计开发可上传CAD图。')
+      await expect(dialog.locator('[data-product-id]')).toHaveCount(1)
+    }
+  })
+}
+
 for (const keepCad of [true, false]) {
   test(`production inherits CAD with remove/restore and optional empty CAD, keep=${keepCad}`, async ({ page }, testInfo) => {
     const sourceUrl = `data:image/png;base64,${makePng(64, 64).toString('base64')}`
@@ -104,7 +148,8 @@ for (const keepCad of [true, false]) {
       await expect(dialog.getByText('extra-cad.png', { exact: true })).toBeVisible()
     }
     await dialog.getByRole('radiogroup', { name: '订单类型', exact: true }).getByRole('radio', { name: '样品', exact: true }).click()
-    await dialog.getByRole('radiogroup', { name: '需要确认 CAD', exact: true }).getByRole('radio', { name: '不需要', exact: true }).click()
+    await dialog.getByRole('radiogroup', { name: '需要确认CAD图', exact: true }).getByRole('radio', { name: '不需要', exact: true }).click()
+    await dialog.getByRole('radiogroup', { name: '是否需要提供产品影像', exact: true }).getByRole('radio', { name: '不需要', exact: true }).click()
     await dialog.getByLabel('选择CAD图', { exact: true }).scrollIntoViewIfNeeded()
     await dialog.screenshot({ path: testInfo.outputPath('production-cad.png') })
     await dialog.getByRole('button', { name: '创建生产单', exact: true }).click()

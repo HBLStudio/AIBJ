@@ -319,7 +319,7 @@ export function WorkspaceFilterConditionRow({
     onFilter({
       values: nextValues,
       ...(selectedFilter?.secondaryValues?.length ? { secondaryValues: selectedFilter.secondaryValues } : {}),
-      ...(nextValues.length ? { operator: next as Exclude<WorkspaceFilterOperator, 'empty' | 'not_empty'> } : {}),
+      ...(nextValues.length || selectedFilter?.secondaryValues?.length ? { operator: next as Exclude<WorkspaceFilterOperator, 'empty' | 'not_empty'> } : {}),
     })
   }
   const valueEditor = renderFilterEditor?.({

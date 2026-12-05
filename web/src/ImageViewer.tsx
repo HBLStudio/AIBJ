@@ -1,6 +1,6 @@
-import { PointerEvent, useCallback, useEffect, useRef, useState } from 'react'
+import { MouseEvent, PointerEvent, useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { ChevronLeft, ChevronRight, RotateCcw, X, ZoomIn, ZoomOut } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Download, RotateCcw, X, ZoomIn, ZoomOut } from 'lucide-react'
 
 export type ImageViewerItem = {
   url: string
@@ -24,6 +24,7 @@ export function ImageViewer({ images, index, onClose, onIndexChange, zIndex }: I
   const [zoom, setZoom] = useState(1)
   const [zoomInput, setZoomInput] = useState('100')
   const [offset, setOffset] = useState({ x: 0, y: 0 })
+  const [dragging, setDragging] = useState(false)
   const viewportRef = useRef<HTMLDivElement>(null)
   const dialogRef = useRef<HTMLDivElement>(null)
   const closeButtonRef = useRef<HTMLButtonElement>(null)
@@ -31,13 +32,17 @@ export function ImageViewer({ images, index, onClose, onIndexChange, zIndex }: I
   const offsetRef = useRef({ x: 0, y: 0 })
   const dragRef = useRef<{ pointerId: number; startX: number; startY: number; offsetX: number; offsetY: number } | null>(null)
 
-  useEffect(() => {
+  const resetView = useCallback(() => {
     zoomRef.current = 1
     offsetRef.current = { x: 0, y: 0 }
     setZoom(1)
     setZoomInput('100')
     setOffset({ x: 0, y: 0 })
-  }, [index, imageUrl])
+  }, [])
+
+  useEffect(() => {
+    resetView()
+  }, [index, imageUrl, resetView])
 
   const applyZoom = useCallback((nextZoom: number, pointerX = 0, pointerY = 0) => {
     const currentZoom = zoomRef.current
@@ -137,7 +142,7 @@ export function ImageViewer({ images, index, onClose, onIndexChange, zIndex }: I
 
   const handlePointerDown = (event: PointerEvent<HTMLDivElement>) => {
     if (event.button !== 0) return
-    if (event.target instanceof Element && event.target.closest('button')) return
+    if (event.target instanceof Element && event.target.closest('button,a,input')) return
     event.currentTarget.setPointerCapture(event.pointerId)
     const currentOffset = offsetRef.current
     dragRef.current = {
@@ -147,6 +152,7 @@ export function ImageViewer({ images, index, onClose, onIndexChange, zIndex }: I
       offsetX: currentOffset.x,
       offsetY: currentOffset.y,
     }
+    setDragging(true)
   }
 
   const handlePointerMove = (event: PointerEvent<HTMLDivElement>) => {
@@ -161,32 +167,50 @@ export function ImageViewer({ images, index, onClose, onIndexChange, zIndex }: I
   }
 
   const handlePointerUp = (event: PointerEvent<HTMLDivElement>) => {
-    if (dragRef.current?.pointerId === event.pointerId) dragRef.current = null
+    if (dragRef.current?.pointerId === event.pointerId) {
+      dragRef.current = null
+      setDragging(false)
+    }
+  }
+
+  const handleDoubleClick = (event: MouseEvent<HTMLDivElement>) => {
+    if (event.target instanceof Element && event.target.closest('button,a,input')) return
+    const viewport = viewportRef.current
+    if (!viewport) return
+    if (Math.abs(zoomRef.current - 1) > 0.05) {
+      resetView()
+      return
+    }
+    const rect = viewport.getBoundingClientRect()
+    applyZoom(2, event.clientX - rect.left - rect.width / 2, event.clientY - rect.top - rect.height / 2)
   }
 
   return createPortal(
-    <div className="fixed inset-0 z-[80] grid place-items-center overflow-hidden overscroll-none bg-[#162328]/65 p-4 sm:p-8" style={zIndex === undefined ? undefined : { zIndex }} onClick={onClose}>
-      <div ref={dialogRef} role="dialog" aria-modal="true" aria-label="图片预览" onClick={(event) => event.stopPropagation()} className="flex h-[min(820px,calc(100vh-2rem))] w-[min(1180px,calc(100vw-2rem))] flex-col overflow-hidden rounded-lg bg-[#f7f9fa] shadow-2xl sm:h-[min(820px,calc(100vh-4rem))] sm:w-[min(1180px,calc(100vw-4rem))]">
-        <div className="flex h-14 shrink-0 items-center justify-between border-b border-[#dce5e6] bg-white px-3">
-          <div className="flex items-center gap-1.5 text-[#40525b]">
-            <button type="button" aria-label="缩小图片" title="缩小图片" onClick={() => applyZoom(zoomRef.current / ZOOM_STEP)} className="grid size-8 place-items-center rounded-md border border-[#dce5e6] hover:bg-[#f3f6f7]"><ZoomOut size={16} /></button>
-            <label className="flex h-8 items-center gap-1 rounded-md border border-[#dce5e6] bg-white px-1.5 text-sm">
-              <input aria-label="缩放比例" type="number" min="5" inputMode="decimal" value={zoomInput} onChange={(event) => { const value = event.target.value; setZoomInput(value); const nextZoom = Number(value); if (value && Number.isFinite(nextZoom) && nextZoom > 0) applyZoom(nextZoom / 100) }} onBlur={() => setZoomInput(String(Math.round(zoomRef.current * 100)))} className="w-16 border-0 bg-transparent p-0 text-sm text-[#1f3038] outline-none" />
-              <span>%</span>
+    <div className="ui-overlay fixed inset-0 z-[80] grid place-items-center overflow-hidden overscroll-none bg-[#162328]/65 p-4 sm:p-8" style={zIndex === undefined ? undefined : { zIndex }} onClick={(event) => { event.stopPropagation(); onClose() }}>
+      <div ref={dialogRef} role="dialog" aria-modal="true" aria-label={image.name || '图片预览'} onClick={(event) => event.stopPropagation()} className="ui-dialog flex h-[min(820px,calc(100vh-2rem))] w-[min(1180px,calc(100vw-2rem))] flex-col overflow-hidden rounded-panel bg-surface-muted shadow-2xl sm:h-[min(820px,calc(100vh-4rem))] sm:w-[min(1180px,calc(100vw-4rem))]">
+        <div className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-border bg-surface px-3">
+          <div className="flex shrink-0 items-center gap-1.5 text-text">
+            <button type="button" aria-label="缩小图片" title="缩小图片" onClick={() => applyZoom(zoomRef.current / ZOOM_STEP)} className="grid size-8 place-items-center rounded-control border border-border transition-colors hover:border-border-strong hover:bg-brand-surface hover:text-brand"><ZoomOut size={16} /></button>
+            <label className="flex h-8 items-center gap-1 rounded-control border border-border bg-surface px-1.5 text-sm transition-colors focus-within:border-brand focus-within:ring-2 focus-within:ring-brand-surface-hover">
+              <input aria-label="缩放比例" type="number" min="5" inputMode="decimal" value={zoomInput} onChange={(event) => { const value = event.target.value; setZoomInput(value); const nextZoom = Number(value); if (value && Number.isFinite(nextZoom) && nextZoom > 0) applyZoom(nextZoom / 100) }} onBlur={() => setZoomInput(String(Math.round(zoomRef.current * 100)))} className="w-12 border-0 bg-transparent p-0 text-right text-sm tabular-nums text-ink-strong outline-none" />
+              <span className="text-muted">%</span>
             </label>
-            <button type="button" aria-label="放大图片" title="放大图片" onClick={() => applyZoom(zoomRef.current * ZOOM_STEP)} className="grid size-8 place-items-center rounded-md border border-[#dce5e6] hover:bg-[#f3f6f7]"><ZoomIn size={16} /></button>
-            <button type="button" aria-label="重置缩放" title="重置缩放" onClick={() => applyZoom(1)} className="grid size-8 place-items-center rounded-md border border-[#dce5e6] text-[#71818a] hover:bg-[#f3f6f7]"><RotateCcw size={16} /></button>
+            <button type="button" aria-label="放大图片" title="放大图片" onClick={() => applyZoom(zoomRef.current * ZOOM_STEP)} className="grid size-8 place-items-center rounded-control border border-border transition-colors hover:border-border-strong hover:bg-brand-surface hover:text-brand"><ZoomIn size={16} /></button>
+            <button type="button" aria-label="重置缩放" title="重置缩放与位置" onClick={resetView} className="grid size-8 place-items-center rounded-control border border-border text-muted transition-colors hover:border-border-strong hover:bg-brand-surface hover:text-brand"><RotateCcw size={15} /></button>
+            {images.length > 1 && <span aria-live="polite" className="inline-flex h-7 items-center rounded-full bg-brand-surface px-2.5 text-xs font-semibold tabular-nums text-brand">{index + 1} / {images.length}</span>}
+            <a href={image.url} download={image.name || '图片'} aria-label={`下载 ${image.name || '图片'}`} title={`下载 ${image.name || '图片'}`} className="grid size-8 place-items-center rounded-control border border-border text-text transition-colors hover:border-border-strong hover:bg-brand-surface hover:text-brand"><Download size={15} /></a>
           </div>
-          <button type="button" ref={closeButtonRef} aria-label="关闭图片预览" onClick={onClose} className="grid size-8 place-items-center rounded-md border border-[#c9d5d8] text-[#40525b] hover:bg-[#f3f6f7]"><X size={18} /></button>
+          <span title={image.name || '图片预览'} className="hidden min-w-0 flex-1 truncate text-center text-sm font-medium text-text sm:block">{image.name || '图片预览'}</span>
+          <button type="button" ref={closeButtonRef} aria-label="关闭图片预览" onClick={onClose} className="grid size-8 shrink-0 place-items-center rounded-control border border-border text-text transition-colors hover:border-border-strong hover:bg-surface-muted"><X size={18} /></button>
         </div>
         <div className="min-h-0 flex-1 p-3 sm:p-5">
-          <div ref={viewportRef} data-image-viewer-viewport className={`relative size-full overflow-hidden rounded-md border border-[#e4eaec] bg-white touch-none select-none overscroll-none ${dragRef.current ? 'cursor-grabbing' : 'cursor-grab'}`} onPointerDown={handlePointerDown} onPointerMove={handlePointerMove} onPointerUp={handlePointerUp} onPointerCancel={handlePointerUp}>
+          <div ref={viewportRef} data-image-viewer-viewport className={`relative size-full overflow-hidden rounded-card border border-border bg-surface touch-none select-none overscroll-none ${dragging ? 'cursor-grabbing' : 'cursor-grab'}`} onPointerDown={handlePointerDown} onPointerMove={handlePointerMove} onPointerUp={handlePointerUp} onPointerCancel={handlePointerUp} onDoubleClick={handleDoubleClick}>
             <div className="absolute left-1/2 top-1/2" style={{ transform: `translate(-50%, -50%) translate3d(${offset.x}px, ${offset.y}px, 0)` }}>
               <img src={image.url} alt={image.name || '图片预览'} draggable={false} className="block max-h-[calc(100vh-152px)] max-w-[calc(100vw-88px)] object-contain" style={{ transform: `scale(${zoom})`, transformOrigin: 'center center' }} />
             </div>
             {images.length > 1 && onIndexChange && <>
-              <button type="button" aria-label="上一张图片" onClick={() => onIndexChange((index - 1 + images.length) % images.length)} className="absolute left-3 top-1/2 grid size-10 -translate-y-1/2 place-items-center rounded-md bg-[#1f3038]/70 text-white hover:bg-[#1f3038]"><ChevronLeft size={22} /></button>
-              <button type="button" aria-label="下一张图片" onClick={() => onIndexChange((index + 1) % images.length)} className="absolute right-3 top-1/2 grid size-10 -translate-y-1/2 place-items-center rounded-md bg-[#1f3038]/70 text-white hover:bg-[#1f3038]"><ChevronRight size={22} /></button>
+              <button type="button" aria-label="上一张图片" title="上一张（←）" onClick={() => onIndexChange((index - 1 + images.length) % images.length)} className="absolute left-3 top-1/2 grid size-10 -translate-y-1/2 place-items-center rounded-control bg-brand-deep/75 text-white backdrop-blur-xs transition-colors hover:bg-brand-deep"><ChevronLeft size={22} /></button>
+              <button type="button" aria-label="下一张图片" title="下一张（→）" onClick={() => onIndexChange((index + 1) % images.length)} className="absolute right-3 top-1/2 grid size-10 -translate-y-1/2 place-items-center rounded-control bg-brand-deep/75 text-white backdrop-blur-xs transition-colors hover:bg-brand-deep"><ChevronRight size={22} /></button>
             </>}
           </div>
         </div>

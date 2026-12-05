@@ -155,7 +155,7 @@ function DateRangePicker({ value, onChange }: { value: DateRange; onChange: (val
 }
 
 export function canFilterQuoteColumn(_column: QuoteColumnId): boolean {
-  return true
+  return _column !== 'cadImages'
 }
 
 export function resolveColumnFilterType(field: QuoteListColumnFilterField, meta?: QuoteListColumnFilterMeta): QuoteListColumnFilterType {

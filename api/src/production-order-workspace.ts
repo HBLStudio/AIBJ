@@ -41,11 +41,12 @@ productionListStatus,
 import { registerProductionListRoutes } from './production-order-list-routes.js'
 import { registerProductionMediaTaskRoutes } from './production-media-tasks.js'
 import { notifyProductionAction } from './production-order-notifications.js'
+import { notifyProductionOrderContractVoided } from './contract-change-notifications.js'
 import { productionDetailActionCapabilities, productionDetailFieldPermissions, productionDetailPayloadForRole } from './production-order-detail.js'
 import { productionActorOwnsBothFields, productionMabangNumberEditable } from '../../shared/production-field-editing.js'
 import { canSeeProductionConfirmedLaborFee } from '../../shared/production-list-fields.js'
 import { productionCurrentQuoteLateralSql, productionLaborReviewSubmittedSql, productionSyncStatusSql, productionSaleCurrencySql } from './production-order-list-query.js'
-import { productionWorkflowEventsSql, productionSourceSkipLaborSql, productionWorkflowEvents } from './production-workflow-events.js'
+import { productionWorkflowEventsSql, productionSourceSkipLaborSql, productionSourceNeedsProductImagesSql, productionWorkflowEvents } from './production-workflow-events.js'
 import { registerProductionHandlerAssignmentRoute } from './production-handler-assignment.js'
 import { registerProductionAssignmentDraftRoute } from './production-assignment-draft.js'
 import { registerProductionHistoryRoute } from './production-order-history-routes.js'
@@ -64,6 +65,7 @@ const actionSchema = z.object({
   shipped: z.string().trim().max(20).optional(),
   orderType: z.string().trim().max(10).optional(),
   needsCadConfirmation: z.boolean().optional(),
+  needsProductImages: z.boolean().optional(),
   needsMold: z.boolean().optional(),
   orderQuantity: z.number().nonnegative().nullable().optional(),
   handlerId: z.string().trim().max(200).optional(),
@@ -129,6 +131,7 @@ export async function registerProductionWorkspaceRoutes(app: FastifyInstance, co
               COALESCE(current_pq.contract_previously_issued, false) AS contract_previously_issued,
               ${productionWorkflowEventsSql('po')} AS workflow_events,
               ${productionSourceSkipLaborSql('po')} AS source_skip_labor_confirmation,
+              ${productionSourceNeedsProductImagesSql('po')} AS source_needs_product_images,
               (
                 SELECT MAX(c.payload #>> '{fields,合同导出时间}')
                   FROM production_quotes pq
@@ -186,6 +189,7 @@ export async function registerProductionWorkspaceRoutes(app: FastifyInstance, co
       laborStatus: row.labor_status,
       laborReviewSubmitted: row.labor_review_submitted === true,
       needsCadConfirmation: productionNeedsCadConfirmation(payload),
+      needsProductImages: payload.needsProductImages !== false,
     }
     const voided = productionIsVoid(state)
     const complete = productionIsComplete(state)
@@ -193,7 +197,7 @@ export async function registerProductionWorkspaceRoutes(app: FastifyInstance, co
     const isSalesOwner = canCreateProductionOrder(recordRoles) && row.salesperson_union_id === session.unionId
     const isAssignedFollower = hasProductionFollowerRole(recordRoles) && (row.handler_union_id || payload.handlerId) === session.unionId && productionAssignmentSubmitted(row.workflow_status, row.salesperson_union_id, session.unionId)
     const sameOwnerFollower = productionActorOwnsBothFields(row.salesperson_union_id, row.handler_union_id || (typeof payload.handlerId === 'string' ? payload.handlerId : null), session.unionId)
-    const statusInput = { createMethod: row.create_method, workflowStatus: row.workflow_status, salespersonUnionId: row.salesperson_union_id, handlerUnionId: state.handlerUnionId, remakeResult: row.remake_result, voided, complete, cadResult: row.cad_result, orderType: row.order_type, sampleResult: row.sample_result, needsCadConfirmation: productionNeedsCadConfirmation(payload) }
+    const statusInput = { createMethod: row.create_method, workflowStatus: row.workflow_status, salespersonUnionId: row.salesperson_union_id, handlerUnionId: state.handlerUnionId, remakeResult: row.remake_result, voided, complete, cadResult: row.cad_result, orderType: row.order_type, sampleResult: row.sample_result, needsCadConfirmation: productionNeedsCadConfirmation(payload), needsProductImages: payload.needsProductImages !== false }
     const fieldPermissions = productionDetailFieldPermissions({
       salesPolicy: actionKeys.has('production.order.edit_sales'),
       followerPolicy: actionKeys.has('production.order.edit_follower'),
@@ -202,6 +206,8 @@ export async function registerProductionWorkspaceRoutes(app: FastifyInstance, co
       isAssignedFollower,
       sameOwnerFollower,
       workspaceEditor,
+      voided,
+      complete,
       workflowStatus: productionListStatus(statusInput),
     })
     const actionCapabilities = productionDetailActionCapabilities({ isSuperAdmin, isSalesOwner, isAssignedFollower })
@@ -225,7 +231,7 @@ export async function registerProductionWorkspaceRoutes(app: FastifyInstance, co
       createMethodLabel: productionCreateMethodLabel(row.create_method),
       orderType: row.order_type,
       status: productionListStatus(statusInput),
-      outcome: productionListOutcome(statusInput),
+      outcome: productionListOutcome({ ...statusInput, shipped: row.shipped }),
       laborStatus: row.labor_status,
       actions: allowedActions,
       canSeeSupplier,
@@ -233,7 +239,7 @@ export async function registerProductionWorkspaceRoutes(app: FastifyInstance, co
       ...fieldPermissions,
       canEditAcrossWorkflow: sameOwnerFollower || workspaceEditor,
       workspaceEditor,
-      canEditMabangOrder: productionMabangNumberEditable({ salesPolicy: actionKeys.has('production.order.edit_sales'), isSuperAdmin: isSuperAdmin || workspaceEditor, isSalesOwner }),
+      canEditMabangOrder: productionMabangNumberEditable({ salesPolicy: actionKeys.has('production.order.edit_sales'), isSuperAdmin: isSuperAdmin || workspaceEditor, isSalesOwner, followerContractEdit: fieldPermissions.canEditFollowerContractFields }),
       cadResult: row.cad_result,
       cadConfirmedAt: row.cad_confirmed_at,
       sampleResult: row.sample_result,
@@ -271,6 +277,7 @@ export async function registerProductionWorkspaceRoutes(app: FastifyInstance, co
       moldImages: productionAttachmentImages(row.id, payload, 'moldImages', '模具影像', '版种影像'),
       workflowEvents: productionWorkflowEvents(row.workflow_events),
       sourceSkipLaborConfirmation: typeof row.source_skip_labor_confirmation === 'boolean' ? row.source_skip_labor_confirmation : null,
+      sourceNeedsProductImages: typeof row.source_needs_product_images === 'boolean' ? row.source_needs_product_images : null,
       handler: row.handler_union_id ? { unionId: row.handler_union_id, name: row.handler_name } : null,
       salesperson: row.salesperson_union_id ? { unionId: row.salesperson_union_id, name: row.salesperson_name } : null,
       quoter: row.quoter_union_id ? { unionId: row.quoter_union_id, name: row.quoter_name } : null,
@@ -308,6 +315,16 @@ export async function registerProductionWorkspaceRoutes(app: FastifyInstance, co
         })
         if (notificationError) request.log.error({ err: notificationError, orderId: result.copiedOrderId ?? request.params.orderId, action: parsed.data.action }, 'Production Feishu notification could not be queued')
       }
+      if ((parsed.data.action === 'confirm_void' || parsed.data.action === 'void') && result.workflow_status === '已作废' && !result.deleted) {
+        await notifyProductionOrderContractVoided(pool, config, {
+          orderId: request.params.orderId,
+          action: parsed.data.action,
+          operatorUnionId: session.unionId,
+          operatorName: session.name,
+          reason: parsed.data.reason,
+          actedAt: result.void_confirmed_at instanceof Date || typeof result.void_confirmed_at === 'string' ? result.void_confirmed_at : undefined,
+        })
+      }
       return result
     } catch (error) {
       if (error instanceof Error && error.message === 'production_order_notification_failed') {
@@ -332,6 +349,7 @@ export async function registerProductionWorkspaceRoutes(app: FastifyInstance, co
       shipped: z.string().trim().max(20).optional(),
       orderType: z.string().trim().max(10).optional(),
       needsCadConfirmation: z.boolean().optional(),
+      needsProductImages: z.boolean().optional(),
       needsMold: z.boolean().optional(),
       orderQuantity: z.number().nonnegative().nullable().optional(),
       handlerId: z.string().trim().max(200).optional(),
@@ -362,6 +380,16 @@ export async function registerProductionWorkspaceRoutes(app: FastifyInstance, co
           reason: parsed.data.reason,
           actorUnionId: session.unionId,
         })
+        if ((parsed.data.action === 'confirm_void' || parsed.data.action === 'void') && result.workflow_status === '已作废' && !result.deleted) {
+          await notifyProductionOrderContractVoided(pool, config, {
+            orderId: id,
+            action: parsed.data.action,
+            operatorUnionId: session.unionId,
+            operatorName: session.name,
+            reason: parsed.data.reason,
+            actedAt: result.void_confirmed_at instanceof Date || typeof result.void_confirmed_at === 'string' ? result.void_confirmed_at : undefined,
+          })
+        }
         results.push({ id, ok: true })
       } catch (error) {
         results.push({ id, ok: false, error: error instanceof Error ? error.message : 'production_order_action_failed' })

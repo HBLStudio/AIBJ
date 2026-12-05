@@ -2,9 +2,10 @@ import { DetailErrorNotifications, DetailLoadRetry, useDetailErrorNotification }
 import { UnsavedChangesDialog } from './UnsavedChangesDialog'
 import { useDetailSaveFeedback } from './useDetailSaveFeedback'
 import { LoadingStatus } from './LoadingStatus'
+import { AlertTriangle, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
-import { hasLaborQuoterPowers, laborActionAllowed, laborCanLinkRelatedQuote, laborCanMarkQuoterNotes, laborIsUrgent, laborEditAllowed, laborRequirementsEditAllowed, laborWithinJobScope } from '../../shared/labor-actions'
+import { hasLaborQuoterPowers, LABOR_BOSS_ALWAYS_EDITABLE_FIELDS, laborActionAllowed, laborCanLinkRelatedQuote, laborCanMarkQuoterNotes, laborDetailRowsEditAllowed, laborFinalAmountsEditAllowed, laborIsUrgent, laborEditAllowed, laborRequirementsEditAllowed, laborWithinJobScope } from '../../shared/labor-actions'
 import type { QuoteCalculation } from '../../shared/quote-calculation'
 import { requestJson } from './apiClient'
 import { readableApiError } from './errorMessages'
@@ -13,7 +14,8 @@ import { LaborFeeConfirmationSection } from './LaborFeeConfirmationSection'
 import { getLaborDetailId } from './laborDetailRoute'
 import { LaborDetailToolbar } from './LaborDetailToolbar'
 import { useOperationCenter, useOperationNotify } from './OperationCenter'
-import { LABOR_CLIENT_SAVE_FIELDS, laborActionLabels, laborCalculationFieldOverrides, laborDraftChanges, laborDraftFromDetail } from './laborDetailDraft'
+import { LABOR_CLIENT_SAVE_FIELDS, laborActionLabels, laborCalculationFieldOverrides, laborDraftFromDetail } from './laborDetailDraft'
+import { saveLaborDetailChanges, type InFlightLaborSave, type LaborDetailSaveState } from './laborDetailSave'
 import { useLaborDetailSync } from './useLaborDetailSync'
 import { firstLaborImageTab, laborImagesFor } from './laborImageTabs'
 import type { LaborDetail, LaborImageTab } from './laborTypes'
@@ -51,9 +53,15 @@ export function LaborDetailPage({ onRecordIdChange, onSystemIdChange, onBitableR
   const [imageTab, setImageTab] = useState<LaborImageTab>('product')
   const [selectedImageIndex, setSelectedImageIndex] = useState(0)
   const [draft, setDraft] = useState<Record<string, string>>({})
+  const draftRef = useRef(draft)
+  draftRef.current = draft
   const originalDraft = useRef<Record<string, string>>({})
-  const [detailSave, setDetailSave] = useState<{ canSave: boolean; saving: boolean; save: () => Promise<boolean>; changeSeq?: number } | null>(null)
+  const persistInFlightRef = useRef<InFlightLaborSave | null>(null)
+  const [detailSave, setDetailSave] = useState<LaborDetailSaveState | null>(null)
+  const detailSaveRef = useRef(detailSave)
+  detailSaveRef.current = detailSave
   const [laborSaving, setLaborSaving] = useState(false)
+  const [saveError, setSaveError] = useState<string | null>(null)
   const [operationRecordsRefreshKey, setOperationRecordsRefreshKey] = useState(0)
   const [calculation, setCalculation] = useState<QuoteCalculation | null>(null)
   const [syncCandidatesOpen, setSyncCandidatesOpen] = useState(false)
@@ -72,6 +80,7 @@ export function LaborDetailPage({ onRecordIdChange, onSystemIdChange, onBitableR
     const controller = new AbortController()
     setLoading(true)
     setError(null)
+    setSaveError(null)
     setDetail(null)
     onRecordIdChange?.(null)
     onLocalLaborIdChange?.(null)
@@ -148,32 +157,83 @@ export function LaborDetailPage({ onRecordIdChange, onSystemIdChange, onBitableR
     onResolved: (id) => navigate(withWorkspaceRecordScope(laborDetailPath(id), recordScope), { replace: true, state: location.state }),
   })
 
-  const applyDraftToDetail = (currentDraft: Record<string, string>) => {
-    setDetail((current) => current ? { ...current, sku: currentDraft.SKU || current.sku, quantity: currentDraft.下单数量 ?? current.quantity, productionRequirements: currentDraft.生产要求 ?? current.productionRequirements, specification: currentDraft.规格 || current.specification, qualityRequirement: currentDraft.品质要求 || current.qualityRequirement, customerName: currentDraft.客户名称 || current.customerName, quoteQuantity: currentDraft.下单数量 ?? current.quoteQuantity, castingWeight: currentDraft.倒模重量 ?? current.castingWeight, gramWeight: currentDraft.克重 ?? current.gramWeight, semiFinishedWeight: currentDraft.半成品重量 || current.semiFinishedWeight, silverPrice: currentDraft.银价 || current.silverPrice, goldPrice: currentDraft.金价 || current.goldPrice, quoteLink: currentDraft.链接 || current.quoteLink, quoteInfo: currentDraft.报价信息 || current.quoteInfo, finalPrice: currentDraft.最终价格, finalPlateFee: currentDraft.最终版费, expectedWarehouseTime: currentDraft.预计到仓库时间 || current.expectedWarehouseTime, followerNote: currentDraft.跟单备注 || current.followerNote, businessNote: currentDraft.业务备注 || current.businessNote, supplierName: (current.laborType === '涨价工费' ? (currentDraft.修改供应商 || currentDraft.供应商) : currentDraft.供应商) || current.supplierName, modifiedSupplier: currentDraft.修改供应商 ?? current.modifiedSupplier, orderType: currentDraft.订单类型 || current.orderType, laborFee: currentDraft.工费 || current.laborFee, supplierPlateFee: currentDraft.给供应商的版费 || current.supplierPlateFee, material: currentDraft.材质 || current.material, style: currentDraft.款式 || current.style } : current)
+  const applySavedFieldsToDetail = (savedFields: Record<string, string>) => {
+    const has = (key: string) => Object.prototype.hasOwnProperty.call(savedFields, key)
+    setDetail((current) => current ? {
+      ...current,
+      ...(has('SKU') ? { sku: savedFields.SKU || current.sku } : {}),
+      ...(has('下单数量') ? { quantity: savedFields.下单数量, quoteQuantity: savedFields.下单数量 } : {}),
+      ...(has('生产要求') ? { productionRequirements: savedFields.生产要求 } : {}),
+      ...(has('规格') ? { specification: savedFields.规格 } : {}),
+      ...(has('品质要求') ? { qualityRequirement: savedFields.品质要求 } : {}),
+      ...(has('客户名称') ? { customerName: savedFields.客户名称 } : {}),
+      ...(has('倒模重量') ? { castingWeight: savedFields.倒模重量 } : {}),
+      ...(has('克重') ? { gramWeight: savedFields.克重 } : {}),
+      ...(has('半成品重量') ? { semiFinishedWeight: savedFields.半成品重量 } : {}),
+      ...(has('银价') ? { silverPrice: savedFields.银价 } : {}),
+      ...(has('金价') ? { goldPrice: savedFields.金价 } : {}),
+      ...(has('链接') ? { quoteLink: savedFields.链接 } : {}),
+      ...(has('报价信息') ? { quoteInfo: savedFields.报价信息 } : {}),
+      ...(has('最终价格') ? { finalPrice: savedFields.最终价格 } : {}),
+      ...(has('最终版费') ? { finalPlateFee: savedFields.最终版费 } : {}),
+      ...(has('修改供应商') ? { modifiedSupplier: savedFields.修改供应商, ...(current.laborType === '涨价工费' ? { supplierName: savedFields.修改供应商 || current.supplierName } : {}) } : {}),
+      ...(has('工费') ? { laborFee: savedFields.工费 } : {}),
+      ...(has('给供应商的版费') ? { supplierPlateFee: savedFields.给供应商的版费 } : {}),
+      ...(has('材质') ? { material: savedFields.材质 } : {}),
+      ...(has('款式') ? { style: savedFields.款式 } : {}),
+    } : current)
   }
-  const persistDraft = (currentDetail: LaborDetail, currentDraft: Record<string, string>, currentDetailSave: typeof detailSave, canSaveFields: boolean) => saveFeedback.track(async () => {
+  const persistDraft = (
+    currentDetail: LaborDetail,
+    canSaveFields: boolean,
+    waitForInFlight = false,
+  ) => saveFeedback.track(async () => {
     const recordId = laborRecordKey(currentDetail)
-    setLaborSaving(true)
+    const actor = { actorUnionId: currentUnionId, assignedQuoterUnionId: currentDetail.quoter?.unionId, legacyLaborId: currentDetail.legacyLaborId }
+    const fullEdit = laborEditAllowed(roleCodes, currentDetail.laborStatus, actor)
+    const canSaveDetailRowsNow = fullEdit || laborDetailRowsEditAllowed(roleCodes, currentDetail.laborStatus, actor)
+    const canSaveFinalAmountsNow = fullEdit || laborFinalAmountsEditAllowed(roleCodes, currentDetail.laborStatus, actor)
+    const canSaveRequirementsNow = explicitEditMode && laborRequirementsEditAllowed(roleCodes, currentDetail.laborStatus, actor)
+    const allowedFields = fullEdit
+      ? LABOR_CLIENT_SAVE_FIELDS
+      : [
+        ...(canSaveRequirementsNow ? ['生产要求'] : []),
+        ...(canSaveFinalAmountsNow ? LABOR_BOSS_ALWAYS_EDITABLE_FIELDS : []),
+      ]
+    const requirementsOnly = !fullEdit && !canSaveFinalAmountsNow && canSaveRequirementsNow
     try {
-      const requirementsOnly = !laborEditAllowed(roleCodes, currentDetail.laborStatus, { actorUnionId: currentUnionId, assignedQuoterUnionId: currentDetail.quoter?.unionId, legacyLaborId: currentDetail.legacyLaborId })
-      const fields = laborDraftChanges(currentDraft, originalDraft.current, requirementsOnly)
-      if (Object.keys(fields).length && canSaveFields) {
-        await requestJson(`/api/labor-fee-confirmations/${encodeURIComponent(recordId)}`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ fields }) })
-      }
-      if (currentDetailSave?.canSave && !(await currentDetailSave.save())) throw new Error('工费明细保存失败，请稍后重试')
-      originalDraft.current = { ...currentDraft }
-      applyDraftToDetail(currentDraft)
-      setOperationRecordsRefreshKey((current) => current + 1)
-      return recordId
-    } finally {
-      setLaborSaving(false)
+      const result = await saveLaborDetailChanges({
+        recordId,
+        getDraft: () => draftRef.current,
+        originalDraftRef: originalDraft,
+        requirementsOnly,
+        allowedFields,
+        allowDetailSave: canSaveDetailRowsNow,
+        canSaveFields,
+        getDetailSave: () => detailSaveRef.current,
+        saveFields: async (targetId, fields) => {
+          await requestJson(`/api/labor-fee-confirmations/${encodeURIComponent(targetId)}`, {
+            method: 'PUT',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ fields }),
+          })
+        },
+        applySavedFields: applySavedFieldsToDetail,
+        onOperationRecordsRefresh: () => setOperationRecordsRefreshKey((current) => current + 1),
+        setLaborSaving,
+        inFlightRef: persistInFlightRef,
+        waitForInFlight,
+      })
+      if (result !== false) setSaveError(null)
+      return result
+    } catch (reason) {
+      setSaveError(readableApiError(reason, '保存失败，请稍后重试'))
+      throw reason
     }
   })
   const save = () => {
     const currentDetail = detail
-    const currentDraft = draft
-    const currentDetailSave = detailSave
-    if (!currentDetail) return
+    if (!currentDetail || persistInFlightRef.current) return
     const recordId = laborRecordKey(currentDetail)
     startOperation({
       label: '保存工费',
@@ -182,7 +242,7 @@ export function LaborDetailPage({ onRecordIdChange, onSystemIdChange, onBitableR
       entityPath: 'labor-fee',
       execute: async ({ setStage }) => {
         setStage('process')
-        await persistDraft(currentDetail, currentDraft, currentDetailSave, true)
+        await persistDraft(currentDetail, true)
         setStage('finish')
         return recordId
       },
@@ -190,8 +250,6 @@ export function LaborDetailPage({ onRecordIdChange, onSystemIdChange, onBitableR
   }
   const runAction = (name: string, reason?: string, options?: { urgent?: boolean }) => {
     const currentDetail = detail
-    const currentDraft = draft
-    const currentDetailSave = detailSave
     const canSaveFields = Boolean(currentDetail && (laborActionAllowed(roleCodes, 'save', currentDetail.laborStatus, { actorUnionId: currentUnionId, assignedQuoterUnionId: currentDetail.quoter?.unionId }) || requirementsEditable))
     if (!currentDetail) return
     const recordId = laborRecordKey(currentDetail)
@@ -204,7 +262,7 @@ export function LaborDetailPage({ onRecordIdChange, onSystemIdChange, onBitableR
       execute: async ({ setStage }) => {
         setStage('process')
         if (name !== 'withdraw_review' && name !== 'withdraw_approval' && name !== 'urgent') {
-          await persistDraft(currentDetail, currentDraft, currentDetailSave, canSaveFields)
+          await persistDraft(currentDetail, canSaveFields, true)
         }
         const result = await requestJson<{ ok?: boolean; status?: string; laborType?: string | null; contractStatus?: string | null; laborId?: string; urgentAt?: string | null }>(`/api/labor-fee-confirmations/${encodeURIComponent(recordId)}/actions`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: name, reason: reason ?? '', ...(urgentSubmit ? { urgent: true } : {}) }) })
         setStage('finish')
@@ -239,15 +297,24 @@ export function LaborDetailPage({ onRecordIdChange, onSystemIdChange, onBitableR
     })
   }
 
-  const standardFieldsEditable = Boolean(detail && laborActionAllowed(roleCodes, 'save', detail.laborStatus, { actorUnionId: currentUnionId, assignedQuoterUnionId: detail.quoter?.unionId }))
-  const legacyEditAllowed = Boolean(detail?.legacyLaborId && laborEditAllowed(roleCodes, detail.laborStatus, { actorUnionId: currentUnionId, assignedQuoterUnionId: detail.quoter?.unionId, legacyLaborId: detail.legacyLaborId }))
-  const requirementsEditAllowed = Boolean(detail && laborRequirementsEditAllowed(roleCodes, detail.laborStatus, { actorUnionId: currentUnionId, assignedQuoterUnionId: detail.quoter?.unionId, legacyLaborId: detail.legacyLaborId }))
+  const laborActor = { actorUnionId: currentUnionId, assignedQuoterUnionId: detail?.quoter?.unionId, legacyLaborId: detail?.legacyLaborId }
+  const standardFieldsEditable = Boolean(detail && laborActionAllowed(roleCodes, 'save', detail.laborStatus, laborActor))
+  const legacyEditAllowed = Boolean(detail?.legacyLaborId && laborEditAllowed(roleCodes, detail.laborStatus, laborActor))
+  const requirementsEditAllowed = Boolean(detail && laborRequirementsEditAllowed(roleCodes, detail.laborStatus, laborActor))
   const requirementsEditable = explicitEditMode && requirementsEditAllowed
   const fieldsEditable = standardFieldsEditable || (explicitEditMode && legacyEditAllowed)
-  const anyFieldsEditable = fieldsEditable || requirementsEditable
+  const detailRowsEditable = Boolean(detail && (fieldsEditable || laborDetailRowsEditAllowed(roleCodes, detail.laborStatus, laborActor)))
+  const finalAmountsEditable = Boolean(detail && (fieldsEditable || laborFinalAmountsEditAllowed(roleCodes, detail.laborStatus, laborActor)))
+  const anyFieldsEditable = fieldsEditable || requirementsEditable || detailRowsEditable || finalAmountsEditable
+  const allowedSaveFields: readonly string[] = fieldsEditable
+    ? LABOR_CLIENT_SAVE_FIELDS
+    : [
+      ...(requirementsEditable ? ['生产要求'] : []),
+      ...(finalAmountsEditable ? LABOR_BOSS_ALWAYS_EDITABLE_FIELDS : []),
+    ]
   const laborSavingAny = laborSaving || Boolean(detailSave?.saving)
-  const laborFieldDirty = anyFieldsEditable && laborAutoSaveFieldsDirty(draft, originalDraft.current, fieldsEditable ? LABOR_CLIENT_SAVE_FIELDS : ['生产要求'])
-  const laborCanSave = anyFieldsEditable && (laborFieldDirty || Boolean(detailSave?.canSave) || Boolean(syncSourceRecordId))
+  const laborFieldDirty = allowedSaveFields.length > 0 && laborAutoSaveFieldsDirty(draft, originalDraft.current, allowedSaveFields)
+  const laborCanSave = anyFieldsEditable && (laborFieldDirty || (detailRowsEditable && Boolean(detailSave?.canSave)) || Boolean(syncSourceRecordId))
   useDetailSaveShortcut({
     canInvoke: anyFieldsEditable && !laborSavingAny,
     onSave: save,
@@ -264,11 +331,11 @@ export function LaborDetailPage({ onRecordIdChange, onSystemIdChange, onBitableR
       detailSave?.canSave ? String(detailSave.changeSeq ?? 0) : '0',
     ].join('\0'),
     save: async () => {
-      if (!detail) return false
-      await persistDraft(detail, draft, detailSave, true)
+      if (!detail || persistInFlightRef.current) return false
+      await persistDraft(detail, true)
     },
     onError: (reason) => {
-      notifyRef.current('failure', readableApiError(reason, '自动保存失败'))
+      notifyRef.current('failure', '自动保存失败', readableApiError(reason, '自动保存失败'), 0)
     },
   })
   const canSyncQuote = Boolean(
@@ -294,7 +361,7 @@ export function LaborDetailPage({ onRecordIdChange, onSystemIdChange, onBitableR
   const applyLinkQuote = async (quoteRecordId: string) => {
     if (!detail || !canLinkRelatedQuote) return
     const recordId = laborRecordKey(detail)
-    if (laborCanSave) await persistDraft(detail, draft, detailSave, true)
+    if (laborCanSave) await persistDraft(detail, true, true)
     await requestJson(`/api/labor-fee-confirmations/${encodeURIComponent(recordId)}/related-quote`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
@@ -336,6 +403,34 @@ export function LaborDetailPage({ onRecordIdChange, onSystemIdChange, onBitableR
       <div data-detail-scroll className="min-h-0 min-w-0 flex-none space-y-4 overflow-visible xl:flex-1 xl:overflow-y-auto">
         {loading && <div className="rounded-lg border border-[#dce5e6] bg-white px-4 py-10 text-center text-sm text-[#607078]"><LoadingStatus>正在加载工费详情...</LoadingStatus></div>}
         {!loading && error && <DetailLoadRetry />}
+        {!loading && detail && saveError && (
+          <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#e6aa9c] bg-[#fff7f5] px-4 py-3 text-sm text-[#8f3826]">
+            <div className="flex min-w-0 flex-1 items-start gap-2">
+              <AlertTriangle size={16} aria-hidden="true" className="mt-0.5 shrink-0 text-[#a94a36]" />
+              <span className="break-words">{saveError}</span>
+            </div>
+            <div className="flex shrink-0 items-center gap-2">
+              {anyFieldsEditable && (
+                <button
+                  type="button"
+                  disabled={laborSavingAny}
+                  onClick={save}
+                  className="h-8 rounded-md border border-[#d99180] bg-white px-3 text-xs font-semibold text-[#8f3826] hover:bg-[#fff0ec] disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  重试保存
+                </button>
+              )}
+              <button
+                type="button"
+                aria-label="关闭保存失败提示"
+                onClick={() => setSaveError(null)}
+                className="grid size-7 place-items-center rounded-md text-[#8f3826] hover:bg-[#ffe9e3]"
+              >
+                <X size={14} />
+              </button>
+            </div>
+          </div>
+        )}
         {!loading && detail && (
           <LaborDetailProductInfo
             detail={detail}
@@ -371,14 +466,14 @@ export function LaborDetailPage({ onRecordIdChange, onSystemIdChange, onBitableR
           onSyncSaved={resetSync}
           syncMarksDirty
           canConfigureReferenceTables={false}
-          canEdit={fieldsEditable}
+          canEdit={detailRowsEditable}
           isSalesView={false}
           showQuoterFormula
           showDetailSection={false}
           calculationFieldOverrides={calculationFieldOverrides}
           onCalculationChange={handleCalculationChange}
         />}
-        {!loading && detail && <LaborFeeConfirmationSection detail={detail} canEdit={fieldsEditable} draft={draft} onDraftChange={(key, value) => setDraft((current) => ({ ...current, [key]: value }))} calculation={calculation} showLaborFeeTotal={showLaborFeeTotal} />}
+        {!loading && detail && <LaborFeeConfirmationSection detail={detail} canEdit={finalAmountsEditable} draft={draft} onDraftChange={(key, value) => setDraft((current) => ({ ...current, [key]: value }))} calculation={calculation} showLaborFeeTotal={showLaborFeeTotal} />}
         {!loading && detail && <QuoteOperationRecords recordId={laborRecordKey(detail)} endpointBase="/api/labor-fee-confirmations" refreshKey={operationRecordsRefreshKey} />}
       </div>
       {!loading && detail && <QuoteCommentPanel key={`${laborRecordKey(detail)}:${detail.relatedQuoteId ?? ''}`} recordId={laborRecordKey(detail)} canEdit={canEdit && laborWithinJobScope(roleCodes, detail.laborStatus, { actorUnionId: currentUnionId, assignedQuoterUnionId: detail.quoter?.unionId })} canMarkQuoterComment={laborCanMarkQuoterNotes(roleCodes)} endpointPrefix="/api/labor-fee-confirmations" refreshKey={operationRecordsRefreshKey} remark={detail.businessNote} />}

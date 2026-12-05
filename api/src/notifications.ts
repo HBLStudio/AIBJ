@@ -10,7 +10,8 @@ import { supplierRosterNoticeVisibleSql } from './supplier-roster-sales-policy.j
 import { notificationTestRecordSql, unscopedNotificationAlertSql } from './test-record-bypass-sql.js'
 
 const regularNotificationSql = `NOT (${notificationTestRecordSql('n.entity_type', 'n.entity_id')})
-  AND NOT (${unscopedNotificationAlertSql('n')})`
+  AND NOT (${unscopedNotificationAlertSql('n')})
+  AND n.source IS DISTINCT FROM 'comment_withdrawal_waiting'`
 
 function mapNotification(row: {
   id: string
@@ -26,7 +27,7 @@ function mapNotification(row: {
   business_id?: string | null
   actor_name?: string | null
 }) {
-  const copy = /^(quote|labor|production)\./.test(row.notification_type)
+  const copy = /^(quote|labor|production|contract)\./.test(row.notification_type)
     ? businessNotificationCopy(row.notification_type, row.title, row.body ?? '')
     : null
   return {

@@ -66,8 +66,8 @@ test('business id prefix search stays on the matching module and skips ordinary 
   const add = (value: string) => { values.push(value); return `$${values.length}` }
   assert.equal(businessRecordIdPrefixSql('labor', 'l.id', '项链', add), null)
   assert.equal(businessRecordIdPrefixSql('labor', 'l.id', 'bj202611020001', add), null)
-  assert.equal(businessRecordIdPrefixSql('production', 'po.id', 'sc202611', add), null)
-  assert.equal(values.length, 0)
+  assert.match(businessRecordIdPrefixSql('production', 'po.id', 'sc202611', add) ?? '', /module = 'production'.*business_id LIKE/)
+  assert.equal(values.at(-1), 'SC202611%')
   const labor = businessRecordIdPrefixSql('labor', 'l.id', 'gf202611020001', add)
   assert.match(labor ?? '', /module = 'labor'.*record_id = l\.id/)
   assert.equal(values.at(-1), 'GF202611020001%')

@@ -16,7 +16,7 @@ export async function loadProductionNotificationContexts(pool: Pool, config: App
     const user = await pool.query<{ id: string; gray_enabled: boolean }>(
       'SELECT id, gray_enabled FROM users WHERE feishu_union_id = $1 AND is_active = true', [recipient])
     if (!user.rows[0]?.id) return contexts
-    session = { userId: user.rows[0].id, unionId: recipient, grayEnabled: user.rows[0].gray_enabled }
+    session = { userId: user.rows[0].id, unionId: recipient, grayEnabled: true }
   }
   const roles = await getProductionWorkspaceRoles(pool, session)
   if (!hasProductionWorkspaceAccess(roles)) return contexts

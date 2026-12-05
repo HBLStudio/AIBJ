@@ -2,7 +2,7 @@ import { useDetailErrorNotification } from './DetailErrorNotifications';
 import { useOperationNotify } from './OperationCenter';
 import { useEffect, useMemo, useRef, useState, type SetStateAction } from "react";
 import { matchingDetailRows } from "../../shared/detail-row-match";
-import { calculateCastingWeight, calculateQuoteCost, formatCalculationNumber, quoteCostFieldsWithDerivedWeight, type QuoteCalculation } from "../../shared/quote-calculation";
+import { calculateCastingWeight, calculateQuoteCost, formatCalculationNumber, quoteCostFieldsWithDerivedWeight, validateQuoteCalculationInputs, type QuoteCalculation } from "../../shared/quote-calculation";
 import type { ReferenceTableRecord } from "./ReferenceTableModal";
 import { QuoteDetailContent } from "./QuoteDetailContent";
 import {
@@ -140,6 +140,7 @@ export function QuoteDetailRows({
     const controller = new AbortController();
     const requestId = ++detailRequestRef.current;
     setLoadError(null);
+    loadedCastingWeightRef.current = null;
     const detailParams = new URLSearchParams({
       ...laborMaterialParams(endpointBase, material, style),
       ...(reloadKey ? { reload: String(reloadKey) } : {}),
@@ -172,6 +173,10 @@ export function QuoteDetailRows({
         setDirty(false);
         const visibleRows = matchingDetailRows(nextRows, material, style);
         if (body.calculation) {
+          loadedCastingWeightRef.current = formatCalculationNumber(calculateCastingWeight({
+            ...body.calculation.inputs.fields,
+            识别结果: body.calculation.inputs.fields.识别结果 ?? initialRecognitionRef.current.recognitionResult,
+          }));
           const nextCalculation = calculateQuoteCost(
             material,
             quoteCostFieldsWithDerivedWeight(body.calculation.inputs.fields, material, style, visibleRows),
@@ -335,6 +340,18 @@ export function QuoteDetailRows({
   };
   const saveRowsRef = useRef(saveRows);
   saveRowsRef.current = saveRows;
+  const validateRowsRef = useRef<() => string | null>(() => null);
+  validateRowsRef.current = () => validateQuoteCalculationInputs(
+    material,
+    formulaCalculation?.inputs.fields ?? {
+      ...(calculation?.inputs.fields ?? {}),
+      ...calculationFieldOverrides,
+      材质: material,
+      款式: style,
+      识别结果: recognitionResult,
+    },
+    matchingRowsRef.current,
+  );
   useEffect(() => {
     if (!loaded || !dirty) return;
     changeSeqRef.current += 1;
@@ -345,10 +362,12 @@ export function QuoteDetailRows({
       canSave,
       saving,
       save: () => saveRowsRef.current(),
+      validate: () => validateRowsRef.current(),
+      loadError,
       changeSeq: changeSeqRef.current,
       dirtyLabels: canSave ? [...new Set(matchingRows.map((row) => groupLabel(row.groupKey)))].sort((a, b) => a.localeCompare(b, 'zh-CN')) : [],
     });
-  }, [canEditRows, dirty, loaded, matchingRows, onSaveStateChange, rows, saving, syncSourceRecordId]);
+  }, [canEditRows, dirty, loadError, loaded, matchingRows, onSaveStateChange, rows, saving, syncSourceRecordId]);
 
   return (
     <QuoteDetailContent

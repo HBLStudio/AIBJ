@@ -1,4 +1,4 @@
-import { normalizeProductionStatus } from '../../shared/production-workspace-views.js'
+import { normalizeProductionStatus, productionHasShipment } from '../../shared/production-workspace-views.js'
 import { productionSameOwnerSupplierStep } from '../../shared/production-field-editing.js'
 import { exclusiveOrderType, inferProductionCreateMethod } from '../../shared/production-order-workflow.js'
 import { personUnionId } from './quote-store-records.js'
@@ -190,10 +190,12 @@ export function productionListStatus(input: {
   return '工费确认中'
 }
 
-export function productionListOutcome(input: Parameters<typeof productionListStatus>[0]) {
+export function productionListOutcome(input: Pick<Parameters<typeof productionListStatus>[0], 'remakeResult' | 'voided' | 'complete' | 'workflowStatus' | 'orderType' | 'sampleResult'> & { shipped: string | null }) {
   if (input.remakeResult === '确认退货') return '退货'
-  if (input.complete && !input.voided) return '入库发货'
   if (input.voided) return '作废'
+  if (input.workflowStatus === '待确认作废') return null
+  if (productionHasShipment(input)) return '入库发货'
+  if (input.complete) return input.orderType === '样品' && input.sampleResult === '确认做大货' ? '已转大货' : '流程完成'
   return null
 }
 

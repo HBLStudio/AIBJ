@@ -64,15 +64,30 @@ async function feishuJson<T>(config: AppConfig, url: string, init: RequestInit, 
   return parseFeishuJson<T>(response, { topLevel, dataObject: true, missingDataCode: 'Feishu response did not include expected data' })
 }
 
+export type SessionUser = {
+  unionId: string
+  name: string
+  userId: string | null
+  avatarUrl: string | null
+  actingAsRole: string | null
+  grayEnabled: boolean
+}
+
+// One-shot handoff from preValidation hooks (e.g. business-record-id resolution)
+// to the immediately following route handler. Consumed once and deleted so
+// long-lived SSE streams and post-wait revalidations always query fresh DB state.
+const preValidatedSessions = new WeakMap<FastifyRequest, { pool: object; sessionId: string; user: SessionUser | null }>()
+
+function isPoolClient(pool: Pick<Pool, 'query'>): boolean {
+  return 'release' in pool && typeof (pool as { release?: unknown }).release === 'function'
+}
+
 export async function getSessionUnionId(request: FastifyRequest, config: AppConfig, pool: Pool | null) {
   const user = await getSessionUser(request, config, pool)
   return user?.unionId ?? null
 }
 
-export async function getSessionUser(request: FastifyRequest, config: AppConfig, pool: Pick<Pool, 'query'> | null) {
-  if (!pool) return null
-  const sessionId = request.cookies?.[config.AUTH_SESSION_COOKIE]
-  if (!sessionId) return null
+async function querySessionUser(sessionId: string, pool: Pick<Pool, 'query'>): Promise<SessionUser | null> {
   const result = await pool.query<{
     union_id: string
     name: string
@@ -96,8 +111,35 @@ export async function getSessionUser(request: FastifyRequest, config: AppConfig,
     userId: row.user_id,
     avatarUrl: row.avatar_url,
     actingAsRole: row.acting_as_role,
-    grayEnabled: row.gray_enabled,
+    grayEnabled: true,
   }
+}
+
+export async function primeRequestSession(request: FastifyRequest, config: AppConfig, pool: Pick<Pool, 'query'> | null): Promise<SessionUser | null> {
+  if (!pool) return null
+  const sessionId = request.cookies?.[config.AUTH_SESSION_COOKIE]
+  if (!sessionId) return null
+  const user = await querySessionUser(sessionId, pool)
+  if (!isPoolClient(pool)) {
+    preValidatedSessions.set(request, { pool, sessionId, user })
+  }
+  return user ? { ...user } : null
+}
+
+export async function getSessionUser(request: FastifyRequest, config: AppConfig, pool: Pick<Pool, 'query'> | null): Promise<SessionUser | null> {
+  if (!pool) return null
+  const sessionId = request.cookies?.[config.AUTH_SESSION_COOKIE]
+  if (!sessionId) return null
+  if (!isPoolClient(pool)) {
+    const primed = preValidatedSessions.get(request)
+    if (primed) {
+      preValidatedSessions.delete(request)
+      if (primed.pool === pool && primed.sessionId === sessionId) {
+        return primed.user ? { ...primed.user } : null
+      }
+    }
+  }
+  return querySessionUser(sessionId, pool)
 }
 
 async function exchangeCode(config: AppConfig, code: string) {
@@ -229,6 +271,7 @@ export async function registerFeishuAuth(app: FastifyInstance, config: AppConfig
   })
 
   app.get('/api/auth/me', async (request, reply) => {
+    reply.header('cache-control', 'no-store')
     if (!pool) return reply.code(503).send({ error: 'auth_not_ready' })
     const sessionId = request.cookies?.[config.AUTH_SESSION_COOKIE]
     const user = sessionId
@@ -271,7 +314,6 @@ export async function registerFeishuAuth(app: FastifyInstance, config: AppConfig
     const workspaceScopes = normalizePersonnelWorkspaceScopes(roles.rows[0]?.workspace_scopes)
     for (const row of roles.rows) {
       if (row.code && row.name && !roleItems.some((item) => item.code === row.code)) roleItems.push({ code: row.code, name: row.name })
-      if (!user.gray_enabled && row.workspace === 'production' && ['design_dev', 'quoter'].includes(user.acting_as_role || row.code)) continue
       const effectiveRole = user.acting_as_role || row.code
       if (isScopedWorkspaceRole(effectiveRole) && (
         !roles.rows.some((assigned) => assigned.code === effectiveRole)
@@ -284,7 +326,7 @@ export async function registerFeishuAuth(app: FastifyInstance, config: AppConfig
     const tablePermissions = await getDataTablePermissions(pool, { unionId: user.union_id, actingAsRole: user.acting_as_role })
     const effectivePermissions = permissions.filter((item) => !(item.workspace === 'data' && item.actionKey === 'workspace.access'))
     if ([...tablePermissions.values()].some((item) => item.canRead)) effectivePermissions.push({ workspace: 'data', actionKey: 'workspace.access', fieldKey: null, effect: 'allow' })
-    return { user: { unionId: user.union_id, name: user.name, enName: user.en_name, email: user.email, avatarUrl: user.avatar_url, grayEnabled: user.gray_enabled, roles: roleItems, workspaceScopes, permissions: effectivePermissions, actingRoleCode: user.acting_as_role } }
+    return { user: { unionId: user.union_id, name: user.name, enName: user.en_name, email: user.email, avatarUrl: user.avatar_url, grayEnabled: true, roles: roleItems, workspaceScopes, permissions: effectivePermissions, actingRoleCode: user.acting_as_role } }
   })
 
   app.post<{ Body: { roleCode?: string | null } }>('/api/auth/acting-role', async (request, reply) => {
@@ -298,12 +340,15 @@ export async function registerFeishuAuth(app: FastifyInstance, config: AppConfig
       return reply.code(400).send({ error: 'invalid_acting_role' })
     }
     const client = await pool.connect()
+    let discard = false
+    const onError = () => { discard = true }
+    client.on?.('error', onError)
     try {
       await client.query('BEGIN')
       await client.query('SELECT id FROM users WHERE id = $1 FOR UPDATE', [session.userId])
       const current = await getSessionUser(request, config, client)
       if (!current || current.userId !== session.userId || !await hasCurrentSuperAdminRole(client, current.userId)) {
-        await client.query('ROLLBACK')
+        await client.query('ROLLBACK').catch(() => { discard = true })
         return reply.code(403).send({ error: 'super_admin_required' })
       }
       const changed = await client.query(
@@ -311,7 +356,7 @@ export async function registerFeishuAuth(app: FastifyInstance, config: AppConfig
         [request.cookies?.[config.AUTH_SESSION_COOKIE], roleCode, current.unionId],
       )
       if (changed.rowCount !== 1) {
-        await client.query('ROLLBACK')
+        await client.query('ROLLBACK').catch(() => { discard = true })
         return reply.code(401).send({ error: 'unauthenticated' })
       }
       await client.query(
@@ -322,18 +367,29 @@ export async function registerFeishuAuth(app: FastifyInstance, config: AppConfig
       await client.query('COMMIT')
       return { actingRoleCode: roleCode }
     } catch (error) {
-      await client.query('ROLLBACK').catch(() => undefined)
+      await client.query('ROLLBACK').catch(() => { discard = true })
       request.log.error({ err: error }, 'Role simulation save failed')
       return reply.code(503).send({ error: 'acting_role_unavailable' })
     } finally {
-      client.release()
+      client.removeListener?.('error', onError)
+      client.release(discard)
     }
   })
 
   app.post('/api/auth/logout', async (request, reply) => {
+    reply.header('cache-control', 'no-store')
     const sessionId = request.cookies?.[config.AUTH_SESSION_COOKIE]
-    if (sessionId && pool) await pool.query('DELETE FROM auth_sessions WHERE id = $1', [sessionId])
-    reply.clearCookie(config.AUTH_SESSION_COOKIE, { path: '/' })
+    if (sessionId) {
+      if (!pool) return reply.code(503).send({ error: 'auth_not_ready' })
+      try {
+        await pool.query('DELETE FROM auth_sessions WHERE id = $1', [sessionId])
+      } catch (error) {
+        request.log.error({ err: error }, 'Session sign-out failed')
+        return reply.code(503).send({ error: 'auth_not_ready' })
+      }
+    }
+    reply.clearCookie(config.AUTH_SESSION_COOKIE, { httpOnly: true, sameSite: 'lax', secure: config.NODE_ENV === 'production', path: '/' })
+    clearOAuthStateCookie(config, reply)
     return { ok: true }
   })
 }

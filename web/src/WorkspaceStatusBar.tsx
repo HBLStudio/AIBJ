@@ -58,7 +58,7 @@ export function WorkspaceStatusBar({
     }
   }, [compactSecondary, expanded, selected])
   const buttonClass = 'inline-flex h-9 shrink-0 items-center gap-2 rounded-control px-3 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2'
-  const primaryTabs = testScope ? [...primary, { value: 'scope:test', label: '测试', count: testScope.count ?? 0 }] : primary
+  const primaryTabs = testScope ? [...primary, { value: 'scope:test', label: '测试数据', count: testScope.count ?? 0 }] : primary
   return <section aria-label={label} className={`shrink-0 rounded-card border border-border bg-surface ${className}`}>
     <div className={'flex flex-wrap items-start gap-1 border-b border-border px-3 py-1.5 ' + (compactSecondary && personalSlot ? 'lg:flex-nowrap' : '')}>
       <div ref={primaryRef} className={'flex min-w-0 items-center gap-1 ' + (compactSecondary ? 'flex-1 flex-nowrap overflow-x-auto lg:flex-initial ' + (personalSlot ? '' : 'lg:flex-wrap lg:overflow-visible') : 'flex-wrap')}>

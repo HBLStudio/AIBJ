@@ -4,6 +4,7 @@ import { isImageUploadTooSmall } from '../../shared/image-dimensions'
 import { MAX_EXCEL_IMPORT_BYTES, MAX_EXCEL_IMPORT_IMAGES, MAX_EXCEL_IMPORT_ROWS, MAX_EXCEL_IMPORT_UNCOMPRESSED_BYTES, excelImportFileTooLargeMessage } from '../../shared/upload-limits'
 import { normalizeMaterial, type DraftImage, type ImportedProduct } from './quoteImport'
 import { cropExcelImage } from './excelImageCrop'
+import { normalizeCadImageHeader } from './cadImageHeader'
 
 function attribute(xml: string, name: string) {
   return new RegExp(`\\b${name}="([^"]+)"`).exec(xml)?.[1]
@@ -197,7 +198,7 @@ export async function parseExcelProductsBuffer(fileName: string, buffer: ArrayBu
   const skuIndex = headers.indexOf('SKU')
   const supplierNoteIndex = headers.indexOf('供应商备注')
   const imageIndexes = headers.map((header: string, index: number) => header.startsWith('图片') ? index : -1).filter((index: number) => index >= 0)
-  const cadIndexes = headers.map((header, index) => /^CAD图(?:纸)?\d*$/i.test(header.replace(/\s/g, '')) ? index : -1).filter((index) => index >= 0)
+  const cadIndexes = headers.map((header, index) => /^CAD图\d*$/.test(normalizeCadImageHeader(header)) ? index : -1).filter((index) => index >= 0)
   const productionIndex = descriptionIndex >= 0 ? descriptionIndex : productDescriptionIndex >= 0 ? productDescriptionIndex : legacyProductionIndex
   if (productionIndex < 0 || materialIndex < 0 || styleIndex < 0 || customerIndex < 0 || imageIndexes.length === 0) throw new Error('未找到模板所需列。首行必须包含补充描述、材质、款式、客户名称和至少一列图片。')
   const dataRows = rows.slice(1)

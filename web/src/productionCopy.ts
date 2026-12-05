@@ -8,7 +8,7 @@ export function canCopyProduction(record: ProductionListRecord, roles: string[],
 export async function productionCopyRow(detail: ProductionDetail): Promise<GridRow> {
   const row = newGridRow()
   for (const { key } of gridColumns) {
-    if (['orderType', 'needsCadConfirmation', 'needsMold', 'handlerId', 'salePrice'].includes(key)) continue
+    if (['orderType', 'needsCadConfirmation', 'needsProductImages', 'needsMold', 'handlerId', 'salePrice'].includes(key)) continue
     const value = detail[key as keyof ProductionDetail]
     if (typeof value === 'string' || typeof value === 'number') Object.assign(row, { [key]: String(value) })
   }
@@ -17,6 +17,7 @@ export async function productionCopyRow(detail: ProductionDetail): Promise<GridR
   row.productionRequirements = detail.businessRequirements ?? detail.productionRequirements ?? ''
   row.orderType = detail.orderType ? [detail.orderType] : []
   row.needsCadConfirmation = detail.needsCadConfirmation ?? null
+  row.needsProductImages = detail.orderType === '串珠款' ? false : detail.needsProductImages ?? null
   row.needsMold = detail.needsMold ?? null
   row.handlerId = detail.handler?.unionId ?? ''
   row.salePrice = detail.salePrice ? String(detail.salePrice.amount) : ''

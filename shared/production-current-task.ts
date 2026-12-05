@@ -26,11 +26,11 @@ export function productionCurrentTask(input: {
     return wait()
   }
   if (status === '待提交CAD') {
-    if (input.canFollow) return act('submit_cad', '跟单提交CAD', 'cad')
+    if (input.canFollow) return act('submit_cad', '跟单提交CAD图', 'cad')
     return wait()
   }
   if (status === '待确认CAD') {
-    if (input.canSales) return act('confirm_cad', '业务确认CAD')
+    if (input.canSales) return act('confirm_cad', '业务确认CAD图')
     return wait()
   }
   if (status === '待确认供应商') {

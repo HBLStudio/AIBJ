@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
-import { ChevronDown, X } from 'lucide-react'
+import { ChevronDown, LogOut, X } from 'lucide-react'
 import { PersonAvatar } from './PersonBadge'
 import { BUSINESS_WORKSPACES, normalizePersonnelWorkspaceScopes, type PersonnelWorkspaceScopes } from '../../shared/workspace-scopes'
 import { useIdentityPanelFocus } from './useIdentityPanelFocus'
 import type { AdminPreviewUser } from './adminUserSwitcherModel'
 import { IdentityFloatingPanel } from './IdentityFloatingPanel'
+import { signOut } from './authSignOut'
 
 type IdentityUser = {
   name: string
@@ -15,6 +16,8 @@ type IdentityUser = {
 
 export function HeaderIdentitySummary({ user, preview }: { user: IdentityUser | null; preview: AdminPreviewUser | null }) {
   const [open, setOpen] = useState(false)
+  const [signingOut, setSigningOut] = useState(false)
+  const [signOutError, setSignOutError] = useState(false)
   const rootRef = useRef<HTMLDivElement>(null)
   const panelRef = useRef<HTMLDivElement>(null)
   const closeRef = useRef<HTMLButtonElement>(null)
@@ -31,6 +34,16 @@ export function HeaderIdentitySummary({ user, preview }: { user: IdentityUser | 
   const roles = current?.roles ?? []
   const summary = roles.length ? `${roles[0].name}${roles.length > 1 ? ` +${roles.length - 1}` : ''}` : '未分配角色'
   const scopes = normalizePersonnelWorkspaceScopes(current?.workspaceScopes)
+  const handleSignOut = async () => {
+    setSigningOut(true)
+    setSignOutError(false)
+    try {
+      await signOut()
+    } catch {
+      setSignOutError(true)
+      setSigningOut(false)
+    }
+  }
   return <div ref={rootRef} className="relative min-w-0">
     <button type="button" aria-label="查看完整身份" aria-haspopup="dialog" aria-expanded={open}
       onClick={() => setOpen((value) => !value)}
@@ -57,6 +70,12 @@ export function HeaderIdentitySummary({ user, preview }: { user: IdentityUser | 
           return reading ? <p key={workspace.id}>{workspace.name} · {editing ? '可编辑（含阅读）' : '仅阅读'}</p> : null
         })}
         {!scopes.read.length && !scopes.edit.length && <p>未配置工作台范围</p>}
+      </div>}
+      {user && <div className="mt-4 border-t border-border pt-2">
+        <button type="button" onClick={handleSignOut} disabled={signingOut} aria-busy={signingOut} className="flex min-h-10 w-full items-center gap-2 rounded-control px-2 text-left font-medium text-danger hover:bg-danger-surface focus-visible:outline-2 focus-visible:outline-focus disabled:cursor-wait disabled:opacity-70">
+          <LogOut size={16} aria-hidden="true" />{signingOut ? '正在退出…' : '退出登录'}
+        </button>
+        {signOutError && <p role="alert" className="px-2 py-1 text-sm leading-5 text-danger">暂未确认退出，请重试。</p>}
       </div>}
     </IdentityFloatingPanel>}
   </div>

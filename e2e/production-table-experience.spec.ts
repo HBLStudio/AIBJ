@@ -63,7 +63,7 @@ test('pagination keeps undo and redo across pages without submitting changes', a
   await expect(cell(page, 'expectedQuantity')).toContainText('321')
   // A previously seen order changes externally: keep the draft but invalidate undo.
   records[0].status = '已完成'
-  await page.getByRole('combobox', { name: '每页条数' }).selectOption('20')
+  await page.getByRole('combobox', { name: '每页条数' }).selectOption('50')
   await expect(page.locator('tbody tr')).toHaveCount(20)
   await expect(page.getByRole('button', { name: '撤销', exact: true })).toBeDisabled()
   await expect(cell(page, 'expectedQuantity')).toHaveAttribute('data-production-readonly', 'true')
@@ -137,7 +137,7 @@ test('checked orders accumulate across pages and page sizes, export together and
   await first.check()
   await page.getByRole('button', { name: '下一页', exact: true }).click()
   await page.getByRole('checkbox', { name: '选择生产单 批量核对-11', exact: true }).check()
-  await page.getByRole('combobox', { name: '每页条数' }).selectOption('20')
+  await page.getByRole('combobox', { name: '每页条数' }).selectOption('50')
   await expect(first).toBeChecked()
   await expect(page.getByRole('checkbox', { name: '选择生产单 批量核对-11', exact: true })).toBeChecked()
   await page.getByRole('button', { name: '自定义导出', exact: true }).click()

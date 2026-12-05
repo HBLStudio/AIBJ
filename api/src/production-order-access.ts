@@ -15,8 +15,7 @@ export async function getProductionWorkspaceRoles(
 ): Promise<Set<ProductionWorkspaceRole>> {
   const roles = await getPolicyRoles(pool, session, ['production'], 'workspace.access', productionRoleCodes)
   return new Set([...roles].filter((role): role is ProductionWorkspaceRole =>
-    productionRoleCodes.includes(role as ProductionWorkspaceRole)
-      && (session?.grayEnabled === true || (role !== 'design_dev' && role !== 'quoter'))))
+    productionRoleCodes.includes(role as ProductionWorkspaceRole)))
 }
 
 export function hasProductionWorkspaceAccess(roles: Iterable<string>) {

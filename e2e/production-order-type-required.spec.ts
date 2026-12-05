@@ -43,13 +43,17 @@ for (const grayEnabled of [false, true]) {
     await expect(form).not.toContainText('recTypeTest')
     const typeField = form.locator('[data-production-field=orderType]')
     await expect(typeField.locator('legend')).toContainText('*')
-    await form.getByRole('radiogroup', { name: '需要确认 CAD', exact: true }).getByRole('radio', { name: '不需要', exact: true }).click()
     await form.getByRole('button', { name: '创建生产单', exact: true }).click()
     await expect(form.getByRole('alert')).toContainText('请选择订单类型')
     await expect(typeField).toContainText('请选择订单类型')
     expect(creates).toBe(0)
     if (!grayEnabled) {
       await form.getByRole('radiogroup', { name: '订单类型', exact: true }).getByRole('radio', { name: '样品', exact: true }).click()
+      await form.getByRole('radiogroup', { name: '需要确认CAD图', exact: true }).getByRole('radio', { name: '不需要', exact: true }).click()
+      await form.getByRole('button', { name: '创建生产单', exact: true }).click()
+      await expect(form.getByRole('alert')).toContainText('请选择是否需要提供产品影像')
+      expect(creates).toBe(0)
+      await form.getByRole('radiogroup', { name: '是否需要提供产品影像', exact: true }).getByRole('radio', { name: '不需要', exact: true }).click()
       await form.getByRole('button', { name: '创建生产单', exact: true }).click()
       await expect.poll(() => creates).toBe(1)
     }

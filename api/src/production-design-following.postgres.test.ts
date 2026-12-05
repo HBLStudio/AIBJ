@@ -51,10 +51,7 @@ test('design self assignment and follow policies execute on isolated PostgreSQL'
     }
   }
   await assert.rejects(assignProductionHandler(client as never, 'order', {}, { handlerId: 'on-other' }, true, 'on-design'), { statusCode: 400 })
-  await client.query("UPDATE users SET gray_enabled = false WHERE id = 'design'")
-  assert.deepEqual(await candidates('on-design'), ['on-follow'])
-  await assert.rejects(assignProductionHandler(client as never, 'order', {}, { handlerId: 'on-design' }, true, 'on-design'), { statusCode: 400 })
-  await client.query("UPDATE users SET gray_enabled = true WHERE id = 'design'; UPDATE role_assignments SET is_active = false WHERE user_id = 'design'")
+  await client.query("UPDATE role_assignments SET is_active = false WHERE user_id = 'design'")
   assert.deepEqual(await candidates('on-design'), ['on-follow'])
   await client.query("UPDATE role_assignments SET is_active = true WHERE user_id = 'design'")
   await assignProductionHandler(client as never, 'order', {}, { handlerId: null }, true, 'on-design')

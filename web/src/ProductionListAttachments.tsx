@@ -37,20 +37,20 @@ export function ProductionListProductImage({ record, edit }: { record: Productio
   return <span className="production-attachment-empty">—</span>
 }
 
-export function ProductionListAttachments({ files, download, edit }: { files: ProductionAttachment[]; download: boolean; edit?: ProductionAttachmentCellEdit }) {
+export function ProductionListAttachments({ files, download, edit, layout = 'cell' }: { files: ProductionAttachment[]; download: boolean; edit?: ProductionAttachmentCellEdit; layout?: 'cell' | 'thumbnails' }) {
   const preview = useImagePreview()
   const available = files.filter((file) => file.url)
   const images = available.filter((file) => !fileTile(file))
   if (!available.length) return <span className="production-attachment-empty">—</span>
   if (download) return <div className="production-attachment-files">{available.map((file, index) => <div key={`${file.url}:${index}`} className={'flex min-w-0 max-w-full items-center gap-1 ' + (edit?.removedFileTokens.has(file.fileToken) ? 'opacity-50' : '')}><div className="min-w-0 flex-1"><AttachmentDownload file={file} showName /></div><AttachmentRemovalButton file={file} edit={edit} /></div>)}</div>
-  return <ProductionAttachmentGrid count={available.length}>
-    {available.map((file, index) => <div key={`${file.url}:${index}`} className="relative size-full min-w-0 min-h-0">
-      {fileTile(file) ? <a href={file.url} target="_blank" rel="noreferrer" aria-label={`打开附件 ${file.name}`} title={file.name} onClick={(event) => event.stopPropagation()} className="flex size-full min-h-0 flex-col items-center justify-center gap-1 overflow-hidden rounded border border-[#dce5e6] bg-[#f5f9f7] p-1 text-[#087f68] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087f68]">{isProductionVideoAttachment(file) ? <Film size={20} className="shrink-0" /> : <FileText size={20} className="shrink-0" />}<span className="max-w-full truncate text-[10px]">{file.name}</span></a> : <button type="button" title={file.name} aria-label={`放大查看 ${file.name}`} onClick={(event) => { event.stopPropagation(); preview.open(images, images.indexOf(file)) }} {...bindImageHover(preview, file)} className="block size-full overflow-hidden rounded border border-[#dce5e6] bg-[#f5f9f7] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087f68]">
+  const thumbnails = layout === 'thumbnails'
+  const tiles = available.map((file, index) => <div key={`${file.url}:${index}`} className={'relative min-w-0 min-h-0 ' + (thumbnails ? 'h-28 w-36 max-w-full' : 'size-full')}>
+      {fileTile(file) ? <a href={file.url} target="_blank" rel="noopener noreferrer" aria-label={`打开附件 ${file.name}`} title={file.name} onClick={(event) => event.stopPropagation()} className="flex size-full min-h-0 flex-col items-center justify-center gap-1 overflow-hidden rounded border border-[#dce5e6] bg-[#f5f9f7] p-1 text-[#087f68] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087f68]">{isProductionVideoAttachment(file) ? <Film size={20} className="shrink-0" /> : <FileText size={20} className="shrink-0" />}<span className="max-w-full truncate text-[10px]">{file.name}</span></a> : <button type="button" title={file.name} aria-label={`放大查看 ${file.name}`} onClick={(event) => { event.stopPropagation(); preview.open(images, images.indexOf(file)) }} {...(thumbnails ? {} : bindImageHover(preview, file))} className={'block size-full overflow-hidden rounded border border-[#dce5e6] bg-[#f5f9f7] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087f68]' + (thumbnails ? ' cursor-zoom-in' : '')}>
         <AttachmentImage file={file} />
       </button>}
       <AttachmentDownload file={file} />
       <div className={'absolute right-0.5 top-0.5 rounded-full ring-2 ring-white ' + (edit?.removedFileTokens.has(file.fileToken) ? 'opacity-100' : edit ? 'opacity-90' : 'hidden')}><AttachmentRemovalButton file={file} edit={edit} /></div>
       {edit?.removedFileTokens.has(file.fileToken) && <span aria-hidden="true" className="pointer-events-none absolute inset-0 rounded border border-[#a94a36] bg-white/55" />}
-    </div>)}
-  </ProductionAttachmentGrid>
+    </div>)
+  return thumbnails ? <div className="flex flex-wrap gap-3">{tiles}</div> : <ProductionAttachmentGrid count={available.length}>{tiles}</ProductionAttachmentGrid>
 }

@@ -91,13 +91,14 @@ test('decisions validate reasons, quantities and sample versus bulk outcomes', (
   for (const orderQuantity of [0, -1, 1.5, NaN]) assert.match(validate({ action: 'confirm_sample', sampleResult: '确认做大货', orderQuantity })!, /大货数量/)
   assert.match(validate({ action: 'confirm_sample', sampleResult: '确认做大货', orderQuantity: 10 }, { payload: { needsMold: true } })!, /请选择是否需要确认版种/)
   for (const needsMold of [true, false]) {
-    const input = { action: 'confirm_sample', sampleResult: '确认做大货', orderQuantity: 10, needsMold }
+    const input = { action: 'confirm_sample', sampleResult: '确认做大货', orderQuantity: 10, needsMold, needsProductImages: !needsMold }
+    assert.match(validate({ ...input, needsProductImages: undefined })!, /请选择是否需要提供产品影像/)
     assert.equal(validate(input, { payload: { needsMold: !needsMold } }), null)
     assert.match(productionListActionSummary(input), new RegExp(needsMold ? '需要确认版种' : '无需确认版种'))
   }
   assert.match(validate({ action: 'confirm_sample', sampleResult: '重新做' }, { orderType: '大货' })!, /确认结果/)
-  assert.match(validate({ action: 'confirm_order', orderType: '大货', handlerId: 'follower', orderQuantity: 0, needsCadConfirmation: false })!, /版种/)
-  assert.equal(validate({ action: 'confirm_order', orderType: '大货', handlerId: 'follower', orderQuantity: 0, needsCadConfirmation: false, needsMold: false }), null)
+  assert.match(validate({ action: 'confirm_order', orderType: '大货', handlerId: 'follower', orderQuantity: 0, needsCadConfirmation: false, needsProductImages: false })!, /版种/)
+  assert.equal(validate({ action: 'confirm_order', orderType: '大货', handlerId: 'follower', orderQuantity: 0, needsCadConfirmation: false, needsProductImages: false, needsMold: false }), null)
 })
 
 test('void uses the same entry with direct, request and confirmation semantics', () => {

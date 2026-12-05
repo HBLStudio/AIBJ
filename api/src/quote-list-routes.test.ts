@@ -36,6 +36,9 @@ async function captureQuoteList(url: string, listRow: Record<string, unknown> = 
         return { rows: [{ union_id: 'on_user', name: '测试用户', avatar_url: null, user_id: 'user-id', acting_as_role: null }] }
       }
       if (sql.includes('FROM role_assignments')) return { rows: roles.map((code) => ({ code })) }
+      if (sql.includes('WITH scoped_quotes')) {
+        return { rows: [{ all: '25', status_counts: { business_confirmation: '15', quote_review: '10' } }] }
+      }
       if (sql.includes('COUNT(*)')) return { rows: [{ total: '25' }] }
       if (sql.includes('ORDER BY') && sql.includes('FROM quotes q') && sql.includes('LIMIT')) {
         return { rows: [listRow] }
@@ -80,8 +83,8 @@ test('design view filters the assigned salesperson identity before pagination, c
   }
   assert.deepEqual(design.list?.params, all.list?.params)
   assert.deepEqual(design.response.json().summary, all.response.json().summary)
-  assert.match(design.list?.sql ?? '', /ORDER BY \(q\.status <> 'quote_review' OR q\.urgent_at IS NULL\) ASC, quote_position\.position DESC/)
-  assert.match(design.list?.sql ?? '', /ORDER BY \(q\.status <> 'quote_review' OR q\.urgent_at IS NULL\) ASC, q\.list_position DESC/)
+  assert.match(design.list?.sql ?? '', /ORDER BY \(CASE WHEN .* END\) ASC, \(q\.status <> 'quote_review' OR q\.urgent_at IS NULL\) ASC, quote_position\.position DESC/)
+  assert.match(design.list?.sql ?? '', /ORDER BY q\.search_rank ASC, \(q\.status <> 'quote_review' OR q\.urgent_at IS NULL\) ASC, q\.list_position DESC/)
   const selection = await captureQuoteList('/api/quotes?status=design&idsOnly=true')
   assert.match(selection.captured.find(item => item.sql.includes('AS record_id'))?.sql ?? selection.captured.map(item => item.sql).join('\n'), /design_role\.code = 'design_dev'/)
   const summary = design.captured.find(item => item.sql.includes('WITH scoped_quotes'))
@@ -113,14 +116,21 @@ test('manual sorting overrides both views and unknown view names remain rejected
   assert.equal((await captureQuoteList('/api/quotes?status=unknown')).response.statusCode, 400)
 })
 
-test('quote list binds page offset separately from the filtered count and ignores legacy cursor coordinates', async () => {
+test('quote list reuses unpaginated counts for all and ordinary statuses and ignores legacy cursor coordinates', async () => {
   const { response, list, count } = await captureQuoteList(
     '/api/quotes?page=4&pageSize=10&status=业务确认&afterCreatedAt=2026-09-17T07:23:56.043Z&afterId=29cc100f-c996-42a6-bd55-d669549e7a62&afterBatchId=33333333-3333-4333-8333-333333333333&afterSeq=8',
   )
   assert.equal(response.statusCode, 200)
-  assert.deepEqual(count?.params, ['user-id', 'on_user', 'business_confirmation'])
+  assert.equal(count, undefined)
   assert.deepEqual(list?.params, ['user-id', 'on_user', 'business_confirmation', 'on_user', 10, 30])
+  assert.equal(response.json().total, 15)
   assert.equal(response.json().nextCursor, null)
+  const all = await captureQuoteList('/api/quotes?status=all&page=2')
+  assert.equal(all.count, undefined)
+  assert.equal(all.response.json().total, 25)
+  const empty = await captureQuoteList('/api/quotes?status=审核通过&page=2')
+  assert.equal(empty.count, undefined)
+  assert.equal(empty.response.json().total, 0)
 })
 
 test('quote list paginates quotes before joining users and skips unused people/facets', async () => {

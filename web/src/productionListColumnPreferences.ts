@@ -12,11 +12,12 @@ export function reorderProductionListColumns(order: string[], frozen: string[], 
 }
 
 export function parseProductionListColumnPreferences(raw: string | null) {
-  const defaults = () => ({ order: [...defaultProductionColumnOrder], visible: [...defaultProductionColumnOrder], frozen: [...defaultProductionFrozenFieldIds] })
+  const requiredColumnsVersion = 1 as const
+  const defaults = () => ({ requiredColumnsVersion, order: [...defaultProductionColumnOrder], visible: [...defaultProductionColumnOrder], frozen: [...defaultProductionFrozenFieldIds] })
   try {
     const saved: unknown = JSON.parse(raw ?? '{}')
     if (!saved || typeof saved !== 'object' || Array.isArray(saved)) return defaults()
-    const value = saved as { order?: unknown; hidden?: unknown; frozen?: unknown }
+    const value = saved as { order?: unknown; hidden?: unknown; frozen?: unknown; requiredColumnsVersion?: unknown }
     const storedOrder = Array.isArray(value.order) ? value.order.filter((id): id is string => typeof id === 'string' && productionFieldById.has(id)) : []
     const order = pinWorkspaceStatusColumn([...new Set([...storedOrder, ...defaultProductionColumnOrder])], 'status')
     const hidden = new Set(Array.isArray(value.hidden) ? value.hidden.filter((id): id is string => typeof id === 'string') : [])
@@ -27,11 +28,21 @@ export function parseProductionListColumnPreferences(raw: string | null) {
       hidden.delete('createdAt')
       hidden.delete('updatedAt')
     }
+    const imageChoice = 'needsProductImages'
+    if (value.requiredColumnsVersion !== requiredColumnsVersion && (storedOrder.length > 0 || hidden.size > 0)) {
+      const restore = hidden.delete(imageChoice) || !storedOrder.includes(imageChoice)
+      if (restore) {
+        order.splice(order.indexOf(imageChoice), 1)
+        const anchors = ['needsMold', 'needsCadConfirmation', 'orderQuantity', 'orderType', 'image', 'sku']
+        const anchor = anchors.find((id) => storedOrder.includes(id) && !hidden.has(id)) ?? anchors.find((id) => !hidden.has(id)) ?? 'status'
+        order.splice(order.indexOf(anchor) + (anchor === 'needsMold' ? 0 : 1), 0, imageChoice)
+      }
+    }
     const visible = order.filter((id) => !hidden.has(id))
     const frozenValues = Array.isArray(value.frozen) ? value.frozen as unknown[] : null
     const storedFrozen = frozenValues ? [...new Set(frozenValues.filter((id): id is string => typeof id === 'string' && productionFieldById.has(id)))] : []
     const frozen = frozenValues === null || frozenValues.length > 0 && storedFrozen.length === 0 && !frozenValues.includes('orderStatus') ? [...defaultProductionFrozenFieldIds] : storedFrozen
-    return { order, visible: pinWorkspaceStatusColumn(visible, 'status'), frozen: pinWorkspaceStatusColumn(frozen, 'status') }
+    return { requiredColumnsVersion, order, visible: pinWorkspaceStatusColumn(visible, 'status'), frozen: pinWorkspaceStatusColumn(frozen, 'status') }
   } catch {
     return defaults()
   }

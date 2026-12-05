@@ -58,6 +58,38 @@ function requiresExclusiveMigrationWindow(sql: string) {
     || /\bCREATE\s+(?:UNIQUE\s+)?INDEX(?!\s+CONCURRENTLY)\b/i.test(sql)
 }
 
+async function applyOnlineIndexes(sql: string) {
+  const statements = sql.slice(sql.indexOf('\n') + 1).split(';').map((statement) => statement.trim()).filter(Boolean)
+  const indexes = statements.map((statement) => {
+    const match = /^(CREATE INDEX CONCURRENTLY ([a-z_][a-z0-9_]{0,62}) ON )([a-z_][a-z0-9_]{0,62})(\s+\([\s\S]+)$/i.exec(statement)
+    if (!match) throw new Error('An online index migration must contain only CREATE INDEX CONCURRENTLY statements.')
+    const [, prefix, name, table, body] = match
+    return { prefix, name, table, body }
+  })
+  if (!indexes.length || new Set(indexes.map(({ name }) => name)).size !== indexes.length) {
+    throw new Error('An online index migration must declare distinct index names.')
+  }
+
+  const schema = (await client.query<{ name: string }>('SELECT current_schema() AS name')).rows[0].name
+  const quotedSchema = quoteIdentifier(schema)
+  for (const { prefix, name, table, body } of indexes) {
+    const { rows: [existing] } = await client.query<{ related: boolean; valid: boolean }>(
+      `SELECT COALESCE(target.relname = $3 AND target.relnamespace = namespace.oid AND NOT idx.indisunique, false) AS related,
+              idx.indisvalid AS valid
+         FROM pg_class named
+         JOIN pg_namespace namespace ON namespace.oid = named.relnamespace
+         LEFT JOIN pg_index idx ON idx.indexrelid = named.oid
+         LEFT JOIN pg_class target ON target.oid = idx.indrelid
+        WHERE namespace.nspname = $1 AND named.relname = $2`,
+      [schema, name, table],
+    )
+    if (existing && !existing.related) throw new Error(`Online index name ${name} is already in use.`)
+    if (existing?.valid) continue
+    if (existing) await client.query(`DROP INDEX CONCURRENTLY ${quotedSchema}.${quoteIdentifier(name)}`)
+    await client.query(`${prefix}${quotedSchema}.${quoteIdentifier(table)}${body}`)
+  }
+}
+
 async function acquireMigrationAdvisoryLock() {
   const deadline = Date.now() + migrationLockTimeoutMs
   while (true) {
@@ -106,6 +138,12 @@ try {
     const sql = await readFile(path.join(migrationDirectory, name), 'utf8')
     if (!isFreshDatabase && requiresExclusiveMigrationWindow(sql) && process.env.AIBJ_ALLOW_DESTRUCTIVE_MIGRATIONS !== '1') {
       throw new Error(`Migration ${name} contains destructive DDL and requires an exclusive maintenance window; set AIBJ_ALLOW_DESTRUCTIVE_MIGRATIONS=1 when running it separately.`)
+    }
+    if (/^-- online-indexes\r?\n/.test(sql)) {
+      await applyOnlineIndexes(sql)
+      await client.query('INSERT INTO schema_migrations (name) VALUES ($1)', [name])
+      console.info(`Applied ${name}`)
+      continue
     }
     await client.query('BEGIN')
     try {

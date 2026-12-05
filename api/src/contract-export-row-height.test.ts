@@ -67,8 +67,8 @@ test('supplier contract grows each row for specifications and notes before posit
   const workbook = new ExcelJS.Workbook()
   await workbook.xlsx.load(result.buffer as never)
   const sheet = workbook.worksheets[0]!
-  assert.ok(sheet.getRow(4).height! >= 17 * 18 + 8, 'specifications must fit every explicit line')
-  assert.ok(sheet.getRow(5).height! >= 18 * 18 + 8, 'notes must also determine row height')
+  assert.ok(sheet.getRow(4).height! >= 17 * 17.25 + 4, 'specifications must fit every explicit line')
+  assert.ok(sheet.getRow(5).height! >= 18 * 17.25 + 4, 'notes must also determine row height')
   assert.equal(sheet.getRow(6).height, 208, 'short rows keep the template minimum')
   assert.equal(sheet.getCell('E4').value, requirements)
   assert.equal(sheet.getCell('E4').alignment.wrapText, true)
@@ -82,7 +82,7 @@ test('supplier contract grows each row for specifications and notes before posit
 
 for (const kind of ['易发配件', '金货'] as const) {
   test(`purchase ${kind} grows rows for automatic CJK wrapping and preserves short rows`, async () => {
-    const requirements = '红色石榴石配黑色钻石配件材质不锈钢加上红石榴石'.repeat(10)
+    const requirements = '红色石榴石配黑色钻石配件材质不锈钢加上红石榴石'.repeat(13)
     const base = kind === '金货' ? { material: '18K', supplier: '其他供应商' } : {}
     const result = await createPurchaseWorkbook([
       purchase({ ...base, followerRequirements: requirements }),
@@ -121,11 +121,39 @@ test('height estimation accounts for column width, font size, CRLF and blank lin
   }
   assert.ok(sheet.getRow(1).height! > sheet.getRow(2).height!)
   assert.ok(sheet.getRow(3).height! > sheet.getRow(1).height!)
-  assert.equal(sheet.getRow(4).height, 4 * 18 + 8)
+  assert.equal(sheet.getRow(4).height, 4 * 17.25 + 4)
   assert.equal(sheet.getCell('A4').value, '第一行\r\n\r\n第四行\n')
   sheet.getRow(5).height = 208
   assert.equal(fitContractExportDataRow(sheet, 5), 1)
   assert.equal(sheet.getRow(5).height, 208)
+})
+
+test('gold requirements that fit within one 409.5pt Excel row do not create unnecessary continuation rows', async () => {
+  const requirements = [
+    '材质：PT950铂金',
+    '石头：圆形培育钻1.5mm/36p',
+    '戒指尺码：欧码50号',
+    '戒指内圈3点钟方向刻成色字印：PT950',
+    '戒指内圈4点钟方向刻客户V 字印（文件名：V logo）',
+    '戒指内圈9点钟方向刻A ❤ 05.05.2027（文件名：A05）',
+    '1.成品戒壁宽度和厚度不能超过正负0.15mm',
+    '2.成品戒指尺寸根据欧码，不能超过正负0.5码数',
+    'GKR150-P-50-A05-PY-PT改做整圈小石头',
+    '我们提供CAD文件',
+    '需要做英文成品证书，测2项（材质和石头）',
+  ].join('\n')
+  const result = await createPurchaseWorkbook([
+    purchase({ material: '18K', supplier: '其他供应商', followerSku: 'GOLD-FIT-1', followerRequirements: requirements }),
+    purchase({ material: '18K', supplier: '其他供应商', followerSku: 'GOLD-FIT-2', followerRequirements: '短要求' }),
+  ], { loadImage })
+  const workbook = new ExcelJS.Workbook()
+  await workbook.xlsx.load(result.buffer as never)
+  const sheet = workbook.getWorksheet('金货')!
+  assert.equal(sheet.getCell('D3').value, 'GOLD-FIT-1')
+  assert.equal(sheet.getCell('D4').value, 'GOLD-FIT-2', 'second item must follow immediately with no extra continuation row')
+  assert.equal(sheet.getCell('E3').isMerged, false)
+  assert.ok(sheet.getRow(3).height! <= 409.5)
+  assert.equal(sheet.getCell('E5').value, '合计：')
 })
 
 for (const kind of ['供应商合同', '易发配件', '金货'] as const) {
@@ -166,6 +194,11 @@ for (const kind of ['供应商合同', '易发配件', '金货'] as const) {
         assert.ok(row.height! <= 409.5, 'every row must fit the Excel height limit')
         assert.equal(row.getCell(textColumn).alignment.wrapText, true)
         for (let column = 1; column <= sheet.columnCount; column += 1) {
+          if (column === sheet.columnCount - 1) {
+            assert.equal(row.getCell(column).isMerged, false, 'blank spacer column before match code must stay unmerged')
+            assert.equal(row.getCell(column).value, null, 'blank spacer column before match code must stay empty')
+            continue
+          }
           assert.equal(row.getCell(column).master.row, starts[index], 'all item columns must belong to the same merged block without a blank gap')
         }
       }

@@ -78,11 +78,11 @@ test('editable field cards show owners and actual stage differences as badges', 
   const f = await fixture(page, 'order_follower', true)
   const cases = [
     { label: '马帮单号', expected: ['本单业务负责人', '超级管理员', '全部状态（含结束）'], absent: ['通常', '本人兼任业务与跟单'] },
-    { label: 'CAD 图', expected: ['本单跟单员', '跟单提交CAD', '业务确认CAD', '跟单确认供应商'], absent: ['仅大货'] },
-    { label: '跟单生产要求', expected: ['本单跟单员', '跟单提交CAD', '业务确认CAD', '跟单确认供应商'], absent: ['全部状态'] },
-    { label: '供应商', expected: ['本单跟单员', '跟单确认供应商', '无关联合同', '关联工费无冲突'], absent: ['跟单提交CAD'] },
+    { label: 'CAD图', expected: ['本单跟单员', '跟单提交CAD图', '业务确认CAD图', '跟单确认供应商'], absent: ['仅大货'] },
+    { label: '跟单生产要求', expected: ['本单跟单员', '跟单提交CAD图', '业务确认CAD图', '跟单确认供应商'], absent: ['全部状态'] },
+    { label: '供应商', expected: ['本单跟单员', '跟单确认供应商', '无关联合同', '关联工费无冲突'], absent: ['跟单提交CAD图'] },
     { label: '最终确认图片', expected: ['本单跟单员', '全部状态（含结束）'], absent: ['通常', '本人兼任业务与跟单'] },
-    { label: '需要确认版种', expected: ['本单业务负责人', '业务指派跟单', '仅大货'], absent: ['跟单提交CAD'] },
+    { label: '需要确认版种', expected: ['本单业务负责人', '业务指派跟单', '仅大货'], absent: ['跟单提交CAD图'] },
   ]
   for (const { label, expected, absent } of cases) {
     await page.mouse.move(0, 0)

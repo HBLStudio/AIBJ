@@ -88,6 +88,39 @@ export async function applyDiskRetention(pool: Queryable): Promise<DiskRetention
   return { inboundPayloadsCleared, completedJobsDeleted, completedOutboxDeleted }
 }
 
+export type AuthRetentionResult = {
+  expiredSessionsDeleted: number
+  expiredOAuthStatesDeleted: number
+}
+
+export async function purgeExpiredAuthRecords(pool: Queryable): Promise<AuthRetentionResult> {
+  const expiredSessionsDeleted = await runBatchedChange(
+    pool,
+    `WITH doomed AS (
+       SELECT ctid
+         FROM auth_sessions
+        WHERE expires_at < now() - interval '1 day'
+        LIMIT ${RETENTION_BATCH_SIZE}
+     )
+     DELETE FROM auth_sessions
+      WHERE ctid IN (SELECT ctid FROM doomed)`,
+    [],
+  )
+  const expiredOAuthStatesDeleted = await runBatchedChange(
+    pool,
+    `WITH doomed AS (
+       SELECT ctid
+         FROM oauth_states
+        WHERE expires_at < now() - interval '1 hour'
+        LIMIT ${RETENTION_BATCH_SIZE}
+     )
+     DELETE FROM oauth_states
+      WHERE ctid IN (SELECT ctid FROM doomed)`,
+    [],
+  )
+  return { expiredSessionsDeleted, expiredOAuthStatesDeleted }
+}
+
 async function insertDiskRetentionJob(pool: Queryable, availableAt: Date, trigger: 'schedule' | 'startup') {
   try {
     const inserted = await pool.query<{ id: string; status: string; available_at: Date }>(

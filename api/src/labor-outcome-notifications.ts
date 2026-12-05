@@ -1,5 +1,7 @@
 import type { Pool } from 'pg'
+import type { AppConfig } from '../../shared/config.js'
 import { uniqueUnionIds } from './comment-notifications.js'
+import { notifyLaborContractStatusChange, shouldUseContractChangeForLaborApprove } from './contract-change-notifications.js'
 import { enqueueJob } from './job-enqueue.js'
 import { loadExtraContractNotifyUnionIds, supplierMatchesExtraContractNotify } from './supplier-contract-extra-notify.js'
 
@@ -111,11 +113,18 @@ export async function enqueueLaborSuccessFeishu(
     operatorUnionId: string | null | undefined
     operatorName?: string | null
     laborId: string
+    productionQuoteId?: string | null
+    feishuRecordId?: string | null
     actionUrl: string
     extraUnionIds?: string[]
     purchaserUnionId?: string | null
     supplierName?: string | null
     contractActionUrl?: string | null
+    beforeContractStatus?: string | null
+    afterContractStatus?: string | null
+    actedAt?: Date | string
+    auditId?: string | null
+    config?: Pick<AppConfig, 'PUBLIC_BASE_URL' | 'WEB_BASE_URL'>
     reason?: string | null
   },
 ) {
@@ -129,7 +138,23 @@ export async function enqueueLaborSuccessFeishu(
         actionUrl: input.actionUrl,
         recipientUnionIds: input.extraUnionIds,
       })
-      if (input.contractActionUrl) {
+      if (input.config && shouldUseContractChangeForLaborApprove(input.beforeContractStatus, input.afterContractStatus)) {
+        await notifyLaborContractStatusChange(pool, input.config, {
+          action: 'approve',
+          beforeContractStatus: input.beforeContractStatus,
+          afterContractStatus: input.afterContractStatus,
+          operatorUnionId: input.operatorUnionId,
+          operatorName: input.operatorName,
+          actedAt: input.actedAt,
+          auditId: input.auditId,
+          reason: input.reason,
+          laborId: input.laborId,
+          productionQuoteId: input.productionQuoteId,
+          feishuRecordId: input.feishuRecordId,
+          purchaserUnionId: input.purchaserUnionId,
+          supplierName: input.supplierName,
+        })
+      } else if (input.contractActionUrl) {
         const contractRecipients = [input.purchaserUnionId]
         if (supplierMatchesExtraContractNotify(input.supplierName)) {
           try {
@@ -149,6 +174,26 @@ export async function enqueueLaborSuccessFeishu(
       }
       return true
     }
+    if (input.action === 'withdraw_approval' || input.action === 'update_labor') {
+      if (input.config) {
+        await notifyLaborContractStatusChange(pool, input.config, {
+          action: input.action,
+          beforeContractStatus: input.beforeContractStatus,
+          afterContractStatus: input.afterContractStatus ?? '已撤回',
+          operatorUnionId: input.operatorUnionId,
+          operatorName: input.operatorName,
+          actedAt: input.actedAt,
+          auditId: input.auditId,
+          reason: input.reason,
+          laborId: input.laborId,
+          productionQuoteId: input.productionQuoteId,
+          feishuRecordId: input.feishuRecordId,
+          purchaserUnionId: input.purchaserUnionId,
+          supplierName: input.supplierName,
+        })
+      }
+      return input.action === 'update_labor'
+    }
     if (input.action === 'return' || input.action === 'return_to_follower') {
       await enqueueLaborOutcomeNotifications(pool, {
         kind: input.action,
@@ -163,6 +208,6 @@ export async function enqueueLaborSuccessFeishu(
     }
     return false
   } catch {
-    return input.action === 'approve' || input.action === 'return' || input.action === 'return_to_follower'
+    return input.action === 'approve' || input.action === 'return' || input.action === 'return_to_follower' || input.action === 'update_labor'
   }
 }

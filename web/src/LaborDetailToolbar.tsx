@@ -30,7 +30,7 @@ export function LaborDetailToolbar({ detail, roleCodes, currentUnionId, saving, 
       assignedQuoterUnionId={detail.quoter?.unionId} currentUnionId={currentUnionId}
       saving={saving} allowSaveOverride={allowSave}
       withdrawDisabledReason={detail.laborStatus === '老板审核' && detail.bossSavedAfterSubmit ? '老板已保存过该工费，不能撤回审核' : null}
-      leading={canSyncQuote ? <UiButton aria-label="从其他报价同步" title="从其他报价同步" disabled={saving} icon={ArrowLeftRight} onClick={onSyncQuote}>同步报价</UiButton> : null}
+      leading={canSyncQuote ? <UiButton aria-label="复用其他工费明细" title="复用其他工费明细" disabled={saving} icon={ArrowLeftRight} onClick={onSyncQuote}>复用工费明细</UiButton> : null}
       onSave={onSave} onAction={onAction}
     />
   </>

@@ -81,7 +81,7 @@ export function ProductionDetailProductInfo({
         <ProductionProductInfoHeading detail={detail} />
       </div>
       <ProductionAttachmentStrip detail={detail} />
-      {detail.designSourceSync && <p className="mt-3 text-sm text-muted">跟单 SKU、跟单生产要求和最终确认图片自动同步，只读；请维护对应的业务 SKU、业务生产要求或 CAD 图。</p>}
+      {detail.designSourceSync && <p className="mt-3 text-sm text-muted">跟单SKU、跟单生产要求和合同确认图自动同步，只读；请维护对应的业务SKU、业务生产要求或CAD图。</p>}
       <div className="mt-4 space-y-5">
         <section aria-label="生产资料对比" className="space-y-4">
           <div className="grid gap-3 md:grid-cols-2">
@@ -104,14 +104,14 @@ export function ProductionDetailProductInfo({
             </Field>
           </div>
           <div className="grid gap-3 md:grid-cols-2">
-            <Field label="业务 SKU">
+            <Field label="业务SKU">
               {canSalesAct
-                ? <EditValue label="业务 SKU" value={sku} disabled={locked} onChange={onSkuChange} />
+                ? <EditValue label="业务SKU" value={sku} disabled={locked} onChange={onSkuChange} />
                 : <ReadValue value={detail.sku} />}
             </Field>
-            <Field label="跟单 SKU" required={followerFieldsRequired}>
+            <Field label="跟单SKU" required={followerFieldsRequired}>
               {canFollowAct
-                ? <EditValue label="跟单 SKU" value={followerSku} required={followerFieldsRequired} disabled={locked} onChange={onFollowerSkuChange} />
+                ? <EditValue label="跟单SKU" value={followerSku} required={followerFieldsRequired} disabled={locked} onChange={onFollowerSkuChange} />
                 : detail.followerSkuVisible === false
                   ? <ReadValue value="待采购下单后显示" />
                   : <ReadValue value={followerSku} />}
@@ -122,15 +122,15 @@ export function ProductionDetailProductInfo({
           {(!canSalesAct || detail.status !== '待指派跟单员') && <section aria-label="业务补充资料" className="grid gap-3 md:grid-cols-2">
             <ProductionMabangNumber key={detail.id} detail={detail} busy={busy} />
             <Field label="预计大货数量"><ReadValue value={productionPayloadText(detail.payload, 'expectedQuantity')} /></Field>
-            <Field label="售价"><ReadValue value={detail.salePrice ? `${detail.salePrice.amount} ${detail.salePrice.currency}` : productionPayloadText(detail.payload, 'salePrice') ? `${productionPayloadText(detail.payload, 'salePrice')} ${productionPayloadText(detail.payload, 'saleCurrency') || 'CNY'}` : ''} /></Field>
-            <Field label="收取客户的版费（RMB）"><ReadValue value={productionPayloadText(detail.payload, 'customerVersionFee')} /></Field>
-            <div className="md:col-span-2"><Field label="生产单业务备注"><ClampedTextarea value={productionPayloadText(detail.payload, 'remark') || detail.remark || ''} readOnly placeholder="暂无备注" /></Field></div>
+            <Field label="客户售价"><ReadValue value={detail.salePrice ? `${detail.salePrice.amount} ${detail.salePrice.currency}` : productionPayloadText(detail.payload, 'salePrice') ? `${productionPayloadText(detail.payload, 'salePrice')} ${productionPayloadText(detail.payload, 'saleCurrency') || 'CNY'}` : ''} /></Field>
+            <Field label="客户版费（RMB）"><ReadValue value={productionPayloadText(detail.payload, 'customerVersionFee')} /></Field>
+            <div className="md:col-span-2"><Field label="业务备注"><ClampedTextarea value={productionPayloadText(detail.payload, 'remark') || detail.remark || ''} readOnly placeholder="暂无备注" /></Field></div>
           </section>}
           {detail.canSeeSupplier && supplier && <div className="grid gap-3 md:grid-cols-2"><Field label="供应商"><ReadValue value={supplier} /></Field></div>}
           {detail.quoteDetails ? (
             <label className="block">
-              <span className="mb-1.5 block text-sm font-medium text-text">报价格明细</span>
-              <ClampedTextarea value={detail.quoteDetails} readOnly placeholder="暂无报价格明细" />
+              <span className="mb-1.5 block text-sm font-medium text-text">报价明细</span>
+              <ClampedTextarea value={detail.quoteDetails} readOnly placeholder="暂无报价明细" />
             </label>
           ) : null}
         </div>

@@ -1,10 +1,10 @@
 import crypto from 'node:crypto'
 import fs from 'node:fs/promises'
 import { isDeepStrictEqual } from 'node:util'
-import type { Pool } from 'pg'
+import type { Pool, PoolClient } from 'pg'
 import type { AppConfig } from '../../shared/config.js'
-import { contractExportDenial } from '../../shared/contract-export-access.js'
-import { CONTRACT_ISSUE_STATUSES, applyContractVisibility, contractCanExport, contractJobRoles, effectiveContractStatus, loadVisibleContractRows } from './contract-access.js'
+import { contractExportDenial, type ContractFileOperation } from '../../shared/contract-export-access.js'
+import { applyContractVisibility, contractCanExport, contractJobRoles, effectiveContractStatus, loadVisibleContractRows } from './contract-access.js'
 import { insertContractExportArchive, persistContractExportFile } from './contract-export-records.js'
 import { insertContractSaveRecord } from './contract-save-records.js'
 import { insertNewQuoteFieldUpdate } from './labor-outbox.js'
@@ -15,13 +15,29 @@ import { contractFromSql } from './labor-list-query.js'
 import { contractBusinessIdJoinSql, contractSelect, getContractWorkspaceRoles, relatedQuoteBusinessJoinSql, type LaborQueryRow } from './labor-workspace-access.js'
 import { hasPolicyAction } from './permission-policies.js'
 import { ContractExportError } from './contract-export-errors.js'
+import { enqueueContractCollaborationIfEnabled } from './supplier-collaboration-outbox.js'
 
-export function sameContractExportSnapshot(previous: LaborQueryRow[], locked: LaborQueryRow[]) {
+export async function nextPurchaseBatchNo(client: PoolClient, date: Date) {
+  const dateParts = new Intl.DateTimeFormat('en', {
+    timeZone: 'Asia/Shanghai', year: '2-digit', month: '2-digit', day: '2-digit',
+  }).formatToParts(date)
+  const dateKey = `${dateParts.find(part => part.type === 'year')?.value}${dateParts.find(part => part.type === 'month')?.value}${dateParts.find(part => part.type === 'day')?.value}`
+  const saved = await client.query<{ sequence_no: number }>(
+    `INSERT INTO contract_purchase_batch_counters (batch_date, sequence_no)
+     VALUES (to_date($1, 'YYMMDD'), 1)
+     ON CONFLICT (batch_date) DO UPDATE SET sequence_no = contract_purchase_batch_counters.sequence_no + 1
+     RETURNING sequence_no`,
+    [dateKey],
+  )
+  return `${dateKey}${String(saved.rows[0]!.sequence_no).padStart(2, '0')}`
+}
+
+export function sameContractExportSnapshot(previous: LaborQueryRow[], locked: LaborQueryRow[], operation: ContractFileOperation = 'export') {
   if (previous.length !== locked.length) return false
   const lockedById = new Map(locked.map((row) => [row.id, row]))
   return previous.every((row) => {
     const next = lockedById.get(row.id)
-    return Boolean(next && !contractExportDenial(next.labor_status, next.contract_status)
+    return Boolean(next && !contractExportDenial(next.labor_status, next.contract_status, operation)
       && isDeepStrictEqual(
         { ...row, contract_status: effectiveContractStatus(row.contract_status), skip_labor_confirmation: row.skip_labor_confirmation === true },
         { ...next, contract_status: effectiveContractStatus(next.contract_status), skip_labor_confirmation: next.skip_labor_confirmation === true },
@@ -29,18 +45,20 @@ export function sameContractExportSnapshot(previous: LaborQueryRow[], locked: La
   })
 }
 
-export async function persistAndIssueContractExport(
+export async function finalizeContractExport(
   pool: Pool,
   config: AppConfig,
   input: { roles: Set<string>; unionId: string; userId: string; actingAsRole?: string | null },
   resolved: LaborQueryRow[],
   workbook: { buffer: Buffer; fileName: string },
   exportedAt: Date,
+  operation: ContractFileOperation,
 ) {
   if (!contractCanExport(input.roles)) throw new ContractExportError('contract_export_forbidden', 403)
   const writtenPaths: string[] = []
   const client = await pool.connect()
   const issuedProductionRecordIds: string[] = []
+  let issueCommitRequested = false
   try {
     await client.query('BEGIN')
     await lockProductionOrdersByQuoteIds(client, resolved.map((row) => row.production_quote_id))
@@ -68,9 +86,12 @@ export async function persistAndIssueContractExport(
       throw new ContractExportError('contract_export_forbidden', 403)
     }
     const visible = await loadVisibleContractRows(client as unknown as Pool, resolved.map(row => row.id), currentRoles as never, input.unionId)
-    if (!sameContractExportSnapshot(resolved, visible)) throw new ContractExportError('contract_export_changed', 409)
-    if (!sameContractExportSnapshot(resolved, locked.rows)) {
+    if (!sameContractExportSnapshot(resolved, visible, operation) || !sameContractExportSnapshot(resolved, locked.rows, operation)) {
       throw new ContractExportError('contract_export_changed', 409)
+    }
+    if (operation === 'export') {
+      await client.query('COMMIT')
+      return []
     }
     const exportId = crypto.randomUUID()
     const persisted = await persistContractExportFile(config, {
@@ -78,6 +99,7 @@ export async function persistAndIssueContractExport(
       buffer: workbook.buffer,
     })
     writtenPaths.push(persisted.absolutePath)
+    const purchaseBatchNo = await nextPurchaseBatchNo(client, exportedAt)
     await insertContractExportArchive(client, {
       exportId,
       actorId: input.userId,
@@ -85,16 +107,15 @@ export async function persistAndIssueContractExport(
       fileName: workbook.fileName,
       recordCount: resolved.length,
       exportedAt,
+      purchaseBatchNo,
       asset: persisted,
     })
     const issueFields = { 合同状态: '已下发', 合同导出时间: exportedAt.getTime() }
     for (const row of resolved) {
       const previousStatus = effectiveContractStatus(row.contract_status)
-      const issue = CONTRACT_ISSUE_STATUSES.has(previousStatus)
-      const nextStatus = issue ? '已下发' : previousStatus
-      if (issue) {
-        await client.query(
-          `UPDATE production_quotes
+      const nextStatus = '已下发'
+      await client.query(
+        `UPDATE production_quotes
               SET contract_status = $2,
                   payload = jsonb_set(
                     COALESCE(payload, '{}'::jsonb),
@@ -104,26 +125,25 @@ export async function persistAndIssueContractExport(
                   ),
                   sync_status = CASE WHEN $4::boolean THEN 'pending' ELSE sync_status END
             WHERE id = $1`,
-          [row.production_quote_id, nextStatus, JSON.stringify(issueFields), Boolean(row.feishu_record_id)],
-        )
-        await client.query(
-          `UPDATE supplier_contracts SET status = $2, sync_status = CASE WHEN $3::boolean THEN 'pending' ELSE sync_status END WHERE id = $1`,
-          [row.id, nextStatus, Boolean(row.feishu_record_id)],
-        )
-        await insertNewQuoteFieldUpdate(client, {
-          laborId: row.labor_id,
-          contractId: row.id,
-          productionQuoteId: row.production_quote_id,
-          recordId: row.feishu_record_id ?? '',
-          fields: issueFields,
-        })
-        await enqueueProductionOrderFieldUpdate(client, {
-          recordId: row.production_record_id,
-          fields: productionProcurementOrderedAtFields(exportedAt),
-        })
-        await applyProductionContractExportStatus(client, row.production_record_id)
-        if (row.production_record_id) issuedProductionRecordIds.push(row.production_record_id)
-      }
+        [row.production_quote_id, nextStatus, JSON.stringify(issueFields), Boolean(row.feishu_record_id)],
+      )
+      await client.query(
+        `UPDATE supplier_contracts SET status = $2, sync_status = CASE WHEN $3::boolean THEN 'pending' ELSE sync_status END WHERE id = $1`,
+        [row.id, nextStatus, Boolean(row.feishu_record_id)],
+      )
+      await insertNewQuoteFieldUpdate(client, {
+        laborId: row.labor_id,
+        contractId: row.id,
+        productionQuoteId: row.production_quote_id,
+        recordId: row.feishu_record_id ?? '',
+        fields: issueFields,
+      })
+      await enqueueProductionOrderFieldUpdate(client, {
+        recordId: row.production_record_id,
+        fields: productionProcurementOrderedAtFields(exportedAt),
+      })
+      await applyProductionContractExportStatus(client, row.production_record_id)
+      if (row.production_record_id) issuedProductionRecordIds.push(row.production_record_id)
       await client.query(
         `INSERT INTO contract_export_items
            (export_id, contract_id, production_quote_id, feishu_record_id, previous_status, next_status)
@@ -138,7 +158,7 @@ export async function persistAndIssueContractExport(
           input.actingAsRole ?? null,
           row.id,
           { status: previousStatus },
-          { status: nextStatus, exportId, fileName: workbook.fileName },
+          { status: nextStatus, exportId, purchaseBatchNo, fileName: workbook.fileName },
         ],
       )
       await insertContractSaveRecord(client, {
@@ -146,20 +166,29 @@ export async function persistAndIssueContractExport(
         actorId: input.userId,
         action: 'contract.export.save',
         beforeValue: { status: previousStatus },
-        afterValue: { status: nextStatus, exportId, fileName: workbook.fileName },
+        afterValue: { status: nextStatus, exportId, purchaseBatchNo, fileName: workbook.fileName },
+      })
+      await enqueueContractCollaborationIfEnabled(client, config, {
+        contractId: row.id,
+        eventType: previousStatus === '已变更' ? '内容变化' : '首次下发',
+        exportBatchId: exportId,
+        purchaseBatchNo,
+        issuedAt: exportedAt,
       })
     }
+    issueCommitRequested = true
     await client.query('COMMIT')
     return issuedProductionRecordIds
   } catch (error) {
     await client.query('ROLLBACK').catch(() => undefined)
+    if (issueCommitRequested) throw new ContractExportError('contract_issue_unconfirmed', 503, { cause: error })
     await Promise.all(writtenPaths.map((filePath) => fs.unlink(filePath).catch(() => undefined)))
     if (error instanceof ContractExportError) throw error
     const code = error instanceof Error ? error.message : ''
     if (code === 'contract_template_missing' || code === 'contract_export_empty') {
       throw new ContractExportError(code, code === 'contract_export_empty' ? 400 : 500)
     }
-    throw new ContractExportError('contract_export_failed', 500)
+    throw new ContractExportError('contract_export_failed', 500, { cause: error })
   } finally {
     client.release()
   }

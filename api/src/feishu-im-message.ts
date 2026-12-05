@@ -3,17 +3,22 @@ const FEISHU_MESSAGE_UUID_MAX = 50
 /** Prefixes stay ≤14 characters so a 36-character notification id fits Feishu's 50-character uuid. `quote.comment` keeps its existing prefix because those messages already send. */
 const TEXT_NOTIFICATION_UUID_PREFIX: Record<string, string> = {
   'quote.comment': 'aibj-comment-',
+  'quote.comment_withdrawn': 'aibj-qcw-',
   'quote.recognition_success': 'aibj-recog-',
   'quote.approve': 'aibj-qap-',
   'quote.return': 'aibj-qrt-',
   'quote.transfer': 'aibj-qtf-',
   'quote.approved_updated': 'aibj-qau-',
   'labor.comment': 'aibj-lcm-',
+  'labor.comment_withdrawn': 'aibj-lcw-',
+  'production.comment_withdrawn': 'aibj-pcw-',
   'alert.aggregate.summary': 'aibj-agg-',
   'quote.recognition_timeout': 'aibj-rto-',
   'quote.pre_recognition': 'aibj-pre-',
   'supplier.roster.purchaser_departed': 'aibj-srd-',
   'supplier.roster.duplicates': 'aibj-sdu-',
+  'contract.status_changed': 'aibj-csc-',
+  'contract.voided': 'aibj-cvd-',
 }
 
 export function feishuTextNotificationUuid(notificationType: string, notificationId: string): string {

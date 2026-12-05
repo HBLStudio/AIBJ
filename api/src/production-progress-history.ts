@@ -7,26 +7,33 @@ const product = (status: unknown) => status === '待提交样品图' || status =
 
 /** Only positively evidenced transitions count; a current status is not a historical timestamp. */
 export function reconstructProgressStart(events: ProgressHistoryEvent[]): string | null {
-  let workflow: unknown, contract: unknown, type: unknown, needsMold: unknown
+  let workflow: unknown, contract: unknown, type: unknown, needsMold: unknown, needsProductImages: unknown
+  let inTarget = false
+  let latestEntry: string | null = null
   for (const event of [...events].sort((a, b) => Date.parse(a.at) - Date.parse(b.at))) {
     if (!Number.isFinite(Date.parse(event.at))) continue
-    let entered = false
     if (event.kind === 'contract') {
       contract = event.after.status
       if (contract === '已下发' && ['工费确认中', '待合同下单', '待确认供应商'].includes(String(workflow))) {
-        if (type === '样品' || (type === '大货' && needsMold === false)) workflow = '待提交样品图'
+        if (type === '样品' || (type === '大货' && needsMold === false)) workflow = needsProductImages === false ? '待确认样品' : '待提交样品图'
       }
-      entered = product(workflow) && contract === '已下发'
+      const targetNow = product(workflow) && contract === '已下发'
+      if (targetNow && !inTarget) latestEntry = event.at
+      inTarget = targetNow
     } else {
       type = exclusiveOrderType(event.after.orderType) ?? exclusiveOrderType(event.before.orderType) ?? type
       needsMold = event.after.needsMold ?? event.before.needsMold ?? needsMold
+      needsProductImages = event.after.needsProductImages ?? event.before.needsProductImages ?? needsProductImages
       const next = event.after.workflow_status ?? event.after.status
-      entered = next !== undefined && product(next) && !product(event.before.status ?? workflow) && contract === '已下发'
-      workflow = next ?? event.before.status ?? workflow
+      const targetNow: boolean = next !== undefined
+        ? product(next) && contract === '已下发'
+        : inTarget
+      if (next !== undefined && targetNow && !inTarget) latestEntry = event.at
+      inTarget = targetNow
+      workflow = next ?? workflow ?? event.before.workflow_status ?? event.before.status
     }
-    if (entered) return event.at
   }
-  return null
+  return latestEntry
 }
 
 /** Bounded batches, once per order. Missing evidence is persisted separately from a real start. */
@@ -68,7 +75,7 @@ export async function backfillProgressStarts(db: Pick<Pool, 'query'>, limit = 20
   await db.query(`INSERT INTO production_progress_starts (production_order_id, started_at, source, history_checked)
       SELECT item.id, item.start, item.source, true FROM jsonb_to_recordset($1::jsonb) AS item(id uuid, start timestamptz, source text)
       ON CONFLICT (production_order_id) DO UPDATE
-      SET started_at = LEAST(production_progress_starts.started_at, EXCLUDED.started_at),
+      SET started_at = COALESCE(EXCLUDED.started_at, production_progress_starts.started_at),
           source = CASE WHEN EXCLUDED.started_at IS NOT NULL THEN 'history' ELSE production_progress_starts.source END,
           history_checked = true, checked_at = clock_timestamp()`, [JSON.stringify(values)])
   return { checked: orders.rows.length, missing }

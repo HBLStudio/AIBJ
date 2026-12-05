@@ -4,7 +4,7 @@ import { MAX_PRODUCTION_INVENTORY_EXPORT_RECORDS } from '../../shared/production
 import { requestBlob } from './apiClient'
 import { downloadBlob } from './downloadFile'
 import { useOperationCenter } from './OperationCenter'
-import { UiButton } from './UiButton'
+import { WorkspaceActionButton as UiButton } from './WorkspaceActionButton'
 import type { ProductionExportListOrder } from '../../shared/production-export-order'
 
 export function ProductionInventoryExportButton({ selectedIds, listOrder }: { selectedIds: Set<string>; listOrder: ProductionExportListOrder }) {
@@ -37,5 +37,5 @@ export function ProductionInventoryExportButton({ selectedIds, listOrder }: { se
       },
     })
   }
-  return <UiButton icon={FileOutput} disabled={busy || !selectedIds.size || tooMany} title={tooMany ? `一次最多导出 ${MAX_PRODUCTION_INVENTORY_EXPORT_RECORDS} 条` : '按库存 SKU 模板导出所选生产单'} onClick={run}>{busy ? '正在导出…' : '批量导出'}</UiButton>
+  return <UiButton icon={FileOutput} disabled={busy || !selectedIds.size || tooMany} title={tooMany ? `一次最多导出 ${MAX_PRODUCTION_INVENTORY_EXPORT_RECORDS} 条` : '按库存 SKU 模板导出所选生产单'} onClick={run}>{busy ? '正在导出…' : '导出库存SKU'}</UiButton>
 }

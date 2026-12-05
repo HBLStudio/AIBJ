@@ -98,7 +98,7 @@ test('scope-only edits travel with current roles in the atomic role save step', 
   assert.deepEqual(changes[0].roleCodes, ['workspace_reader'])
   assert.deepEqual(changes[0].workspaceScopes, { read: ['quotation', 'production'], edit: [] })
   assert.deepEqual(orderedPersonnelSaveSteps(changes).roles[0].workspaceScopes, changes[0].workspaceScopes)
-  assert.match(personSaveMessage(changes, []), /珠宝报价、生产数据/)
+  assert.match(personSaveMessage(changes, []), /报价管理、生产管理/)
 })
 
 test('a new scoped role without a scope remains empty instead of granting all workspaces', () => {

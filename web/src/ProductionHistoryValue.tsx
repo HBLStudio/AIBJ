@@ -18,7 +18,7 @@ function HistoryAttachment({ file, onPreview }: { file: ProductionHistoryAttachm
     </div>}
     <div className="flex min-w-0 items-start gap-1.5">
       {!isProductionImageAttachment(file) && <FileText size={16} aria-hidden="true" className="mt-0.5 shrink-0 text-brand" />}
-      {file.url ? <a href={file.url} target="_blank" rel="noreferrer" aria-label={'打开 ' + file.name} className="min-w-0 flex-1 break-all text-xs text-brand underline">{file.name}</a> : <span className="min-w-0 break-all text-xs">{file.name}</span>}
+      {file.url ? <a href={file.url} target="_blank" rel="noopener noreferrer" aria-label={'打开 ' + file.name} className="min-w-0 flex-1 break-all text-xs text-brand underline">{file.name}</a> : <span className="min-w-0 break-all text-xs">{file.name}</span>}
       {file.url && <a href={file.url} download={file.name} aria-label={'下载 ' + file.name} title={'下载 ' + file.name} className="shrink-0 text-brand"><Download size={15} /></a>}
     </div>
     {!file.url && <p className="mt-1 text-xs text-muted">原文件未留存</p>}

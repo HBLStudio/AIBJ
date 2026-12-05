@@ -25,6 +25,7 @@ import {
 import { DataWorkspaceGroupHeader } from './DataWorkspaceGroupHeader'
 import { DataWorkspaceTableRow } from './DataWorkspaceTableRow'
 import { referenceIdRuleFor } from '../../shared/reference-ids'
+import { SUPPLIER_ROSTER_TABLE } from '../../shared/reference-config'
 import {
   selectionBounds,
   selectionCellCount,
@@ -89,9 +90,11 @@ export function DataWorkspaceTable({
   displayRowsRef.current = displayRows
   const busy = Boolean(filling) || savingRecordIds.size > 0
   const { users: people, labels: purchaserLabels } = usePurchaserPeople(category)
-  const colSpan = columns.length + 2
-  const actionWidth = category === '供应商花名册' ? 112 : DATA_WORKSPACE_ACTION_COLUMN_WIDTH
+  const showSync = category !== SUPPLIER_ROSTER_TABLE
+  const colSpan = columns.length + (showSync ? 2 : 1)
+  const actionWidth = showSync ? DATA_WORKSPACE_ACTION_COLUMN_WIDTH : 112
   const tableMinWidth = dataWorkspaceTableMinWidth(columns) + actionWidth - DATA_WORKSPACE_ACTION_COLUMN_WIDTH
+    - (showSync ? 0 : DATA_WORKSPACE_SYNC_COLUMN_WIDTH)
   const { start, end, topPad, bottomPad } = tableWindowRange({
     scrollTop,
     viewportHeight,
@@ -311,7 +314,7 @@ export function DataWorkspaceTable({
         <table className={`reference-data-table w-full table-fixed border-separate border-spacing-0 text-left text-[13px] text-[#40525b] transition-opacity ${loading ? 'opacity-55' : 'opacity-100'}`} style={{ minWidth: tableMinWidth }}>
           <colgroup>
             {columns.map((column) => <col key={column} style={{ width: dataWorkspaceColumnWidth(column) }} />)}
-            <col style={{ width: DATA_WORKSPACE_SYNC_COLUMN_WIDTH }} />
+            {showSync && <col style={{ width: DATA_WORKSPACE_SYNC_COLUMN_WIDTH }} />}
             <col style={{ width: actionWidth }} />
           </colgroup>
           <DataWorkspaceTableHead category={category} columns={columns} idField={idField} renderHeaderFilter={renderHeaderFilter} />

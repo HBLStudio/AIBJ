@@ -38,6 +38,7 @@ export function useQuoteWorkspaceListData({
   page,
   pageSize,
   query,
+  searchScope = 'all',
   status,
   scope = '',
   columnFilters,
@@ -48,6 +49,7 @@ export function useQuoteWorkspaceListData({
   page: number
   pageSize: number
   query: string
+  searchScope?: string
   status: string
   scope?: string
   columnFilters: QuoteListColumnFilter[]
@@ -90,6 +92,7 @@ export function useQuoteWorkspaceListData({
 
   const listUrl = useMemo(() => {
     const params = new URLSearchParams({ page: String(page), pageSize: String(pageSize), query, status })
+    if (searchScope && searchScope !== 'all') params.set('searchScope', searchScope)
     if (scope === 'test') params.set('scope', 'test')
     if (columnFilters.length) params.set('columnFilters', JSON.stringify(columnFilters))
     if (filterLogic === 'or' && columnFilters.length) params.set('columnFilterLogic', 'or')
@@ -99,7 +102,7 @@ export function useQuoteWorkspaceListData({
       params.set('sortDirection', sorts[0]!.direction)
     }
     return `/api/quotes?${params.toString()}`
-  }, [page, pageSize, query, status, scope, columnFilters, filterLogic, sorts])
+  }, [page, pageSize, query, searchScope, status, scope, columnFilters, filterLogic, sorts])
 
   const sortField = (sorts[0]?.field as QuoteListColumnFilterField | undefined) ?? ''
   const listViewRef = useRef({ rows: quoteRows, summary: quoteSummary, status, scope, query, columnFilters, sortField })
@@ -193,10 +196,9 @@ export function useQuoteWorkspaceListData({
         restartRefresh()
       },
       onStatus: setEventStreamStatus,
-      onReconnect: scheduleRefresh,
-      // The server subscribes before initializing its visibility snapshot. Re-read
-      // after ready so an earlier list response cannot miss an initialization change.
-      extraEvents: { ready: restartRefresh },
+      // Re-read after ready without aborting the active request; scheduleRefresh
+      // waits for the server's visibility snapshot and coalesces any pending refresh.
+      extraEvents: { ready: scheduleRefresh },
     })
     return () => {
       if (refreshTimerRef.current !== null) clearTimeout(refreshTimerRef.current)

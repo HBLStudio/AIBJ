@@ -46,7 +46,7 @@ export function productionDraftChanges(editing: ProductionTableEditing): Product
       return {
         key, orderId: draft.record.id, orderLabel: draft.record.businessId || draft.record.id, label: draft.label,
         before: original.map((item) => item.name).join('\n') || '（空）',
-        after: [added, removed, draft.slot === 'cadImages' && draft.files.length ? '替换原 CAD 文件' : ''].filter(Boolean).join('\n'),
+        after: [added, removed, draft.slot === 'cadImages' && draft.files.length ? '替换原CAD图' : ''].filter(Boolean).join('\n'),
         beforeAttachments: original,
         afterAttachments: previewAfter,
         attachment: true, error: draft.error,

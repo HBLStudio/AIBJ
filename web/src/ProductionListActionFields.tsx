@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { ProductionMoldConfirmation } from './ProductionMoldConfirmation'
 import { ProductionConfirmOrderDialog } from './ProductionConfirmOrderDialog'
-import { ProductionConfirmSupplierDialog } from './ProductionConfirmSupplierDialog'
 import { ProductionTaskUpload } from './ProductionCurrentTask'
 import { ProductionSampleCapture } from './ProductionSampleCapture'
 import { assignmentWorkflowValues } from './productionAssignmentValues'
@@ -12,6 +11,16 @@ import { UiButton } from './UiButton'
 import { ProductionDirectVoidNotice } from './ProductionDirectVoidNotice'
 import { ProductionListAttachments } from './ProductionListAttachments'
 import { ProductionBulkMoldChoice } from './ProductionBulkMoldChoice'
+import { ProductionProductImagesChoice } from './ProductionProductImagesChoice'
+import { ProductionSupplierStep } from './ProductionSupplierStep'
+
+const optionDisplayLabels: Record<string, string> = {
+  入库发货: '确认入库发货',
+  确认做大货: '转做大货',
+  重新做: '退回重做',
+  可以重新提供样品: '同意重做',
+}
+const optionLabel = (option: string) => optionDisplayLabels[option] ?? option
 
 const resultTone = (result: string) => result === '确认退货' ? 'danger' : result === '重画' || result === '重新做' ? 'warning' : 'primary'
 const selectedResultClass = {
@@ -20,15 +29,16 @@ const selectedResultClass = {
   danger: 'border-danger-border bg-danger-surface text-danger ring-1 ring-danger/30',
 }
 
-export function ProductionListActionFields({ detail, action, busy, files, onFiles, onPrepare, onCancel }: {
+export function ProductionListActionFields({ detail, action, busy, files, onFiles, onPrepare, onCancel, onRefresh = async () => undefined }: {
   detail: ProductionDetail; action: string; busy: boolean; files: File[]
   onFiles: (files: File[]) => void; onPrepare: (input: ProductionListActionInput) => void
-  onCancel: () => void
+  onCancel: () => void; onRefresh?: () => Promise<unknown>
 }) {
   const [result, setResult] = useState('')
   const [reason, setReason] = useState('')
   const [quantity, setQuantity] = useState('')
   const [needsMold, setNeedsMold] = useState<boolean | null>(null)
+  const [needsProductImages, setNeedsProductImages] = useState<boolean | null>(null)
   const payload = detail.payload && typeof detail.payload === 'object' && !Array.isArray(detail.payload) ? detail.payload as Record<string, unknown> : {}
   if (action === 'resubmit') return <div className="space-y-4 text-sm leading-6">
     <p>将保留原单的全部业务资料和附件，创建一条新生产单。原作废单及历史记录保留。</p>
@@ -40,7 +50,8 @@ export function ProductionListActionFields({ detail, action, busy, files, onFile
     deferredWorkflowChoices={payload.workflowChoicesDeferred === true}
     initialValues={{ orderType: detail.orderType, urgency: detail.urgency, orderQuantity: productionPayloadText(detail.payload, 'orderQuantity') || detail.orderQuantity, handlerId: detail.handler?.unionId, ...assignmentWorkflowValues(detail.payload) }}
     onConfirm={(input) => onPrepare({ action, ...input })} />
-  if (action === 'confirm_supplier') return <ProductionConfirmSupplierDialog busy={busy} allowQuantity={detail.sampleResult === '确认做大货'}
+  if (action === 'confirm_supplier') return <ProductionSupplierStep detail={detail} canEditSalesFields={detail.canEditSalesFields === true} busy={busy} allowQuantity={detail.sampleResult === '确认做大货'}
+    beforeSave={async () => true} onRefresh={onRefresh} onDirtyChange={() => undefined}
     finalImages={{ images: detail.finalConfirmationImages ?? [], files, onFiles, sourceSynced: detail.finalConfirmationFromCad || detail.designSourceSync }}
     initialValues={{ supplier: detail.supplier || productionPayloadText(detail.payload, 'supplier'), quoterUnionId: detail.quoter?.unionId || productionPayloadText(detail.payload, 'quoterUnionId'), ...(typeof payload.skipLaborConfirmation === 'boolean' ? { needLaborConfirmation: !payload.skipLaborConfirmation } : {}) }}
     onConfirm={(input) => onPrepare({ action, ...input })} />
@@ -62,25 +73,25 @@ export function ProductionListActionFields({ detail, action, busy, files, onFile
     : ['confirm_sample', 'confirm_remake'].includes(action) ? [...(detail.sampleImages ?? []), ...(detail.moldImages ?? [])] : action === 'submit_sample_photos' ? detail.sampleImages ?? [] : []
   const media = action === 'submit_sample_photos' || action === 'submit_mold_photos'
   const voidRequest = action === 'void' && (detail.designSalesperson || detail.status !== '待指派跟单员')
-  const submitLabel = action === 'confirm_mold' ? '确认版种影像' : action === 'submit_cad' ? '提交 CAD' : media ? '提交影像' : action === 'withdraw_submission' ? '确认撤回' : action === 'void' || action === 'confirm_void' ? '确认作废' : options.length > 0 ? result ? `提交：${result}` : '提交处理结果' : '提交'
+  const submitLabel = action === 'confirm_mold' ? '确认版种影像' : action === 'submit_cad' ? '提交CAD图' : media ? '提交影像' : action === 'withdraw_submission' ? '确认撤回' : action === 'confirm_void' ? '同意作废' : action === 'void' ? (detail.designSalesperson || detail.status === '待指派跟单员' ? '直接作废' : '申请作废') : options.length > 0 ? result ? `提交：${optionLabel(result)}` : '提交处理结果' : '提交'
   return <div className="space-y-4">
     {action === 'void' && detail.designSalesperson && <p className="rounded-control bg-danger-surface p-3 text-sm text-danger">确认后立即作废，无需跟单再次确认。原单资料、工费和合同记录保留。</p>}
     {action === 'confirm_mold' && <ProductionMoldConfirmation detail={detail} />}
     {voidRequest && <label className="block space-y-2 text-sm">作废原因 <span className="text-danger">*</span><textarea aria-label="作废原因" value={reason} onChange={(event) => setReason(event.target.value)} className="block min-h-24 w-full rounded-control border border-border p-3" /></label>}
     {action === 'withdraw_submission' && <label className="block space-y-2 text-sm">撤回理由 <span className="text-danger">*</span><textarea aria-label="撤回理由" maxLength={4000} value={reason} onChange={(event) => setReason(event.target.value)} className="block min-h-24 w-full rounded-control border border-border p-3" /></label>}
     {action === 'submit_cad' && <>
-      {attachments.length > 0 && <section aria-label="当前 CAD 文件" className="space-y-2">
-        <h3 className="text-sm font-medium text-ink">当前 CAD 文件</h3>
+      {attachments.length > 0 && <section aria-label="当前CAD图" className="space-y-2">
+        <h3 className="text-sm font-medium text-ink">当前CAD图</h3>
         <ProductionListAttachments files={attachments} download={false} />
-        <p className="text-xs text-muted">可直接提交当前 CAD；上传新文件后会替换当前版本。</p>
+        <p className="text-xs text-muted">可直接提交当前CAD图；上传新文件后会替换当前版本。</p>
       </section>}
-      <ProductionTaskUpload label={attachments.length ? '上传新 CAD 文件' : '上传 CAD 文件'} accept="image/*,video/*,.pdf,application/pdf" files={files} disabled={busy} onAdd={(added) => onFiles([...files, ...added])} onRemove={(index) => onFiles(files.filter((_, i) => i !== index))} />
+      <ProductionTaskUpload label={attachments.length ? '上传新CAD图' : '上传CAD图'} accept="image/*,video/*,.pdf,application/pdf" files={files} disabled={busy} onAdd={(added) => onFiles([...files, ...added])} onRemove={(index) => onFiles(files.filter((_, i) => i !== index))} />
     </>}
     {media && <ProductionSampleCapture productLabel={action === 'submit_mold_photos' ? '版种' : detail.orderType === '大货' ? '大货' : '样品'} attachments={attachments} files={files} disabled={busy} onAdd={(added) => onFiles([...files, ...added])} onRemove={(index) => onFiles(files.filter((_, i) => i !== index))} />}
-    {options.length > 0 && <div className="space-y-2 text-sm"><div className="font-medium">处理结果 <span className="text-danger">*</span></div>{options.length === 2 ? <div role="group" aria-label="处理结果" className="grid grid-cols-2 gap-2">{options.map((option) => <button key={option} type="button" aria-pressed={result === option} disabled={busy} onClick={() => setResult(option)} className={`min-h-11 rounded-control border px-3 text-left font-medium transition ${result === option ? selectedResultClass[resultTone(option)] : 'border-border bg-surface text-text hover:border-border-strong'} disabled:cursor-not-allowed disabled:opacity-60`}>{option}</button>)}</div> : <select aria-label="处理结果" value={result} onChange={(event) => { setResult(event.target.value); setNeedsMold(null) }} disabled={busy} className={`block h-11 w-full rounded-control border px-3 ${result ? selectedResultClass[resultTone(result)] : 'border-border'}`}><option value="">请选择处理结果</option>{options.map((option) => <option key={option}>{option}</option>)}</select>}</div>}
+    {options.length > 0 && <div className="space-y-2 text-sm"><div className="font-medium">处理结果 <span className="text-danger">*</span></div>{options.length === 2 ? <div role="group" aria-label="处理结果" className="grid grid-cols-2 gap-2">{options.map((option) => <button key={option} type="button" aria-pressed={result === option} disabled={busy} onClick={() => setResult(option)} className={`min-h-11 rounded-control border px-3 text-left font-medium transition ${result === option ? selectedResultClass[resultTone(option)] : 'border-border bg-surface text-text hover:border-border-strong'} disabled:cursor-not-allowed disabled:opacity-60`}>{optionLabel(option)}</button>)}</div> : <select aria-label="处理结果" value={result} onChange={(event) => { setResult(event.target.value); setNeedsMold(null); setNeedsProductImages(null) }} disabled={busy} className={`block h-11 w-full rounded-control border px-3 ${result ? selectedResultClass[resultTone(result)] : 'border-border'}`}><option value="">请选择处理结果</option>{options.map((option) => <option key={option} value={option}>{optionLabel(option)}</option>)}</select>}</div>}
     {(result === '重画' || result === '确认退货') && <label className="block space-y-2 text-sm">原因 <span className="text-danger">*</span><textarea aria-label="原因" maxLength={4000} value={reason} onChange={(event) => setReason(event.target.value)} className="block min-h-24 w-full rounded-control border border-border p-3" /></label>}
     {result === '确认做大货' && <label className="block space-y-2 text-sm">大货数量 <span className="text-danger">*</span><input aria-label="大货数量" type="number" min="1" step="1" value={quantity} onChange={(event) => setQuantity(event.target.value)} className="block h-11 w-full rounded-control border border-border px-3" /></label>}
-    {result === '确认做大货' && <ProductionBulkMoldChoice value={needsMold} busy={busy} onChange={setNeedsMold} />}
-    <div className="sticky bottom-0 flex justify-end border-t border-border bg-surface py-3"><UiButton disabled={busy || (action === 'withdraw_submission' && !reason.trim())} variant={action === 'void' || action === 'confirm_void' ? 'danger' : action === 'withdraw_submission' ? 'warning' : resultTone(result)} onClick={() => onPrepare({ action, ...(voidRequest ? { reason: reason.trim() } : {}), ...(action === 'withdraw_submission' ? { reason: reason.trim() } : {}), ...(options.length ? { [resultKey]: result, reason: reason.trim(), ...(result === '确认做大货' ? { orderQuantity: Number(quantity), needsMold } : {}) } : {}) })}>{submitLabel}</UiButton></div>
+    {result === '确认做大货' && <><ProductionBulkMoldChoice value={needsMold} busy={busy} onChange={setNeedsMold} /><ProductionProductImagesChoice value={needsProductImages} busy={busy} onChange={setNeedsProductImages} /></>}
+    <div className="sticky bottom-0 flex justify-end border-t border-border bg-surface py-3"><UiButton disabled={busy || (action === 'withdraw_submission' && !reason.trim())} variant={action === 'void' || action === 'confirm_void' ? 'danger' : action === 'withdraw_submission' ? 'warning' : resultTone(result)} onClick={() => onPrepare({ action, ...(voidRequest ? { reason: reason.trim() } : {}), ...(action === 'withdraw_submission' ? { reason: reason.trim() } : {}), ...(options.length ? { [resultKey]: result, reason: reason.trim(), ...(result === '确认做大货' ? { orderQuantity: Number(quantity), needsMold, needsProductImages } : {}) } : {}) })}>{submitLabel}</UiButton></div>
   </div>
 }

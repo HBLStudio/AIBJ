@@ -92,7 +92,7 @@ test('sales detail response removes supplier, purchaser, and follower SKU fields
 for (const needLaborConfirmation of [true, false]) {
   test(`local bulk order stays visible and continues locally with labor confirmation=${needLaborConfirmation}`, async () => {
     const fixture = localSampleFixture('super_admin', true)
-    const result = await applyProductionAction(fixture.pool, sourceId, actor, 'confirm_sample', { sampleResult: '确认做大货', orderQuantity: 20, needsMold: false }, true)
+    const result = await applyProductionAction(fixture.pool, sourceId, actor, 'confirm_sample', { sampleResult: '确认做大货', orderQuantity: 20, needsMold: false, needsProductImages: true }, true)
     const bulkId = result.copiedOrderId!
     const app = Fastify()
     await app.register(cookie)
@@ -105,7 +105,7 @@ for (const needLaborConfirmation of [true, false]) {
       const detail = await app.inject({ method: 'GET', url: `/api/production-workspace/${bulkId}`, headers })
       assert.equal(detail.statusCode, 200)
       assert.equal(detail.json().status, '待确认供应商')
-      assert.equal(detail.json().createMethodLabel, '系统创建')
+      assert.equal(detail.json().createMethodLabel, '关联生成')
       assert.ok(detail.json().actions.includes('confirm_supplier'))
     } finally {
       await app.close()
@@ -165,11 +165,11 @@ test('supplier confirmation requires follower SKU and production requirements', 
 })
 
 test('same-person supplier confirmation rejects incomplete order type, quantity and deferred mold choice before downstream creation', async () => {
-  for (const missing of ['type', 'quantity', 'mold']) {
+  for (const missing of ['type', 'quantity', 'mold', 'productImages']) {
     const fixture = localSampleFixture('order_follower', true, true)
     const order = fixture.orders.get(sourceId)!
     Object.assign(order, { handler_union_id: actor.unionId, workflow_status: '待指派跟单员', order_type: missing === 'type' ? null : '大货' })
-    order.payload = { ...(order.payload as Record<string, unknown>), workflowChoicesDeferred: true, ...(missing === 'quantity' ? {} : { orderQuantity: 0 }), ...(missing === 'mold' ? {} : { needsMold: false }) }
+    order.payload = { ...(order.payload as Record<string, unknown>), workflowChoicesDeferred: true, ...(missing === 'quantity' ? {} : { orderQuantity: 0 }), ...(missing === 'mold' ? {} : { needsMold: false }), ...(missing === 'productImages' ? {} : { needsProductImages: false }) }
     await assert.rejects(applyProductionAction(fixture.pool, sourceId, actor, 'confirm_supplier', { supplier: '新供应商', quoterUnionId: 'on-quoter', needLaborConfirmation: true }, true), /production_order_supplier_details_required/)
     assert.ok(!fixture.queries.some(({ sql }) => sql.includes('INSERT INTO production_quotes') || sql.includes('INSERT INTO labor_fee_confirmations') || sql === 'COMMIT'))
   }
@@ -179,7 +179,7 @@ test('same-person supplier confirmation accepts saved zero quantity and explicit
   const fixture = localSampleFixture('order_follower', true, true)
   const order = fixture.orders.get(sourceId)!
   Object.assign(order, { handler_union_id: actor.unionId, workflow_status: '待指派跟单员', order_type: '大货', cad_result: null })
-  order.payload = { ...(order.payload as Record<string, unknown>), workflowChoicesDeferred: true, orderQuantity: 0, needsMold: false }
+  order.payload = { ...(order.payload as Record<string, unknown>), workflowChoicesDeferred: true, orderQuantity: 0, needsMold: false, needsProductImages: false }
   await applyProductionAction(fixture.pool, sourceId, actor, 'confirm_supplier', { supplier: '新供应商', quoterUnionId: 'on-quoter', needLaborConfirmation: true }, true)
   assert.equal(order.workflow_status, '工费确认中')
   const quote = fixture.queries.find(({ sql }) => sql.includes('INSERT INTO production_quotes'))!
@@ -191,7 +191,7 @@ test('same-person supplier confirmation cannot replace missing saved business qu
   const fixture = localSampleFixture('order_follower', true, true)
   const order = fixture.orders.get(sourceId)!
   Object.assign(order, { handler_union_id: actor.unionId, workflow_status: '待指派跟单员', order_type: '大货' })
-  order.payload = { ...(order.payload as Record<string, unknown>), workflowChoicesDeferred: true, needsMold: false }
+  order.payload = { ...(order.payload as Record<string, unknown>), workflowChoicesDeferred: true, needsMold: false, needsProductImages: false }
   await assert.rejects(applyProductionAction(fixture.pool, sourceId, actor, 'confirm_supplier', { supplier: '新供应商', quoterUnionId: 'on-quoter', needLaborConfirmation: true, orderQuantity: 0 }, true), /production_order_supplier_details_required/)
   assert.ok(!fixture.queries.some(({ sql }) => sql.includes('INSERT INTO production_quotes') || sql.includes('INSERT INTO labor_fee_confirmations') || sql === 'COMMIT'))
 })
@@ -233,7 +233,7 @@ test('supplier confirmation rejects skipping labor for non-gold non-accessory or
 test('invalid bulk quantities do not create a copy or complete the sample', async () => {
   for (const orderQuantity of [undefined, null, 0, -1, 1.5, Number.MAX_SAFE_INTEGER + 1, Number.NaN, Number.POSITIVE_INFINITY]) {
     const fixture = localSampleFixture()
-    await assert.rejects(applyProductionAction(fixture.pool, sourceId, actor, 'confirm_sample', { sampleResult: '确认做大货', orderQuantity, needsMold: false }, true), /production_order_bulk_quantity_invalid/)
+    await assert.rejects(applyProductionAction(fixture.pool, sourceId, actor, 'confirm_sample', { sampleResult: '确认做大货', orderQuantity, needsMold: false, needsProductImages: true }, true), /production_order_bulk_quantity_invalid/)
     assert.equal(fixture.orders.size, 1)
     assert.equal(fixture.orders.get(sourceId)?.workflow_status, '待确认样品')
   }
@@ -245,7 +245,7 @@ test('sample conversion requires a fresh explicit mold choice even when the sour
     const original = fixture.orders.get(sourceId)!
     original.payload = { ...(original.payload as Record<string, unknown>), needsMold: true }
     await assert.rejects(
-      applyProductionAction(fixture.pool, sourceId, actor, 'confirm_sample', { sampleResult: '确认做大货', orderQuantity: 20, needsMold: needsMold as boolean }, true),
+      applyProductionAction(fixture.pool, sourceId, actor, 'confirm_sample', { sampleResult: '确认做大货', orderQuantity: 20, needsMold: needsMold as boolean, needsProductImages: true }, true),
       { message: 'production_order_needs_mold_required', statusCode: 400 },
     )
     assert.equal(fixture.orders.size, 1)
@@ -255,32 +255,46 @@ test('sample conversion requires a fresh explicit mold choice even when the sour
   }
 })
 
-for (const needsMold of [true, false]) test(`conversion saves the fresh mold choice ${needsMold} and resets the new bulk media round only`, async () => {
+for (const needsProductImages of [undefined, 'false', 0]) test(`conversion rejects invalid product image choice ${needsProductImages}`, async () => {
   const fixture = localSampleFixture()
   const original = fixture.orders.get(sourceId)!
-  original.payload = { ...(original.payload as Record<string, unknown>), needsMold: !needsMold,
+  original.payload = { ...(original.payload as Record<string, unknown>), needsProductImages: true }
+  await assert.rejects(applyProductionAction(fixture.pool, sourceId, actor, 'confirm_sample', {
+    sampleResult: '确认做大货', orderQuantity: 20, needsMold: false, needsProductImages: needsProductImages as boolean | undefined,
+  }, true), { message: 'production_order_needs_product_images_required', statusCode: 400 })
+  assert.equal(original.workflow_status, '待确认样品')
+  assert.equal(fixture.orders.size, 1)
+  assert.equal(fixture.queries.some(({ sql }) => /^(INSERT|UPDATE)/.test(sql)), false)
+})
+
+for (const needsMold of [true, false]) test(`conversion saves fresh workflow choices ${needsMold} and resets the new bulk media round only`, async () => {
+  const fixture = localSampleFixture()
+  const original = fixture.orders.get(sourceId)!
+  original.payload = { ...(original.payload as Record<string, unknown>), needsMold: !needsMold, needsProductImages: !needsMold,
     moldImages: [{ asset_id: 'old-mold' }], moldPhotosSubmittedAt: 'old-submitted', moldConfirmedAt: 'old-confirmed',
     fields: { 模具影像: [{ file_token: 'old-mold' }], 样品实物图: [{ file_token: 'old-sample' }], 备注: '0' } }
   const before = structuredClone(original.payload)
-  const result = await applyProductionAction(fixture.pool, sourceId, actor, 'confirm_sample', { sampleResult: '确认做大货', orderQuantity: 20, needsMold }, true)
+  const result = await applyProductionAction(fixture.pool, sourceId, actor, 'confirm_sample', { sampleResult: '确认做大货', orderQuantity: 20, needsMold, needsProductImages: needsMold }, true)
   const bulk = fixture.orders.get(result.copiedOrderId!)!
   const saved = bulk.payload as Record<string, unknown>
   assert.equal(saved.needsMold, needsMold)
+  assert.equal(saved.needsProductImages, needsMold)
   assert.equal(bulk.workflow_status, '待确认供应商')
   for (const key of ['moldImages', 'moldPhotosSubmittedAt', 'moldConfirmedAt']) assert.equal(saved[key], undefined)
   assert.deepEqual(saved.fields, { 模具影像: [], 样品实物图: [], 备注: '0' })
   assert.deepEqual(original.payload, before)
   const audit = fixture.queries.find(({ sql }) => sql.includes("'production_order.create'"))
   assert.equal((audit?.params[4] as Record<string, unknown>).needsMold, needsMold)
+  assert.equal((audit?.params[4] as Record<string, unknown>).needsProductImages, needsMold)
 })
 
 test('bulk orders cannot be converted into another bulk order during product confirmation', async () => {
   const fixture = localSampleFixture()
-  const result = await applyProductionAction(fixture.pool, sourceId, actor, 'confirm_sample', { sampleResult: '确认做大货', orderQuantity: 20, needsMold: false }, true)
+  const result = await applyProductionAction(fixture.pool, sourceId, actor, 'confirm_sample', { sampleResult: '确认做大货', orderQuantity: 20, needsMold: false, needsProductImages: false }, true)
   const bulkId = result.copiedOrderId!
   fixture.orders.get(bulkId)!.workflow_status = '待确认样品'
   await assert.rejects(
-    applyProductionAction(fixture.pool, bulkId, actor, 'confirm_sample', { sampleResult: '确认做大货', orderQuantity: 20, needsMold: false }, true),
+    applyProductionAction(fixture.pool, bulkId, actor, 'confirm_sample', { sampleResult: '确认做大货', orderQuantity: 20, needsMold: false, needsProductImages: false }, true),
     /production_order_bulk_conversion_sample_only/,
   )
   assert.equal(fixture.orders.size, 2)
@@ -289,7 +303,7 @@ test('bulk orders cannot be converted into another bulk order during product con
 test('a bulk copy failure rolls back before completing the sample', async () => {
   const fixture = localSampleFixture()
   fixture.failCopy()
-  await assert.rejects(applyProductionAction(fixture.pool, sourceId, actor, 'confirm_sample', { sampleResult: '确认做大货', orderQuantity: 20, needsMold: true }, true), /copy_insert_failed/)
+  await assert.rejects(applyProductionAction(fixture.pool, sourceId, actor, 'confirm_sample', { sampleResult: '确认做大货', orderQuantity: 20, needsMold: true, needsProductImages: false }, true), /copy_insert_failed/)
   assert.equal(fixture.orders.size, 1)
   assert.equal(fixture.orders.get(sourceId)?.workflow_status, '待确认样品')
   assert.equal(fixture.queries.some((item) => item.sql === 'COMMIT'), false)

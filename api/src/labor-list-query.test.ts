@@ -45,7 +45,7 @@ test('supplier notes support text filtering and sorting with the same active com
   const expression = (laborColumnFilterExpressions as Record<string, { expression: string }>).supplierNotes?.expression ?? ''
   assert.equal((laborSortExpressions as Record<string, string>).supplierNotes, expression)
   assert.match(expression, /FROM labor_comments/)
-  assert.match(expression, /FROM quote_comments/)
+  assert.match(expression, /JOIN quote_comments c ON c\.quote_id = linked_quote\.id/)
   assert.match(expression, /comment_type = 'supplier_note'/)
   assert.match(expression, /withdrawn_at IS NULL/)
   assert.match(expression, /deleted_at IS NULL/)
@@ -53,12 +53,9 @@ test('supplier notes support text filtering and sorting with the same active com
   assert.equal(parseContractColumnFilters(JSON.stringify(filters)), null)
 })
 
-test('payload field SQL unwraps Feishu text arrays, numeric arrays and scalars', () => {
+test('payload field SQL extracts only the requested field before decoding it', () => {
   const sql = payloadFieldTextSql('pq.payload', 'SKU')
-  assert.match(sql, /#>> '\{fields,SKU,0,text\}'/)
-  assert.match(sql, /#>> '\{fields,SKU,0\}'/)
-  assert.match(sql, /jsonb_typeof\(pq\.payload->'fields'->'SKU'\) IN \('string', 'number'\)/)
-  assert.match(sql, /#>> '\{fields,SKU\}'/)
+  assert.equal(sql, "aibj_workspace_field_text(pq.payload #> '{fields,SKU}')")
 })
 
 test('payload numeric SQL strips non-numeric characters before casting', () => {
@@ -90,9 +87,12 @@ test('parseLaborColumnFilters accepts known fields and rejects unknown or invali
 
 test('parseContractColumnFilters accepts contract fields and rejects quote-only fields', () => {
   assert.deepEqual(parseContractColumnFilters(JSON.stringify([{ field: 'contractStatus', values: ['未下发供应商'] }])), [
-    { field: 'contractStatus', values: ['未下发供应商'] },
+    { field: 'contractStatus', values: ['待下发'] },
   ])
-  assert.deepEqual(contractColumnFilterExpressions.contractStatus.options, ['未下发供应商', '已下发供应商', '合同已变更', '撤回工费审核', '已作废'])
+  assert.deepEqual(contractColumnFilterExpressions.contractStatus.options, ['待下发', '已下发', '变更待下发', '变更已重发', '待提交变更', '已作废'])
+  assert.deepEqual(parseContractColumnFilters(JSON.stringify([{ field: 'contractStatus', values: ['合同已变更', '已变更未下发'] }])), [
+    { field: 'contractStatus', values: ['变更待下发'] },
+  ])
   assert.deepEqual(parseContractColumnFilters(JSON.stringify([{ field: 'sku', values: ['GZR'] }])), [
     { field: 'sku', values: ['GZR'] },
   ])
@@ -181,9 +181,9 @@ test('labor and contract lists join related jewelry quote then latest calculatio
   assert.match(laborRelatedQuoteJoins, /quote_calculations c/)
   assert.match(laborRelatedQuoteJoins, /q\.feishu_record_id/)
   assert.match(laborRelatedQuoteJoins, /关联报价ID/)
-  assert.match(laborListMaterialSql, /related_quote\.payload #>> '\{fields,材质\}'/)
+  assert.ok(laborListMaterialSql.includes(payloadFieldTextSql('related_quote.payload', '材质')))
   assert.ok(laborListMaterialSql.includes(payloadFieldTextSql("(related_quote.calculation_inputs->'inputs')", '材质')))
-  assert.match(laborListStyleSql, /related_quote\.payload #>> '\{fields,款式\}'/)
+  assert.ok(laborListStyleSql.includes(payloadFieldTextSql('related_quote.payload', '款式')))
   assert.ok(laborListStyleSql.includes(payloadFieldTextSql("(related_quote.calculation_inputs->'inputs')", '款式')))
   assert.match(laborFromSql, /related_quote ON true/)
   assert.match(contractFromSql, /related_quote ON true/)

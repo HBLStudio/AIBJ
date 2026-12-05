@@ -1,5 +1,6 @@
 import { expectWorkspaceCondition, openWorkspaceFieldFilter, openWorkspaceFilterSortPanel } from './workspace-condition-assertions'
-import { expect, test, type Page } from '@playwright/test'
+import { expect, type Page } from '@playwright/test'
+import { test } from './wps-helper-fixture'
 import { expectMaterialStyleCell, expectWorkspaceIdentityColumnsFrozen } from './workspaceFreeze'
 
 const adminPayload = {
@@ -225,7 +226,7 @@ test('shows the production workspace for an order follower and hides create', as
   await expect(statusHeader).toContainText('状态')
   await expect(statusHeader.getByRole('button')).toHaveCount(0)
   await expect(page.getByRole('button', { name: /全部/ })).toBeVisible()
-  await expect(page.getByRole('button', { name: /跟单提交CAD/ }).filter({ has: page.locator('strong') })).toBeVisible()
+  await expect(page.getByRole('button', { name: /跟单提交CAD图/ }).filter({ has: page.locator('strong') })).toBeVisible()
   await expect(page.getByRole('button', { name: '新建生产单' })).toHaveCount(0)
   await expect(page.getByLabel('生产单操作')).toHaveCount(0)
   await expect(page.getByRole('button', { name: '跟单提交CAD', exact: true })).toHaveCount(0)
@@ -378,7 +379,7 @@ test('follower production detail shows a CAD upload control in the current task'
   await expect(page.getByRole('main', { name: '生产流程工作区' })).toBeVisible()
   await expect(page.getByRole('heading', { name: '当前步骤' })).toBeVisible()
   await expect(page.getByText('暂无图片或视频', { exact: true })).toBeVisible()
-  await expect(page.getByLabel('上传 CAD 文件')).toBeVisible()
+  await expect(page.getByLabel('上传CAD图')).toBeVisible()
   await expect(page.getByText('点击选择或粘贴')).toBeVisible()
   await expect(page.getByLabel('当前步骤操作').getByRole('button', { name: '提交' })).toBeDisabled()
   await page.evaluate(() => {
@@ -772,7 +773,7 @@ test('sample confirmation offers bulk and remake in a menu and asks quantity and
 })
 
 test('opens a production order detail page with inline production details visible', async ({ page }, testInfo) => {
-  const sourceListParams = new URLSearchParams({ page: '2', pageSize: '20', query: 'DRAWER', status: 'all', category: 'sample_order', sortField: 'createdAt', sortDirection: 'desc' })
+  const sourceListParams = new URLSearchParams({ page: '2', pageSize: '50', query: 'DRAWER', status: 'all', category: 'sample_order', sortField: 'createdAt', sortDirection: 'desc' })
   const record = {
     id: 'po-drawer-1',
     feishuRecordId: 'recDrawer1',
@@ -1038,7 +1039,7 @@ test('opens a production order detail page with inline production details visibl
   await page.getByRole('button', { name: '返回列表' }).click()
   await expect(page).toHaveURL(/\/production-orders\?/)
   await expect(page).toHaveURL(/page=2/)
-  await expect(page).toHaveURL(/pageSize=20/)
+  await expect(page).toHaveURL(/pageSize=50/)
   await expect(page).toHaveURL(/query=DRAWER/)
   await expect(page).toHaveURL(/category=sample_order/)
   await expect(page.getByText('GSR-DRAWER-1')).toBeVisible()
@@ -2132,7 +2133,7 @@ test('contract list sends page, pageSize, sort and columnFilters to the server',
       },
     }),
   }))
-  await page.route('**/api/supplier-contracts/export', async (route) => {
+  await page.route('**/api/supplier-contracts/export-file', async (route) => {
     if (route.request().method() !== 'POST') return route.fallback()
     exportBodies.push(route.request().postDataJSON())
     return route.fulfill({
@@ -2147,14 +2148,13 @@ test('contract list sends page, pageSize, sort and columnFilters to the server',
   await page.route('**/api/supplier-contracts**', async (route) => {
     if (route.request().method() !== 'GET') return route.fallback()
     listUrls.push(route.request().url())
-    const issued = exportBodies.length > 0
     return route.fulfill({
       status: 200,
       contentType: 'application/json',
       body: JSON.stringify({
         canIssueContracts: true,
-        records: [{ ...contractRecord, contractStatus: issued ? '已下发' : '未下发' }],
-        summary: { total: 1, byStatus: issued ? { 已下发: 1 } : { 未下发: 1 } },
+        records: [{ ...contractRecord, contractStatus: '未下发' }],
+        summary: { total: 1, byStatus: { 未下发: 1 } },
         total: 1,
         page: 1,
         pageSize: 10,
@@ -2173,26 +2173,35 @@ test('contract list sends page, pageSize, sort and columnFilters to the server',
   const first = new URL(listUrls[0]!)
   expect(first.searchParams.get('page')).toBe('1')
   expect(first.searchParams.get('pageSize')).toBe('10')
-  const sortPanel = await openWorkspaceFilterSortPanel(page)
-  await sortPanel.getByLabel('排序字段').selectOption({ label: '下发时间' })
+  await page.locator('[data-workspace-sort-trigger]').click()
+  const sortPanel = page.getByRole('dialog', { name: '设置排序条件', exact: true })
+  await sortPanel.getByRole('button', { name: '添加排序', exact: true }).click()
+  await sortPanel.getByRole('button', { name: '第1级排序字段', exact: true }).click()
+  await page.getByRole('listbox', { name: '第1级排序字段' }).getByRole('option', { name: '下发时间', exact: true }).click()
   await sortPanel.getByRole('button', { name: '升序', exact: true }).click()
-  await sortPanel.getByRole('button', { name: '应用', exact: true }).click()
-  await expect.poll(() => listUrls.some((url) => new URL(url).searchParams.get('sortField') === 'ownerConfirmedAt')).toBe(true)
-  const typeFilter = await openWorkspaceFieldFilter(page, '工费类型')
-  await expect(typeFilter.panel).toBeVisible()
-  await typeFilter.row.getByRole('checkbox', { name: '原始工费' }).click()
-  await typeFilter.row.getByRole('button', { name: '应用', exact: true }).click()
-  await typeFilter.panel.getByRole('button', { name: '应用', exact: true }).last().click()
+  await page.keyboard.press('Escape')
+  await expect.poll(() => listUrls.some((url) => {
+    const params = new URL(url).searchParams
+    return params.get('sortField') === 'ownerConfirmedAt' && params.get('sortDirection') === 'asc'
+  })).toBe(true)
+  await page.locator('[data-workspace-filter-trigger]').click()
+  const filterPanel = page.getByRole('dialog', { name: '设置筛选条件', exact: true })
+  await filterPanel.getByRole('button', { name: '添加条件', exact: true }).click()
+  await filterPanel.getByRole('button', { name: '第1条筛选字段', exact: true }).click()
+  await page.getByRole('listbox', { name: '第1条筛选字段' }).getByRole('option', { name: '工费类型', exact: true }).click()
+  await filterPanel.getByRole('button', { name: '候选值', exact: true }).click()
+  await page.getByRole('listbox', { name: '候选值', exact: true }).getByRole('option', { name: '原始工费', exact: true }).click()
+  await page.keyboard.press('Escape')
+  await expect(filterPanel.getByRole('button', { name: '候选值', exact: true })).toHaveText('原始工费')
+  await page.keyboard.press('Escape')
   await expect.poll(() => listUrls.some((url) => {
     const filters = new URL(url).searchParams.get('columnFilters')
     return Boolean(filters && filters.includes('laborType') && filters.includes('原始工费'))
   })).toBe(true)
-  await expectWorkspaceCondition(page, '工费类型：原始工费')
-  await page.getByRole('group', { name: '已应用筛选和排序', exact: true }).getByRole('button', { name: /^查看全部\d+项条件$/ }).click()
-  await expect(page.getByRole('dialog', { name: '筛选和排序条件', exact: true }).getByRole('button', { name: '清除全部', exact: true })).toBeVisible()
-  await page.keyboard.press('Escape')
-  await expect(page.getByPlaceholder('搜索记录 ID、SKU、供应商、生产要求、款式或材质；多个关键词用空格分隔')).toBeVisible()
-  await expect(page.getByRole('button', { name: '重置筛选' })).toBeVisible()
+  await expect(page.locator('[data-workspace-filter-count]')).toHaveText('1')
+  await expect(page.locator('[data-workspace-sort-count]')).toHaveText('1')
+  await expect(page.locator('[data-workspace-filter-sort-summary], [data-condition-summary]')).toHaveCount(0)
+  await expect(page.getByRole('textbox', { name: '搜索', exact: true })).toBeVisible()
   const contractHeaders = [
     ['materialStyle', '材质·款式'],
     ['finalPrice', '工费'],
@@ -2217,7 +2226,7 @@ test('contract list sends page, pageSize, sort and columnFilters to the server',
   await expect(page.getByRole('columnheader', { name: '最终版费 筛选最终版费', exact: true })).toHaveCount(0)
   await expect(page.getByRole('columnheader', { name: '采购成本 筛选采购成本', exact: true })).toHaveCount(0)
   await expect(page.getByRole('columnheader', { name: '更新时间' })).toHaveCount(0)
-  const batch = page.getByRole('button', { name: '导出供应商合同' })
+  const batch = page.getByRole('button', { name: '导出合同（不变更状态）' })
   await expect(batch).toBeDisabled()
   await expect(batch).toHaveClass(/border-border-strong/)
   await expect(page.getByRole('button', { name: '批量下单' })).toHaveCount(0)
@@ -2228,9 +2237,13 @@ test('contract list sends page, pageSize, sort and columnFilters to the server',
   expect(tableBox).toBeTruthy()
   expect(tableBox!.y - (batchBox!.y + batchBox!.height)).toBeLessThan(20)
 
-  const feeFilter = await openWorkspaceFieldFilter(page, '工费')
-  await expect(feeFilter.row.getByRole('button', { name: '按数值', exact: true })).toBeVisible()
-  await feeFilter.panel.getByRole('button', { name: '取消', exact: true }).click()
+  await page.locator('[data-workspace-filter-trigger]').click()
+  await filterPanel.getByRole('button', { name: '添加条件', exact: true }).click()
+  await filterPanel.getByRole('button', { name: '第2条筛选字段', exact: true }).click()
+  await page.getByRole('listbox', { name: '第2条筛选字段' }).getByRole('option', { name: '工费', exact: true }).click()
+  await expect(filterPanel.getByRole('spinbutton', { name: '输入数值', exact: true })).toBeVisible()
+  await filterPanel.getByRole('button', { name: '删除第2条筛选条件', exact: true }).click()
+  await page.keyboard.press('Escape')
 
   await page.getByRole('checkbox', { name: '选择合同记录 recvContract1' }).check()
   await expect(batch).toBeEnabled()
@@ -2240,7 +2253,8 @@ test('contract list sends page, pageSize, sort and columnFilters to the server',
   expect(download.suggestedFilename()).toBe('供应商合同.xlsx')
   await expect.poll(() => exportBodies.length).toBe(1)
   expect(exportBodies[0]).toEqual({ recordIds: ['contract-1'] })
-  await expect(page.getByRole('status').filter({ hasText: '导出供应商合同' })).toBeVisible()
+  await expect(page.getByRole('status').filter({ hasText: '导出合同' })).toBeVisible()
+  await expect(page.getByRole('row').filter({ hasText: 'GZR-CONTRACT-1' }).getByRole('cell', { name: '未下发供应商', exact: true })).toBeVisible()
 })
 
 test('keeps contract checkbox, product image and material-style columns frozen while scrolling', async ({ page }) => {
@@ -2319,7 +2333,7 @@ test('contract list treats empty status as 未下发 and empty labor type as 原
   await expect(page.locator('table').getByText('未下发')).toBeVisible()
 })
 
-test('contract list shows 已撤回 status card and withdrawn row mark', async ({ page }) => {
+test('contract list shows 待提交变更 status card and withdrawn row mark', async ({ page }) => {
   await page.route('**/api/auth/me', async (route) => route.fulfill({
     status: 200,
     contentType: 'application/json',
@@ -2350,8 +2364,8 @@ test('contract list shows 已撤回 status card and withdrawn row mark', async (
   })
   await page.goto('/supplier-contracts')
   await expect(page.getByText('SKU-WITHDRAWN-CONTRACT')).toBeVisible()
-  await expect(page.getByRole('button', { name: /已撤回/ })).toContainText('1')
-  await expect(page.locator('table').getByText('已撤回')).toBeVisible()
+  await expect(page.getByRole('button', { name: /待提交变更/ })).toContainText('1')
+  await expect(page.locator('table').getByText('待提交变更')).toBeVisible()
   await expect(page.locator('tbody tr').filter({ hasText: 'SKU-WITHDRAWN-CONTRACT' })).toHaveAttribute('data-withdrawn', 'true')
 })
 

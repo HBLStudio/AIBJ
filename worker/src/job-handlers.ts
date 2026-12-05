@@ -7,7 +7,6 @@ import { markQuoteRecordDeleted } from '../../api/src/feishu-base.js'
 import { handleNewQuoteUpdate } from './new-quote-update.js'
 import { syncRoleFromEvent } from '../../api/src/role-sync.js'
 import { writeReferenceRecordToFeishu } from '../../api/src/reference-data-writeback.js'
-import { syncReferenceFromEvent } from '../../api/src/reference-sync.js'
 import { supplierRosterTableId } from '../../shared/config.js'
 import { syncNewQuoteFromFeishu } from '../../api/src/new-quote-sync.js'
 import { createNewQuoteInFeishu } from '../../api/src/new-quote-create.js'
@@ -22,7 +21,8 @@ import { finalizeInboundJobSyncRecord, inboundSyncReadAction } from '../../api/s
 import { completeSiblingInboundSyncJobs, completeSiblingQuoteSyncJobs } from './inbound-sync-coalesce.js'
 import { applyContactDirectorySync, CONTACT_SYNC_JOB_TYPE, persistContactSyncResult, scheduleNextContactSync } from '../../api/src/contact-sync.js'
 import { ensureSupplierDuplicateSchedule, summarizeSupplierDuplicates, SUPPLIER_DUPLICATE_JOB } from '../../api/src/supplier-roster-duplicates.js'
-import { applyDiskRetention, DISK_RETENTION_JOB_TYPE, persistDiskRetentionResult, scheduleNextDiskRetention } from '../../api/src/disk-retention.js'
+import { withTransaction } from '../../shared/db.js'
+import { applyDiskRetention, DISK_RETENTION_JOB_TYPE, persistDiskRetentionResult, purgeExpiredAuthRecords, scheduleNextDiskRetention } from '../../api/src/disk-retention.js'
 import { handlePreRecognitionCreateJob, handlePreRecognitionSyncJob } from './pre-recognition-jobs.js'
 import { syncPearlPriceFromFeishu } from '../../api/src/pearl-price-sync.js'
 import { PROGRESS_SUMMARY_JOB, PROGRESS_DELIVERY_JOB, summarizeProductionProgress } from '../../api/src/production-progress-schedule.js'
@@ -124,6 +124,10 @@ export async function handleJob(pool: Pool, config: AppConfig, job: Job, log: Jo
     return
   }
   if (job.job_type === 'feishu.new_quote.sync') {
+    if (payload.reason === 'supplier_roster_changed') {
+      log.info('Ignoring retired supplier roster formula refresh', { jobId: job.id })
+      return
+    }
     const eventId = optionalPayloadString(payload, 'eventId')
     const tableId = requiredPayloadString(payload, 'tableId', 'new_quote_sync_table_id_missing')
     const recordId = requiredPayloadString(payload, 'recordId', 'new_quote_sync_record_id_missing')
@@ -179,6 +183,9 @@ export async function handleJob(pool: Pool, config: AppConfig, job: Job, log: Jo
   }
   if (job.job_type === DISK_RETENTION_JOB_TYPE) {
     const result = await applyDiskRetention(pool)
+    await purgeExpiredAuthRecords(pool).catch((error) => {
+      log.info('Expired auth session retention cleanup skipped', { err: error, jobId: job.id })
+    })
     await persistDiskRetentionResult(pool, job.id, result)
     await scheduleNextDiskRetention(pool)
     return
@@ -193,7 +200,10 @@ export async function handleJob(pool: Pool, config: AppConfig, job: Job, log: Jo
   }
   if (job.job_type === 'feishu.reference.write') {
     const referenceId = requiredPayloadString(payload, 'referenceId', 'reference_write_id_missing')
-    await writeReferenceRecordToFeishu(pool, config, referenceId)
+    if (await writeReferenceRecordToFeishu(pool, config, referenceId) === 'retired') {
+      log.info('Ignoring retired supplier roster writeback', { jobId: job.id })
+      return
+    }
     const outboxId = optionalPayloadString(payload, 'outboxId')
     if (outboxId) await pool.query(`UPDATE outbox_messages SET status = 'completed', last_error = NULL, processed_at = now() WHERE id = $1 AND status IN ('pending', 'retrying', 'running')`, [outboxId])
     return
@@ -228,19 +238,15 @@ export async function handleJob(pool: Pool, config: AppConfig, job: Job, log: Jo
     const eventId = optionalPayloadString(payload, 'eventId')
     const tableId = optionalPayloadString(payload, 'tableId')
     const recordId = optionalPayloadString(payload, 'recordId')
-    if (tableId === supplierRosterTableId(config) && tableId && recordId) {
-      await syncReferenceFromEvent(pool, config, {
-        tableId,
-        recordId,
-        revision: optionalPayloadString(payload, 'revision') ?? undefined,
-        action: inboundSyncReadAction(optionalPayloadString(payload, 'action')),
-      })
+    if (tableId === supplierRosterTableId(config)) {
+      log.info('Ignoring retired supplier roster inbound sync', { jobId: job.id })
+      return
     }
     if (eventId && tableId && recordId) {
       await pool.query(`UPDATE inbound_events SET status = 'processed', processed_at = now(), attempts = attempts + 1 WHERE event_id = $1 AND table_id = $2 AND record_id = $3`, [eventId, tableId, recordId])
     }
     await finalizeInboundJobSyncRecord(pool, job, 'succeeded')
-    log.info(tableId === supplierRosterTableId(config) ? 'Synchronized supplier roster record from Feishu' : 'Ignoring Feishu reference inbound sync for local-only reference table', { jobId: job.id, eventId, tableId, recordId })
+    log.info('Ignoring Feishu reference inbound sync for local-only reference table', { jobId: job.id, eventId, tableId, recordId })
     return
   }
   if (job.job_type === 'feishu.quote.description.update' || job.job_type === 'feishu.quote.product.update') {
@@ -284,17 +290,7 @@ export async function handleJob(pool: Pool, config: AppConfig, job: Job, log: Jo
   }
   if (job.job_type === 'alert.aggregate.summary') {
     const aggregateId = requiredPayloadString(payload, 'aggregateId', 'alert_aggregate_id_missing')
-    const client = await pool.connect()
-    try {
-      await client.query('BEGIN')
-      await handleAlertAggregateSummary(client, aggregateId)
-      await client.query('COMMIT')
-    } catch (error) {
-      await client.query('ROLLBACK').catch(() => undefined)
-      throw error
-    } finally {
-      client.release()
-    }
+    await withTransaction(pool, (client) => handleAlertAggregateSummary(client, aggregateId))
     return
   }
   if (job.job_type.startsWith('feishu.access_request.')) {

@@ -1,7 +1,7 @@
 import type { Pool } from 'pg'
 
 /** Inspect assigned identities, including when the designer is working as sales. */
-export async function productionQuoteCreatorMode(pool: Pool, unionId: string) {
+export async function productionQuoteCreatorMode(pool: Pick<Pool, 'query'>, unionId: string) {
   const result = await pool.query<{ gray_enabled: boolean; is_design_developer: boolean }>(
     `SELECT gray_enabled, EXISTS (
        SELECT 1 FROM role_assignments ra JOIN roles r ON r.id = ra.role_id
@@ -11,17 +11,17 @@ export async function productionQuoteCreatorMode(pool: Pool, unionId: string) {
     [unionId],
   )
   return {
-    localFlow: result.rows[0]?.gray_enabled === true,
-    designDeveloper: result.rows[0]?.gray_enabled === true && result.rows[0]?.is_design_developer === true,
+    localFlow: Boolean(result.rows[0]),
+    designDeveloper: result.rows[0]?.is_design_developer === true,
+    hasDesignIdentity: result.rows[0]?.is_design_developer === true,
   }
 }
 
 /** Starts persistent source synchronization; replay never reapplies stale input. */
-export function productionQuoteDesignDefaults<T>(input: { sku: string; productionRequirements: string; cadImages: T[] }) {
+export function productionQuoteDesignDefaults(input: { sku: string; productionRequirements: string }) {
   return {
     designSourceSync: true,
     followerSku: input.sku,
     followerRequirements: input.productionRequirements,
-    finalConfirmationImages: input.cadImages.map(image => structuredClone(image)),
   }
 }

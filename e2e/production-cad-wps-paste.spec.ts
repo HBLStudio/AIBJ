@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { cell, fixture, saveChanges } from './production-table-fixture'
+import { WPS_HELPER_VERSION } from '../web/src/productionWpsOriginalImages'
 
 const png = 'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAEUlEQVR4nGMQqc/8D8IMMAYAQggH7Q4qcOUAAAAASUVORK5CYII='
 const old = { fileToken: 'original', name: '原附件.png', url: 'data:image/png;base64,' + png, contentType: 'image/png' }
@@ -95,7 +96,7 @@ test('CAD captions reach the image helper and failed authorization preserves ori
   await page.route('http://127.0.0.1:8794/**', async route => {
     const path = new URL(route.request().url()).pathname
     const headers = { 'Access-Control-Allow-Origin': new URL(page.url()).origin }
-    if (path === '/health') return route.fulfill({ headers, json: { app: 'aibj-wps-images', version: '1.2.0' } })
+    if (path === '/health') return route.fulfill({ headers, json: { app: 'aibj-wps-images', version: WPS_HELPER_VERSION } })
     if (path === '/session') return route.fulfill({ headers, status: trusted ? 200 : 401, json: trusted ? { token: 'd'.repeat(64) } : { error: '请先确认信任此网站' } })
     if (path !== '/images') return route.fulfill({ headers, status: 404, json: {} })
     const references = route.request().postDataJSON().references as string[]

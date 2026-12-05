@@ -3,7 +3,7 @@ function New-HelperInstallDialog([bool]$IsUpdate, $Settings = $null) {
   Add-Type -AssemblyName System.Drawing
   $form = New-Object Windows.Forms.Form
   $form.Text = '安装 AIBJ图片助手'
-  $form.ClientSize = New-Object Drawing.Size(520, 330)
+  $form.ClientSize = New-Object Drawing.Size(520, 310)
   $form.StartPosition = 'CenterScreen'
   $form.FormBorderStyle = 'FixedDialog'
   $form.MaximizeBox = $false
@@ -14,34 +14,31 @@ function New-HelperInstallDialog([bool]$IsUpdate, $Settings = $null) {
   $label.SetBounds(20, 18, 480, 68)
   $label.Text = '安装到当前用户目录，无需管理员权限。仅在授权网站发起粘贴时读取WPS当前引用的原图，不读取工作簿，不扫描目录。'
   $form.Controls.Add($label)
-  $startup = New-Object Windows.Forms.CheckBox
-  $startup.Name = 'StartAtLogin'
-  $startup.Text = '开机后台启动（登录电脑后自动运行）'
+  $startup = New-Object Windows.Forms.Label
+  $startup.Name = 'StartupRequired'
+  $startup.Text = '开机后台启动（必备，登录电脑后自动运行）'
   $startup.SetBounds(20, 95, 480, 30)
-  $startup.Checked = $true
   $form.Controls.Add($startup)
   $trust = New-Object Windows.Forms.CheckBox
   $trust.Name = 'TrustOfficialSite'
   $trust.Text = '信任正式网站，记住本次选择'
-  $trust.SetBounds(20, 133, 480, 30)
+  $trust.SetBounds(20, 132, 480, 30)
   $trust.Checked = $true
   $form.Controls.Add($trust)
   $site = New-Object Windows.Forms.Label
   $site.Text = 'https://mongo.u622068.nyat.app:19092'
-  $site.SetBounds(42, 168, 460, 27)
+  $site.SetBounds(42, 166, 460, 27)
   $form.Controls.Add($site)
   $hint = New-Object Windows.Forms.Label
-  $hint.SetBounds(20, 204, 480, 47)
-  $hint.Text = '两项均可不选。点击“确认安装”后才生效；取消或关闭窗口不会安装或更改设置。'
+  $hint.SetBounds(20, 200, 480, 55)
+  $hint.Text = '可取消勾选网站信任。确认安装后设置才生效。'
   if ($IsUpdate) {
     $form.Text = '更新 AIBJ图片助手'
     if ($null -ne $Settings) {
-      $startup.Checked = [bool]$Settings.startAtLogin
       $trust.Checked = $script:HelperOfficialOrigin -in @($Settings.trustedOrigins)
     }
-    $startup.Enabled = $false
     $trust.Enabled = $false
-    $hint.Text = '本次为更新：保留已有开机启动选择和网站信任。需要调整时请安装后打开助手管理页。'
+    $hint.Text = '更新会补齐必备的开机后台启动，并保留已保存的网站信任。网站信任安装后仍可在助手管理页撤销。'
   }
   $form.Controls.Add($hint)
   $accept = New-Object Windows.Forms.Button
@@ -65,7 +62,6 @@ function Show-HelperInstallDialog([bool]$IsUpdate, $Settings = $null) {
     $confirmed = $form.ShowDialog() -eq [Windows.Forms.DialogResult]::OK
     return @{
       Confirmed = $confirmed
-      Startup = $form.Controls['StartAtLogin'].Checked
       Trust = $form.Controls['TrustOfficialSite'].Checked
     }
   } finally { $form.Dispose() }
@@ -84,7 +80,7 @@ function New-HelperRunningDialog {
   $form.AutoScaleMode = 'Dpi'
   $form.Font = New-Object Drawing.Font('Microsoft YaHei UI', 10)
   $label = New-Object Windows.Forms.Label
-  $label.Text = '图片助手正在运行。请打开管理页，点击“退出本次运行”，然后返回此窗口点击“已退出，重试”。已有网站信任和开机启动选择会保留。'
+  $label.Text = '图片助手正在运行。请打开管理页，点击“退出本次运行”，然后返回此窗口点击“已退出，重试”。已有网站信任会保留，开机后台启动为必备设置。'
   $label.SetBounds(20, 20, 500, 90)
   $form.Controls.Add($label)
   $open = New-Object Windows.Forms.Button
@@ -139,16 +135,62 @@ function Show-HelperSetupProgress {
   return $form
 }
 
-function Show-HelperSetupFailure([string]$Action, [string]$Message) {
+function New-HelperSetupFailureDialog([string]$Action, [string]$Message, [string]$Diagnostics) {
   Add-Type -AssemblyName System.Windows.Forms
-  $advice = '请重新打开安装文件重试；如仍失败，请联系维护人员。'
+  Add-Type -AssemblyName System.Drawing
+  $advice = '请重新打开助手的安装或卸载窗口重试。'
   if ($Message -match '正在运行|主动退出|退出旧版') { $advice = '请打开图片助手管理页，退出本次运行后重试。' }
-  elseif ($Message -match '设置正由其他操作') { $advice = '另一个设置或安装操作尚未结束，请稍后重试。' }
+  elseif ($Message -match '设置正由其他操作') { $advice = '请关闭其他图片助手的安装或卸载窗口，再打开一次重试。' }
   elseif ($Message -match '安装包|文件大小') { $advice = '安装文件不完整，请重新下载后重试。' }
-  $log = Join-Path ([IO.Path]::GetTempPath()) ('AIBJ-Image-Setup-' + [guid]::NewGuid().ToString('N') + '.log')
-  try { [IO.File]::WriteAllText($log, $Message, [Text.UTF8Encoding]::new($true)) } catch { $log = '' }
-  $text = $Action + '未完成。' + "`n`n" + $advice
-  if ($log) { $text += "`n`n" + '需要协助时，请将此记录提供给维护人员：' + "`n" + $log }
-  [Windows.Forms.MessageBox]::Show($text, 'AIBJ图片助手', 'OK', 'Warning') | Out-Null
+  $form = New-Object Windows.Forms.Form
+  $form.Text = 'AIBJ图片助手' + $Action + '未完成'
+  $form.ClientSize = New-Object Drawing.Size(580, 330)
+  $form.StartPosition = 'CenterScreen'
+  $form.FormBorderStyle = 'FixedDialog'
+  $form.MaximizeBox = $false
+  $form.MinimizeBox = $false
+  $form.AutoScaleMode = 'Dpi'
+  $form.Font = New-Object Drawing.Font('Microsoft YaHei UI', 10)
+
+  $hint = New-Object Windows.Forms.Label
+  $hint.Text = $advice + "`r`n如需协助，复制详情发给维护人员。"
+  $hint.SetBounds(20, 18, 540, 58)
+  $details = New-Object Windows.Forms.TextBox
+  $details.Name = 'FailureDetails'
+  $details.AccessibleName = '失败详情'
+  $details.Multiline = $true
+  $details.ReadOnly = $true
+  $details.ScrollBars = 'Vertical'
+  $details.Text = $Diagnostics
+  $details.SetBounds(20, 78, 540, 184)
+  $copy = New-Object Windows.Forms.Button
+  $copy.Name = 'CopyFailureDetails'
+  $copy.Text = '复制详情'
+  $copy.SetBounds(20, 276, 115, 36)
+  $copy.Add_Click({
+    param($sender, $eventArgs)
+    $content = $sender.Parent.Controls['FailureDetails']
+    try {
+      [Windows.Forms.Clipboard]::SetText($content.Text)
+      $sender.Text = '已复制'
+    } catch {
+      $content.SelectAll()
+      $content.Focus() | Out-Null
+      $sender.Text = '请按 Ctrl+C'
+    }
+  })
+  $close = New-Object Windows.Forms.Button
+  $close.Text = '关闭'
+  $close.SetBounds(450, 276, 110, 36)
+  $close.DialogResult = [Windows.Forms.DialogResult]::Cancel
+  $form.Controls.AddRange(@($hint, $details, $copy, $close))
+  $form.CancelButton = $close
+  $form.ActiveControl = $copy
+  return $form
+}
+
+function Show-HelperSetupFailure([string]$Action, [string]$Message, [string]$Diagnostics = $Message) {
+  $form = New-HelperSetupFailureDialog $Action $Message $Diagnostics
+  try { $form.ShowDialog() | Out-Null } finally { $form.Dispose() }
   Write-Output 'AIBJ_SETUP_HANDLED'
 }

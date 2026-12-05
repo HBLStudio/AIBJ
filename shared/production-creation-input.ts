@@ -19,7 +19,7 @@ export const productionCreationInputSchema = z.preprocess((value) => {
   if (!value || typeof value !== 'object') return value
   const input = value as Record<string, unknown>
   return input.creationRole === 'design_dev' || input.creationRole === 'quoter'
-    ? { ...input, needsCadConfirmation: false }
+    ? { ...input, needsCadConfirmation: false, needsProductImages: input.needsProductImages ?? true }
     : value
 }, manualProductionOrderSchema.and(extras).superRefine((input, context) => {
   const allowed: readonly string[] = productionCreationExtraFields[input.creationRole]

@@ -1,5 +1,6 @@
 using System;
 using System.Diagnostics;
+using System.Drawing;
 using System.IO;
 using System.IO.Compression;
 using System.Reflection;
@@ -47,7 +48,9 @@ internal static class HelperSetup
                 UseShellExecute = false,
                 CreateNoWindow = true,
                 RedirectStandardOutput = true,
-                RedirectStandardError = true
+                RedirectStandardError = true,
+                StandardOutputEncoding = Encoding.UTF8,
+                StandardErrorEncoding = Encoding.UTF8
             };
             using (Process process = new Process { StartInfo = start })
             {
@@ -60,19 +63,19 @@ internal static class HelperSetup
                 process.WaitForExit();
                 if (process.ExitCode != 0)
                 {
-                    string log = Path.Combine(Path.GetTempPath(), "AIBJ-Image-Setup-" + Guid.NewGuid().ToString("N") + ".log");
-                    File.WriteAllText(log, diagnostics.ToString(), Encoding.UTF8);
-                    if (!diagnostics.ToString().Contains("AIBJ_SETUP_HANDLED"))
-                        MessageBox.Show("安装未完成。可重新打开安装文件重试。\n\n如需协助，请将此记录提供给维护人员：\n" + log,
-                            "AIBJ图片助手", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    string failure = diagnostics.ToString().Trim();
+                    if (!Array.Exists(failure.Split('\n'), line => line.TrimEnd('\r') == "AIBJ_SETUP_HANDLED"))
+                    {
+                        if (failure.Length == 0) failure = "安装程序提前退出。退出编号 " + process.ExitCode;
+                        ShowFailure("安装未完成", "请重新打开安装文件重试。", failure);
+                    }
                 }
                 return process.ExitCode;
             }
         }
         catch (Exception error)
         {
-            if (!probe) MessageBox.Show("无法打开安装程序，请重新下载后重试。\n\n" + error.Message,
-                "AIBJ图片助手", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            if (!probe) ShowFailure("无法打开安装程序", "请重新下载安装文件后重试。", error.Message);
             return 1;
         }
         finally
@@ -84,5 +87,51 @@ internal static class HelperSetup
                 try { Directory.Delete(temporary, true); } catch { /* No effect on installed files. */ }
             }
         }
+    }
+
+    private static void ShowFailure(string title, string advice, string diagnostics)
+    {
+        using (var form = NewFailureDialog(title, advice, diagnostics)) form.ShowDialog();
+    }
+
+    private static Form NewFailureDialog(string title, string advice, string diagnostics)
+    {
+        var form = new Form
+        {
+            Text = "AIBJ图片助手" + title,
+            Font = new Font("Microsoft YaHei UI", 10),
+            ClientSize = new Size(580, 330),
+            AutoScaleMode = AutoScaleMode.Dpi,
+            StartPosition = FormStartPosition.CenterScreen,
+            FormBorderStyle = FormBorderStyle.FixedDialog,
+            MaximizeBox = false,
+            MinimizeBox = false
+        };
+        var hint = new Label { Text = advice + "\r\n如需协助，复制详情发给维护人员。" };
+        hint.SetBounds(20, 18, 540, 58);
+        var details = new TextBox { AccessibleName = "失败详情", Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Text = diagnostics };
+        details.SetBounds(20, 78, 540, 184);
+        var copy = new Button { Text = "复制详情" };
+        copy.SetBounds(20, 276, 115, 36);
+        copy.Click += delegate
+        {
+            try
+            {
+                Clipboard.SetText(details.Text);
+                copy.Text = "已复制";
+            }
+            catch (System.Runtime.InteropServices.ExternalException)
+            {
+                details.SelectAll();
+                details.Focus();
+                copy.Text = "请按 Ctrl+C";
+            }
+        };
+        var close = new Button { Text = "关闭", DialogResult = DialogResult.Cancel };
+        close.SetBounds(450, 276, 110, 36);
+        form.Controls.AddRange(new Control[] { hint, details, copy, close });
+        form.CancelButton = close;
+        form.ActiveControl = copy;
+        return form;
     }
 }

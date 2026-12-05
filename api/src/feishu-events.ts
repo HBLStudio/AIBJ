@@ -3,14 +3,14 @@ import crypto from 'node:crypto'
 import type { Pool } from 'pg'
 import { z } from 'zod'
 import type { AppConfig } from '../../shared/config.js'
-import { pearlPriceBaseToken, pearlPriceTableId, preRecognitionTableId, supplierRosterBaseToken, supplierRosterTableId } from '../../shared/config.js'
+import { pearlPriceBaseToken, pearlPriceTableId, preRecognitionTableId, supplierRosterTableId } from '../../shared/config.js'
 import { parseJsonObject } from '../../shared/json.js'
 import { cardActionResponse } from './access-request-card.js'
 import { handleAccessRequestCardAction } from './access-requests.js'
 import type { EventLogger } from './feishu-event-subscription.js'
 import { insertFeishuSyncRecord, resolveFeishuSyncAction, type FeishuEventAction } from './feishu-sync-events.js'
 import { enqueueJob } from './job-enqueue.js'
-import { findLinkedNewQuoteRecordIds, isProductionOrderTableEvent, productionOrderBaseTokens } from './production-order-inbound.js'
+import { findLinkedNewQuoteRecordIdsBatch, isProductionOrderTableEvent, productionOrderBaseTokens } from './production-order-inbound.js'
 import { isRegisteredReferenceTable } from './reference-sync.js'
 export { ensureFeishuQuoteEventSubscription } from './feishu-event-subscription.js'
 const BITABLE_RECORD_CHANGED_EVENT = 'drive.file.bitable_record_changed_v1'
@@ -109,7 +109,6 @@ export function isAuthorizedBitableEvent(
     { baseToken: config.FEISHU_QUOTE_BASE_TOKEN, tableId: config.FEISHU_QUOTE_TABLE_ID },
     { baseToken: config.FEISHU_QUOTE_BASE_TOKEN, tableId: preRecognitionTableId(config) },
     { baseToken: config.FEISHU_LABOR_CONTRACT_BASE_TOKEN, tableId: config.FEISHU_NEW_QUOTE_TABLE_ID },
-    { baseToken: supplierRosterBaseToken(config), tableId: supplierRosterTableId(config) },
     { baseToken: pearlPriceBaseToken(config), tableId: pearlPriceTableId(config) },
     ...productionOrderBaseTokens(config).map((baseToken) => ({
       baseToken,
@@ -124,7 +123,6 @@ export function resolveFeishuEventJobType(event: ReturnType<typeof normalizeFeis
   if (event.fileToken === config.FEISHU_LABOR_CONTRACT_BASE_TOKEN && event.tableId === config.FEISHU_NEW_QUOTE_TABLE_ID) return 'feishu.new_quote.sync'
   if (event.fileToken === config.FEISHU_QUOTE_BASE_TOKEN && event.tableId === config.FEISHU_QUOTE_TABLE_ID) return 'feishu.quote.sync'
   if (event.fileToken === config.FEISHU_QUOTE_BASE_TOKEN && event.tableId === preRecognitionTableId(config)) return 'feishu.pre_recognition.sync'
-  if (event.fileToken === supplierRosterBaseToken(config) && event.tableId === supplierRosterTableId(config)) return 'feishu.reference.sync'
   if (isPearlPriceTableEvent(event, config)) return 'feishu.pearl_price.sync'
   return null
 }
@@ -190,6 +188,9 @@ async function enqueueInboundBitableJobs(input: {
     const recordId = textValue(actionValue.record_id ?? actionValue.recordId)
     if (!eventId || !input.tableId || !recordId) continue
     const client = await input.pool.connect()
+    let discard = false
+    const onError = () => { discard = true }
+    client.on?.('error', onError)
     try {
       await client.query('BEGIN')
       const inserted = await client.query(
@@ -200,7 +201,7 @@ async function enqueueInboundBitableJobs(input: {
         [eventId, input.tableId, recordId, eventType, { header: input.event.header, event: input.event.event, action: actionValue }],
       )
       if (!inserted.rowCount) {
-        await client.query('ROLLBACK')
+        await client.query('ROLLBACK').catch(() => { discard = true })
         continue
       }
       const rawAction = input.actionOverride ?? feishuEventAction(actionValue)
@@ -216,11 +217,15 @@ async function enqueueInboundBitableJobs(input: {
       await client.query('COMMIT')
       input.log.info({ eventId, tableId: input.tableId, recordId, jobType: input.jobType, action: rawAction, syncAction: resolvedAction }, 'Feishu event queued for worker')
     } catch (error) {
-      await client.query('ROLLBACK').catch((rollbackError) => input.log.error({ err: rollbackError, eventId, tableId: input.tableId, recordId }, 'Feishu event rollback failed'))
+      await client.query('ROLLBACK').catch((rollbackError) => {
+        discard = true
+        input.log.error({ err: rollbackError, eventId, tableId: input.tableId, recordId }, 'Feishu event rollback failed')
+      })
       input.log.error({ err: error, eventId, tableId: input.tableId, recordId }, 'Feishu event enqueue failed')
       throw error
     } finally {
-      client.release()
+      client.removeListener?.('error', onError)
+      client.release(discard)
     }
   }
 }
@@ -264,9 +269,16 @@ export async function registerFeishuEventRoutes(app: FastifyInstance, config: Ap
       actionCount: event.actionList.length,
     }, 'Feishu webhook received')
 
+    const tokenMatches = (provided: unknown, expected: string) => {
+      if (typeof provided !== 'string') return false
+      const a = Buffer.from(provided, 'utf8')
+      const b = Buffer.from(expected, 'utf8')
+      return a.length === b.length && crypto.timingSafeEqual(a, b)
+    }
+
     if (body?.type === 'url_verification' && typeof body.challenge === 'string' && body.challenge.length <= MAX_EVENT_IDENTIFIER_LENGTH) {
       if (!config.FEISHU_EVENT_VERIFICATION_TOKEN) return reply.code(503).send({ error: 'event_verification_not_configured' })
-      if (config.FEISHU_EVENT_VERIFICATION_TOKEN && body.token !== config.FEISHU_EVENT_VERIFICATION_TOKEN) {
+      if (!tokenMatches(body.token, config.FEISHU_EVENT_VERIFICATION_TOKEN)) {
         return reply.code(403).send({ error: 'invalid_event_token' })
       }
       return { challenge: body.challenge }
@@ -274,7 +286,7 @@ export async function registerFeishuEventRoutes(app: FastifyInstance, config: Ap
 
     if (!config.FEISHU_EVENT_VERIFICATION_TOKEN) return reply.code(503).send({ error: 'event_verification_not_configured' })
     const eventToken = textValue(event.header.token ?? event.source.token)
-    if (eventToken !== config.FEISHU_EVENT_VERIFICATION_TOKEN) {
+    if (!tokenMatches(eventToken, config.FEISHU_EVENT_VERIFICATION_TOKEN)) {
       return reply.code(403).send({ error: 'invalid_event_token' })
     }
     if (event.eventType === 'card.action.trigger') {
@@ -287,6 +299,7 @@ export async function registerFeishuEventRoutes(app: FastifyInstance, config: Ap
       }
     }
     if (!isBitableRecordEventType(event.eventType)) return reply.code(403).send({ error: 'invalid_event_source' })
+    if (event.tableId === supplierRosterTableId(config)) return { ok: true }
     if (!pool) return reply.code(503).send({ error: 'database_not_configured' })
     if (isPersonnelTableEvent(event, config)) {
       request.log.info({ eventId: event.eventId, tableId: event.tableId }, 'Ignoring Feishu personnel table event; local roles are source of truth')
@@ -312,11 +325,15 @@ export async function registerFeishuEventRoutes(app: FastifyInstance, config: Ap
       const newQuoteTableId = config.FEISHU_NEW_QUOTE_TABLE_ID
       if (!newQuoteTableId) return { ok: true }
       const linkedActions: JsonObject[] = []
+      const productionRecordIds = actions
+        .map((actionValue) => textValue(actionValue.record_id ?? actionValue.recordId))
+        .filter(Boolean)
+      const linkedByProduction = await findLinkedNewQuoteRecordIdsBatch(pool, productionRecordIds)
       for (const actionValue of actions) {
         const productionRecordId = textValue(actionValue.record_id ?? actionValue.recordId)
         if (!productionRecordId) continue
-        const linkedIds = await findLinkedNewQuoteRecordIds(pool, productionRecordId)
-        if (!linkedIds.length) continue
+        const linkedIds = linkedByProduction.get(productionRecordId)
+        if (!linkedIds?.length) continue
         for (const recordId of linkedIds) linkedActions.push({ ...actionValue, record_id: recordId, recordId })
       }
       if (linkedActions.length) {
@@ -335,7 +352,7 @@ export async function registerFeishuEventRoutes(app: FastifyInstance, config: Ap
     }
     const jobType = resolveFeishuEventJobType(event, config)
     if (!jobType) {
-      if ((event.fileToken === config.FEISHU_QUOTE_BASE_TOKEN || event.fileToken === supplierRosterBaseToken(config)) && await isRegisteredReferenceTable(pool, config, event.tableId)) {
+      if (event.fileToken === config.FEISHU_QUOTE_BASE_TOKEN && await isRegisteredReferenceTable(pool, config, event.tableId)) {
         request.log.info({ eventId: event.eventId, tableId: event.tableId }, 'Ignoring Feishu reference table event; local records are source of truth until explicit full sync')
         return { ok: true }
       }

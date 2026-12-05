@@ -26,6 +26,9 @@ export async function registerLaborLocalDeleteRoutes(app: FastifyInstance, confi
       })
       if (!allowed(row)) return reply.code(403).send({ error: 'labor_local_delete_forbidden' })
       const client = await pool.connect()
+      let discard = false
+      const onError = () => { discard = true }
+      client.on?.('error', onError)
       try {
         await client.query('BEGIN')
         const result = await client.query<LaborQueryRow & { status: string; version: number; payload: unknown }>(
@@ -42,7 +45,7 @@ export async function registerLaborLocalDeleteRoutes(app: FastifyInstance, confi
         )
         const current = result.rows[0]
         if (!current || !canAccessTestRecord(current, session.unionId) || !allowed(current) || current.status !== '报价处理') {
-          await client.query('ROLLBACK')
+          await client.query('ROLLBACK').catch(() => { discard = true })
           return reply.code(409).send({ error: 'labor_local_delete_changed' })
         }
         const contracts = await client.query<{ id: string; status: string }>(
@@ -50,7 +53,7 @@ export async function registerLaborLocalDeleteRoutes(app: FastifyInstance, confi
           [row.production_quote_id],
         )
         if ((current.contract_status && current.contract_status !== '未下发') || contracts.rows.some(c => c.status !== '未下发')) {
-          await client.query('ROLLBACK')
+          await client.query('ROLLBACK').catch(() => { discard = true })
           return reply.code(409).send({ error: 'labor_local_delete_contract_in_use' })
         }
         await client.query('UPDATE production_quotes SET deleted_at = now() WHERE id = $1', [row.production_quote_id])
@@ -65,9 +68,12 @@ export async function registerLaborLocalDeleteRoutes(app: FastifyInstance, confi
         await client.query('COMMIT')
         return { deleted: true, recordId }
       } catch (error) {
-        await client.query('ROLLBACK').catch(() => undefined)
+        await client.query('ROLLBACK').catch(() => { discard = true })
         throw error
-      } finally { client.release() }
+      } finally {
+        client.removeListener?.('error', onError)
+        client.release(discard)
+      }
     } catch (error) {
       request.log.error({ err: error, recordId: request.params.recordId }, 'Local design development labor deletion failed')
       return reply.code(500).send({ error: 'labor_local_delete_failed', requestId: request.id })

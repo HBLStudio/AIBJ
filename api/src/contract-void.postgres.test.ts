@@ -13,24 +13,14 @@ const id = (value: number) => `00000000-0000-4000-8000-${String(value).padStart(
 test('isolated PostgreSQL executes contract void joins, dates, counts and selection without changing saved issue states', { skip: !connectionString }, async () => {
   assert.equal(process.env.AIBJ_TEST_MODE, '1')
   const target = new URL(connectionString!)
-  assert.ok(['127.0.0.1', 'localhost', '[::1]'].includes(target.hostname) && /test/i.test(target.pathname))
+  assert.ok(['127.0.0.1', 'localhost', '[::1]'].includes(target.hostname) && (/test/i.test(target.pathname) || /^\/aibj_ci_[0-9a-f]{16}$/.test(target.pathname)))
   const client = new Client({ connectionString, statement_timeout: 10000 })
   await client.connect()
   try {
-    await client.query(`BEGIN; SET LOCAL search_path TO pg_temp;
-      CREATE TEMP TABLE quotes (id uuid, feishu_record_id text, payload jsonb, updated_at timestamptz, deleted_at timestamptz);
-      CREATE TEMP TABLE quote_calculations (quote_id uuid, inputs jsonb, version int, created_at timestamptz, id uuid);
-      CREATE TEMP TABLE users (feishu_union_id text, name text);
-      CREATE TEMP TABLE business_record_ids (module text, record_id uuid, business_id text);
-      CREATE TEMP TABLE production_orders (id uuid, payload jsonb, quote_id uuid, feishu_record_id text,
-        workflow_status text, void_status text, void_confirmed_at timestamptz, remake_result text, updated_at timestamptz, deleted_at timestamptz);
-      CREATE TEMP TABLE production_quotes (id uuid, feishu_record_id text, production_record_id text, production_order_id uuid,
-        payload jsonb, supplier_name text, labor_type text, labor_status text, contract_status text,
-        effective_quoter_union_id text, purchaser_union_id text, sync_status text, deleted_at timestamptz);
-      CREATE TEMP TABLE labor_fee_confirmations (id uuid, production_quote_id uuid, legacy_labor_id text,
-        final_amount numeric, final_price numeric, final_plate_fee numeric, deleted_at timestamptz);
-      CREATE TEMP TABLE supplier_contracts (id uuid, production_quote_id uuid, final_amount numeric, sync_status text,
-        created_at timestamptz, updated_at timestamptz, deleted_at timestamptz)`)
+    await client.query('BEGIN; SET LOCAL search_path TO pg_temp')
+    for (const table of ['quotes', 'quote_calculations', 'users', 'roles', 'role_assignments', 'business_record_ids', 'production_orders', 'production_quotes', 'labor_fee_confirmations', 'supplier_contracts']) {
+      await client.query(`CREATE TEMP TABLE ${table} (LIKE public.${table} INCLUDING DEFAULTS)`)
+    }
     const fixtures = [
       { workflow: '已作废', void: '作废', status: '已下发', expected: '已作废', time: true },
       { workflow: '待确认作废', void: null, status: '已下发', expected: '已下发', time: false },
@@ -38,7 +28,7 @@ test('isolated PostgreSQL executes contract void joins, dates, counts and select
       { workflow: '已作废', void: '作废', status: '已变更', expected: '已作废', time: true },
       { workflow: '已作废', void: '作废', status: '已撤回', expected: '已作废', time: true },
       { workflow: '已作废', void: null, status: '未下发', expected: '已作废', time: true },
-      { workflow: null, void: '作废', status: '已下发', expected: '已作废', time: true },
+      { workflow: '待合同下单', void: '作废', status: '已下发', expected: '已作废', time: true },
       { workflow: '已作废', void: '作废', status: '已下发', expected: '已作废', time: false },
       { workflow: '待合同下单', void: null, status: '', expected: '未下发', time: false },
       { workflow: '已作废', void: '作废', status: '已下发', expected: '已下发', time: false, deleted: true },
@@ -46,11 +36,15 @@ test('isolated PostgreSQL executes contract void joins, dates, counts and select
     ]
     for (const [index, row] of fixtures.entries()) {
       const key = index + 1
-      await client.query(`INSERT INTO production_orders VALUES ($1, '{}', null, $2, $3, $4, $5, $6, now(), $7)`,
+      await client.query(`INSERT INTO production_orders (id, feishu_record_id, workflow_status, void_status, void_confirmed_at, remake_result, deleted_at)
+        VALUES ($1, $2, $3, $4, $5, $6, $7)`,
         [id(key), `po-${key}`, row.workflow, row.void, row.time ? '2026-11-12T16:02:03Z' : null, row.remake ?? null, row.deleted ? '2026-11-13T01:00:00Z' : null])
-      await client.query(`INSERT INTO production_quotes VALUES ($1, $2, $3, $4, '{"fields":{}}', '测试供应商', '原始工费', '审核通过', $5, null, 'buyer', 'synced', null)`,
+      await client.query(`INSERT INTO production_quotes (id, feishu_record_id, production_record_id, production_order_id,
+          source_base_token, source_table_id, supplier_name, labor_type, labor_status, contract_status, purchaser_union_id, sync_status)
+        VALUES ($1, $2, $3, $4, 'void-test-base', 'void-test-table', '测试供应商', '原始工费', '审核通过', $5, 'buyer', 'synced')`,
         [id(key), `pq-${key}`, `po-${key}`, row.external ? null : id(key), row.status])
-      await client.query(`INSERT INTO supplier_contracts VALUES ($1, $1, 1, 'synced', now(), now(), null)`, [id(key)])
+      await client.query(`INSERT INTO supplier_contracts (id, production_quote_id, supplier_name, final_amount, sync_status)
+        VALUES ($1, $1, '测试供应商', 1, 'synced')`, [id(key)])
     }
     const result = await client.query(`SELECT ${contractSelect} FROM ${contractFromSql}
       ${contractBusinessIdJoinSql} ${relatedQuoteBusinessJoinSql} ORDER BY c.id`)

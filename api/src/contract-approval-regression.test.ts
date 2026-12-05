@@ -65,9 +65,37 @@ test('a mixed selection containing a withdrawn contract cannot issue any contrac
     connect: async () => { throw new Error('mixed selection must not start a transaction') },
   } as unknown as Pool
   await assert.rejects(exportSupplierContracts(pool, config, {
-    recordIds: rows.map((row) => row.id), roles: new Set(['purchaser']), unionId: 'on-buyer', userId: 'buyer-id',
+    operation: 'issue', recordIds: rows.map((row) => row.id), roles: new Set(['purchaser']), unionId: 'on-buyer', userId: 'buyer-id',
   }), /contract_approval_withdrawn/)
 })
+
+test('a mixed selection containing an issued contract is rejected before workbook generation', async () => {
+  const rows = [exportRow('未下发'), { ...exportRow('已下发'), id: 'contract-issued' }]
+  const pool = {
+    query: async () => ({ rows }),
+    connect: async () => { throw new Error('ineligible issue must not start a transaction') },
+  } as unknown as Pool
+  await assert.rejects(exportSupplierContracts(pool, config, {
+    operation: 'issue', recordIds: rows.map((row) => row.id), roles: new Set(['purchaser']), unionId: 'on-buyer', userId: 'buyer-id',
+  }), /contract_issue_status_forbidden/)
+})
+
+for (const status of ['未下发', '已变更', '已下发']) {
+  test(`download-only returns the workbook for ${status} without changing or archiving anything`, async (t) => {
+    const row = exportRow(status)
+    const businessDataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'aibj-contract-download-only-'))
+    t.after(() => fs.rm(businessDataDir, { recursive: true, force: true }))
+    const { pool, transactionQueries } = exportPool(row)
+    const buffer = Buffer.from('download-only workbook')
+    const result = await exportSupplierContracts(pool, { ...config, BUSINESS_DATA_DIR: businessDataDir }, {
+      recordIds: [row.id], roles: new Set(['purchaser']), unionId: 'on-buyer', userId: 'buyer-id',
+      createWorkbook: async () => ({ buffer, fileName: 'contract.xlsx' }),
+    })
+    assert.deepEqual(result.buffer, buffer)
+    assert.equal(transactionQueries.some(({ sql }) => /^\s*(UPDATE|INSERT|DELETE)\b/.test(sql)), false)
+    assert.deepEqual(await fs.readdir(businessDataDir), [])
+  })
+}
 
 for (const previousStatus of ['未下发', '已下发']) {
   test(`boss reapproval after withdrawing ${previousStatus} allows a new issue`, async (t) => {
@@ -83,7 +111,7 @@ for (const previousStatus of ['未下发', '已下发']) {
     const { pool, transactionQueries } = exportPool(row)
     const buffer = Buffer.from('generated contract workbook')
     const result = await exportSupplierContracts(pool, { ...config, BUSINESS_DATA_DIR: businessDataDir }, {
-      recordIds: [row.id], roles: new Set(['purchaser']), unionId: 'on-buyer', userId: 'buyer-id',
+      operation: 'issue', recordIds: [row.id], roles: new Set(['purchaser']), unionId: 'on-buyer', userId: 'buyer-id',
       createWorkbook: async () => ({ buffer, fileName: 'contract.xlsx' }),
     })
     assert.deepEqual(result.buffer, buffer)
@@ -100,7 +128,7 @@ test('withdrawal while generating the workbook prevents file persistence and iss
   t.after(() => fs.rm(businessDataDir, { recursive: true, force: true }))
   const { pool, transactionQueries } = exportPool(row)
   await assert.rejects(exportSupplierContracts(pool, { ...config, BUSINESS_DATA_DIR: businessDataDir }, {
-    recordIds: [row.id], roles: new Set(['purchaser']), unionId: 'on-buyer', userId: 'buyer-id',
+    operation: 'issue', recordIds: [row.id], roles: new Set(['purchaser']), unionId: 'on-buyer', userId: 'buyer-id',
     createWorkbook: async () => {
       row.labor_status = '老板审核'
       row.contract_status = '已撤回'
@@ -118,7 +146,7 @@ test('price changes while generating the workbook cannot issue an already stale 
   t.after(() => fs.rm(businessDataDir, { recursive: true, force: true }))
   const { pool, transactionQueries } = exportPool(row)
   await assert.rejects(exportSupplierContracts(pool, { ...config, BUSINESS_DATA_DIR: businessDataDir }, {
-    recordIds: [row.id], roles: new Set(['purchaser']), unionId: 'on-buyer', userId: 'buyer-id',
+    operation: 'issue', recordIds: [row.id], roles: new Set(['purchaser']), unionId: 'on-buyer', userId: 'buyer-id',
     createWorkbook: async () => {
       row.final_price = '12.345'
       return { buffer: Buffer.from('old price'), fileName: 'contract.xlsx' }
@@ -126,6 +154,21 @@ test('price changes while generating the workbook cannot issue an already stale 
   }), (error: unknown) => error instanceof ContractExportError && error.status === 409)
   assert.equal(transactionQueries.some(({ sql }) => /^\s*(UPDATE|INSERT)\b/.test(sql)), false)
   assert.deepEqual(await fs.readdir(businessDataDir), [])
+})
+
+test('a lost issue commit response reports an unconfirmed result and preserves the possible archive', async (t) => {
+  const row = exportRow('已变更')
+  const businessDataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'aibj-contract-unconfirmed-'))
+  t.after(() => fs.rm(businessDataDir, { recursive: true, force: true }))
+  const { pool, transactionQueries } = exportPool(row, true)
+  await assert.rejects(exportSupplierContracts(pool, { ...config, BUSINESS_DATA_DIR: businessDataDir }, {
+    operation: 'issue', recordIds: [row.id], roles: new Set(['purchaser']), unionId: 'on-buyer', userId: 'buyer-id',
+    createWorkbook: async () => ({ buffer: Buffer.from('contract'), fileName: 'contract.xlsx' }),
+  }), /contract_issue_unconfirmed/)
+  assert.ok(transactionQueries.some(({ sql }) => sql.includes('INSERT INTO contract_export_items')))
+  const archive = path.join(businessDataDir, 'contract-export-assets')
+  const [directory] = await fs.readdir(archive)
+  assert.equal((await fs.readdir(path.join(archive, directory!))).length, 1)
 })
 
 function exportRow(contractStatus: string): LaborQueryRow {
@@ -138,11 +181,13 @@ function exportRow(contractStatus: string): LaborQueryRow {
   }
 }
 
-function exportPool(row: LaborQueryRow) {
+function exportPool(row: LaborQueryRow, loseCommitResponse = false) {
   const transactionQueries: Array<{ sql: string; params?: unknown[] }> = []
   const client = {
     query: async (sql: string, params?: unknown[]) => {
       transactionQueries.push({ sql, params })
+      if (loseCommitResponse && sql === 'COMMIT') throw new Error('commit response lost')
+      if (sql.includes('contract_purchase_batch_counters')) return { rows: [{ sequence_no: 1 }] }
       if (sql.includes('FROM role_assignments')) return { rows: [{ code: 'purchaser', workspace: 'contract' }] }
       if (sql.includes('FROM supplier_contracts c') && !sql.includes('FOR UPDATE')) return { rows: [{ ...row }] }
       if (sql.includes('FOR UPDATE OF pq, c')) return { rows: row.labor_status === '审核通过' ? [{ ...row }] : [] }
@@ -184,7 +229,7 @@ test('contract export releases its transaction connection before procurement not
     return originalQuery(sql, ...args as never[])
   }) as typeof pool.query
   const result = await exportSupplierContracts(pool, { ...config, BUSINESS_DATA_DIR: businessDataDir }, {
-    recordIds: [row.id], roles: new Set(['purchaser']), unionId: 'on-buyer', userId: 'buyer-id',
+    operation: 'issue', recordIds: [row.id], roles: new Set(['purchaser']), unionId: 'on-buyer', userId: 'buyer-id',
     createWorkbook: async () => ({ buffer: Buffer.from('contract'), fileName: 'contract.xlsx' }),
   })
   assert.equal(notifiedAfterRelease, true)

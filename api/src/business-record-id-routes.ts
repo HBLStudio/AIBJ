@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify'
 import type { Pool } from 'pg'
 import type { AppConfig } from '../../shared/config.js'
 import { businessRecordModule, type BusinessRecordModule } from '../../shared/business-record-id.js'
-import { getSessionUser } from './feishu-auth.js'
+import { primeRequestSession } from './feishu-auth.js'
 import { resolveBusinessRecordId } from './business-record-ids.js'
 
 const modulePaths: Array<[string, BusinessRecordModule]> = [
@@ -24,8 +24,8 @@ export function registerBusinessRecordIdRoutes(app: FastifyInstance, config: App
     const key = ['recordId', 'orderId'].find((name) => looksBusiness(params?.[name]))
     const defaults = path === '/api/production-orders/defaults' && looksBusiness(query?.recordId)
     if ((!module || !key) && !defaults) return
-    // Let the existing handler return its normal authentication error.
-    if (!await getSessionUser(request, config, pool)) return
+    // Prime the session once so the immediately following route handler skips a duplicate DB round-trip.
+    if (!await primeRequestSession(request, config, pool)) return
     const owner = defaults ? query : params
     const field = defaults ? 'recordId' : key!
     const expected = defaults ? 'quotation' : module!

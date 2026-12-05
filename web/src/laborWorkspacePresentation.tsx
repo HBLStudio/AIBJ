@@ -6,27 +6,28 @@ import { ListUrgentMark } from './ListUrgentMark'
 import { PersonBadge } from './PersonBadge'
 import { WorkspaceStatusCell } from './WorkspaceStatusCell'
 import { DataWorkspaceSelectTag } from './DataWorkspaceSelectTag'
-import { displayContractStatus } from './contractTypes'
 import { QuoteMaterialStyleCell } from './QuoteListControls'
 import { LegacyRecordLink } from './LegacyRecordLink'
 import { laborIsUrgent } from '../../shared/labor-actions'
 import { formatLaborAmount, laborRecordKey, type LaborListRecord } from './laborTypes'
 import { DisplayImage } from './DisplayImage'
+import { HighlightedText } from './SearchHighlight'
+import { displayLaborStatus } from '../../shared/workspace-status-labels'
 
 export const laborActionLabels = {
   submit_review: '提交审核',
   urgent: '加急',
-  withdraw_review: '撤回审核',
-  withdraw_approval: '撤回审核',
+  withdraw_review: '撤回提交',
+  withdraw_approval: '撤销通过',
   approve: '审核通过',
-  return: '退回报价',
+  return: '退回报价员',
   return_to_follower: '退回跟单',
   update_labor: '更新工费',
   increase_labor: '涨价工费',
 } as const
 
 export const batchReasonCopy = {
-  return: { title: '退回报价', message: '请填写退回原因后再继续。', confirmLabel: '退回报价' },
+  return: { title: '退回报价员', message: '请填写退回原因后再继续。', confirmLabel: '退回报价员' },
   return_to_follower: { title: '退回跟单', message: '请填写退回跟单原因后再继续。', confirmLabel: '退回跟单' },
 } as const
 
@@ -55,26 +56,29 @@ export function displayValue(field: string, record: LaborListRecord) {
   const detailHref = `/labor-fee/${encodeURIComponent(laborRecordKey(record))}`
   if (field === 'image') return <LaborListThumb record={record} />
   if (field === 'materialStyle') return <QuoteMaterialStyleCell material={record.material} style={record.style} />
-  if (field === 'sku') return <span className="block truncate" title={record.sku ?? undefined}>{record.sku || '未填写'}</span>
+  if (field === 'sku') return <span className="block truncate" title={record.sku ?? undefined}>{record.sku ? <HighlightedText text={record.sku} field="sku" /> : '未填写'}</span>
   if (field === 'productionRequirements') {
-    return <p className="line-clamp-3 whitespace-normal leading-5" title={record.productionRequirements ?? undefined}>{record.productionRequirements || '未填写'}</p>
+    return <p className="line-clamp-3 whitespace-normal leading-5" title={record.productionRequirements ?? undefined}>{record.productionRequirements ? <HighlightedText text={record.productionRequirements} field="productionRequirements" snippet /> : '未填写'}</p>
   }
-  if (field === 'relatedQuoteId') return record.relatedQuoteId ? <AppRecordLink to={`/quotes/${encodeURIComponent(record.relatedQuoteBusinessId ?? record.relatedQuoteId)}`} className="max-w-full truncate font-mono text-xs text-[#087f68] underline decoration-[#b9d8cf] underline-offset-2 hover:text-[#066b58]" title={`打开报价 ${record.relatedQuoteId}`}>{record.relatedQuoteBusinessId ?? record.relatedQuoteId}</AppRecordLink> : <span className="text-[#607078]">—</span>
-  if (field === 'legacyLaborId') return <LegacyRecordLink id={record.legacyLaborId} url={record.legacyLaborUrl} recordType="工费" className="font-mono text-xs text-[#087f68] underline decoration-[#b9d8cf] underline-offset-2 hover:text-[#066b58]" />
-  if (field === 'supplier') return record.supplierName || '未填写'
-  if (field === 'supplierNotes') return <p className="line-clamp-3 whitespace-pre-line break-words text-left leading-5" title={record.supplierNotes || undefined}>{record.supplierNotes || '未填写'}</p>
+  if (field === 'relatedQuoteId') {
+    const relatedText = record.relatedQuoteBusinessId ?? record.relatedQuoteId
+    return record.relatedQuoteId ? <AppRecordLink to={`/quotes/${encodeURIComponent(relatedText!)}`} className="max-w-full truncate font-mono text-xs text-[#087f68] underline decoration-[#b9d8cf] underline-offset-2 hover:text-[#066b58]" title={`打开报价 ${record.relatedQuoteId}`}><HighlightedText text={relatedText} field="relatedQuoteId" /></AppRecordLink> : <span className="text-[#607078]">—</span>
+  }
+  if (field === 'legacyLaborId') return <LegacyRecordLink id={record.legacyLaborId} url={record.legacyLaborUrl} recordType="工费" highlightField="legacyLaborId" className="font-mono text-xs text-[#087f68] underline decoration-[#b9d8cf] underline-offset-2 hover:text-[#066b58]" />
+  if (field === 'supplier') return record.supplierName ? <HighlightedText text={record.supplierName} field="supplier" /> : '未填写'
+  if (field === 'supplierNotes') return <p className="line-clamp-3 whitespace-pre-line break-words text-left leading-5" title={record.supplierNotes || undefined}>{record.supplierNotes ? <HighlightedText text={record.supplierNotes} field="supplierNotes" snippet /> : '未填写'}</p>
   if (field === 'quantity') return record.quantity || '未填写'
-  if (field === 'orderType') return record.orderType ? <DataWorkspaceSelectTag value={record.orderType} /> : '未填写'
+  if (field === 'orderType') return record.orderType ? <DataWorkspaceSelectTag value={record.orderType} highlightField="orderType" /> : '未填写'
   if (field === 'laborType') return record.laborType ? <DataWorkspaceSelectTag value={record.laborType} /> : '未填写'
-  if (field === 'laborStatus') return <WorkspaceStatusCell workflow={record.laborStatus || '未知状态'} order={displayContractStatus(record.contractStatus)} />
-  if (field === 'salesperson') return record.salesperson ? <div className="w-full min-w-0 overflow-hidden"><PersonBadge person={{ name: record.salesperson.name, unionId: record.salesperson.unionId }} /></div> : <span className="text-[#607078]">未分配</span>
-  if (field === 'quoter') return record.quoter ? <div className="w-full min-w-0 overflow-hidden"><PersonBadge person={{ name: record.quoter.name, unionId: record.quoter.unionId }} /></div> : <span className="text-[#607078]">未分配</span>
+  if (field === 'laborStatus') return <WorkspaceStatusCell workflow={displayLaborStatus(record.laborStatus) || '未知状态'} order={record.contractStatus || '未下发'} tone={record.laborStatus ?? undefined} />
+  if (field === 'salesperson') return record.salesperson ? <div className="w-full min-w-0 overflow-hidden"><PersonBadge person={{ name: record.salesperson.name, unionId: record.salesperson.unionId }} highlightField="salesperson" /></div> : <span className="text-[#607078]">未分配</span>
+  if (field === 'quoter') return record.quoter ? <div className="w-full min-w-0 overflow-hidden"><PersonBadge person={{ name: record.quoter.name, unionId: record.quoter.unionId }} highlightField="quoter" /></div> : <span className="text-[#607078]">未分配</span>
   if (field === 'finalAmount') return formatLaborAmount(record.finalAmount, 3)
   if (field === 'purchaseCost') return formatLaborAmount(record.purchaseCost)
   if (field === 'plateFee') return formatLaborAmount(record.plateFee)
   if (field === 'finalPlateFee') return formatLaborAmount(record.finalPlateFee)
   if (field === 'createdAt' || field === 'updatedAt') return formatBeijingDateTime(record[field]) || '—'
-  if (field === 'recordId') return <AppRecordLink to={detailHref}>{record.businessId || record.feishuRecordId || record.id}</AppRecordLink>
+  if (field === 'recordId') return <AppRecordLink to={detailHref}><HighlightedText text={record.businessId || record.feishuRecordId || record.id} field="recordId" /></AppRecordLink>
   return record.syncStatus
 }
 

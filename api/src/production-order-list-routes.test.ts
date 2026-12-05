@@ -11,13 +11,16 @@ function assertSqlBindCount(sql: string, params: unknown[] = []) {
   assert.equal(params.length, required, `SQL bind count mismatch for: ${sql}`)
 }
 
-test('production search queries business ids only for an SC prefix', () => {
+test('production search queries business ids for SC prefix/digits and avoids UUID noise for normal terms', () => {
   const values: string[] = []
   const add = (value: string) => { values.push(value); return `$${values.length}` }
   const normal = productionSearchCondition('quote-sku', add)
-  assert.match(normal, /po\.id::text ILIKE/)
+  assert.doesNotMatch(normal, /po\.id::text ILIKE/)
   assert.doesNotMatch(normal, /business_record_ids/)
+  assert.match(normal, /mabangOrder/)
   assert.deepEqual(values, ['%quote-sku%'])
+  const uuidSql = productionSearchCondition('550e8400-e29b', add)
+  assert.match(uuidSql, /po\.id::text ILIKE/)
   const byId = productionSearchCondition('sc202611020001', add)
   assert.match(byId, /module = 'production'/)
   assert.match(byId, /record_id = po\.id/)
@@ -211,12 +214,14 @@ test('production SKU search uses the same SQL source as the displayed SKU', asyn
   try {
     const response = await app.inject({ method: 'GET', url: '/api/production-workspace?query=QUOTE-SKU', headers: { cookie: 'test_session=session-test' } })
     assert.equal(response.statusCode, 200)
-    const searchSql = captured.find((sql) => sql.includes('FROM production_orders po') && sql.includes('po.id::text ILIKE'))
+    const searchSql = captured.find((sql) => sql.includes('FROM production_orders po') && sql.includes("ILIKE $1 ESCAPE"))
     const listSql = captured.find((sql) => sql.includes('SELECT po.id, po.feishu_record_id'))
     assert.ok(searchSql)
     assert.ok(listSql)
-    const skuSql = productionListSkuSql
-    assert.ok(searchSql.includes(skuSql))
+    assert.match(searchSql, /followerSku/)
+    assert.match(searchSql, /po\.sku/)
+    assert.match(searchSql, /mabangOrder/)
+    assert.doesNotMatch(searchSql, /po\.id::text ILIKE/)
     assert.doesNotMatch(searchSql, /bri\.business_id LIKE/)
     assert.match(listSql, /LEFT JOIN business_record_ids production_business ON production_business\.module = 'production' AND production_business\.record_id = po\.id/)
     assert.doesNotMatch(listSql, /SELECT bri\.business_id FROM business_record_ids/)
@@ -227,7 +232,7 @@ test('production SKU search uses the same SQL source as the displayed SKU', asyn
     captured.length = 0
     const byId = await app.inject({ method: 'GET', url: '/api/production-workspace?query=sc202611020001', headers: { cookie: 'test_session=session-test' } })
     assert.equal(byId.statusCode, 200)
-    const idSql = captured.find((sql) => sql.includes('po.id::text ILIKE') && sql.includes('bri.business_id LIKE'))
+    const idSql = captured.find((sql) => sql.includes('bri.business_id LIKE'))
     assert.ok(idSql)
   } finally {
     await app.close()

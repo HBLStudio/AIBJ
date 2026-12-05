@@ -1,0 +1,120 @@
+import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
+import { Ellipsis } from 'lucide-react'
+import { useOperationSettings } from './operationSettings'
+import { WorkspaceActionMenuContext, useWorkspaceActionMenu, type WorkspaceMenuAnchor } from './workspaceActionMenuContext'
+import { UiButton } from './UiButton'
+
+export function WorkspaceActionMenu({ children }: { children: ReactNode }) {
+  const enabled = useOperationSettings().workspaceActionMode === 'context-menu'
+  const menuId = useId()
+  const [anchor, setAnchor] = useState<WorkspaceMenuAnchor | null>(null)
+  const [expanded, setExpanded] = useState(false)
+  const [rowSlot, setRowSlot] = useState<HTMLDivElement | null>(null)
+  const [listSlot, setListSlot] = useState<HTMLDivElement | null>(null)
+  const panel = useRef<HTMLDivElement>(null)
+  const close = (restoreFocus = false) => {
+    if (restoreFocus) anchor?.element.focus({ preventScroll: true })
+    setExpanded(false)
+  }
+  const open = (next: WorkspaceMenuAnchor) => { setAnchor(next); setExpanded(true) }
+
+  useLayoutEffect(() => {
+    const popup = panel.current
+    if (!enabled || !expanded || !anchor || !popup || !rowSlot || !listSlot) return
+    const position = () => {
+      const { width, height } = popup.getBoundingClientRect()
+      popup.style.left = `${Math.max(8, Math.min(anchor.x, window.innerWidth - width - 8))}px`
+      popup.style.top = `${Math.max(8, Math.min(anchor.y, window.innerHeight - height - 8))}px`
+    }
+    position()
+    popup.scrollTop = 0
+    ;(popup.querySelector<HTMLElement>('[role="menuitem"]:not(:disabled)') ?? popup).focus({ preventScroll: true })
+    const resize = new ResizeObserver(position)
+    resize.observe(popup)
+    const outside = (event: PointerEvent) => {
+      if (event.target instanceof Element && !popup.contains(event.target) && !event.target.closest('[data-workspace-row-menu],[data-workspace-list-menu]')) setExpanded(false)
+    }
+    const onScroll = (event: Event) => {
+      if (!(event.target instanceof Node && popup.contains(event.target))) setExpanded(false)
+    }
+    const navigate = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' || event.key === 'Tab') {
+        if (event.key === 'Escape') event.preventDefault()
+        event.stopPropagation()
+        anchor.element.focus({ preventScroll: true })
+        setExpanded(false)
+        return
+      }
+      if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return
+      if (event.target instanceof Element && event.target.closest('[role="dialog"]')) return
+      event.preventDefault()
+      event.stopPropagation()
+      const items = Array.from(popup.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)')).filter((item) => item.getClientRects().length)
+      const current = items.indexOf(document.activeElement as HTMLButtonElement)
+      const index = event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1 : (current + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length
+      items[index]?.focus()
+    }
+    popup.addEventListener('keydown', navigate, true)
+    document.addEventListener('pointerdown', outside, true)
+    window.addEventListener('scroll', onScroll, true)
+    window.addEventListener('resize', position)
+    return () => {
+      resize.disconnect()
+      popup.removeEventListener('keydown', navigate, true)
+      document.removeEventListener('pointerdown', outside, true)
+      window.removeEventListener('scroll', onScroll, true)
+      window.removeEventListener('resize', position)
+    }
+  }, [enabled, expanded, anchor, rowSlot, listSlot])
+
+  return <WorkspaceActionMenuContext.Provider value={enabled ? { anchor, expanded, menuId, rowSlot, listSlot, open, close } : null}>
+    {children}
+    {enabled && createPortal(<div ref={panel} id={menuId} hidden={!expanded} data-workspace-action-menu role="menu" aria-label={anchor?.row ? '单据操作' : '列表操作'} tabIndex={-1}
+      className="ui-menu fixed z-[90] max-h-[calc(100dvh-16px)] w-[min(300px,calc(100vw-16px))] overflow-y-auto overscroll-contain rounded-card border border-border bg-surface p-1.5 text-sm shadow-panel outline-none"
+      onContextMenu={(event) => event.preventDefault()}>
+      <div ref={setRowSlot} hidden={!anchor?.row} role="group" aria-label="当前单据" className="empty:hidden" />
+      <div ref={setListSlot} role="group" aria-label="列表操作" className="empty:hidden" />
+    </div>, document.body)}
+  </WorkspaceActionMenuContext.Provider>
+}
+
+export function WorkspaceRowMenuTrigger({ id, label, children }: { id: string; label: string; children: ReactNode }) {
+  const menu = useWorkspaceActionMenu()
+  if (!menu) return children
+  const expanded = menu.expanded && menu.anchor?.row === id
+  return <button type="button" className="min-h-8 min-w-8 rounded-control text-brand hover:bg-brand-surface focus-visible:outline-2 focus-visible:outline-brand"
+      data-workspace-row-menu={id} aria-label={`单据操作 ${label}`} title="单据操作" aria-haspopup="menu" aria-expanded={expanded} aria-controls={expanded ? menu.menuId : undefined}
+      onDoubleClick={(event) => event.stopPropagation()} onClick={(event) => {
+        event.stopPropagation()
+        const rect = event.currentTarget.getBoundingClientRect()
+        if (expanded) menu.close(true)
+        else menu.open({ x: rect.left, y: rect.bottom, element: event.currentTarget, row: id })
+      }}>{children}</button>
+}
+
+export function WorkspaceRowActionMenu({ id, label, children, cell }: { id: string; label: string; children: ReactNode; cell: (contents: ReactNode) => ReactNode }) {
+  const menu = useWorkspaceActionMenu()
+  if (!menu) return cell(children)
+  if (menu.anchor?.row !== id || !menu.rowSlot) return null
+  return createPortal(<div className="mb-1 border-b border-border pb-1" onClick={(event) => event.stopPropagation()}>
+    <p className="truncate px-2.5 py-1 text-xs text-muted" title={label}>{label}</p>{children}
+  </div>, menu.rowSlot)
+}
+
+export function WorkspaceListActionMenu({ label, children }: { label: string; children: ReactNode }) {
+  const menu = useWorkspaceActionMenu()
+  if (!menu) return null
+  const expanded = menu.expanded && !menu.anchor?.row
+  return <>
+    <UiButton icon={Ellipsis} data-workspace-list-menu data-production-action-menu-toggle aria-haspopup="menu" aria-expanded={expanded} aria-controls={expanded ? menu.menuId : undefined}
+      onClick={(event) => {
+        const rect = event.currentTarget.getBoundingClientRect()
+        if (expanded) menu.close(true)
+        else menu.open({ x: rect.left, y: rect.bottom, element: event.currentTarget })
+      }} title="也可在列表中点击鼠标右键">右键菜单</UiButton>
+    {menu.listSlot && createPortal(<div data-workspace-action-section data-workspace-action-bar>
+      <p className="px-2.5 py-1 text-xs text-muted">{label}</p>{children}
+    </div>, menu.listSlot)}
+  </>
+}

@@ -32,6 +32,7 @@ export const manualProductionOrderSchema = z.object({
   productionRequirements: textField('productionRequirements', true),
   orderType: z.enum(['样品', '大货', '串珠款'], { error: 'production_order_type_required' }),
   needsCadConfirmation: z.boolean({ error: 'production_order_needs_cad_confirmation_invalid' }).optional(),
+  needsProductImages: z.boolean({ error: 'production_order_needs_product_images_invalid' }).optional(),
   needsMold: z.boolean({ error: 'production_order_needs_mold_invalid' }).optional(),
   urgency: z.enum(['紧急', '正常交期'], { error: 'production_order_urgency_required' }),
   orderQuantity: numberField('orderQuantity', true),
@@ -42,15 +43,24 @@ export const manualProductionOrderSchema = z.object({
   customerVersionFee: numberField('customerVersionFee'),
   quoteDetails: textField('quoteDetails'),
   remark: textField('remark'),
-}).superRefine((input, context) => {
-  if (input.orderType !== '串珠款' && input.needsCadConfirmation === undefined) {
-    context.addIssue({ code: 'custom', path: ['needsCadConfirmation'], message: 'production_order_needs_cad_confirmation_required' })
-  }
-  if (input.orderType === '大货' && input.needsMold === undefined) {
-    context.addIssue({ code: 'custom', path: ['needsMold'], message: 'production_order_needs_mold_required' })
-  }
+}).refine(({ needsCadConfirmation }) => needsCadConfirmation !== undefined, {
+  path: ['needsCadConfirmation'], message: 'production_order_needs_cad_confirmation_required',
+  when: ({ value }) => workflowChoiceMissing(value, 'needsCadConfirmation'),
+}).refine(({ needsProductImages }) => needsProductImages !== undefined, {
+  path: ['needsProductImages'], message: 'production_order_needs_product_images_required',
+  when: ({ value }) => workflowChoiceMissing(value, 'needsProductImages'),
+}).refine(({ needsMold }) => needsMold !== undefined, {
+  path: ['needsMold'], message: 'production_order_needs_mold_required',
+  when: ({ value }) => workflowChoiceMissing(value, 'needsMold'),
 }).transform((input) => ({
   ...input,
   needsCadConfirmation: input.orderType === '串珠款' ? false : input.needsCadConfirmation!,
+  needsProductImages: input.orderType === '串珠款' ? false : input.needsProductImages!,
   needsMold: input.orderType === '大货' ? input.needsMold! : false,
 }))
+
+function workflowChoiceMissing(value: unknown, field: 'needsCadConfirmation' | 'needsProductImages' | 'needsMold') {
+  if (typeof value !== 'object' || value === null) return false
+  const row = value as Record<string, unknown>
+  return row[field] === undefined && (row.orderType === '大货' || (row.orderType === '样品' && field !== 'needsMold'))
+}

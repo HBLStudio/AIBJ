@@ -1,9 +1,10 @@
 import { PRODUCTION_IMAGE_MAX_BYTES } from '../../shared/production-image-limits'
+import { WPS_HELPER_VERSION } from '../../shared/wps-image-helper-version'
 import { readWpsImageStream } from './productionWpsImageStream'
+export { WPS_HELPER_VERSION }
 export const WPS_HELPER_URL = 'http://127.0.0.1:8794'
 export const WPS_HELPER_TOKEN_KEY = 'aibj-wps-original-images'
 export const WPS_HELPER_DOWNLOAD = '/downloads/AIBJ-WPS-Image-Helper-Setup.exe'
-export const WPS_HELPER_VERSION = '1.2.0'
 export const isWpsOriginalReference = (source: string) => /^file:\/\/\/.*[\\/]ksohtml[\\/]clip_cell_image\d+\.png$/i.test(source)
 
 export class WpsHelperError extends Error {
@@ -55,7 +56,7 @@ async function helperRequest(route: string, token: string, body: unknown, signal
 
 export async function checkWpsImageHelper(signal?: AbortSignal) {
   const response = await fetch(WPS_HELPER_URL + '/health', {
-    mode: 'cors', credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer',
+    mode: 'cors', credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer', cache: 'no-store',
     signal: signal ?? AbortSignal.timeout(5000),
   }).catch(error => {
     if (signal?.aborted) throw error

@@ -20,6 +20,9 @@ const checks = [
   ['quote-copy-idempotency', 'verify-quote-copy-idempotency.ts'],
   ['inactive-session', 'verify-inactive-session.ts'],
   ['feishu-event-idempotency', 'verify-feishu-event-idempotency.ts'],
+  ['quote-comment-withdrawal', '../api/src/quote-comment-withdrawal.postgres.test.ts'],
+  ['project-owner-quote-cad', '../api/src/public-project-owner.postgres.test.ts'],
+  ['document-relationships', '../api/src/document-relationship.postgres.test.ts'],
 ]
 
 // Deliberately do not import shared/load-env or copy the calling shell's environment.
@@ -101,7 +104,7 @@ async function unusedPort() {
 
 export async function runIsolatedSuite({
   pgBin = '', reportRoot = path.join(repoRoot, '.tmp', 'isolated-db-special'),
-  sourceEnv = process.env, execute = executeCommand, signal,
+  sourceEnv = process.env, execute = executeCommand, signal, additionalChecks = [],
 } = {}) {
   const runId = `aibj-ci-${Date.now()}-${randomBytes(6).toString('hex')}`
   const reportDir = path.resolve(reportRoot, runId)
@@ -166,6 +169,7 @@ export async function runIsolatedSuite({
     env = childEnvironment(sourceEnv, { databaseUrl, dataDir: path.join(ownedRoot, 'business-data') })
     env.VERIFY_DB_REPORT_PATH = path.join(reportDir, 'schema-report.json')
     env.VERIFY_DB_COMMIT_SHA = report.commit ?? ''
+    if (sourceEnv.AIBJ_SRM_LINK_REPO) env.AIBJ_SRM_LINK_REPO = sourceEnv.AIBJ_SRM_LINK_REPO
     const passwordFile = path.join(ownedRoot, 'init-password')
     await writeFile(passwordFile, password, { mode: 0o600 })
     await step('initdb', executable('initdb'), ['-D', report.clusterDir, '-U', user, '--pwfile', passwordFile, '--auth=scram-sha-256', '--encoding=UTF8', '--locale=C'])
@@ -176,7 +180,7 @@ export async function runIsolatedSuite({
     await step('start-postgres', executable('pg_ctl'), ['-D', report.clusterDir, '-l', path.join(ownedRoot, 'postgres.log'), '-w', '-t', '30', 'start'])
     // createdb authenticates only to the cluster we have just successfully started.
     await step('create-database', executable('createdb'), ['-h', '127.0.0.1', '-p', String(port), '-U', user, '--maintenance-db=postgres', report.database])
-    for (const [name, file] of checks) {
+    for (const [name, file] of [...checks, ...additionalChecks]) {
       if (signal?.aborted) throw new Error('Interrupted before next verifier')
       await step(name, process.execPath, ['--import', 'tsx', path.join(repoRoot, 'scripts', file)])
     }

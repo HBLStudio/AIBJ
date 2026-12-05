@@ -30,7 +30,7 @@ export function DataWorkspaceCreateImageField({ column, images, disabled, saved,
     {images.length === 0 && saved ? <p className="text-sm text-muted">未添加图片。</p> : images.length === 0 ? <button type="button" aria-label={`选择或粘贴${column}`} disabled={locked} onClick={() => inputRef.current?.click()}
       className="flex min-h-[132px] w-full flex-col items-center justify-center text-center disabled:opacity-50">
       <span className="flex gap-2 text-[#4aa183]"><ImagePlus size={22} /><ClipboardPaste size={22} /></span>
-      <span className="mt-2 text-sm font-semibold text-[#1f5f46]">选择或粘贴图片</span>
+      <span className="mt-2 text-sm font-semibold text-brand">选择或粘贴图片</span>
       <span className="mt-1 text-xs text-[#607078]">点击选择文件，或按 Ctrl+V</span>
     </button> : <div className="flex flex-wrap items-start gap-2">
       {images.map((image, index) => <div key={image.id ?? image.url} className="relative size-[72px] shrink-0 overflow-hidden rounded-md border border-[#dce5e6] bg-white">
@@ -45,7 +45,7 @@ export function DataWorkspaceCreateImageField({ column, images, disabled, saved,
       {!saved && <button type="button" aria-label={`添加${column}`} disabled={disabled} onClick={() => inputRef.current?.click()}
         className="grid size-[72px] shrink-0 place-items-center rounded-md border border-dashed border-[#b9d8cf] bg-white text-[#087f68] hover:bg-[#eef8f5] disabled:opacity-50"><Plus size={20} /></button>}
     </div>}
-    {images.length > 0 && <p className={`mt-2 text-xs ${saved ? 'text-[#1f5f46]' : 'text-[#607078]'}`}>{saved ? '本列图片已保存，不会重复上传。' : '可继续选择或粘贴图片'}</p>}
+    {images.length > 0 && <p className={`mt-2 text-xs ${saved ? 'text-brand' : 'text-muted'}`}>{saved ? '本列图片已保存，不会重复上传。' : '可继续选择或粘贴图片'}</p>}
     <input ref={inputRef} type="file" accept="image/*" multiple className="hidden" aria-label={`添加${column}文件`} disabled={locked}
       onChange={(event) => {
         const files = Array.from(event.target.files ?? [])

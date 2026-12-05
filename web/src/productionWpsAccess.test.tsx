@@ -14,7 +14,7 @@ const { ProductionWpsImageAccess } = await ssr.import('./ProductionWpsImageAcces
 test('the previously published 1.1.0 helper must update before a cached connection can read originals', async () => {
   const previous = globalThis.fetch
   globalThis.fetch = async () => Response.json({ app: 'aibj-wps-images', version: '1.1.0' })
-  try { await assert.rejects(helper.checkWpsImageHelper(), /当前版本1\.1\.0.*1\.2\.0/) }
+  try { await assert.rejects(helper.checkWpsImageHelper(), /当前版本1\.1\.0.*1\.2\.2/) }
   finally { globalThis.fetch = previous }
 })
 
@@ -56,7 +56,7 @@ test('untrusted and incompatible helpers require explicit setup and cannot silen
     await assert.rejects(helper.resumeWpsOriginalImages(), error => {
       assert.ok(error instanceof helper.WpsHelperUpdateRequiredError)
       assert.equal(error.installedVersion, '1.0.0')
-      assert.match(error.message, /1\.0\.0.*1\.2\.0/)
+      assert.match(error.message, /1\.0\.0.*1\.2\.2/)
       return true
     })
     assert.deepEqual(calls, ['/health'])

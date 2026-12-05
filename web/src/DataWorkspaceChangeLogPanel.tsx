@@ -197,7 +197,7 @@ function DataWorkspaceChangeLogBody({
           </div>
         ) : (
           <label className="relative min-w-0 flex-1">
-            <Search size={14} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[#849087]" />
+            <Search size={14} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted" />
             <input
               value={searchInput}
               onChange={(event) => setSearchInput(event.target.value)}
@@ -230,7 +230,7 @@ function DataWorkspaceChangeLogBody({
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="rounded bg-[#edf6ef] px-1.5 py-0.5 text-[11px] font-medium text-[#087f68]">{record.label}</span>
+                      <span className="rounded bg-brand-surface px-1.5 py-0.5 text-[11px] font-medium text-brand">{record.label}</span>
                       {!scoped && record.businessId && (
                         <button
                           type="button"

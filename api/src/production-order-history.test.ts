@@ -85,9 +85,9 @@ test('business users retain history for all editable assignment details and the 
 test('workflow history translates actions, records status and reason, and omits unrelated fields', () => {
   const result = mapProductionHistoryEntry(entry({ status: '待确认CAD' }, { workflow_status: '待确认供应商', cad_result: '通过', reason: '确认无误', supplier: 'SECRET' }, 'production_order.confirm_cad'), { canSeeSupplier: false, canSeeFollowerSku: false })
   assert.equal(result.kind, 'workflow')
-  assert.equal(result.label, '业务确认CAD')
+  assert.equal(result.label, '业务确认CAD图')
   assert.equal(result.reason, '确认无误')
-  assert.ok(result.changes.some((change) => change.label === '流程状态' && change.before === '待确认CAD' && change.after === '待确认供应商'))
+  assert.ok(result.changes.some((change) => change.label === '流程状态' && change.before === '待确认CAD图' && change.after === '待确认供应商'))
   assert.ok(!JSON.stringify(result).includes('SECRET'))
 })
 
@@ -96,7 +96,7 @@ test('return history shows the prior node, target and reason', () => {
   assert.equal(returned.kind, 'workflow')
   assert.equal(returned.label, '退回前置节点')
   assert.equal(returned.reason, '核对图纸')
-  assert.ok(returned.changes.some((change) => change.label === '流程状态' && change.before === '待提交样品图' && change.after === '待确认CAD'))
+  assert.ok(returned.changes.some((change) => change.label === '流程状态' && change.before === '待提交样品图' && change.after === '待确认CAD图'))
 })
 
 test('row history safely handles null snapshots and unknown historical actions', () => {
@@ -121,7 +121,7 @@ test('history supplies scoped attachment references for both snapshots without e
   const row = entry({ cadImages: [{ asset_id: 'local-secret', name: '原图.png', content_type: 'image/png', url: 'https://untrusted.invalid/secret' }] }, { cadImages: [{ file_token: 'remote-secret', name: '新版.pdf', type: 'application/pdf' }, { name: '遗留文件.dxf' }] })
   const result = mapProductionHistoryEntry(row, access, new Map(), 'order-1')
   assert.deepEqual(result.changes, [{
-    label: 'CAD 图片', before: '原图.png', after: '新版.pdf、遗留文件.dxf',
+    label: 'CAD图', before: '原图.png', after: '新版.pdf、遗留文件.dxf',
     beforeAttachments: [{ name: '原图.png', contentType: 'image/png', url: '/api/production-workspace/order-1/history/event-1/attachments/cadImages/before/0' }],
     afterAttachments: [{ name: '新版.pdf', contentType: 'application/pdf', url: '/api/production-workspace/order-1/history/event-1/attachments/cadImages/after/0' }, { name: '遗留文件.dxf' }],
   }])
@@ -131,7 +131,7 @@ test('history supplies scoped attachment references for both snapshots without e
 
 test('filename-only historical attachments remain readable without fabricated download links', () => {
   const result = mapProductionHistoryEntry(entry({ cadImages: '旧图.png' }, { cadImages: ['另一图.png', { original_name: '图纸.pdf' }] }), access, new Map(), 'order-1')
-  assert.deepEqual(result.changes, [{ label: 'CAD 图片', before: '旧图.png', after: '另一图.png、图纸.pdf', beforeAttachments: [{ name: '旧图.png' }], afterAttachments: [{ name: '另一图.png' }, { name: '图纸.pdf' }] }])
+  assert.deepEqual(result.changes, [{ label: 'CAD图', before: '旧图.png', after: '另一图.png、图纸.pdf', beforeAttachments: [{ name: '旧图.png' }], afterAttachments: [{ name: '另一图.png' }, { name: '图纸.pdf' }] }])
 })
 
 test('linked approvals show the actual approval and contract states without exposing fee snapshots', () => {

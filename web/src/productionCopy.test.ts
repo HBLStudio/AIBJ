@@ -22,6 +22,13 @@ test('copy retains multiline values and zero with independent creation identity'
   assert.equal(first.ok, undefined)
 })
 
+test('copy keeps an explicit product images choice and leaves older orders unselected', async () => {
+  assert.equal((await productionCopyRow(detail)).needsProductImages, null)
+  assert.equal((await productionCopyRow({ ...detail, needsProductImages: false })).needsProductImages, false)
+  assert.equal((await productionCopyRow({ ...detail, needsProductImages: true })).needsProductImages, true)
+  assert.equal((await productionCopyRow({ ...detail, orderType: '串珠款' })).needsProductImages, false)
+})
+
 test('copy downloads attachments into new files and rejects a failed download', async () => {
   const original = globalThis.fetch
   try {

@@ -1,6 +1,6 @@
 import { WORKSPACE_LIST_DATETIME_COLUMN_MIN_WIDTH, workspaceColumnHeaderMinWidth, type WorkspaceField } from './WorkspaceListControls'
 import type { WorkspaceListTimeCursor } from './workspaceListModel'
-import { contractStatusOptions, displayContractStatus } from './contractStatus'
+import { workspaceOrderStatusText } from './workspaceStatusColumn'
 
 export type LaborQueueResponse = {
   testTotal?: number
@@ -99,7 +99,7 @@ export type LaborImageTab = 'product' | 'packaging' | 'logo' | 'cad' | 'finalCon
 
 export const laborStatusOptions = ['报价处理', '老板审核', '审核通过', '退回报价', '退回跟单']
 export const laborTypeOptions = ['原始工费', '更新工费', '涨价工费']
-export const orderStatusOptions = contractStatusOptions
+export const orderStatusOptions = ['未下发供应商', '已下发供应商', '合同已变更', '撤回工费审核', '已作废']
 
 function laborField(id: string, label: string, type: WorkspaceField['type'], width: number, extra?: Partial<WorkspaceField>): WorkspaceField {
   return { id, label, type, width: Math.max(width, workspaceColumnHeaderMinWidth(label)), ...extra }
@@ -112,7 +112,7 @@ export const laborFields: WorkspaceField[] = [
   laborField('sku', 'SKU', 'text', 160),
   laborField('productionRequirements', '生产要求', 'text', 300),
   laborField('relatedQuoteId', '关联报价', 'text', 168),
-  laborField('legacyLaborId', '旧工费ID', 'text', 168),
+  laborField('legacyLaborId', '原工费单号', 'text', 168),
   laborField('supplier', '供应商', 'text', 140),
   laborField('supplierNotes', '供应商备注', 'text', 280),
   laborField('quantity', '下单数量', 'number', 96),
@@ -120,19 +120,19 @@ export const laborFields: WorkspaceField[] = [
   laborField('laborType', '工费类型', 'text', 128, { options: laborTypeOptions }),
   laborField('salesperson', '业务员', 'person', 128),
   laborField('quoter', '报价员', 'person', 128),
-  laborField('finalAmount', '最终价格', 'number', 128),
+  laborField('finalAmount', '核定工费', 'number', 128),
   laborField('purchaseCost', '采购成本', 'number', 128),
-  laborField('plateFee', '业务报给客户的版费', 'number', 128),
-  laborField('finalPlateFee', '最终版费', 'number', 128),
+  laborField('plateFee', '客户版费', 'number', 128),
+  laborField('finalPlateFee', '供应商版费', 'number', 128),
   laborField('createdAt', '创建时间', 'time', WORKSPACE_LIST_DATETIME_COLUMN_MIN_WIDTH),
   laborField('updatedAt', '更新时间', 'time', WORKSPACE_LIST_DATETIME_COLUMN_MIN_WIDTH),
-  laborField('recordId', '记录 ID', 'text', 168),
+  laborField('recordId', '单据编号', 'text', 168),
   laborField('syncStatus', '同步状态', 'status', 128, { options: ['synced', 'pending', 'failed'] }),
 ]
 
 export const defaultLaborColumnOrder = laborFields.map((field) => field.id)
 export const defaultLaborVisibleFields = ['laborStatus', 'image', 'materialStyle', 'sku', 'relatedQuoteId', 'legacyLaborId', 'productionRequirements', 'supplier', 'supplierNotes', 'orderType', 'laborType', 'salesperson', 'quoter', 'finalAmount', 'purchaseCost', 'plateFee', 'finalPlateFee', 'createdAt', 'updatedAt']
-export const laborFilterFields = [...laborFields, laborField('orderStatus', '下单状态', 'status', 128, { options: orderStatusOptions })]
+export const laborFilterFields = [...laborFields, laborField('orderStatus', '关联进度', 'status', 128, { options: orderStatusOptions })]
 export const laborColumnStorageKey = 'aibj.labor-table-columns.v2'
 export const laborFieldById = new Map(laborFields.map((field) => [field.id, field]))
 
@@ -153,7 +153,7 @@ export function laborFieldValue(field: string, record: LaborListRecord): string 
   if (field === 'orderType') return record.orderType ?? ''
   if (field === 'laborType') return record.laborType ?? ''
   if (field === 'laborStatus') return record.laborStatus ?? ''
-  if (field === 'orderStatus') return displayContractStatus(record.contractStatus)
+  if (field === 'orderStatus') return workspaceOrderStatusText(record.contractStatus || '未下发')
   if (field === 'salesperson') return record.salesperson?.name ?? ''
   if (field === 'quoter') return record.quoter?.name ?? ''
   if (field === 'finalAmount') return record.finalAmount === null ? '' : String(record.finalAmount)

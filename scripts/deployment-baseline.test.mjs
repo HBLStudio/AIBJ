@@ -559,6 +559,7 @@ test('process identity uses NtQuery when unelevated CIM CommandLine is empty', a
   assert.match(helper, /NtQueryInformationProcess/)
   assert.match(helper, /OpenProcess/)
   assert.match(helper, /,\s*60,/)
+  assert.match(helper, /Invoke-WebRequest -NoProxy -UseBasicParsing .*\/readyz.* -TimeoutSec 5/)
   const consumers = [
     'scripts/windows/Publish-AIBJ.ps1',
     'scripts/windows/Rollback-AIBJ.ps1',

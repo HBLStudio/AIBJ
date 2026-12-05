@@ -1,4 +1,4 @@
-import { displayContractStatus } from './contractStatus'
+import { displayRelatedOrderStatus } from '../../shared/workspace-status-labels'
 import type { WorkspaceColumnFilter } from './workspaceListModel'
 
 export type WorkspaceStatusFilterDraft = { values: string[]; empty?: 'empty' | 'not_empty' }
@@ -34,11 +34,11 @@ export function workspaceStatusText(workflow?: string | null, order?: string | n
 }
 
 export function workspaceOrderStatusText(order?: string | null) {
-  return order?.trim() ? displayContractStatus(order) : '—'
+  return displayRelatedOrderStatus(order)
 }
 
 export function workspaceStatusFilterLabel(field: string, workflowField = 'status') {
-  return field === workflowField ? '流程状态' : field === 'orderStatus' ? '下单状态' : null
+  return field === workflowField ? '流程状态' : field === 'orderStatus' ? '关联进度' : null
 }
 
 export function workspaceStatusFilterActive(filters: readonly { field: string }[], sortField: string, workflowField = 'status') {

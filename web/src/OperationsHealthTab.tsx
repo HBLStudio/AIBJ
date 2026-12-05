@@ -1,8 +1,10 @@
+import { useState } from 'react'
 import { Activity, AlertTriangle, CheckCircle2, Clock3 } from 'lucide-react'
 import { formatAgeSeconds } from './OperationsFormat'
 import {
   DeadLetterJobTable,
   DeadLetterOverview,
+  type DeadLetterFilter,
   type DeadLetterGroup,
   type DeadLetterJob,
 } from './OperationsDeadLetters'
@@ -79,10 +81,11 @@ export function OperationsHealthTab({
   onPreviousPage: () => void
   onNextPage: () => void
 }) {
+  const [groupFilter, setGroupFilter] = useState<DeadLetterFilter | null>(null)
   const health = metrics.health ?? { level: 'ok' as const, title: '同步正常', detail: '当前没有排队任务，24 小时内没有新的失败。' }
   const queue = metrics.queue
   const inbound = metrics.inbound
-  return <div className="space-y-5">
+  return <div className="space-y-4">
     <section className={`flex items-start gap-3 rounded-lg border px-4 py-4 ${healthTone[health.level]}`}>
       <HealthIcon level={health.level} />
       <div>
@@ -98,12 +101,28 @@ export function OperationsHealthTab({
     </div>
     {(inbound?.retrying ?? 0) > 0 && <section className="rounded-lg border border-[#f0d6ad] bg-[#fffaf2] px-4 py-3 text-sm text-[#825e2d]">
       <h3 className="font-semibold">入站同步等待重试：{inbound?.retrying} 条</h3>
-      <p className="mt-1">{inbound?.retryReasons?.map(reason => `${reason.label} ${reason.count} 条`).join('；') || '正在等待再次处理。'}</p>
+      <p className="mt-1">{inbound?.retryReasons?.map((reason) => `${reason.label} ${reason.count} 条`).join('；') || '正在等待再次处理。'}</p>
       <p className="mt-1 text-xs">数量包含同一记录等待恢复的后续变更，不等于失败报价数。没有人工待办也可能存在同步积压。</p>
     </section>}
-    {(inbound?.residual ?? 0) > 0 && <p className="text-xs text-[#607078]">入站事件还有 {inbound?.residual} 条历史残留，不代表当前同步卡住，也不计入健康状态。</p>}
-    <DeadLetterOverview groups={metrics.deadLetterGroups ?? []} />
-    <DeadLetterJobTable jobs={jobs} total={deadLetterTotal} page={deadLetterPage} pageCount={deadLetterPageCount} loading={loading} generatedAt={metrics.generatedAt} retryingJobId={retryingJobId} onSelectJob={onSelectJob} onPreviousPage={onPreviousPage} onNextPage={onNextPage} />
+    <DeadLetterOverview groups={metrics.deadLetterGroups ?? []} activeFilter={groupFilter} onSelectFilter={setGroupFilter} />
+    <DeadLetterJobTable
+      jobs={jobs}
+      total={deadLetterTotal}
+      page={deadLetterPage}
+      pageCount={deadLetterPageCount}
+      loading={loading}
+      generatedAt={metrics.generatedAt}
+      retryingJobId={retryingJobId}
+      activeFilter={groupFilter}
+      onClearFilter={() => setGroupFilter(null)}
+      onSelectJob={onSelectJob}
+      onPreviousPage={onPreviousPage}
+      onNextPage={onNextPage}
+    />
+    {(inbound?.residual ?? 0) > 0 && <details className="rounded-lg border border-[#e5ecee] bg-[#f8fafb] px-4 py-2.5 text-xs text-[#607078]">
+      <summary className="cursor-pointer select-none font-medium text-[#40525b]">历史入站事件说明（{inbound?.residual} 条历史残留）</summary>
+      <p className="mt-1.5 leading-5">这些属于早期已无活跃任务对应的入站事件残留记录，不代表当前同步卡住，也不计入队列健康状态。</p>
+    </details>}
   </div>
 }
 

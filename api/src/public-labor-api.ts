@@ -52,7 +52,7 @@ function unsupportedOrderFields(value: unknown) {
   return Object.keys(value[0]).filter((key) => !allowed.has(key)).sort()
 }
 
-function parsePublicOrder(value: unknown): { order: PublicOrder } | { error: string; fields?: string[] } {
+export function parsePublicOrder(value: unknown): { order: PublicOrder } | { error: string; fields?: string[] } {
   if (typeof value !== 'string' || value.length > MAX_PUBLIC_ORDER_JSON_CHARS) return { error: 'invalid_orders_json' }
   let parsed: unknown
   try { parsed = JSON.parse(value) } catch { return { error: 'invalid_orders_json' } }

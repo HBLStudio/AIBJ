@@ -17,6 +17,8 @@ test("normalizes links and rejects duplicates or unsafe protocols", () => {
   assert.deepEqual(normalizeLinks(["example.com", "https://aibj.example/path"]), ["https://example.com", "https://aibj.example/path"]);
   assert.throws(() => normalizeLinks(["example.com", "https://example.com"]), /quote_links_duplicate/);
   assert.throws(() => normalizeLinks(["javascript:alert(1)"]), /quote_links_invalid/);
+  assert.throws(() => normalizeLinks(["javascript:123"]), /quote_links_invalid/);
+  assert.throws(() => normalizeLinks(["data:text/html,<script>alert(1)</script>"]), /quote_links_invalid/);
 });
 
 test("pricing schemas reject unknown fields and only accept a silver price", () => {

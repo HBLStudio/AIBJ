@@ -817,7 +817,7 @@ test('marks labor image tabs without attachments as 无', async ({ page }) => {
   await expect(page.getByRole('img', { name: '产品图.png' })).toBeVisible()
 })
 
-test('keeps labor image tabs warm so switching does not wait to mount the next picture', async ({ page }) => {
+test('switches labor image categories without mounting hidden category images', async ({ page }) => {
   const pixel = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
   await mockLaborAuth(page)
   await page.route('**/api/labor-fee-confirmations/e2e-labor-001', async (route) => {
@@ -838,9 +838,9 @@ test('keeps labor image tabs warm so switching does not wait to mount the next p
   await page.goto('/labor-fee/e2e-labor-001')
   await expect(page.getByRole('heading', { name: '产品信息' })).toBeVisible()
   await expect(page.getByRole('img', { name: '产品图.png' })).toBeVisible()
-  await expect(page.locator('#labor-product-info img[src$="#packaging"]')).toHaveCount(1)
-  await expect(page.locator('#labor-product-info img[src$="#logo"]')).toHaveCount(1)
-  await expect(page.locator('#labor-product-info img[src$="#cad"]')).toHaveCount(1)
+  await expect(page.locator('#labor-product-info img[src$="#packaging"]')).toHaveCount(0)
+  await expect(page.locator('#labor-product-info img[src$="#logo"]')).toHaveCount(0)
+  await expect(page.locator('#labor-product-info img[src$="#cad"]')).toHaveCount(0)
 
   await page.getByRole('tab', { name: '包装图', exact: true }).click()
   await expect(page.getByRole('tab', { name: '包装图', exact: true })).toHaveAttribute('aria-selected', 'true')
@@ -888,7 +888,7 @@ test('switches multiple images inside each labor image category', async ({ page 
   await expect(pane.getByRole('img', { name: '产品正面.png' })).toBeVisible()
   await expect(pane.getByText('1 / 2')).toBeVisible()
   await expect(pane.locator('img[src$="#product-2"]')).toHaveCount(1)
-  await expect(pane.locator('img[src$="#cad-2"]')).toHaveCount(1)
+  await expect(pane.locator('img[src$="#cad-2"]')).toHaveCount(0)
 
   await pane.getByRole('button', { name: '下一张产品图' }).click()
   await expect(pane.getByRole('img', { name: '产品侧面.png' })).toBeVisible()
@@ -897,6 +897,7 @@ test('switches multiple images inside each labor image category', async ({ page 
   await page.getByRole('tab', { name: 'CAD图 2', exact: true }).click()
   await expect(page.getByRole('tab', { name: 'CAD图 2', exact: true })).toHaveAttribute('aria-selected', 'true')
   await expect(pane.getByRole('img', { name: 'CAD正面.png' })).toBeVisible()
+  await expect(pane.locator('img[src$="#cad-2"]')).toHaveCount(1)
   await expect(pane.getByText('1 / 2')).toBeVisible()
   await pane.getByRole('button', { name: '下一张CAD图' }).click()
   await expect(pane.getByRole('img', { name: 'CAD侧面.png' })).toBeVisible()
@@ -1285,16 +1286,15 @@ test('boss can withdraw approval from 审核通过 without saving draft', async 
   })
   await page.goto('/labor-fee/e2e-labor-001')
   const actions = page.locator('#labor-product-info')
-  const withdraw = actions.getByRole('button', { name: '撤回审核' })
+  const withdraw = actions.getByRole('button', { name: '撤回工费审核', exact: true })
   await expect(withdraw).toBeVisible()
   await expect(actions.getByRole('button', { name: '通过' })).toHaveCount(0)
   await expect(actions.getByRole('button', { name: '退回报价' })).toHaveCount(0)
   await withdraw.click()
-  const dialog = page.getByRole('dialog', { name: '撤回审核' })
+  const dialog = page.getByRole('dialog', { name: '撤回工费审核', exact: true })
   await expect(dialog).toBeVisible()
-  await expect(dialog).toContainText('合同下单状态改为已撤回')
-  await dialog.getByRole('button', { name: '撤回审核' }).click()
-  await expect(page.getByRole('status').filter({ hasText: '撤回审核已完成' })).toBeVisible()
+  await expect(dialog).toContainText('合同下单状态改为待提交变更')
+  await dialog.getByRole('button', { name: '撤回工费审核', exact: true }).click()
   expect(posted).toEqual({ action: 'withdraw_approval', reason: '' })
   expect(saved).toBe(false)
   await expect(page.locator('#labor-product-info')).toHaveAttribute('data-withdrawn', 'true')

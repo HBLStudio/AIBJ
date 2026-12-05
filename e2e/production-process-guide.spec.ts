@@ -10,16 +10,18 @@ test('process guide groups actual steps by role and distinguishes conditional re
   await expect(dialog.locator('[data-guide-step]')).toHaveCount(10)
   await expect(dialog.locator('[data-guide-step="mold-submit"]')).toHaveCount(0)
   await expect(dialog.locator('[data-guide-step="create"] [data-guide-required]')).toHaveText([
-    '产品图*', '业务生产要求*', '款式*', '材质*', '订单类型*', '下单数量*', '紧急程度*', '需要确认CAD*', '需要确认版种*（大货时）',
+    '产品图*', '业务生产要求*', '款式*', '材质*', '订单类型*', '下单数量*', '紧急程度*', '需要确认CAD图*', '是否需要提供产品影像*', '需要确认版种*（大货时）',
   ])
   await expect(dialog.locator('[data-guide-step="supplier"] [data-guide-required]')).toHaveText([
     '跟单 SKU*', '跟单生产要求*', '最终确认图片*', '供应商*', '报价员*', '需要工费审核*',
   ])
   await expect(dialog.locator('[data-guide-step="cad-review"] [data-guide-required]')).toHaveText(['处理结果*', '原因*（选择重画时）'])
   await expect(dialog.locator('[data-guide-step="product-review"] [data-guide-required]')).toHaveText([
-    '处理结果*', '大货数量*（样品选择确认做大货时）', '需要确认版种*（样品选择确认做大货时）',
+    '处理结果*', '大货数量*（样品选择确认做大货时）', '需要确认版种*（样品选择确认做大货时）', '是否需要提供产品影像*（样品选择确认做大货时）',
   ])
   await expect(dialog.locator('[data-guide-step="product-review"]')).toContainText('重新选择是否需要确认版种')
+  await expect(dialog.locator('[data-guide-step="product-review"]')).toContainText('跳过跟单提交和业务确认产品影像')
+  await expect(dialog.locator('[data-guide-step="product-submit"]')).toContainText('业务员选择需要提供产品影像时')
   const sampleReview = dialog.locator('[data-guide-step="product-review"]')
   await sampleReview.scrollIntoViewIfNeeded()
   await sampleReview.screenshot({ path: testInfo.outputPath('sample-review-required.png') })
@@ -35,19 +37,21 @@ test('process guide groups actual steps by role and distinguishes conditional re
   await expect(dialog.locator('[data-guide-step="product-review"] [data-guide-required]')).toHaveText(['处理结果*'])
   await dialog.locator('summary').filter({ hasText: '设计开发' }).click()
   await dialog.locator('summary').filter({ hasText: '重做、退回' }).click()
+  await expect(dialog.getByText('不需要的直接回到「业务确认样品」', { exact: false })).toBeVisible()
+  await expect(dialog.locator('[data-guide-step="product-review"]')).not.toContainText('退回重新制作')
   await writeFile(`.tmp/process-guide-copy-${testInfo.project.name}.txt`, await dialog.innerText(), 'utf8')
   const requiredColor = await dialog.locator('[data-guide-required] [aria-label="必填"]').first().evaluate((element) => getComputedStyle(element).color)
   expect(requiredColor).toMatch(/rgb\((?:1[5-9]\d|2\d\d), (?:\d|[1-9]\d), (?:\d|[1-9]\d)\)/)
   await dialog.getByRole('group', { name: '按角色查看' }).getByRole('button', { name: '跟单员', exact: true }).click()
   await expect(dialog.locator('[data-guide-step]')).toHaveCount(4)
-  await expect(dialog.locator('[data-guide-step] h3')).toHaveText(['跟单提交CAD', '跟单确认供应商', '跟单提交版种影像', '跟单提交产品影像'])
+  await expect(dialog.locator('[data-guide-step] h3')).toHaveText(['跟单提交CAD图', '跟单确认供应商', '跟单提交版种影像', '跟单提交产品影像'])
   await expect(dialog.locator('[data-guide-step="supplier"]')).toContainText('下一步：报价处理工费')
   const supplier = dialog.locator('[data-guide-step="supplier"]')
   await supplier.scrollIntoViewIfNeeded()
   await page.screenshot({ path: `.tmp/process-guide-${testInfo.project.name}.png` })
   for (const [role, titles] of [
     ['报价员', ['报价处理工费']], ['老板', ['老板审核工费']], ['采购员', ['合同下单']],
-    ['业务员', ['新建生产单', '业务指派跟单', '业务确认CAD', '业务确认版种影像', '业务确认大货']],
+    ['业务员', ['新建生产单', '业务指派跟单', '业务确认CAD图', '业务确认版种影像', '业务确认大货']],
   ] as const) {
     await dialog.getByRole('group', { name: '按角色查看' }).getByRole('button', { name: role, exact: true }).click()
     await expect(dialog.locator('[data-guide-step] h3')).toHaveText([...titles])

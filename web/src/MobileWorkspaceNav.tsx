@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
-import { BriefcaseBusiness, ChevronRight, Settings } from 'lucide-react'
+import { BriefcaseBusiness, Check, ChevronRight, Settings } from 'lucide-react'
 import { HeaderCenterDrawer } from './HeaderCenterDrawer'
 import { managementWorkspaceSections, splitWorkspaceNav, workspacePaths, type WorkspaceId, type WorkspaceItem } from './workspaceCatalog'
 
@@ -32,5 +32,10 @@ function NavSection({ title, icon, items, activeId, onClose }: { title: string; 
 }
 
 function NavLink({ item, active, onClose }: { item: WorkspaceItem; active: boolean; onClose: () => void }) {
-  return <Link to={workspacePaths[item.id]} aria-current={active ? 'page' : undefined} onClick={onClose} className={`${linkClass} ${active ? 'bg-brand-surface text-brand-ink' : 'text-text hover:bg-surface-muted hover:text-brand-ink'}`}>{item.name}</Link>
+  return (
+    <Link to={workspacePaths[item.id]} aria-current={active ? 'page' : undefined} onClick={onClose} className={`${linkClass} justify-between ${active ? 'bg-brand-deep text-white' : 'text-text hover:bg-surface-muted hover:text-brand-ink'}`}>
+      {item.name}
+      {active && <Check size={16} aria-hidden="true" className="shrink-0 text-brand-accent" />}
+    </Link>
+  )
 }

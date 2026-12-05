@@ -53,7 +53,7 @@ test('legacy labor edit override is guarded again after locking the record', () 
   assert.match(source, /legacyLaborId: row\.legacy_labor_id/)
   assert.match(source, /legacyLaborId: lockedRow\.legacy_labor_id/)
   assert.equal((source.match(/laborFieldsSaveAllowed\(roles/g) ?? []).length, 2)
-  assert.match(source, /laborEditAllowed\(roles/)
+  assert.match(source, /laborDetailRowsEditAllowed\(roles/)
 })
 
 test('labor field, detail and operation-record queries archive saves for Feishu 保存记录', () => {

@@ -21,6 +21,7 @@ import { PersonBadge } from './PersonBadge'
 import { DataWorkspacePersonEditor } from './DataWorkspacePersonEditor'
 import { purchaserLabel, type PurchaserPerson } from './usePurchaserPeople'
 import type { SelectionBounds } from './dataWorkspaceSelection'
+import { HighlightedText } from './SearchHighlight'
 
 function cellPointerIgnored(target: EventTarget | null) {
   return target instanceof Element && Boolean(target.closest('button, input, textarea, a'))
@@ -222,14 +223,16 @@ export function DataWorkspaceTableRow({
                 className={`flex min-h-10 min-w-0 items-center px-2.5 py-1 ${column === idField && isDraftDataRecord(record) ? 'font-normal text-[#607078]' : ''} ${kind === 'number' ? 'justify-end text-right' : ''} ${isDataWorkspaceDuplicateColumn(column) ? 'justify-center' : ''} ${writable ? 'outline-none hover:bg-[#eef8f5] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#087f68]' : ''} ${isOrigin ? 'ring-2 ring-inset ring-[#087f68]' : ''}`}
               >
                 {kind === 'person' && selectValue
-                  ? <PersonBadge person={{ unionId: selectValue, name: purchaserLabel(people, purchaserLabels, selectValue) || selectValue }} size="xs" />
+                  ? <PersonBadge person={{ unionId: selectValue, name: purchaserLabel(people, purchaserLabels, selectValue) || selectValue }} size="xs" highlightField={column} />
                   : kind === 'select' && selectValue
-                  ? <DataWorkspaceSelectTag value={selectValue} />
+                  ? <DataWorkspaceSelectTag value={selectValue} highlightField={column} />
                   : kind === 'select' && placeholder
                     ? <span className="truncate text-[#607078]">{placeholder}</span>
                     : duplicateMarked
                       ? <span className="font-semibold text-[#c2410c]">{DATA_WORKSPACE_DUPLICATE_MARK}</span>
-                      : display}
+                      : isDraftDataRecord(record) && column === idField
+                        ? display
+                        : display ? <HighlightedText text={display} field={column} /> : display}
               </div>
             )}
             {showHandle && (
@@ -242,11 +245,11 @@ export function DataWorkspaceTableRow({
           </td>
         )
       })}
-      <td className="whitespace-nowrap border-b border-r border-[#e6ecec] px-2.5 py-1 text-xs" title={record.lastSyncError ?? undefined}>
+      {category !== SUPPLIER_ROSTER_TABLE && <td className="whitespace-nowrap border-b border-r border-[#e6ecec] px-2.5 py-1 text-xs" title={record.lastSyncError ?? undefined}>
         {isDraftDataRecord(record)
           ? <span className="text-[#607078]">未保存</span>
           : status ? <span className={record.lastSyncError ? 'text-[#a94a36]' : 'text-[#825e2d]'}>{status}</span> : <span className="text-[#607078]">已同步</span>}
-      </td>
+      </td>}
       <td className="sticky right-0 z-[1] whitespace-nowrap border-b border-[#e6ecec] bg-white px-2 py-1 group-hover:bg-[#f7fbf8]">
         <div className="flex items-center justify-end gap-1">
           {!readOnly && category === SUPPLIER_ROSTER_TABLE && (

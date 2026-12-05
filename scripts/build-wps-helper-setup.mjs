@@ -25,6 +25,7 @@ export async function buildWpsHelperSetup(root, zipPath, exePath) {
       '/out:' + compiled, '/win32manifest:' + manifest, '/resource:' + zipPath + ',helper.zip',
       '/reference:' + path.join(framework, 'System.IO.Compression.dll'),
       '/reference:' + path.join(framework, 'System.IO.Compression.FileSystem.dll'),
+      '/reference:' + path.join(framework, 'System.Drawing.dll'),
       '/reference:' + path.join(framework, 'System.Windows.Forms.dll'),
       path.join(root, 'scripts/windows/WpsImageHelper.Setup.cs')], { timeout: 60_000, windowsHide: true, encoding: 'utf8' })
     const bytes = await readFile(compiled)

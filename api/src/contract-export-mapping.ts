@@ -63,7 +63,9 @@ export function toContractExportRecord(
   const versionFee = numberOrZero(row.final_plate_fee, row.legacy_labor_id ? null : payloadNumber(laborConfirmationFallback(fields, '最终版费')))
   const quantity = laborOrderQuantityNumber(fields)
   const finalConfirmationImages = systemProductionFinalConfirmationImages(row)
+  const matchCode = (row.business_id ?? '').trim() || row.id
   return {
+    matchCode,
     material: detail.material ?? '',
     supplier: payloadFieldText(fields.修改供应商) || row.supplier_name || '',
     sku: payloadFieldText(fields.SKU) ?? '',
@@ -164,6 +166,7 @@ export function toPurchaseExportRecord(
         .find((images) => images.length > 0)
       ?? []
   const purchaseRecord = {
+    matchCode: base.matchCode,
     material,
     supplier: base.supplier,
     followerSku: row.labor_status === '审核通过'

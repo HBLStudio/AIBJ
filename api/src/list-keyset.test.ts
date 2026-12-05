@@ -127,13 +127,14 @@ test('labor and contract lists bind keyset params on a copy of values', async ()
     await app.register(cookie)
     await registerLaborListRoutes(app, loadConfig({ NODE_ENV: 'test', AUTH_SESSION_COOKIE: 'test_session' }), pool)
     try {
-      for (const keyset of [false, true]) {
+      for (const { keyset, ranked } of [{ keyset: false, ranked: false }, { keyset: true, ranked: false }, { keyset: false, ranked: true }]) {
         captured.length = 0
         const query = new URLSearchParams({
-          query: 'ring', status, page: '3', pageSize: '7',
+          status, page: '3', pageSize: '7',
           columnFilters: JSON.stringify([{ field: 'sku', values: ['ABC'] }]),
         })
-        if (keyset) {
+        if (ranked) query.set('query', 'ring')
+        if (keyset || ranked) {
           query.set('afterCreatedAt', afterCreatedAt)
           query.set('afterId', afterId)
         }
@@ -144,16 +145,16 @@ test('labor and contract lists bind keyset params on a copy of values', async ()
         assert.equal(response.json().total, 23)
         assert.equal(response.json().summary.total, 32)
         assert.deepEqual(response.json().summary.byStatus, { [status]: 23, [otherStatus]: 9 })
-        const list = captured.find(({ sql }) => sql.startsWith('SELECT l.id,') || sql.startsWith('SELECT c.id,'))
+        const list = captured.find(({ sql }) => /^WITH paged_(?:labors|contracts) AS \(/.test(sql))
         const counts = captured.find(({ sql }) => sql.includes(' AS in_category'))
         assert.ok(list)
         assert.ok(counts)
-        assert.deepEqual(list.params, keyset
-          ? ['%ring%', '%ABC%', status, afterCreatedAt, afterId, 7, 0]
-          : ['%ring%', '%ABC%', status, 7, 14])
-        assert.deepEqual(counts.params, ['%ring%', '%ABC%'])
+        assert.deepEqual(list.params, ranked
+          ? ['%ring%', '%ABC%', status, 'ring', 'ring%', '%ring%', 7, 14]
+          : keyset ? ['%ABC%', status, afterCreatedAt, afterId, 7, 0] : ['%ABC%', status, 7, 14])
+        assert.deepEqual(counts.params, ranked ? ['%ring%', '%ABC%'] : ['%ABC%'])
         assert.notEqual(list.params, counts.params)
-        if (keyset) assert.match(list.sql, /\$4::timestamptz, \$5::uuid/)
+        if (keyset) assert.match(list.sql, /\$3::timestamptz, \$4::uuid/)
         else assert.doesNotMatch(list.sql, /\$\d+::timestamptz/)
         assert.doesNotMatch(counts.sql, /\$\d+::timestamptz|\$\d+::uuid|\bLIMIT \$\d+|\bOFFSET \$\d+/)
       }

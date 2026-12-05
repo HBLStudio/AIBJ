@@ -1,30 +1,33 @@
 import { isProductionCategory, type ProductionCategory, type ProductionView } from '../../shared/production-workspace-views'
 import { isProductionView } from '../../shared/production-order-workflow'
+import { normalizeWorkspaceSearchScope, workspaceSearchScopeLabel } from '../../shared/workspace-search'
 
-export type ProductionFilterScopeState = { view: ProductionView; category: ProductionCategory | ''; query: string }
+export type ProductionFilterScopeState = { view: ProductionView; category: ProductionCategory | ''; query: string; searchScope?: string }
 export type ProductionFilterScopeKey = 'view' | 'category' | 'query'
 export type ProductionFilterScope = { key: ProductionFilterScopeKey; label: string; value: string; valueLabel: string }
 
 export const productionViewScopeLabels: Record<ProductionView, string> = {
-  all: '全部', todo: '我的待办', assign: '业务指派跟单', cad_submit: '跟单提交CAD', cad: '业务确认CAD',
-  supplier: '跟单确认供应商', sample: '业务确认产品', follow: '工费审核/合同下单',
+  all: '全部', todo: '我的待办', assign: '业务指派跟单', cad_submit: '跟单提交CAD图', cad: '业务确认CAD图',
+  supplier: '跟单确认供应商', sample: '业务确认产品', follow: '核费与下发中',
   product_media: '跟单提交产品影像', mold_media: '跟单提交版种影像', mold_confirm: '业务确认版种影像',
-  remake: '跟单确认是否重做', done: '入库发货', inbound: '入库发货', returned: '退货', void: '作废',
+  remake: '跟单确认是否重做', done: '全部已完成', inbound: '已入库发货', returned: '已退货', void: '已作废',
 }
 export const productionCategoryScopeLabels: Record<ProductionCategory, string> = {
-  bulk: '大货', sample_order: '样品', bead: '串珠款', manual: '人工创建', system: '系统创建',
+  bulk: '大货', sample_order: '样品', bead: '串珠款', manual: '手动新建', system: '关联生成',
 }
 
 export function productionFilterScopes(state: ProductionFilterScopeState): ProductionFilterScope[] {
+  const searchScope = normalizeWorkspaceSearchScope('production', state.searchScope)
+  const searchLabel = searchScope === 'all' ? '搜索' : `搜索（${workspaceSearchScopeLabel('production', searchScope)}）`
   return [
     ...(state.view === 'all' ? [] : [{ key: 'view' as const, label: '流程范围', value: state.view, valueLabel: productionViewScopeLabels[state.view] }]),
     ...(state.category ? [{ key: 'category' as const, label: '分类', value: state.category, valueLabel: productionCategoryScopeLabels[state.category] }] : []),
-    ...(state.query.trim() ? [{ key: 'query' as const, label: '搜索', value: state.query, valueLabel: state.query }] : []),
+    ...(state.query.trim() ? [{ key: 'query' as const, label: searchLabel, value: state.query, valueLabel: state.query }] : []),
   ]
 }
 
 export function changeProductionFilterScope(state: ProductionFilterScopeState, key: ProductionFilterScopeKey, value: string): ProductionFilterScopeState {
-  if (key === 'query') return { ...state, query: value }
+  if (key === 'query') return { ...state, query: value, ...(!value.trim() && state.searchScope !== undefined ? { searchScope: 'all' } : {}) }
   if (key === 'view') return value === '' || isProductionView(value) ? { ...state, view: (value || 'all') as ProductionView } : state
   return value === '' || isProductionCategory(value) ? { ...state, category: value as ProductionCategory | '' } : state
 }

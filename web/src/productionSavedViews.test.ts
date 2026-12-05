@@ -3,16 +3,18 @@ import test from 'node:test'
 import { normalizeProductionView, parseProductionSavedViews, productionRolePreset, productionSavedViewsKey, productionViewStateKey } from './productionSavedViews'
 import { defaultProductionColumnOrder } from './productionWorkspaceTypes'
 
-test('production views retain all larger page sizes', () => {
-  for (const pageSize of [100, 200, 500]) {
+test('production views retain all four page sizes and normalize legacy sizes', () => {
+  for (const pageSize of [10, 50, 100, 500]) {
     assert.equal(normalizeProductionView({ pageSize }).pageSize, pageSize)
   }
+  assert.equal(normalizeProductionView({ pageSize: 20 }).pageSize, 10)
+  assert.equal(normalizeProductionView({ pageSize: 200 }).pageSize, 100)
 })
 
 test('legacy layouts reveal both timestamps once and subsequent explicit hiding is retained', () => {
   const order = defaultProductionColumnOrder.filter((id) => id !== 'updatedAt')
   const state = normalizeProductionView({ order, visible: ['sku'], frozen: [] })
-  assert.deepEqual(state.visible, ['status', 'sku', 'createdAt', 'updatedAt'])
+  assert.deepEqual(state.visible, ['status', 'sku', 'needsProductImages', 'createdAt', 'updatedAt'])
   assert(state.order.includes('updatedAt'))
   const hidden = normalizeProductionView({ ...state, visible: ['sku'] })
   assert.deepEqual(hidden.visible, ['status', 'sku'])
@@ -41,7 +43,7 @@ test('role presets provide focused columns while retaining all fields in the con
 test('malformed saved views are ignored and unknown fields or invalid controls are normalized', () => {
   for (const raw of [null, '{', '{}', 'null']) assert.deepEqual(parseProductionSavedViews(raw), [])
   const state = normalizeProductionView({ order: ['retired', 'sku', 'sku'], visible: ['sku', 'retired'], frozen: ['retired'], widths: { sku: 9000, retired: 100 }, status: 'todo', category: 'bad', pageSize: 999, filters: [{ field: 'retired', values: ['x'] }], sort: { field: 'retired', direction: 'desc' } })
-  assert.deepEqual(state.visible, ['status', 'sku', 'pushedAt'])
+  assert.deepEqual(state.visible, ['status', 'sku', 'needsProductImages', 'pushedAt'])
   assert(!state.order.includes('retired'))
   assert.equal(state.widths.sku, 1000)
   assert.deepEqual(state.filters, [])
@@ -68,8 +70,9 @@ test('server view order and default metadata survive the account cache', () => {
   assert.equal(parsed[0].isDefault, true)
 })
 
-test('legacy 已完成 saved views open as 入库发货', () => {
-  assert.equal(normalizeProductionView({ status: 'done' }).status, 'inbound')
+test('legacy 已完成 saved views still include all completed outcomes', () => {
+  assert.equal(normalizeProductionView({ status: 'done' }).status, 'done')
+  assert.equal(normalizeProductionView({ status: 'inbound' }).status, 'inbound')
   assert.equal(normalizeProductionView({ status: 'returned' }).status, 'returned')
 })
 
@@ -81,11 +84,21 @@ test('retired creation labor fee is stripped from old column preferences and per
     sort: { field: 'confirmedLaborFee', direction: 'desc' },
   })
   assert.equal(state.order.includes('confirmedLaborFee'), false)
-  assert.deepEqual(state.visible, ['status', 'sku', 'laborFlow', 'pushedAt'])
+  assert.deepEqual(state.visible, ['status', 'sku', 'needsProductImages', 'laborFlow', 'pushedAt'])
   assert.deepEqual(state.frozen, ['status', 'sku'])
   assert.deepEqual(state.widths, { sku: 220 })
   assert.deepEqual(state.filters, [{ field: 'laborFlow', values: ['是'] }])
   assert.equal(state.sort, null)
+})
+
+test('personal views restore the required image choice without changing filters or other columns', () => {
+  const legacy = { order: ['sku', 'orderQuantity', 'needsMold', 'needsProductImages'], visible: ['sku', 'orderQuantity', 'needsMold'], query: 'SC98', frozen: ['sku'], sorts: [{ field: 'sku', direction: 'asc' }] }
+  const state = normalizeProductionView(legacy)
+  assert.deepEqual(state.visible, ['status', 'sku', 'orderQuantity', 'needsProductImages', 'needsMold', 'pushedAt'])
+  assert.equal(state.query, legacy.query)
+  assert.deepEqual(state.sorts, legacy.sorts)
+  assert.deepEqual(state.frozen, ['status', 'sku'])
+  assert(!normalizeProductionView({ ...state, visible: legacy.visible }).visible.includes('needsProductImages'))
 })
 
 test('view adjustment detection compares all persisted preferences and ignores business state', () => {
@@ -94,7 +107,7 @@ test('view adjustment detection compares all persisted preferences and ignores b
   for (const changes of [
     { order: [...baseline.order].reverse() }, { visible: ['sku'] }, { frozen: ['sku'] },
     { widths: { sku: 200 } }, { query: 'changed' }, { status: 'done' }, { category: 'bulk' },
-    { filters: [{ field: 'sku', values: ['x'] }] }, { sorts: [{ field: 'sku', direction: 'asc' }] }, { pageSize: 20 },
+    { filters: [{ field: 'sku', values: ['x'] }] }, { sorts: [{ field: 'sku', direction: 'asc' }] }, { pageSize: 50 },
   ]) assert.notEqual(productionViewStateKey({ ...baseline, ...changes }), key)
   assert.equal(productionViewStateKey({ ...baseline, records: [{}], selectedIds: ['row'], page: 2 }), key)
   assert.equal(productionViewStateKey({ ...baseline, widths: { sku: 160 } }), key)

@@ -1,8 +1,10 @@
 import { expect, type Page } from '@playwright/test'
 import { productionFields, type ProductionListResponse } from '../web/src/productionWorkspaceTypes'
 import { PRODUCTION_ONBOARDING_VERSION, productionOnboardingStorageKey } from '../web/src/productionOnboardingModel'
+import { mockInstalledWpsHelper } from './wps-helper-fixture'
 
 export async function fixture(page: Page, role = 'sales', allColumns = false, createManual = false, visibleFields?: string[], onboarding: 'skip' | 'fresh' = 'skip', expandActions = true) {
+  if (role === 'order_follower') await mockInstalledWpsHelper(page)
   const writes: Array<{ url: string; body: Record<string, unknown> }> = []
   const personalViews: Array<Record<string, unknown>> = []
   const publicColumnWrites: Array<Record<string, unknown>> = []
@@ -46,7 +48,12 @@ export async function fixture(page: Page, role = 'sales', allColumns = false, cr
   await page.route('**/api/**', async (route) => {
     const url = new URL(route.request().url())
     if (url.pathname.startsWith('/api/users/') && url.pathname.endsWith('/avatar')) return route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>' })
-    if (url.pathname === '/api/auth/me') return route.fulfill({ json: { user: { unionId: role === 'order_follower' ? 'follower' : 'sales', name: '交互预览用户', grayEnabled: true, roles: [{ code: role, name: role === 'order_follower' ? '跟单员' : role === 'workspace_reader' ? '仅阅读' : '业务员' }], ...(role === 'workspace_reader' ? { workspaceScopes: { read: ['production'], edit: [] } } : {}) } } })
+    if (url.pathname === '/api/auth/me') return route.fulfill({ json: { user: {
+      unionId: role === 'order_follower' ? 'follower' : 'sales', name: '交互预览用户', grayEnabled: true,
+      roles: [{ code: role, name: role === 'order_follower' ? '跟单员' : ['production_reader', 'workspace_reader'].includes(role) ? '仅阅读' : '业务员' }],
+      ...(role === 'production_reader' ? { permissions: [{ workspace: 'production', actionKey: 'workspace.access', effect: 'allow' }] } : {}),
+      ...(role === 'workspace_reader' ? { workspaceScopes: { read: ['production'], edit: [] } } : {}),
+    } } })
     // An empty 200 event stream repeatedly reconnects and refreshes the list.
     // No live events are required in these isolated table editing tests.
     if (url.pathname === '/api/quotes/events') return route.fulfill({ status: 204 })

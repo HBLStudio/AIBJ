@@ -3,7 +3,7 @@ import test, { type TestContext } from 'node:test'
 import type { Pool } from 'pg'
 import { loadConfig } from '../../shared/config.js'
 import { createBitableRecord } from './feishu-base.js'
-import { pushProductionOrderToFeishu } from './production-order-sync.js'
+import { pushProductionOrderToFeishu, resolveProductionOrderUpdateFields } from './production-order-sync.js'
 import { attachNewQuoteRecordId, createNewQuoteInFeishu } from './new-quote-create.js'
 
 const uuidV4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
@@ -122,6 +122,22 @@ function fixture(t: TestContext, kind: Kind, mode: Mode = 'normal') {
     abort: () => { abortTransaction = true },
     run: () => kind === 'production' ? pushProductionOrderToFeishu(pool, config, row.id) : createNewQuoteInFeishu(pool, config, row.id) }
 }
+
+test('inherited quote CAD is copied to the production attachment space; native CAD is reused', async t => {
+  const f = fixture(t, 'production')
+  const cad = [{ file_token: 'file-image', name: '原报价CAD图.png', inheritedQuoteCad: true }, { file_token: 'native-cad' }]
+  f.row.payload.cadImages = cad
+  f.row.payload.finalConfirmationImages = structuredClone(cad)
+  let uploads = 0
+  f.setOnUpload(() => { uploads += 1 })
+  await f.run()
+  const expected = [{ file_token: 'synthetic-upload' }, { file_token: 'native-cad' }]
+  assert.deepEqual((f.bodies[0] as { fields: Record<string, unknown> }).fields.CAD图, expected)
+  assert.deepEqual((f.bodies[0] as { fields: Record<string, unknown> }).fields.最终确认图片, expected)
+  assert.equal(uploads, 1)
+  assert.deepEqual(await resolveProductionOrderUpdateFields(f.pool, f.config, { CAD图: cad, 最终确认图片: structuredClone(cad) }), { CAD图: expected, 最终确认图片: expected })
+  assert.equal(uploads, 2)
+})
 
 for (const kind of ['production', 'labor'] as const) {
   for (const mode of ['response_lost', 'attach_failed', 'concurrent'] as const) {

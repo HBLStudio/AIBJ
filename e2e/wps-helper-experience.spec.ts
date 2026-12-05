@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { cell, fixture } from './production-table-fixture'
+import { WPS_HELPER_VERSION } from '../web/src/productionWpsOriginalImages'
 
 const token = 'd'.repeat(64)
 const reference = 'file:///C:/Temp/ksohtml/clip_cell_image2.png'
@@ -34,7 +35,7 @@ async function helper(page: Page, options: { trusted?: boolean; expired?: boolea
     calls.push(path)
     if (options.offline) return route.abort('connectionrefused')
     const headers = { 'Access-Control-Allow-Origin': new URL(page.url()).origin }
-    if (path === '/health') return route.fulfill({ headers, json: { app: 'aibj-wps-images', version: options.version ?? '1.2.0' } })
+    if (path === '/health') return route.fulfill({ headers, json: { app: 'aibj-wps-images', version: options.version ?? WPS_HELPER_VERSION } })
     if (path === '/session') return route.fulfill({ headers, status: options.trusted === false ? 401 : 200, json: options.trusted === false ? { error: '请先确认信任此网站' } : { token } })
     if (path === '/revoke') { options.trusted = false; return route.fulfill({ headers, json: { ok: true } }) }
     if (path === '/images') {
@@ -77,6 +78,7 @@ test('expired connection resumes once using remembered trust and retains the ori
   await follower(page)
   await page.evaluate(() => sessionStorage.setItem('aibj-wps-original-images', 'a'.repeat(64)))
   await page.reload()
+  await expect(cell(page, 'cadImages')).toBeVisible()
   const calls = await helper(page, { expired: true })
   await cell(page, 'cadImages').click({ position: { x: 3, y: 3 } })
   await paste(page)
@@ -124,6 +126,7 @@ for (const cached of [false, true]) {
     if (cached) {
       await page.evaluate(() => sessionStorage.setItem('aibj-wps-original-images', 'a'.repeat(64)))
       await page.reload()
+      await expect(cell(page, 'cadImages')).toBeVisible()
     }
     const options = { version: '1.0.0' }
     const calls = await helper(page, options)
@@ -132,7 +135,7 @@ for (const cached of [false, true]) {
     await paste(page)
     const dialog = page.getByRole('dialog', { name: '图片助手更新', exact: true })
     await expect(dialog).toBeVisible()
-    await expect(dialog).toContainText('当前版本1.0.0，请更新至1.2.0')
+    await expect(dialog).toContainText(`当前版本1.0.0，请更新至${WPS_HELPER_VERSION}`)
     await expect(dialog.getByRole('link', { name: '下载更新', exact: true })).toHaveAttribute('href', '/downloads/AIBJ-WPS-Image-Helper-Setup.exe')
     await expect(dialog.getByRole('link', { name: '打开旧版助手管理', exact: true })).toHaveAttribute('href', 'http://127.0.0.1:8794')
     await expect(dialog).toContainText('旧版仍在运行时，安装窗口会引导退出')
@@ -141,7 +144,7 @@ for (const cached of [false, true]) {
     expect(f.writes).toHaveLength(0)
     expect((await dialog.boundingBox())!.width).toBeLessThanOrEqual(449)
     if (!cached) await dialog.screenshot({ path: info.outputPath('wps-update-required.png') })
-    options.version = '1.2.0'
+    options.version = WPS_HELPER_VERSION
     await dialog.getByRole('button', { name: '更新完成，检查连接', exact: true }).click()
     const connected = page.getByRole('dialog', { name: '图片助手', exact: true })
     await expect(connected).toContainText('已连接，可以开始粘贴')
@@ -259,10 +262,10 @@ test('changing target during helper response never writes pictures to either cel
   } finally { finish() }
 })
 
-test('settings owns helper management and does not probe local network before a user action', async ({ page }, info) => {
+test('opening personal settings does not repeat the sign-in check until helper management is opened', async ({ page }, info) => {
   await follower(page)
   const calls = await helper(page)
-  await page.getByRole('link', { name: '操作设置', exact: true }).click()
+  await page.getByRole('link', { name: '个人设置', exact: true }).click()
   const section = page.getByRole('region', { name: '图片助手设置' })
   await expect(section).toBeVisible()
   expect(calls).toEqual([])
@@ -283,6 +286,7 @@ test('an offline helper clears stale connected display and can recover without c
   await follower(page)
   await page.evaluate(() => sessionStorage.setItem('aibj-wps-original-images', 'a'.repeat(64)))
   await page.reload()
+  await expect(cell(page, 'cadImages')).toBeVisible()
   await page.route('http://127.0.0.1:8794/**', route => route.abort('connectionrefused'))
   const target = cell(page, 'cadImages')
   await target.click({ position: { x: 3, y: 3 } })
@@ -314,7 +318,7 @@ test('offline setup has readable instructions and one connection action even whe
   await dialog.locator('summary').click()
   await expect(dialog.getByRole('button', { name: '检查连接', exact: true })).toHaveCount(1)
   await expect(dialog.getByRole('listitem')).toHaveCount(3)
-  await expect(dialog).toContainText('开机启动和信任正式网站均可取消')
+  await expect(dialog).toContainText('开机后台启动为必备项，正式网站信任可选')
   const typography = await dialog.locator('[role=status] p, li > span:last-child').evaluateAll(nodes => nodes.map(node => ({
     font: parseFloat(getComputedStyle(node).fontSize), line: parseFloat(getComputedStyle(node).lineHeight),
   })))

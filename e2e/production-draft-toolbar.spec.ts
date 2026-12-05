@@ -55,7 +55,7 @@ test('all export and create actions remain on the same row when editing', async 
   const secondary = page.getByRole('button', { name: '导出与批量', exact: true })
   if (await secondary.isVisible()) await secondary.click()
   await expect(selected).toBeChecked()
-  for (const name of ['自定义导出', '批量导出', '批量提交', '操作引导', '新建生产单', '保存修改']) {
+  for (const name of ['自定义导出', '模板导出', '批量提交', '操作引导', '新建生产单', '保存修改']) {
     await expect(page.getByRole('button', { name, exact: true })).toBeInViewport()
   }
   await expect(page.getByRole('button', { name: '批量提交', exact: true })).toBeEnabled()
@@ -145,11 +145,11 @@ test('draft review shows existing attachment images on both sides of a removal',
   await page.reload()
   const cadCell = cell(page, 'cadImages')
   await cadCell.click({ position: { x: 2, y: 2 } })
-  await cadCell.getByRole('button', { name: '清空附件 CAD 图 SC202610280001' }).click()
+  await cadCell.getByRole('button', { name: '清空附件 CAD图 SC202610280001' }).click()
   const bar = page.getByRole('region', { name: '业务数据保存' })
   await bar.getByRole('button', { name: '查看修改', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: '查看业务数据修改' })
-  const row = dialog.getByRole('row', { name: /CAD 图/ })
+  const row = dialog.getByRole('row', { name: /CAD图/ })
   await expect(row.getByRole('cell').nth(0).getByRole('img', { name: 'existing-cad.png' })).toHaveAttribute('src', cadImage)
   await expect(row.getByRole('cell').nth(1).getByRole('img', { name: 'existing-cad.png' })).toHaveAttribute('src', cadImage)
   await expect(row.getByRole('cell').nth(1)).toContainText('已移除')

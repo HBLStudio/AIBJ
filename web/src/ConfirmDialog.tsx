@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent } from 'react'
+import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { AlertTriangle, X } from 'lucide-react'
 import { uiButtonClass } from './UiButton'
@@ -40,6 +40,7 @@ export function ConfirmDialog({
   detailsLabel?: string
   detailsAriaLabel?: string
 }) {
+  const titleId = useId()
   const cancelRef = useRef<HTMLButtonElement>(null)
   const dialogRef = useRef<HTMLElement>(null)
   const restoreFocusRef = useRef<HTMLElement | null>(null)
@@ -55,7 +56,9 @@ export function ConfirmDialog({
       restoreFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
     }
     cancelRef.current?.focus()
-    const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape' && !busyRef.current) onCancelRef.current() }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !event.isComposing && !busyRef.current) onCancelRef.current()
+    }
     document.addEventListener('keydown', onKeyDown)
     return () => {
       document.removeEventListener('keydown', onKeyDown)
@@ -100,9 +103,9 @@ export function ConfirmDialog({
       onMouseDown={stopPortalBubble}
       onClick={(event) => { event.stopPropagation(); if (event.target === event.currentTarget && !busy) onCancel() }}
     >
-      <section ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="confirm-dialog-title" className="ui-dialog w-full max-w-md overflow-hidden rounded-panel border border-border bg-surface shadow-panel" onKeyDown={trapFocus} onMouseDown={stopPortalBubble} onClick={stopPortalBubble}>
+      <section ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={titleId} className="ui-dialog w-full max-w-md overflow-hidden rounded-panel border border-border bg-surface shadow-panel" onKeyDown={trapFocus} onMouseDown={stopPortalBubble} onClick={stopPortalBubble}>
         <header className="flex items-center justify-between border-b border-border px-5 py-4">
-          <h2 id="confirm-dialog-title" className="flex items-center gap-2 text-base font-semibold text-ink"><AlertTriangle size={18} className="text-warning" />{title}</h2>
+          <h2 id={titleId} className="flex items-center gap-2 text-base font-semibold text-ink"><AlertTriangle size={18} className="text-warning" />{title}</h2>
           <button type="button" aria-label="关闭确认弹窗" title="关闭" disabled={busy} onClick={dismiss} className="grid size-8 place-items-center rounded-md text-muted hover:bg-surface-muted disabled:opacity-50"><X size={17} /></button>
         </header>
         <div className="space-y-4 px-5 py-5 text-sm leading-6 text-text">
@@ -117,7 +120,7 @@ export function ConfirmDialog({
             </ul>
           </div>}
           {error && <p role="alert" className="rounded-md border border-danger bg-danger-surface px-3 py-2 text-sm text-danger">{error}</p>}
-          {reasonRequired && <label className="block"><span className="mb-1.5 block text-sm font-medium text-text">{reasonLabel}</span><textarea aria-label={reasonLabel} value={reason} onChange={(event) => setReason(event.target.value)} rows={4} className="w-full resize-y rounded-control border border-border bg-surface px-3 py-2 text-sm text-ink outline-none focus:border-focus" /></label>}
+          {reasonRequired && <label className="block"><span className="mb-1.5 block text-sm font-medium text-text">{reasonLabel}</span><textarea aria-label={reasonLabel} value={reason} onChange={(event) => setReason(event.target.value)} rows={4} className="w-full resize-y rounded-control border border-border bg-surface px-3 py-2 text-sm text-ink outline-none transition-colors focus:border-brand focus:ring-2 focus:ring-brand-surface-hover" /></label>}
         </div>
         <footer className="flex flex-wrap justify-end gap-2 border-t border-border bg-surface-muted px-5 py-3">
           <button ref={cancelRef} type="button" disabled={busy} onClick={dismiss} className={uiButtonClass('secondary')}>{cancelLabel}</button>

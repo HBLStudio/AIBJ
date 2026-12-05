@@ -15,10 +15,21 @@ test('downloaded supplier template has correct headers and no example suppliers 
   const { readSheet } = await import('read-excel-file/node')
   const bytes = await readFile(new URL('../public/供应商花名册导入模板.xlsx', import.meta.url))
   const rows = await readSheet(bytes)
-  assert.deepEqual(rows[0], ['供应商名称', '采购员'])
+  assert.deepEqual(rows[0], ['供应商唯一编号', '供应商名称', '采购员'])
   assert.throws(() => supplierImportRows(rows), /1—200/)
 })
 test('file input rejects unsupported and oversized files before reading', async () => {
   await assert.rejects(parseSupplierImportFile({ name: 'old.xls', size: 1 } as File), /xlsx/)
   await assert.rejects(parseSupplierImportFile({ name: 'huge.xlsx', size: 129 * 1024 * 1024 } as File), /上限|超过|大/)
+})
+
+
+test('supplier code is preserved from reordered optional column and rejects a numeric code', () => {
+  assert.deepEqual(supplierImportRows([['采购员', '供应商唯一编号', '供应商名称'], ['采购甲', ' SUP-00001 ', '供应商甲']]), [
+    { rowNumber: 2, supplierName: '供应商甲', purchaser: '采购甲', supplierCode: 'SUP-00001' },
+  ])
+  assert.deepEqual(supplierImportRows([['供应商唯一编号', '供应商名称', '采购员'], ['', '供应商乙', '采购甲']]), [
+    { rowNumber: 2, supplierName: '供应商乙', purchaser: '采购甲' },
+  ])
+  assert.throws(() => supplierImportRows([['供应商唯一编号', '供应商名称', '采购员'], [1, '供应商乙', '采购甲']]), /唯一编号请填写文本/)
 })

@@ -7,6 +7,10 @@ import { formatBeijingDateTime } from './dateTime'
 import { downloadBlob } from './downloadFile'
 import { readableApiError } from './errorMessages'
 import { useNewQuoteDialogFocus } from './useNewQuoteDialogFocus'
+import { CONTRACT_PENDING_CHANGE_LABEL } from '../../shared/contract-export-access'
+import type { DocumentNode } from '../../shared/document-relationships'
+import { DocumentHistoryViewSwitch } from './DocumentHistoryViewSwitch'
+import { DocumentRelationshipTree } from './DocumentRelationshipTree'
 
 type ContractHistory = {
   approvals: Array<{
@@ -43,7 +47,8 @@ function displayActor(value: string | null) {
 }
 
 function displayStatus(value: string | null) {
-  return value?.trim() || '未下发'
+  const status = value?.trim() || '未下发'
+  return status === '已撤回' ? CONTRACT_PENDING_CHANGE_LABEL : status
 }
 
 function displayAmount(value: string | null, places = 2) {
@@ -77,7 +82,8 @@ function EmptyHistory({ label }: { label: string }) {
   return <p className="py-3 text-sm text-[#829197]">暂无{label}</p>
 }
 
-export function ContractHistoryDialog({ recordId, recordLabel, onClose }: { recordId: string; recordLabel: string; onClose: () => void }) {
+export function ContractHistoryDialog({ recordId, recordLabel, record, initialRelationships = false, onClose }: { recordId: string; recordLabel: string; record: DocumentNode; initialRelationships?: boolean; onClose: () => void }) {
+  const [relationships, setRelationships] = useState(initialRelationships)
   const [history, setHistory] = useState<ContractHistory | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -99,6 +105,7 @@ export function ContractHistoryDialog({ recordId, recordLabel, onClose }: { reco
   }, [])
 
   useEffect(() => {
+    if (relationships) return
     const controller = new AbortController()
     downloadControllerRef.current?.abort()
     downloadControllerRef.current = null
@@ -116,7 +123,7 @@ export function ContractHistoryDialog({ recordId, recordLabel, onClose }: { reco
       downloadControllerRef.current = null
       downloadController?.abort()
     }
-  }, [recordId, reload])
+  }, [recordId, reload, relationships])
 
   const downloadExport = async (item: ContractHistory['exports'][number]) => {
     downloadControllerRef.current?.abort()
@@ -148,7 +155,9 @@ export function ContractHistoryDialog({ recordId, recordLabel, onClose }: { reco
           </div>
           <button type="button" aria-label="关闭合同历史" title="关闭" onClick={onClose} className="grid size-8 shrink-0 place-items-center rounded-md text-[#607078] hover:bg-[#f2f6f5]"><X size={17} /></button>
         </header>
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 sm:px-5">
+        <DocumentHistoryViewSwitch relationships={relationships} onChange={setRelationships} />
+        {relationships && <div className="min-h-0 overflow-y-auto overscroll-contain p-3 sm:p-5"><DocumentRelationshipTree record={record} /></div>}
+        <div hidden={relationships} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 sm:px-5">
           {loading && <div className="flex min-h-32 items-center justify-center gap-2 text-sm text-[#607078]"><Clock3 size={16} className="animate-pulse" />正在读取历史…</div>}
           {!loading && error && <div role="alert" className="my-5 flex items-center justify-between gap-3 rounded-md border border-[#f2c7bf] bg-[#fff7f5] p-3 text-sm text-[#a94a36]"><span className="flex min-w-0 items-center gap-2"><AlertCircle size={16} className="shrink-0" />{error}</span><button type="button" onClick={() => setReload((value) => value + 1)} className="shrink-0 rounded-md border border-[#e2b4aa] bg-white px-3 py-1.5 text-xs font-medium">重试</button></div>}
           {!loading && !error && history && <>

@@ -41,7 +41,7 @@ async function fixture(options: { gray?: boolean; policy?: boolean; testOnly?: b
 }
 
 const headers = { cookie: 'test_session=test' }
-const input = { handlerId: 'on-follow', sku: 'MANUAL-1', material: 'S925', style: '戒指', productionRequirements: '本地生产要求', orderType: '样品', needsCadConfirmation: true, needsMold: true, urgency: '正常交期', orderQuantity: '1' }
+const input = { handlerId: 'on-follow', sku: 'MANUAL-1', material: 'S925', style: '戒指', productionRequirements: '本地生产要求', orderType: '样品', needsCadConfirmation: true, needsProductImages: true, needsMold: true, urgency: '正常交期', orderQuantity: '1' }
 
 test('manual grid persists product images above 16MB and verifies every uploaded byte', async () => {
   const f = await fixture()
@@ -120,15 +120,15 @@ test('bead creation persists skipped workflow choices and waits only for assignm
 for (const testOnly of [true, false]) {
   for (const gray of [true, false]) {
     for (const policy of [true, false]) {
-      test(`manual create permission matches gray=${gray}, policy=${policy}, testOnly=${testOnly}`, async () => {
+      test(`manual create permission follows policy regardless of legacy gray=${gray}, policy=${policy}, testOnly=${testOnly}`, async () => {
         const f = await fixture({ gray, policy, testOnly })
         try {
           const list = await f.app.inject({ method: 'GET', url: '/api/production-workspace', headers })
           assert.equal(list.statusCode, 200)
-          assert.equal(list.json().permissions.createManual, gray && policy)
+          assert.equal(list.json().permissions.createManual, policy)
           const create = await f.app.inject({ method: 'POST', url: '/api/production-workspace', headers, payload: input })
-          assert.equal(create.statusCode, !gray ? 423 : !policy ? 403 : 400)
-          assert.equal(create.json().error, !gray ? 'production_gray_required' : !policy ? 'production_order_manual_sales_only' : 'production_order_product_image_required')
+          assert.equal(create.statusCode, !policy ? 403 : 400)
+          assert.equal(create.json().error, !policy ? 'production_order_manual_sales_only' : 'production_order_product_image_required')
           assert.equal(f.queries.some(({ sql }) => sql.includes('INSERT INTO production_orders')), false)
         } finally { await f.cleanup() }
       })
@@ -235,6 +235,26 @@ test('manual orders that do not need CAD start at supplier confirmation after ha
     assert.equal(payload.needsCadConfirmation, false)
     assert.equal(insert.params[7], '待确认供应商')
   } finally { await f.cleanup() }
+})
+
+test('manual sample and bulk creation distinguish a missing product-image choice from explicit no', async () => {
+  for (const orderType of ['样品', '大货']) {
+    const f = await fixture()
+    try {
+      const fields = { ...input, orderType, needsMold: false, orderQuantity: '0' }
+      const missing = await f.app.inject({ method: 'POST', url: '/api/production-workspace', ...formPayload({ ...fields, needsProductImages: undefined }) })
+      assert.equal(missing.statusCode, 400)
+      assert.equal(missing.json().error, 'production_order_needs_product_images_required')
+      assert.equal(missing.json().field, 'needsProductImages')
+      assert.ok(missing.json().requestId)
+      assert.equal(f.queries.some(({ sql }) => sql === 'BEGIN'), false)
+      const submitted = await f.app.inject({ method: 'POST', url: '/api/production-workspace', ...formPayload({ ...fields, needsProductImages: false }) })
+      assert.equal(submitted.statusCode, 201, submitted.body)
+      const saved = f.queries.find(({ sql }) => sql.includes('INSERT INTO production_orders'))!.params[3] as Record<string, unknown>
+      assert.equal(saved.needsProductImages, false)
+      assert.equal(saved.orderQuantity, 0)
+    } finally { await f.cleanup() }
+  }
 })
 
 test('manual create rejects expired login and starts unassigned orders at handler assignment', async () => {

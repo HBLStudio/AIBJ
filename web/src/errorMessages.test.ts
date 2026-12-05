@@ -4,8 +4,8 @@ import { ApiError, ResponseBodyTimeoutError, ResponseBodyTooLargeError } from '.
 import { IMAGE_TOO_SMALL_MESSAGE } from './uploadLimits'
 import { combinedSaveError, readableApiError } from './errorMessages'
 
-test('changed contract export data explains that nothing was issued and preserves request tracing', () => {
-  const message = '合同资料已变化，请刷新核对后重新导出；本次未下发。'
+test('changed contract export data explains that the operation did not run and preserves request tracing', () => {
+  const message = '合同资料或状态已变化，本次未执行，请刷新后核对。'
   assert.equal(readableApiError(new ApiError('changed', 409, 'contract_export_changed', null), '导出失败'), message)
   assert.equal(readableApiError(new ApiError('changed', 409, 'contract_export_changed', 'contract-change-1'), '导出失败'),
     `${message} 请求 ID：contract-change-1`)
@@ -26,7 +26,7 @@ test('invalid quotation casting weight explains how to correct it and preserves 
 test('maps production CAD submit without files to a readable message', () => {
   assert.equal(
     readableApiError(new ApiError('production_order_cad_required', 400, 'production_order_cad_required', null), '操作失败'),
-    '请先上传 CAD 图再提交。',
+    '请先上传CAD图再提交。',
   )
   assert.equal(
     readableApiError(new ApiError('production_order_handler_required', 400, 'production_order_handler_required', null), '创建失败'),
@@ -47,6 +47,13 @@ test('maps production CAD submit without files to a readable message', () => {
   assert.equal(
     readableApiError(new ApiError('production_order_bulk_conversion_sample_only', 409, 'production_order_bulk_conversion_sample_only', null), '操作失败'),
     '只有样品确认流程可以转为大货。',
+  )
+})
+
+test('supplier confirmation explains every deferred order choice that must be saved', () => {
+  assert.equal(
+    readableApiError(new ApiError('production_order_supplier_details_required', 400, 'production_order_supplier_details_required', null), '操作失败'),
+    '请先补齐并保存订单类型、下单数量及是否需要提供产品影像；大货还需选择是否需要确认版种，再确认供应商。',
   )
 })
 

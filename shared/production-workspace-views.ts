@@ -5,6 +5,16 @@ export type ProductionView = (typeof PRODUCTION_VIEWS)[number]
 
 export const PRODUCTION_CATEGORIES = ['bulk', 'sample_order', 'bead', 'manual', 'system'] as const
 export type ProductionCategory = (typeof PRODUCTION_CATEGORIES)[number]
+export const PRODUCTION_COMPLETION_OUTCOMES = ['入库发货', '已转大货', '流程完成'] as const
+
+export function normalizeProductionStatusFilterValues(values: string[]) {
+  return [...new Set(values.flatMap((value) => value === '已完成' ? PRODUCTION_COMPLETION_OUTCOMES : value === '已作废' ? ['退货', '作废'] : [value]))]
+}
+
+export function productionHasShipment(state: { orderType?: string | null; shipped?: string | null; sampleResult?: string | null }) {
+  return (state.orderType === '样品' || state.orderType === '大货') && state.sampleResult !== '确认做大货'
+    && (state.shipped === '已发货' || state.sampleResult === '入库发货')
+}
 
 export const productionViewStatuses: Record<Exclude<ProductionView, 'all'>, readonly string[]> = {
   // The role-aware predicate for this view is added by the API route. This
@@ -33,20 +43,24 @@ export function normalizeProductionStatus(status: string) {
 
 export function productionStatusDisplayLabel(status: string, orderType?: string | null, laborStatus?: string | null) {
   if (status === '工费确认中' && laborStatus !== undefined) {
-    if (laborStatus === '报价处理' || laborStatus === '退回报价') return '报价处理工费'
-    if (laborStatus === '老板审核') return '老板审核工费'
-    return '工费确认中'
+    if (laborStatus === '报价处理' || laborStatus === '退回报价') return '工费核算中'
+    if (laborStatus === '老板审核') return '工费终审中'
+    return '工费核算中'
   }
   const labels: Record<string, string> = {
     待指派跟单员: '业务指派跟单',
-    待提交CAD: '跟单提交CAD',
-    待确认CAD: '业务确认CAD',
+    待提交CAD: '跟单提交CAD图',
+    待确认CAD: '业务确认CAD图',
     待确认供应商: '跟单确认供应商',
     待跟单填写SKU: '跟单填写SKU',
-    工费确认中: '等待工费审核',
-    待合同下单: '等待合同下单',
+    工费确认中: '工费核算中',
+    待合同下单: '待下发合同',
     待重新做判断: '跟单确认是否重做',
     待确认作废: '跟单确认是否作废',
+    入库发货: '已入库发货',
+    流程完成: '已完成',
+    退货: '已退货',
+    作废: '已作废',
   }
   const product = orderType === '大货' ? '大货' : orderType === '样品' ? '样品' : '产品'
   if (normalizeProductionStatus(status) === '待提交样品图') return '跟单提交产品影像'
@@ -71,13 +85,13 @@ export function productionDoneSql(alias = 'po') {
   return `(COALESCE(${alias}.workflow_status, '') = '已完成' OR (NOT ${productionVoidSql(alias)} AND (
   (${alias}.order_type = '串珠款' AND NULLIF(BTRIM(COALESCE(${alias}.payload->>'followerSku', ${alias}.payload #>> '{fields,SKU(跟单提供)}', '')), '') IS NOT NULL)
   OR
-  (${alias}.order_type = '大货' AND EXISTS (
-     SELECT 1 FROM production_quotes pq
-      WHERE pq.production_record_id = ${alias}.feishu_record_id AND pq.deleted_at IS NULL
-        AND pq.contract_status IN ('已下发', '已变更')
-  ))
-  OR (${alias}.order_type = '样品' AND (COALESCE(${alias}.shipped, '') = '已发货' OR COALESCE(${alias}.sample_result, '') = '入库发货'))
+  ${productionInboundSql(alias)}
 )))`
+}
+
+export function productionInboundSql(alias = 'po') {
+  return `(COALESCE(${alias}.order_type, '') IN ('样品', '大货') AND ${alias}.sample_result IS DISTINCT FROM '确认做大货'
+    AND (COALESCE(${alias}.shipped, '') = '已发货' OR COALESCE(${alias}.sample_result, '') = '入库发货'))`
 }
 
 export function productionOpenSql(alias = 'po') {
@@ -88,7 +102,7 @@ export function productionViewSql(view: ProductionView, alias = 'po', testOnly =
   const visible = productionWorkspaceVisibleSql(alias, testOnly)
   if (view === 'all') return visible
   if (view === 'done' || view === 'inbound') {
-    return `${visible} AND NOT ${productionVoidSql(alias)} AND ${alias}.remake_result IS DISTINCT FROM '确认退货' AND ${productionDoneSql(alias)}`
+    return `${visible} AND NOT ${productionVoidSql(alias)} AND ${view === 'done' ? productionDoneSql(alias) : productionInboundSql(alias)}`
   }
   if (view === 'returned') return `${visible} AND COALESCE(${alias}.remake_result, '') = '确认退货'`
   if (view === 'void') return `${visible} AND ${productionVoidSql(alias)} AND COALESCE(${alias}.remake_result, '') <> '确认退货'`

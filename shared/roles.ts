@@ -6,8 +6,8 @@ export const PERSONNEL_ROLES = [
   { code: 'boss', name: '老板' },
   { code: 'purchaser', name: '采购员' },
   { code: 'order_follower', name: '跟单员' },
-  { code: 'workspace_reader', name: '仅阅读' },
-  { code: 'workspace_editor', name: '可编辑' },
+  { code: 'workspace_reader', name: '工作台只读' },
+  { code: 'workspace_editor', name: '工作台编辑' },
 ] as const
 
 export type PersonnelRoleCode = (typeof PERSONNEL_ROLES)[number]['code']
@@ -21,6 +21,8 @@ export const PERSONNEL_ROLE_CODES: Record<string, PersonnelRoleCode> = Object.fr
 PERSONNEL_ROLE_CODES['确认工费只读'] = 'workspace_reader'
 PERSONNEL_ROLE_CODES['工费审核只读'] = 'workspace_reader'
 PERSONNEL_ROLE_CODES['生产数据只读'] = 'workspace_reader'
+PERSONNEL_ROLE_CODES['仅阅读'] = 'workspace_reader'
+PERSONNEL_ROLE_CODES['可编辑'] = 'workspace_editor'
 
 const legacyRoleCodes: Record<string, PersonnelRoleCode> = {
   labor_fee_reader: 'workspace_reader',

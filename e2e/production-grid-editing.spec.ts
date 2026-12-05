@@ -1,4 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
+import { MATERIAL_OPTIONS, STYLE_OPTIONS } from '../shared/quote-product-options'
+import { makePng } from '../shared/test-image-bytes'
 
 async function openGrid(page: Page, copyRecord?: Record<string, unknown>) {
   await page.route('**/api/auth/me', (route) => route.fulfill({ json: { user: {
@@ -18,32 +20,15 @@ async function openGrid(page: Page, copyRecord?: Record<string, unknown>) {
 }
 
 function gridControl(page: Page, label: string) {
-  if (label.includes('需要确认CAD')) return page.getByRole('checkbox', { name: label, exact: true })
   return page.getByRole('combobox', { name: label, exact: true })
 }
 
 async function chooseGridOption(page: Page, label: string, value: string) {
-  if (label.includes('需要确认CAD')) {
-    const checkbox = gridControl(page, label)
-    const checked = value === '是'
-    const current = await checkbox.isChecked()
-    const mixed = await checkbox.getAttribute('aria-checked') === 'mixed'
-    if (checked && !current) await checkbox.click()
-    else if (!checked && mixed) { await checkbox.click(); await checkbox.click() }
-    else if (!checked && current) await checkbox.click()
-    return
-  }
   await gridControl(page, label).click()
   await page.getByRole('option', { name: value, exact: true }).click()
 }
 
 async function expectGridValue(page: Page, label: string, value: string) {
-  if (label.includes('需要确认CAD')) {
-    const checkbox = gridControl(page, label)
-    if (value === '') await expect(checkbox).toHaveAttribute('aria-checked', 'mixed')
-    else await expect(checkbox).toBeChecked({ checked: value === '是' })
-    return
-  }
   await expect(gridControl(page, label)).toHaveAttribute('data-value', value)
 }
 
@@ -56,16 +41,18 @@ async function pasteText(page: Page, label: string, text: string, html = '') {
   }, { text, html })
 }
 
-test('CAD confirmation is an initially unselected checkbox with explicit yes and no states', async ({ page }) => {
+test('workflow choices visibly distinguish not selected, yes, and no', async ({ page }) => {
   await openGrid(page)
-  const checkbox = page.getByRole('checkbox', { name: '第1行需要确认CAD', exact: true })
-  await expect(checkbox).toHaveAttribute('aria-checked', 'mixed')
-  await expect(checkbox).not.toBeChecked()
-  await checkbox.evaluate((element: HTMLInputElement) => element.click())
-  await expect(checkbox).toBeChecked()
-  await checkbox.evaluate((element: HTMLInputElement) => element.click())
-  await expect(checkbox).not.toBeChecked()
-  await expect(checkbox).toHaveAttribute('aria-checked', 'false')
+  for (const label of ['第1行需要确认CAD图', '第1行是否需要提供产品影像']) {
+    const control = gridControl(page, label)
+    await expect(control).toHaveText('请选择')
+    await chooseGridOption(page, label, '否')
+    await expect(control).toHaveText('否')
+    await chooseGridOption(page, label, '是')
+    await expect(control).toHaveText('是')
+    await chooseGridOption(page, label, '请选择')
+    await expect(control).toHaveAttribute('data-value', '')
+  }
 })
 
 async function dragDown(page: Page, from: number, to: number, label: string) {
@@ -112,14 +99,14 @@ test('business SKU is optional while material and style remain required', async 
   await expectGridValue(page, '第1行材质', 'S925')
   await expectGridValue(page, '第1行款式', '戒指')
   await material.click()
-  await expect(page.getByRole('option')).toHaveCount(12)
+  await expect(page.getByRole('listbox', { name: '第1行材质', exact: true }).getByRole('option').filter({ hasNotText: /^请选择$/ })).toHaveCount(MATERIAL_OPTIONS.length)
   await expect.poll(async () => (await page.getByRole('listbox', { name: '第1行材质', exact: true }).boundingBox())?.width ?? 0).toBeGreaterThanOrEqual(200)
   await page.keyboard.press('Escape')
   await style.click()
-  await expect(page.getByRole('option')).toHaveCount(15)
+  await expect(page.getByRole('listbox', { name: '第1行款式', exact: true }).getByRole('option').filter({ hasNotText: /^请选择$/ })).toHaveCount(STYLE_OPTIONS.length)
   await page.keyboard.press('Escape')
   await chooseGridOption(page, '第1行订单类型', '大货')
-  await chooseGridOption(page, '第1行需要确认CAD', '是')
+  await chooseGridOption(page, '第1行需要确认CAD图', '是')
   await chooseGridOption(page, '第1行需要确认版种', '是')
   await chooseGridOption(page, '第1行紧急程度', '正常交期')
   await page.getByLabel('第1行下单数量', { exact: true }).fill('2')
@@ -147,11 +134,75 @@ test('business SKU is optional while material and style remain required', async 
     await route.fulfill({ status: 201, json: { orderId: 'po-material-style', status: 'created', syncStatus: 'synced' } })
   })
   await page.getByRole('button', { name: '提交生产单', exact: true }).click()
+  await expect(page.getByRole('alert')).toContainText('请选择是否需要提供产品影像')
+  expect(submitted).toBeUndefined()
+  const productImages = gridControl(page, '第1行是否需要提供产品影像')
+  await expect(productImages).toBeFocused()
+  await expect(productImages).toBeInViewport({ ratio: 1 })
+  await expect(productImages).toHaveAttribute('aria-invalid', 'true')
+  await productImages.press('Enter')
+  await productImages.press('End')
+  await productImages.press('Enter')
+  await expect(productImages).toHaveAttribute('data-value', '否')
+  await expect(productImages).not.toHaveAttribute('aria-invalid', 'true')
+  await page.getByRole('button', { name: '提交生产单', exact: true }).click()
   await expect.poll(() => submitted?.material).toBe('S925')
   expect(submitted?.sku).toBe('')
   expect(submitted?.style).toBe('戒指')
   expect(submitted?.needsMold).toBe(true)
+  expect(submitted?.needsProductImages).toBe(false)
   expect(submitted?.handlerId).toBe('on-grid-follower')
+})
+
+test('partial creation keeps unfinished data, links to the exact cell, and never resends the created row', async ({ page }, testInfo) => {
+  await openGrid(page)
+  const dialog = page.getByRole('dialog', { name: '新建生产单' })
+  const posts: Array<{ payload: Record<string, unknown>; key: string }> = []
+  await page.route('**/api/production-workspace', async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback()
+    const body = route.request().postDataBuffer()!.toString('utf8')
+    posts.push({ payload: JSON.parse(body.match(/name="payload"\r\n\r\n([^\r\n]+)/)![1]), key: route.request().headers()['idempotency-key'] })
+    return route.fulfill(posts.length === 2
+      ? { status: 400, json: { error: 'production_order_needs_product_images_required', field: 'needsProductImages', requestId: 'grid-validation-test' } }
+      : { status: 201, json: { orderId: `grid-created-${posts.length}` } })
+  })
+  await pasteText(page, '第1行 业务SKU', '业务SKU\t订单类型\t需要确认CAD图\t是否需要提供产品影像\t需要确认版种\t紧急程度\t下单数量\t款式\t材质\t生产要求\nGRID-1\t样品\t否\t否\t\t正常交期\t0\t戒指\tS925\t一行已填\nGRID-2\t大货\t否\t\t否\t正常交期\t2\t戒指\t\t二行保留')
+  const file = { name: 'product.png', mimeType: 'image/png', buffer: makePng(32, 32) }
+  await dialog.getByLabel('第1行添加产品图', { exact: true }).setInputFiles(file)
+  const submit = dialog.getByRole('button', { name: '提交生产单', exact: true })
+  await submit.click()
+  const report = dialog.getByRole('alert')
+  const imageChoice = gridControl(page, '第2行是否需要提供产品影像')
+  await expect(report).toContainText('已创建 1 行，不会重复提交。')
+  await expect(report).toContainText('第 2 行（未提交）')
+  await expect(report).toContainText('请选择材质。')
+  await expect(report).toContainText('请选择是否需要提供产品影像。')
+  expect(posts.map(({ payload }) => payload.sku)).toEqual(['GRID-1'])
+  expect(posts[0].payload.orderQuantity).toBe('0')
+  await report.getByRole('button', { name: '请选择是否需要提供产品影像。', exact: true }).click()
+  await expect(imageChoice).toBeFocused()
+  await expect(imageChoice).toBeInViewport({ ratio: 1 })
+  await page.screenshot({ path: testInfo.outputPath('production-grid-validation.png') })
+  await chooseGridOption(page, '第2行是否需要提供产品影像', '是')
+  await chooseGridOption(page, '第2行材质', 'S925')
+  await report.getByRole('button', { name: '请在「产品图」上传图片。' }).click()
+  const upload = dialog.getByRole('button', { name: '第2行上传产品图' })
+  await expect(upload).toBeFocused()
+  const chooser = page.waitForEvent('filechooser')
+  await upload.press('Enter')
+  await (await chooser).setFiles(file)
+  await expect(report).toHaveCount(0)
+  await submit.click()
+  await expect(report).toContainText('请求 ID：grid-validation-test')
+  await expect(imageChoice).toBeFocused()
+  await expect(imageChoice).toHaveAttribute('aria-invalid', 'true')
+  await expect(dialog.getByLabel('第2行业务生产要求', { exact: true })).toHaveValue('二行保留')
+  await chooseGridOption(page, '第2行是否需要提供产品影像', '否')
+  await submit.click()
+  await expect(dialog).toHaveCount(0)
+  expect(posts.map(({ payload }) => payload.sku)).toEqual(['GRID-1', 'GRID-2', 'GRID-2'])
+  expect(posts[2].payload.needsProductImages).toBe(false)
+  expect(posts[2].key).toBe(posts[1].key)
 })
 
 test('numeric grid fields accept non-negative numbers only', async ({ page }) => {
@@ -455,7 +506,7 @@ test('pastes Excel cell ranges, fills down by dragging, and rejects overflow wit
 
 test('uses HTML clipboard tables and pastes file attachments into the selected row and slot', async ({ page }, testInfo) => {
   await openGrid(page)
-  await pasteText(page, '第1行 业务SKU', 'plain fallback', '<table><tr><td>SKU</td><td>订单类型</td><td>需要确认CAD</td><td>需要确认版种</td><td>紧急程度</td><td>下单数量</td><td>款式</td><td>材质</td><td>生产要求</td></tr><tr><td>HTML-1</td><td>样品</td><td>否</td><td></td><td>正常交期</td><td>1</td><td>戒指</td><td>S925</td><td>镭射客户 LOGO</td></tr><tr><td>HTML-2</td><td>大货</td><td>是</td><td>是</td><td>紧急</td><td>2</td><td>戒指</td><td>S925</td><td>量产</td></tr></table>')
+  await pasteText(page, '第1行 业务SKU', 'plain fallback', '<table><tr><td>SKU</td><td>订单类型</td><td>需要确认CAD</td><td>是否需要提供产品影像</td><td>需要确认版种</td><td>紧急程度</td><td>下单数量</td><td>款式</td><td>材质</td><td>生产要求</td></tr><tr><td>HTML-1</td><td>样品</td><td>否</td><td>是</td><td></td><td>正常交期</td><td>1</td><td>戒指</td><td>S925</td><td>镭射客户 LOGO</td></tr><tr><td>HTML-2</td><td>大货</td><td>是</td><td>否</td><td>是</td><td>紧急</td><td>2</td><td>戒指</td><td>S925</td><td>量产</td></tr></table>')
   await expect(page.getByLabel('第2行 业务SKU', { exact: true })).toHaveValue('HTML-2')
   for (const [label, name, type, content] of [
     ['产品图', 'product.png', 'image/png', 'product-binary'],

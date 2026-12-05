@@ -1,6 +1,8 @@
-import { businessRecordIdPrefixSql, businessRecordIdSql } from './business-record-ids.js'
+import { businessRecordIdExactSql, businessRecordIdPrefixSql, businessRecordIdSql } from './business-record-ids.js'
+import { escapeLikePattern, looksLikeFeishuRecordIdTerm, looksLikeUuidTerm, normalizeWorkspaceSearchScope } from '../../shared/workspace-search.js'
 import { fieldTypesFromExpressions, type ColumnFilterExpression } from './list-column-filters.js'
 import { PRODUCTION_CAD_RESULTS, PRODUCTION_SAMPLE_RESULTS, PRODUCTION_ORDER_TYPES, PRODUCTION_WORKFLOW_STATUSES, productionDoneSql, productionVoidSql } from '../../shared/production-order-workflow.js'
+import { PRODUCTION_COMPLETION_OUTCOMES, productionInboundSql } from '../../shared/production-workspace-views.js'
 import { SALE_CURRENCIES } from '../../shared/currencies.js'
 import { productionExtraColumnExpressions } from './production-order-list-extra-fields.js'
 import { productionSameOwnerSupplierStepSql } from '../../shared/production-field-editing.js'
@@ -96,6 +98,42 @@ export function productionListFromSqlFor(predicate: string) {
 }
 
 export const productionListFromSql = productionListFromSqlFor('q. current_pq follower. sales. quoter. purchaser. production_push_')
+export const productionListJoinsSql = productionListFromSql.slice('production_orders po'.length)
+
+/** Single-pass production workspace view counts. Avoids repeating visible/payload predicates per facet. */
+export function productionViewCountsSql(input: { todoSql: string; summaryWhere: string }) {
+  const from = productionListFromSqlFor(`${input.summaryWhere}\n${input.todoSql}`)
+  return `SELECT facet.view, facet.count
+    FROM (
+      SELECT COUNT(*) FILTER (WHERE po.is_todo)::text AS "todo",
+             COUNT(*) FILTER (WHERE po.effective_step = '待指派跟单员')::text AS "assign",
+             COUNT(*) FILTER (WHERE po.effective_step = '待提交CAD')::text AS "cad_submit",
+             COUNT(*) FILTER (WHERE po.effective_step = '待确认CAD')::text AS "cad",
+             COUNT(*) FILTER (WHERE po.effective_step = '待确认供应商')::text AS "supplier",
+             COUNT(*) FILTER (WHERE COALESCE(po.workflow_status, '') = '待确认样品')::text AS "sample",
+             COUNT(*) FILTER (WHERE COALESCE(po.workflow_status, '') IN ('工费确认中', '待合同下单'))::text AS "follow",
+             COUNT(*) FILTER (WHERE COALESCE(po.workflow_status, '') IN ('待提交样品图', '待寄回样品'))::text AS "product_media",
+             COUNT(*) FILTER (WHERE COALESCE(po.workflow_status, '') = '待提交模具影像')::text AS "mold_media",
+             COUNT(*) FILTER (WHERE COALESCE(po.workflow_status, '') = '待确认模具影像')::text AS "mold_confirm",
+             COUNT(*) FILTER (WHERE COALESCE(po.workflow_status, '') = '待重新做判断')::text AS "remake",
+             COUNT(*) FILTER (WHERE NOT po.is_void AND po.remake_result IS DISTINCT FROM '确认退货' AND po.is_done)::text AS "done",
+             COUNT(*) FILTER (WHERE NOT po.is_void AND po.is_inbound)::text AS "inbound",
+             COUNT(*) FILTER (WHERE COALESCE(po.remake_result, '') = '确认退货')::text AS "returned",
+             COUNT(*) FILTER (WHERE po.is_void AND COALESCE(po.remake_result, '') <> '确认退货')::text AS "void"
+        FROM (
+          SELECT po.workflow_status,
+                 po.remake_result,
+                 (CASE WHEN ${productionSameOwnerSupplierStepSql('po')} THEN '待确认供应商' ELSE COALESCE(po.workflow_status, '') END) AS effective_step,
+                 (${productionVoidSql('po')}) AS is_void,
+                 (${productionDoneSql('po')}) AS is_done,
+                 (${productionInboundSql('po')}) AS is_inbound,
+                 (${input.todoSql}) AS is_todo
+            FROM ${from}
+           WHERE ${input.summaryWhere}
+        ) po
+    ) counts
+    CROSS JOIN LATERAL (VALUES ('todo', counts."todo"), ('assign', counts."assign"), ('cad_submit', counts."cad_submit"), ('cad', counts."cad"), ('supplier', counts."supplier"), ('sample', counts."sample"), ('follow', counts."follow"), ('product_media', counts."product_media"), ('mold_media', counts."mold_media"), ('mold_confirm', counts."mold_confirm"), ('remake', counts."remake"), ('done', counts."done"), ('inbound', counts."inbound"), ('returned', counts."returned"), ('void', counts."void")) facet(view, count)`
+}
 
 export const productionRowHeightJoinSql = `LEFT JOIN system_settings production_row_height ON production_row_height.key = 'production_row_height:' || po.id::text`
 export const productionRowHeightValueSql = `production_row_height.value->'rowHeight'`
@@ -155,7 +193,9 @@ export function productionStatusSql(alias = 'po') {
 export function productionStatusFilterSql(alias = 'po') {
   return `CASE
     WHEN COALESCE(${alias}.remake_result, '') = '确认退货' THEN '退货'
-    WHEN NOT ${productionVoidSql(alias)} AND ${productionDoneSql(alias)} THEN '入库发货'
+    WHEN NOT ${productionVoidSql(alias)} AND ${productionInboundSql(alias)} THEN '入库发货'
+    WHEN NOT ${productionVoidSql(alias)} AND ${productionDoneSql(alias)} THEN
+      CASE WHEN ${alias}.order_type = '样品' AND ${alias}.sample_result = '确认做大货' THEN '已转大货' ELSE '流程完成' END
     WHEN (COALESCE(${alias}.workflow_status, '') = '已作废' OR COALESCE(${alias}.void_status, '') = '作废')
       AND COALESCE(${alias}.remake_result, '') <> '确认退货' THEN '作废'
     ELSE ${productionStatusSql(alias)}
@@ -164,12 +204,12 @@ export function productionStatusFilterSql(alias = 'po') {
 
 export const productionStatusFilterOptions = [
   ...PRODUCTION_WORKFLOW_STATUSES.filter((status) => status !== '已完成' && status !== '已作废'),
-  '入库发货',
+  ...PRODUCTION_COMPLETION_OUTCOMES,
   '退货',
   '作废',
 ] as const
 
-export const productionCreateMethodLabelSql = `CASE po.create_method WHEN 'manual' THEN '人工创建' ELSE '系统创建' END`
+export const productionCreateMethodLabelSql = `CASE po.create_method WHEN 'manual' THEN '手动新建' ELSE '关联生成' END`
 
 export const productionColumnFilterExpressions = {
   ...productionExtraColumnExpressions,
@@ -193,7 +233,7 @@ export const productionColumnFilterExpressions = {
   quoter: { expression: `COALESCE(quoter.name, '')`, type: 'select', optionRoles: ['quoter', 'design_dev', 'super_admin'] },
   purchaser: { expression: `COALESCE(purchaser.name, '')`, type: 'select', optionRoles: ['purchaser', 'super_admin'] },
   supplier: { expression: `COALESCE(NULLIF(BTRIM(po.payload->>'supplier'), ''), '')`, type: 'select' },
-  createMethod: { expression: productionCreateMethodLabelSql, type: 'select', options: ['人工创建', '系统创建'] },
+  createMethod: { expression: productionCreateMethodLabelSql, type: 'select', options: ['手动新建', '关联生成'] },
   createdAt: { expression: 'po.created_at', type: 'date' },
   updatedAt: { expression: 'po.updated_at', type: 'date' },
   pushedAt: { expression: productionPushedAtSql, type: 'date' },
@@ -235,16 +275,128 @@ export const productionSortExpressions: Record<string, string> = {
   recordId: `${businessRecordIdSql('production', 'po.id')}`,
 }
 
-export function productionSearchCondition(term: string, addValue: (value: string) => string, skuSql = productionListSkuSql) {
-  const like = addValue(`%${term}%`)
+export type ProductionSearchOptions = {
+  skuSql?: string
+  businessSkuSql?: string
+  followerSkuSql?: string
+  supplierSql?: string | null
+  quoterSql?: string
+  purchaserSql?: string
+  remarkSql?: string
+  searchScope?: string
+}
+
+export function productionSearchCondition(
+  term: string,
+  addValue: (value: string) => string,
+  skuSqlOrOptions: string | ProductionSearchOptions = productionListSkuSql,
+) {
+  const opts: ProductionSearchOptions = typeof skuSqlOrOptions === 'string'
+    ? { skuSql: skuSqlOrOptions }
+    : skuSqlOrOptions
+  const scope = normalizeWorkspaceSearchScope('production', opts.searchScope)
+  const escaped = escapeLikePattern(term)
+  const like = addValue(`%${escaped}%`)
+  const skuExprs = opts.businessSkuSql || opts.followerSkuSql
+    ? [opts.businessSkuSql ?? productionBusinessSkuSql, ...(opts.followerSkuSql ? [opts.followerSkuSql] : [])]
+    : [opts.skuSql ?? productionListSkuSql]
+  const remarkSql = opts.remarkSql ?? productionExtraColumnExpressions.remark.expression
+  const quoterSql = opts.quoterSql ?? `COALESCE(quoter.name, '')`
+  const purchaserSql = opts.purchaserSql ?? `COALESCE(purchaser.name, '')`
+  const supplierSql = opts.supplierSql ?? null
+
+  if (scope === 'sku') {
+    return `(${skuExprs.map((expr) => `${expr} ILIKE ${like} ESCAPE '\\'`).join(' OR ')})`
+  }
+  if (scope === 'id') {
+    const idMatches = [`${productionListMabangOrderSql} ILIKE ${like} ESCAPE '\\'`]
+    if (looksLikeUuidTerm(term)) idMatches.push(`po.id::text ILIKE ${like} ESCAPE '\\'`)
+    if (looksLikeFeishuRecordIdTerm(term)) idMatches.push(`COALESCE(po.feishu_record_id, '') ILIKE ${like} ESCAPE '\\'`)
+    const businessId = businessRecordIdPrefixSql('production', 'po.id', term, addValue, { allowAnyTerm: true })
+    if (businessId) idMatches.push(businessId)
+    return `(${idMatches.join(' OR ')})`
+  }
+  if (scope === 'requirements') {
+    return `(${[
+      `${productionBusinessRequirementsSql} ILIKE ${like} ESCAPE '\\'`,
+      `${productionFollowerRequirementsSql} ILIKE ${like} ESCAPE '\\'`,
+      `${remarkSql} ILIKE ${like} ESCAPE '\\'`,
+    ].join(' OR ')})`
+  }
+  if (scope === 'supplier') {
+    return supplierSql ? `(COALESCE(${supplierSql}, '') ILIKE ${like} ESCAPE '\\')` : 'FALSE'
+  }
+  if (scope === 'person') {
+    return `(${[
+      `COALESCE(follower.name, '') ILIKE ${like} ESCAPE '\\'`,
+      `COALESCE(sales.name, '') ILIKE ${like} ESCAPE '\\'`,
+      `${quoterSql} ILIKE ${like} ESCAPE '\\'`,
+      `${purchaserSql} ILIKE ${like} ESCAPE '\\'`,
+    ].join(' OR ')})`
+  }
+
   const matches = [
-    `po.id::text ILIKE ${like}`,
-    `COALESCE(po.feishu_record_id, '') ILIKE ${like}`,
-    `${skuSql} ILIKE ${like}`,
-    `${productionBusinessRequirementsSql} ILIKE ${like}`,
-    `${productionFollowerRequirementsSql} ILIKE ${like}`,
+    ...skuExprs.map((expr) => `${expr} ILIKE ${like} ESCAPE '\\'`),
+    `${productionListMabangOrderSql} ILIKE ${like} ESCAPE '\\'`,
+    `${productionBusinessRequirementsSql} ILIKE ${like} ESCAPE '\\'`,
+    `${productionFollowerRequirementsSql} ILIKE ${like} ESCAPE '\\'`,
+    `${remarkSql} ILIKE ${like} ESCAPE '\\'`,
+    `COALESCE(follower.name, '') ILIKE ${like} ESCAPE '\\'`,
+    `COALESCE(sales.name, '') ILIKE ${like} ESCAPE '\\'`,
+    `${quoterSql} ILIKE ${like} ESCAPE '\\'`,
+    `${purchaserSql} ILIKE ${like} ESCAPE '\\'`,
   ]
+  if (supplierSql) matches.push(`COALESCE(${supplierSql}, '') ILIKE ${like} ESCAPE '\\'`)
+  if (looksLikeUuidTerm(term)) matches.push(`po.id::text ILIKE ${like} ESCAPE '\\'`)
+  if (looksLikeFeishuRecordIdTerm(term)) matches.push(`COALESCE(po.feishu_record_id, '') ILIKE ${like} ESCAPE '\\'`)
   const businessId = businessRecordIdPrefixSql('production', 'po.id', term, addValue)
   if (businessId) matches.push(businessId)
   return `(${matches.join(' OR ')})`
+}
+
+export function productionSearchRankSql(
+  terms: readonly string[],
+  addValue: (value: string) => string,
+  opts: ProductionSearchOptions = {},
+) {
+  const primary = terms[0]
+  if (!primary) return null
+  const scope = normalizeWorkspaceSearchScope('production', opts.searchScope)
+  if (scope === 'requirements') return null
+  const exact = addValue(primary)
+  const escaped = escapeLikePattern(primary)
+  const prefix = addValue(`${escaped}%`)
+  const contains = addValue(`%${escaped}%`)
+  const skuExprs = opts.businessSkuSql || opts.followerSkuSql
+    ? [opts.businessSkuSql ?? productionBusinessSkuSql, ...(opts.followerSkuSql ? [opts.followerSkuSql] : [])]
+    : [opts.skuSql ?? productionListSkuSql]
+  const supplierSql = opts.supplierSql ?? null
+  const quoterSql = opts.quoterSql ?? `COALESCE(quoter.name, '')`
+  const purchaserSql = opts.purchaserSql ?? `COALESCE(purchaser.name, '')`
+
+  if (scope === 'supplier' && supplierSql) {
+    return `CASE WHEN LOWER(COALESCE(${supplierSql}, '')) = ${exact} THEN 0 WHEN COALESCE(${supplierSql}, '') ILIKE ${prefix} ESCAPE '\\' THEN 1 ELSE 2 END`
+  }
+  const exactId = businessRecordIdExactSql('production', 'po.id', primary, addValue)
+  const prefixId = businessRecordIdPrefixSql('production', 'po.id', primary, addValue, { allowAnyTerm: scope === 'id' })
+  const exactClauses = [
+    ...skuExprs.map((expr) => `LOWER(COALESCE(${expr}, '')) = ${exact}`),
+    `LOWER(${productionListMabangOrderSql}) = ${exact}`,
+    ...(exactId ? [exactId] : []),
+  ]
+  const prefixClauses = [
+    ...skuExprs.map((expr) => `COALESCE(${expr}, '') ILIKE ${prefix} ESCAPE '\\'`),
+    `${productionListMabangOrderSql} ILIKE ${prefix} ESCAPE '\\'`,
+    ...(prefixId ? [prefixId] : []),
+  ]
+  const structuredClauses = [
+    ...skuExprs.map((expr) => `COALESCE(${expr}, '') ILIKE ${contains} ESCAPE '\\'`),
+    `${productionListMabangOrderSql} ILIKE ${contains} ESCAPE '\\'`,
+    ...(supplierSql ? [`COALESCE(${supplierSql}, '') ILIKE ${contains} ESCAPE '\\'`] : []),
+    `COALESCE(follower.name, '') ILIKE ${contains} ESCAPE '\\'`,
+    `COALESCE(sales.name, '') ILIKE ${contains} ESCAPE '\\'`,
+    `${quoterSql} ILIKE ${contains} ESCAPE '\\'`,
+    `${purchaserSql} ILIKE ${contains} ESCAPE '\\'`,
+  ]
+  return `CASE WHEN ${exactClauses.join(' OR ')} THEN 0 WHEN ${prefixClauses.join(' OR ')} THEN 1 WHEN ${structuredClauses.join(' OR ')} THEN 2 ELSE 3 END`
 }

@@ -194,24 +194,32 @@ test('ordinary source edit deny blocks bridge; normal same-owner supplier POST s
 // Read only the outer query clauses; nested lateral SELECT/WHERE and CASE
 // expressions must not be confused with the list's WHERE or ORDER BY.
 function clause(sql: string, start: string, end = ['ORDER', 'LIMIT', 'OFFSET', 'UNION']) {
-  // The aggregate moved accepting predicates into COUNT FILTER; inspect the
-  // todo expression itself so other cards cannot create false permission evidence.
+  // The aggregate moved accepting predicates into the single-pass is_todo
+  // projection; inspect the todo expression itself so other cards cannot create false permission evidence.
   if (start === 'WHERE' && sql.includes('AS "todo"')) {
+    if (sql.includes('AS is_todo')) {
+      const marker = 'AS is_done,\n'
+      const from = sql.indexOf(marker)
+      return sql.slice(from + marker.length, sql.indexOf('AS is_todo'))
+    }
     return sql.slice(sql.indexOf('COUNT(*) FILTER (WHERE ') + 'COUNT(*) FILTER (WHERE '.length, sql.indexOf(')::text AS "todo"'))
   }
+  const source = sql.startsWith('WITH paged_orders AS (')
+    ? sql.slice('WITH paged_orders AS ('.length, sql.indexOf('\n       )\n       SELECT'))
+    : sql
   let depth = 0
   let begin = -1
-  for (const token of sql.matchAll(/'(?:''|[^'])*'|[()]|[a-z_][a-z_0-9]*/gi)) {
+  for (const token of source.matchAll(/'(?:''|[^'])*'|[()]|[a-z_][a-z_0-9]*/gi)) {
     if (token[0] === '(') depth++
     else if (token[0] === ')') depth--
     else if (depth === 0) {
       const word = token[0].toUpperCase()
       if (begin < 0 && word === start) begin = token.index
-      else if (begin >= 0 && end.includes(word)) return sql.slice(begin, token.index)
+      else if (begin >= 0 && end.includes(word)) return source.slice(begin, token.index)
     }
   }
   assert.ok(begin >= 0, `missing outer ${start}`)
-  return sql.slice(begin)
+  return source.slice(begin)
 }
 
 test('visible expressions guard follower SKU by same-order ownership or issued/changed contract', () => {
@@ -235,14 +243,21 @@ for (const field of ['followerSku', 'sku'] as const) {
     assert.equal(response.statusCode, 200, response.body)
     assert.equal(response.json().records[0].followerSku, null)
     assert.equal(response.json().records[0].sku, 'BUSINESS')
-    const list = f.queries.find(q => q.sql.startsWith('SELECT po.id, po.feishu_record_id, production_business.business_id'))
+    const list = f.queries.find(q => q.sql.includes('SELECT po.id, po.feishu_record_id, production_business.business_id'))
     assert.ok(list)
     const owner = list.sql.match(/\(po\.salesperson_union_id = \$\d+ AND COALESCE\(NULLIF\(po\.handler_union_id, ''\), NULLIF\(po\.payload->>'handlerId', ''\)\) = \$\d+\)/)?.[0]
     assert.ok(owner, 'missing per-order ownership guard')
     const expressions = productionVisibleListExpressions(false, owner)
     const predicate = clause(list.sql, 'WHERE')
+    const hasGuardedSkuSearch = (sql: string, params: unknown[]) => {
+      const searchIndex = params.indexOf('%lookup%')
+      assert.notEqual(searchIndex, -1)
+      const placeholder = `$${searchIndex + 1}`
+      assert.ok(sql.includes(`${expressions.businessSku.expression} ILIKE ${placeholder}`), 'search must include the business SKU')
+      assert.ok(sql.includes(`${expressions.followerSku.expression} ILIKE ${placeholder}`), 'search must guard the follower SKU')
+    }
     assert.ok(list.sql.includes(`${expressions.followerSku.expression} AS follower_sku`))
-    assert.ok(predicate.includes(`${expressions.sku.expression} ILIKE`), 'search must use visible SKU')
+    hasGuardedSkuSearch(predicate, list.values)
     assert.ok(predicate.includes(`${expressions[field].expression} ILIKE`), 'column filter must use visible value')
     assert.ok(clause(list.sql, 'ORDER').includes(`${expressions[field].expression} ASC`))
     const dependent = f.queries.filter(q => q !== list && q.sql.includes('FROM production_orders po')
@@ -251,7 +266,7 @@ for (const field of ['followerSku', 'sku'] as const) {
     assert.ok(dependent.some(q => /SELECT DISTINCT .* AS value/s.test(q.sql)), 'cascading options were not exercised')
     for (const q of dependent) {
       assert.ok(q.sql.includes(`${expressions[field].expression} ILIKE`), 'counts/options must retain visible filter')
-      assert.ok(q.sql.includes(`${expressions.sku.expression} ILIKE`), 'counts/options must retain visible search')
+      hasGuardedSkuSearch(q.sql, q.values)
     }
   })
 }
@@ -286,7 +301,7 @@ for (const deniedRole of ['sales', 'order_follower'] as const) {
     const response = await f.request('?view=todo')
     assert.equal(response.statusCode, 200)
     assert.ok(!response.json().records[0].actions.includes('confirm_supplier'))
-    const list = f.queries.find(q => q.sql.startsWith('SELECT po.id, po.feishu_record_id, production_business.business_id'))
+    const list = f.queries.find(q => q.sql.includes('SELECT po.id, po.feishu_record_id, production_business.business_id'))
     const total = f.queries.find(q => q.sql.startsWith('SELECT COUNT(*)::text AS count'))
     const summary = f.queries.find(q => q.sql.includes('AS "todo"'))
     assert.ok(list && total && summary)
@@ -304,7 +319,7 @@ test('allowed supplier action adds the same accepting todo stage to list, total 
   const response = await f.request('?view=todo')
   assert.equal(response.statusCode, 200)
   assert.ok(response.json().records[0].actions.includes('confirm_supplier'))
-  const queries = f.queries.filter(q => q.sql.startsWith('SELECT po.id, po.feishu_record_id, production_business.business_id')
+  const queries = f.queries.filter(q => q.sql.includes('SELECT po.id, po.feishu_record_id, production_business.business_id')
     || q.sql.startsWith('SELECT COUNT(*)::text AS count') || q.sql.includes('AS "todo"'))
   assert.equal(queries.length, 3)
   for (const q of queries) assert.ok(acceptedStages(clause(q.sql, 'WHERE')).includes('待确认供应商'))

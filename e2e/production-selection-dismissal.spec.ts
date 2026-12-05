@@ -26,7 +26,7 @@ test('toolbar export snapshots selected IDs before outside selection clearing', 
     await route.fulfill({ contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', headers: { 'content-disposition': 'attachment; filename=selection-test.xlsx' }, body: 'isolated-export-fixture' })
   })
   await page.getByRole('checkbox', { name: '选择生产单 ' + f.records[0].businessId, exact: true }).check()
-  await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: '批量导出', exact: true }).click()])
+  await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: '模板导出', exact: true }).click()])
   expect(exports).toEqual([[f.records[0].id]])
   await expect(selectedRows(page)).toHaveCount(0)
 })

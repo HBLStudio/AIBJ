@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { normalizeSafeHttpUrl } from "../../shared/safe-url.js";
 import type { QuoteScope } from "./quote-access.js";
 
 export function readSilverPriceIdempotencyKey(value: string | string[] | undefined) {
@@ -57,16 +58,9 @@ export function normalizedLinks(value: unknown) {
 
 export function normalizeLinks(value: string[]) {
   const links = value.map((item) => {
-    const raw = item.trim();
-    const candidate = /^[a-z][a-z\d+.-]*:\/\//i.test(raw) ? raw : `https://${raw}`;
-    let url: URL;
-    try {
-      url = new URL(candidate);
-    } catch {
-      throw new Error("quote_links_invalid");
-    }
-    if (!/^https?:$/.test(url.protocol)) throw new Error("quote_links_invalid");
-    return candidate;
+    const normalized = normalizeSafeHttpUrl(item);
+    if (!normalized) throw new Error("quote_links_invalid");
+    return normalized;
   });
   if (new Set(links).size !== links.length) throw new Error("quote_links_duplicate");
   return links;

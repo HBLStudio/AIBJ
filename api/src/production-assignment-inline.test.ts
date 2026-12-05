@@ -18,10 +18,11 @@ test('incomplete historical records can save one cell without inventing missing 
 
 test('deferred choices only finish when all applicable choices exist; samples always have no mold', () => {
   const before = { workflowChoicesDeferred: true, orderType: ['大货'] }
-  const first = inlineAssignmentPayload(before, { inline: true, needsCadConfirmation: false }, '大货')
+  const first = inlineAssignmentPayload(before, { inline: true, needsCadConfirmation: false, needsProductImages: false }, '大货')
   assert.equal(first.workflowChoicesDeferred, true)
   const second = inlineAssignmentPayload(first, { inline: true, needsMold: false }, '大货')
   assert.equal(second.workflowChoicesDeferred, undefined)
+  assert.equal(second.needsProductImages, false)
   const sample = inlineAssignmentPayload(first, { inline: true, orderType: '样品' }, '大货')
   assert.deepEqual(sample.orderType, ['样品'])
   assert.equal(sample.needsMold, false)

@@ -5,6 +5,7 @@ import { MAX_IMAGE_UPLOAD_TOTAL_BYTES } from '../../shared/upload-limits.js'
 import type { BaseImage } from './feishu-base.js'
 import { requireDataTableAccess } from './data-table-permissions.js'
 import { registerSupplierRosterImportRoutes } from './supplier-roster-import.js'
+import { registerSupplierRosterExportRoutes } from './supplier-roster-export.js'
 import { uuidSchema, createBodySchema, updateBodySchema, parseFillBody, parsePasteBody, sendError } from './reference-data-route-inputs.js'
 import { listDataWorkspaceTablesWithNavOrder } from './data-workspace-nav-order.js'
 import { parseDuplicateKeyFields } from '../../shared/data-workspace-duplicate.js'
@@ -35,6 +36,7 @@ import {
 
 export async function registerReferenceDataRoutes(app: FastifyInstance, config: AppConfig, pool: Pool | null) {
   await registerSupplierRosterImportRoutes(app, config, pool)
+  await registerSupplierRosterExportRoutes(app, config, pool)
   const requireAccess = (request: FastifyRequest, reply: FastifyReply) => {
     const category = (request.params as { category?: string }).category
     return requireDataTableAccess(request, reply, config, pool, category, category !== undefined && request.method !== 'GET')
@@ -70,6 +72,7 @@ export async function registerReferenceDataRoutes(app: FastifyInstance, config: 
     page?: string
     pageSize?: string
     search?: string
+    searchScope?: string
     filterField?: string
     filterValue?: string
     columnFilters?: string
@@ -102,6 +105,7 @@ export async function registerReferenceDataRoutes(app: FastifyInstance, config: 
           page: Number(request.query.page ?? 1),
           pageSize: Number(request.query.pageSize ?? 50),
           search: request.query.search,
+          searchScope: request.query.searchScope,
           filterField: request.query.filterField,
           filterValue: request.query.filterValue,
           columnFilters: parsedColumnFilters?.length ? parsedColumnFilters : undefined,

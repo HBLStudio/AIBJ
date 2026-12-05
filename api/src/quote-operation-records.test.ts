@@ -80,6 +80,37 @@ test('operation records reject actions without an explicit business label', () =
   }), /操作记录未登记业务动作：unrecognized\.action/)
 })
 
+test('contract history distinguishes actual issue from earlier downloads', () => {
+  for (const [before, label] of [['未下发', '下发供应商（导出文件）'], ['已变更', '下发供应商（导出文件）'], ['已下发', '导出供应商合同']]) {
+    const record = mapOperationRecord({ id: 'contract-operation', action: 'contract.export', actor_name: '采购员', actor_union_id: null,
+      before_value: { status: before }, after_value: { status: '已下发' }, created_at: '2026-11-30T08:00:00.000Z' })
+    assert.equal(record.label, label)
+  }
+})
+
+test('quote ownership and scope corrections remain readable as maintenance records', () => {
+  const actions = [
+    ['quote.salesperson.reassign', '转交报价业务员'],
+    ['quote.scope.correct', '更正报价范围'],
+    ['quote.assignment_scope.correct', '转交业务员并更正报价范围'],
+  ] as const
+  for (const [action, label] of actions) {
+    assert.equal(operationLabel(action), label)
+    assert.equal(operationKind(action), 'maintenance')
+    const record = mapOperationRecord({
+      id: action,
+      action,
+      actor_name: '管理员',
+      actor_union_id: 'on_admin',
+      before_value: {},
+      after_value: {},
+      created_at: '2026-11-26T00:00:00.000Z',
+    })
+    assert.equal(record.label, label)
+    assert.equal(record.kind, 'maintenance')
+  }
+})
+
 test('maintenance actions override a generic saved-record kind', () => {
   const record = mapOperationRecord({
     id: 'maintenance-saved-row',

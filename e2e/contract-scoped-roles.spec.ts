@@ -61,7 +61,8 @@ test('contract editor saves only maintainable fields, keeps failed drafts and ca
   await expect(page.getByRole('button', { name: /提交审核|退回报价|撤回合同/ })).toHaveCount(0)
   await page.goto('/supplier-contracts')
   await expect(page.getByText('合同范围测试', { exact: true })).toBeVisible()
-  await expect(page.getByRole('button', { name: '导出供应商合同', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '导出合同（不变更状态）', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '下发供应商（导出文件）', exact: true })).toHaveCount(0)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
 })
 

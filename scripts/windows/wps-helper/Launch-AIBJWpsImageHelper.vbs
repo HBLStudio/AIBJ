@@ -1,10 +1,15 @@
 Option Explicit
-Dim shell, files, root, command, arg
+Dim shell, files, root, command, arg, openManagement, waitForExit, result
 Set shell = CreateObject("WScript.Shell")
 Set files = CreateObject("Scripting.FileSystemObject")
 root = files.GetParentFolderName(WScript.ScriptFullName)
-command = """" & shell.ExpandEnvironmentStrings("%SystemRoot%") & "\System32\WindowsPowerShell\v1.0\powershell.exe"" -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File """ & root & "\Start-AIBJWpsImageHelper.ps1"""
+openManagement = True
+waitForExit = False
 For Each arg In WScript.Arguments
-  If LCase(arg) = "-background" Then command = command & " -Background"
+  If LCase(arg) = "-background" Then openManagement = False
+  If LCase(arg) = "-wait" Then waitForExit = True
 Next
-shell.Run command, 0, False
+command = """" & shell.ExpandEnvironmentStrings("%SystemRoot%") & "\System32\WindowsPowerShell\v1.0\powershell.exe"" -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File """ & root & "\Watch-AIBJWpsImageHelper.ps1"""
+If openManagement Then command = command & " -OpenManagement"
+result = shell.Run(command, 0, waitForExit)
+If waitForExit Then WScript.Quit result

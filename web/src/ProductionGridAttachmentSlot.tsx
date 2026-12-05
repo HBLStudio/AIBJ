@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { FileCode2, Plus, X } from 'lucide-react'
 import type { ProductionOrderFile } from './ProductionOrderDialog'
 
@@ -29,15 +29,17 @@ function FilePreview({ item, label, disabled, onRemove }: { item: FileItem; labe
 }
 
 export function ProductionGridAttachmentSlot({ row, label, accept, disabled, items, onFiles, onRemove }: Props) {
-  const input = <input aria-label={`第${row}行添加${label}`} type="file" accept={accept} multiple className="hidden" disabled={disabled}
+  const fileInput = useRef<HTMLInputElement>(null)
+  const input = <input ref={fileInput} aria-label={`第${row}行添加${label}`} type="file" accept={accept} multiple className="hidden" disabled={disabled}
     onChange={(event) => { onFiles(Array.from(event.target.files ?? [])); event.currentTarget.value = '' }} />
   return <div className="flex h-10 min-w-0 items-center gap-1 overflow-hidden px-1">
     <div className="flex min-w-0 items-center gap-1 overflow-x-auto">
       {items.map((item) => <FilePreview key={item.fileIndex} item={item} label={`第${row}行删除${item.file.name}`} disabled={disabled} onRemove={() => onRemove(item.fileIndex)} />)}
     </div>
-    <label title={items.length ? `继续添加${label}` : `添加${label}，也可粘贴或拖入文件`}
-      className={`grid size-7 shrink-0 place-items-center rounded border border-dashed border-[#b8d8cf] text-[#087f68] ${disabled ? 'opacity-40' : 'cursor-pointer hover:bg-[#e8f6f1]'}`}>
-      <Plus size={14} />{input}
-    </label>
+    <button type="button" data-grid-attachment aria-label={`第${row}行上传${label}`} disabled={disabled} onClick={() => fileInput.current?.click()}
+      title={items.length ? `继续添加${label}` : `添加${label}，也可粘贴或拖入文件`}
+      className="grid size-7 shrink-0 place-items-center rounded border border-dashed border-[#b8d8cf] text-[#087f68] hover:bg-[#e8f6f1] focus-visible:outline focus-visible:outline-brand disabled:opacity-40">
+      <Plus size={14} />
+    </button>{input}
   </div>
 }

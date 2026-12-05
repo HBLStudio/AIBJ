@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject, type UIEvent } from 'react'
 import { useListHorizontalScrollbarPosition } from './operationSettings'
+import { useWorkspaceTableMenu } from './workspaceActionMenuContext'
 
 export function workspaceTableOverflowsX(scrollWidth: number, clientWidth: number) {
   return scrollWidth > clientWidth + 1
@@ -34,6 +35,7 @@ export function WorkspaceTableScroller({
   pageVerticalScroll?: boolean
   children: ReactNode
 }) {
+  const tableMenu = useWorkspaceTableMenu()
   const scrollbarPosition = useListHorizontalScrollbarPosition()
   const showReplica = pageVerticalScroll
   const replicaPosition = showReplica ? scrollbarPosition : 'none'
@@ -118,6 +120,7 @@ export function WorkspaceTableScroller({
     <div
       className={pageVerticalScroll ? 'contents' : 'flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden'}
       data-workspace-table-scroller
+      {...tableMenu}
       data-page-vertical-scroll={pageVerticalScroll ? 'true' : 'false'}
       data-h-scroll-position={replicaPosition}
     >

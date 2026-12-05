@@ -16,7 +16,6 @@ test('resolves numeric and image column filter types from labels even when meta 
   assert.equal(resolveColumnFilterType('创建时间'), 'date')
   assert.equal(resolveColumnFilterType('最后修改时间', { field: '最后修改时间', type: 'text', options: [] }), 'date')
   assert.equal(resolveColumnFilterType('materialStyle'), 'materialStyle')
-  assert.equal(canFilterQuoteColumn('progress'), true)
   assert.equal(canFilterQuoteColumn('submittedAt'), true)
   assert.equal(canFilterQuoteColumn('status'), true)
   assert.deepEqual(mergeFilterOptions(['业务确认', '报价审核', '审核通过', '退回业务'], []), ['业务确认', '报价审核', '审核通过', '退回业务'])

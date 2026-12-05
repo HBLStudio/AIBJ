@@ -11,11 +11,10 @@ import {
   parseKeepAttachmentIds,
   parseMentionInputs,
   updateOwnedCommentContent,
-  withdrawOwnedComment,
   type MentionInput,
 } from './comment-lifecycle.js'
 import { canReadPrivateCommentsAcrossScope, parseCommentType, parseRequiredCommentType, updateOwnedCommentType, type CommentType } from './comment-privacy.js'
-import { enqueueCommentFeishuNotifications } from './comment-notifications.js'
+import { enqueueCommentFeishuNotifications, withdrawCommentAndNotify } from './comment-notifications.js'
 import { PRODUCTION_MENTION_ROLE_CODES, allowedMentionNames, listMentionCandidates, validMentionUnionIds } from './comment-mentions.js'
 import { getSessionUser } from './feishu-auth.js'
 import {
@@ -349,12 +348,12 @@ export async function registerProductionOrderCommentRoutes(app: FastifyInstance,
     if (!canWriteProductionData(await getProductionWorkspaceRoles(pool, session))) return reply.code(403).send({ error: 'production_order_read_only' })
     const order = await loadVisibleOrder(pool, config, session, request.params.orderId, true)
     if (!order) return reply.code(404).send({ error: 'production_order_not_found' })
-    const withdrawn = await withdrawOwnedComment(pool, {
-      table: 'production_order_comments',
-      recordColumn: 'production_order_id',
+    const withdrawn = await withdrawCommentAndNotify(pool, {
+      kind: 'production',
       commentId: request.params.commentId,
       recordId: order.id,
       authorUnionId: session.unionId,
+      authorName: session.name,
     })
     if (withdrawn.error) return reply.code(withdrawn.status).send({ error: withdrawn.error })
     const comment = await loadMappedComment(pool, request.params.commentId, request.params.orderId)

@@ -1,12 +1,15 @@
 import type { Pool } from 'pg'
 import { businessRecordModule, type BusinessRecordModule } from '../../shared/business-record-id.js'
+import { escapeLikePattern } from '../../shared/workspace-search.js'
 
-const businessRecordSearchTerm: Record<BusinessRecordModule, RegExp> = {
-  quotation: /^bj\d{8,12}$/,
-  production: /^sc\d{8,12}$/,
-  labor: /^gf\d{8,12}$/,
-  contract: /^ht\d{8,12}$/,
+const businessRecordPrefixTerm: Record<BusinessRecordModule, RegExp> = {
+  quotation: /^bj\d{1,12}$/i,
+  production: /^sc\d{1,12}$/i,
+  labor: /^gf\d{1,12}$/i,
+  contract: /^ht\d{1,12}$/i,
 }
+
+const businessRecordDigitsTerm = /^\d{2,12}$/
 
 export function businessRecordIdSql(module: BusinessRecordModule, recordIdSql: string) {
   return `(SELECT bri.business_id FROM business_record_ids bri WHERE bri.module = '${module}' AND bri.record_id = ${recordIdSql})`
@@ -17,9 +20,31 @@ export function businessRecordIdJoin(alias: string, module: BusinessRecordModule
   return `LEFT JOIN business_record_ids ${alias} ON ${alias}.module = '${module}' AND ${alias}.record_id = ${recordIdSql}`
 }
 
-export function businessRecordIdPrefixSql(module: BusinessRecordModule, recordIdSql: string, term: string, addValue: (value: string) => string) {
-  if (!businessRecordSearchTerm[module].test(term)) return null
-  return `EXISTS (SELECT 1 FROM business_record_ids bri WHERE bri.module = '${module}' AND bri.record_id = ${recordIdSql} AND bri.business_id LIKE ${addValue(`${term.toUpperCase()}%`)})`
+export function businessRecordIdPrefixSql(
+  module: BusinessRecordModule,
+  recordIdSql: string,
+  term: string,
+  addValue: (value: string) => string,
+  options?: { allowAnyTerm?: boolean },
+) {
+  const escaped = escapeLikePattern(term.toUpperCase())
+  if (businessRecordPrefixTerm[module].test(term)) {
+    return `EXISTS (SELECT 1 FROM business_record_ids bri WHERE bri.module = '${module}' AND bri.record_id = ${recordIdSql} AND bri.business_id LIKE ${addValue(`${escaped}%`)} ESCAPE '\\')`
+  }
+  if (businessRecordDigitsTerm.test(term) || (options?.allowAnyTerm && /^[a-z0-9]{1,20}$/i.test(term))) {
+    return `EXISTS (SELECT 1 FROM business_record_ids bri WHERE bri.module = '${module}' AND bri.record_id = ${recordIdSql} AND bri.business_id LIKE ${addValue(`%${escaped}%`)} ESCAPE '\\')`
+  }
+  return null
+}
+
+export function businessRecordIdExactSql(
+  module: BusinessRecordModule,
+  recordIdSql: string,
+  term: string,
+  addValue: (value: string) => string,
+) {
+  if (!businessRecordPrefixTerm[module].test(term)) return null
+  return `EXISTS (SELECT 1 FROM business_record_ids bri WHERE bri.module = '${module}' AND bri.record_id = ${recordIdSql} AND bri.business_id = ${addValue(term.toUpperCase())})`
 }
 
 export async function resolveBusinessRecordId(pool: Pick<Pool, 'query'>, module: BusinessRecordModule, value: string) {

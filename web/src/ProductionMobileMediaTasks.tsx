@@ -7,6 +7,7 @@ import { readableApiError } from './errorMessages'
 import { LoadingStatus } from './LoadingStatus'
 import { UiButton } from './UiButton'
 import { withWorkspaceRecordScope } from './workspaceRecordScope'
+import { HighlightedText, SearchHighlightProvider } from './SearchHighlight'
 
 const labels: Record<ProductionMediaKind, string> = { all: '全部影像', product: '产品影像', mold: '版种影像' }
 
@@ -21,14 +22,14 @@ function MediaTaskCard({ task, returnTo, scope }: { task: ProductionMediaTask; r
         </div>
         <div className="min-w-0 flex-1">
           <div className="mb-1.5 flex flex-wrap gap-1.5 text-xs"><span className="rounded bg-brand-surface px-2 py-0.5 font-medium text-brand">{product}影像</span>{task.orderType && task.kind === 'mold' && <span className="rounded bg-surface-muted px-2 py-0.5 text-muted">{task.orderType}</span>}</div>
-          <h2 className="break-all text-base font-semibold leading-6 text-ink">{task.sku || '未填写 SKU'}</h2>
-          <p className="mt-1 break-all font-mono text-xs text-muted">{task.businessId || task.id}</p>
+          <h2 className="break-all text-base font-semibold leading-6 text-ink">{task.sku ? <HighlightedText text={task.sku} field="sku" /> : '未填写 SKU'}</h2>
+          <p className="mt-1 break-all font-mono text-xs text-muted"><HighlightedText text={task.businessId || task.id} field="recordId" /></p>
         </div>
       </div>
       <dl className="mt-3 space-y-1 text-xs leading-5 text-muted">
-        {task.businessSku && task.businessSku !== task.sku && <div className="flex gap-2"><dt className="shrink-0">业务 SKU</dt><dd className="min-w-0 break-all text-text">{task.businessSku}</dd></div>}
-        {task.mabangOrder && <div className="flex gap-2"><dt className="shrink-0">马帮单号</dt><dd className="min-w-0 break-all text-text">{task.mabangOrder}</dd></div>}
-        {(task.followerRequirements || task.productionRequirements) && <div><dt className="sr-only">生产要求</dt><dd className="line-clamp-2 whitespace-pre-wrap break-words text-text">{task.followerRequirements || task.productionRequirements}</dd></div>}
+        {task.businessSku && task.businessSku !== task.sku && <div className="flex gap-2"><dt className="shrink-0">业务 SKU</dt><dd className="min-w-0 break-all text-text"><HighlightedText text={task.businessSku} field="businessSku" /></dd></div>}
+        {task.mabangOrder && <div className="flex gap-2"><dt className="shrink-0">马帮单号</dt><dd className="min-w-0 break-all text-text"><HighlightedText text={task.mabangOrder} field="mabangOrder" /></dd></div>}
+        {(task.followerRequirements || task.productionRequirements) && <div><dt className="sr-only">生产要求</dt><dd className="line-clamp-2 whitespace-pre-wrap break-words text-text"><HighlightedText text={task.followerRequirements || task.productionRequirements} field="productionRequirements" snippet /></dd></div>}
       </dl>
       <div className="mt-3 flex min-h-11 items-center justify-between rounded-control bg-brand-surface px-3 font-semibold text-brand"><span className="inline-flex items-center gap-2 text-sm"><Camera size={18} aria-hidden="true" />提交{product}影像</span><ChevronRight size={18} aria-hidden="true" /></div>
     </Link>
@@ -90,7 +91,9 @@ export function ProductionMobileMediaTasks({ canViewTestRecords = false }: { can
     </div>
     {error && <div role="alert" className="mb-3 rounded-control border border-danger-border bg-danger-surface p-3 text-sm text-danger"><p>{error}</p><UiButton className="mt-2 min-h-11" onClick={() => setRetry((value) => value + 1)}>重试</UiButton></div>}
     <p role="status" aria-live="polite" className="mb-3 text-xs text-muted">{loading ? <LoadingStatus>正在加载影像任务…</LoadingStatus> : '共 ' + (currentData?.total || 0) + ' 条待提交影像'}</p>
-    <ul aria-label="影像任务列表" aria-busy={loading} className="space-y-3">{tasks.map((task) => <MediaTaskCard key={task.id} task={task} returnTo={returnTo} scope={scope} />)}</ul>
+    <SearchHighlightProvider query={query} scope="all" module="production">
+      <ul aria-label="影像任务列表" aria-busy={loading} className="space-y-3">{tasks.map((task) => <MediaTaskCard key={task.id} task={task} returnTo={returnTo} scope={scope} />)}</ul>
+    </SearchHighlightProvider>
     {!loading && !error && !tasks.length && <div className="rounded-panel border border-dashed border-border bg-surface px-5 py-12 text-center"><Camera size={32} aria-hidden="true" className="mx-auto mb-3 text-subtle" /><p className="font-medium text-text">{query.trim() ? '没有匹配的影像任务' : '目前没有待提交影像'}</p><p className="mt-2 text-sm text-muted">{query.trim() ? '试试其他 SKU、编号或生产要求。' : '产品或版种进入影像环节后会显示在这里。'}</p></div>}
     {!!tasks.length && currentData?.hasMore && <UiButton className="mt-4 min-h-12 w-full shrink-0" disabled={loading || !!error} onClick={() => setPage((value) => value + 1)}>加载更多</UiButton>}
   </section>

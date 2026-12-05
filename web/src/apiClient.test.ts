@@ -1,12 +1,58 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { ApiError, BLOB_REQUEST_TIMEOUT_MS, fetchWithTimeout, JSON_REQUEST_TIMEOUT_MS, MAX_API_BLOB_BYTES, MAX_API_RESPONSE_BYTES, MULTIPART_REQUEST_TIMEOUT_MS, parseContentDispositionFileName, readResponseBytesWithLimit, requestBlob, requestJson, requestJsonWithIdempotency, requestTimeoutMs, RequestConnectionError, RequestTimeoutError, ResponseBodyTimeoutError, ResponseBodyTooLargeError } from './apiClient'
+import { ApiError, BLOB_REQUEST_TIMEOUT_MS, fetchWithTimeout, JSON_REQUEST_TIMEOUT_MS, MAX_API_BLOB_BYTES, MAX_API_RESPONSE_BYTES, MULTIPART_REQUEST_TIMEOUT_MS, parseContentDispositionFileName, PRODUCTION_MEDIA_REQUEST_TIMEOUT_MS, readResponseBytesWithLimit, requestBlob, requestJson, requestJsonWithIdempotency, requestResilientJsonRead, requestTimeoutMs, RequestConnectionError, RequestTimeoutError, ResponseBodyTimeoutError, ResponseBodyTooLargeError, type JsonReadTiming } from './apiClient'
 
 function replaceFetch(t: test.TestContext, implementation: typeof fetch) {
   const originalFetch = globalThis.fetch
   globalThis.fetch = implementation
   t.after(() => { globalThis.fetch = originalFetch })
 }
+
+test('a stalled successful contract response is canceled and retried with its own request ID', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const observed: JsonReadTiming[] = []
+  const attempts: Array<{ url: unknown; id: string | null }> = []
+  let canceled = false
+  replaceFetch(t, async (url, init) => {
+    attempts.push({ url, id: new Headers(init?.headers).get('x-aibj-request-id') })
+    if (attempts.length === 1) return new Response(new ReadableStream({ cancel() { canceled = true } }), { headers: { 'x-request-id': 'body-stalled' } })
+    return Response.json({ records: ['recovered'] })
+  })
+  const url = '/api/supplier-contracts?page=2&status=issued'
+  const response = requestResilientJsonRead(url, new AbortController().signal, timing => observed.push(timing))
+  await new Promise(resolve => setImmediate(resolve))
+  t.mock.timers.tick(15_000)
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(canceled, true)
+  assert.equal(attempts.length, 1)
+  t.mock.timers.tick(100)
+  assert.deepEqual(await response, { records: ['recovered'] })
+  assert.deepEqual(attempts.map(item => item.url), [url, url])
+  assert.ok(attempts[0].id && attempts[1].id && attempts[0].id !== attempts[1].id)
+  assert.deepEqual(observed.map(({ requestId, attempt, status, outcome }) => ({ requestId, attempt, status, outcome })), [
+    { requestId: 'body-stalled', attempt: 1, status: 200, outcome: 'receive-timeout' },
+    { requestId: attempts[1].id, attempt: 2, status: 200, outcome: 'received' },
+  ])
+  assert.ok(observed.every(timing => timing.waitMs >= 0 && timing.receiveMs !== null))
+})
+
+test('canceling the current contract list read cancels a pending body without retry', async (t) => {
+  const controller = new AbortController()
+  const observed: JsonReadTiming[] = []
+  let calls = 0
+  let canceled = false
+  replaceFetch(t, async () => {
+    calls += 1
+    return new Response(new ReadableStream({ cancel() { canceled = true } }))
+  })
+  const response = requestResilientJsonRead('/api/supplier-contracts?page=2', controller.signal, timing => observed.push(timing))
+  await new Promise(resolve => setImmediate(resolve))
+  controller.abort()
+  await assert.rejects(response, { name: 'AbortError' })
+  assert.equal(canceled, true)
+  assert.equal(calls, 1)
+  assert.deepEqual(observed, [])
+})
 
 test('requestBlob preserves export error details and request IDs', async (t) => {
   replaceFetch(t, (async () => new Response(JSON.stringify({ error: 'production_inventory_export_record_forbidden', details: 'SC202610270001', requestId: 'inventory-1' }), { status: 403 })) as typeof fetch)
@@ -160,7 +206,7 @@ test('multipart JSON requests wait longer than ordinary JSON requests', () => {
   assert.equal(requestTimeoutMs({ method: 'PATCH', body: new FormData() }, '/api/quotes/quote-1'), MULTIPART_REQUEST_TIMEOUT_MS)
 })
 
-test('production media uploads can finish after the ordinary 60 second attachment deadline', async (t) => {
+test('production media uploads have a bounded ten minute request deadline', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] })
   let finish!: (response: Response) => void
   replaceFetch(t, ((_: RequestInfo | URL, init?: RequestInit) => new Promise<Response>((resolve, reject) => {
@@ -170,9 +216,22 @@ test('production media uploads can finish after the ordinary 60 second attachmen
   const body = new FormData()
   body.append('sampleImages', new File(['video'], 'slow-video.mov', { type: 'video/quicktime' }))
   const pending = requestJson('/api/production-workspace/media-order', { method: 'PATCH', body }).catch((error: unknown) => error)
-  t.mock.timers.tick(60_001)
+  assert.equal(requestTimeoutMs({ method: 'PATCH', body }, '/api/production-workspace/media-order'), PRODUCTION_MEDIA_REQUEST_TIMEOUT_MS)
+  t.mock.timers.tick(PRODUCTION_MEDIA_REQUEST_TIMEOUT_MS - 1)
   finish(new Response('{"ok":true}', { status: 200 }))
   assert.deepEqual(await pending, { ok: true })
+})
+
+test('production media uploads stop waiting after the bounded deadline', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  replaceFetch(t, ((_: RequestInfo | URL, init?: RequestInit) => new Promise<Response>((_, reject) => {
+    init?.signal?.addEventListener('abort', () => reject(init.signal?.reason))
+  })) as typeof fetch)
+  const body = new FormData()
+  body.append('sampleImages', new File(['video'], 'slow-video.mov', { type: 'video/quicktime' }))
+  const pending = requestJson('/api/production-workspace/media-order', { method: 'PATCH', body })
+  t.mock.timers.tick(PRODUCTION_MEDIA_REQUEST_TIMEOUT_MS)
+  await assert.rejects(pending, RequestTimeoutError)
 })
 
 test('production media requests still honor explicit caller cancellation', async (t) => {

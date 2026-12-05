@@ -40,7 +40,7 @@ test('production comment mutations use ordinary job scope independently of scope
       created_at timestamptz DEFAULT now());
     CREATE TEMP TABLE notifications (id uuid DEFAULT gen_random_uuid(), recipient_union_id text, notification_type text,
       title text, body text, entity_type text, entity_id uuid, action_url text, source text, delivery_channel text,
-      feishu_status text, dedupe_key text, actor_union_id text, read_at timestamptz);
+      feishu_status text, feishu_message_id text, dedupe_key text, actor_union_id text, read_at timestamptz);
     CREATE UNIQUE INDEX ON notifications (recipient_union_id, dedupe_key) WHERE dedupe_key IS NOT NULL;
     CREATE TEMP TABLE outbox_messages (id uuid DEFAULT gen_random_uuid(), topic text, aggregate_type text,
       aggregate_id uuid, payload jsonb, idempotency_key text);

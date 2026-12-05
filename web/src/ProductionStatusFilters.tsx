@@ -9,44 +9,44 @@ import type { WorkspaceTestScope } from './useWorkspaceTestScope'
 
 const overviewViews = [
   ['all', '全部', ClipboardList],
-  ['inbound', '入库发货', PackageCheck],
-  ['returned', '退货', Undo2, 'danger'],
-  ['void', '作废', RotateCcw, 'danger'],
+  ['inbound', '已入库发货', PackageCheck],
+  ['returned', '已退货', Undo2, 'danger'],
+  ['void', '已作废', RotateCcw, 'danger'],
 ] as const
 
 type WorkflowView = Pick<WorkspaceStatusTab, 'value' | 'label' | 'tone' | 'groupStart'>
 
 const businessWorkflowViews: WorkflowView[] = [
   { value: 'assign', label: '业务指派跟单' },
-  { value: 'cad', label: '业务确认CAD' },
+  { value: 'cad', label: '业务确认CAD图' },
   { value: 'sample', label: '业务确认产品' },
   { value: 'mold_confirm', label: '业务确认版种影像' },
-  { value: 'cad_submit', label: '跟单提交CAD', groupStart: true },
+  { value: 'cad_submit', label: '跟单提交CAD图', groupStart: true },
   { value: 'supplier', label: '跟单确认供应商' },
   { value: 'mold_media', label: '跟单提交版种影像' },
   { value: 'product_media', label: '跟单提交产品影像' },
   { value: 'remake', label: '跟单确认是否重做', tone: 'warning' },
-  { value: 'follow', label: '工费审核/合同下单', groupStart: true },
+  { value: 'follow', label: '核费与下发中', groupStart: true },
 ]
 
 const followerWorkflowViews: WorkflowView[] = [
-  { value: 'cad_submit', label: '跟单提交CAD' },
+  { value: 'cad_submit', label: '跟单提交CAD图' },
   { value: 'supplier', label: '跟单确认供应商' },
   { value: 'mold_media', label: '跟单提交版种影像' },
   { value: 'product_media', label: '跟单提交产品影像' },
   { value: 'remake', label: '跟单确认是否重做', tone: 'warning' },
-  { value: 'cad', label: '业务确认CAD', groupStart: true },
+  { value: 'cad', label: '业务确认CAD图', groupStart: true },
   { value: 'sample', label: '业务确认产品' },
   { value: 'mold_confirm', label: '业务确认版种影像' },
-  { value: 'follow', label: '工费审核/合同下单', groupStart: true },
+  { value: 'follow', label: '核费与下发中', groupStart: true },
 ]
 
 const categoryViews = [
   ['bulk', '大货'],
   ['sample_order', '样品'],
   ['bead', '串珠款'],
-  ['manual', '人工创建'],
-  ['system', '系统创建'],
+  ['manual', '手动新建'],
+  ['system', '关联生成'],
 ] as const satisfies ReadonlyArray<readonly [ProductionCategory, string]>
 
 export function ProductionStatusFilters({ summary, categories, view, category, roleCodes, onChange, onCategoryChange, action, personalSlot, personalSelectedId, onPersonalSelected, onRequestChange, countsUnavailable, testScope }: {

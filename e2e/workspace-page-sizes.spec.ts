@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test'
 import { mockUiWorkspaces, uiWorkspaces } from './ui-workspace-fixtures'
 
 for (const workspace of uiWorkspaces) {
-  test(`${workspace.path}: 每页100、200、500条请求与分页显示一致`, async ({ page }, testInfo) => {
+  test(`${workspace.path}: 每页 10、50、100、500 条请求与分页显示一致`, async ({ page }, testInfo) => {
     test.setTimeout(60_000)
     await mockUiWorkspaces(page, workspace.api)
     const sizes: number[] = []
@@ -33,8 +33,8 @@ for (const workspace of uiWorkspaces) {
     await page.goto(workspace.path)
     const select = page.getByRole('combobox', { name: '每页条数', exact: true })
     await expect(select).toBeVisible({ timeout: 30_000 })
-    await expect(select.locator('option')).toHaveText(['10', '20', '50', '100', '200', '500'])
-    for (const size of [100, 200, 500]) {
+    await expect(select.locator('option')).toHaveText(['10', '50', '100', '500'])
+    for (const size of [10, 50, 100, 500]) {
       await select.selectOption(String(size))
       await expect.poll(() => sizes.at(-1)).toBe(size)
       await expect(select).toHaveValue(String(size))

@@ -57,6 +57,16 @@ for (const scope of ['', 'regular', 'test']) {
   })
 }
 
+test('non-owner direct call with test recordScope retains defense-in-depth exclusion fence', async () => {
+  let sqlRead = ''
+  await loadQuoteSseVisibility(
+    { query: async (sql: string) => { sqlRead = sql; return { rows: [] } } } as unknown as Pool,
+    { ...base, isSuperAdmin: true },
+    'test',
+  )
+  assert.match(sqlRead, /NOT \(COALESCE\(q\.payload->>'testRecordOwnerUnionId'/)
+})
+
 test('visibility read failures propagate rather than becoming an empty snapshot', async () => {
   await assert.rejects(loadQuoteSseVisibility({ query: async () => { throw new Error('snapshot_failed') } } as unknown as Pool, base),
     /snapshot_failed/)

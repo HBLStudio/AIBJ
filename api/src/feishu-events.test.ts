@@ -118,17 +118,37 @@ test('routes the pearl purchase price table to pearl unit-price sync', () => {
   assert.equal(resolveFeishuEventJobType(event, config), 'feishu.pearl_price.sync')
 })
 
-test('authorizes and routes supplier roster record events to reference sync', () => {
+test('acknowledges supplier roster webhooks without reading or queuing records', async () => {
   const config = loadConfig({
     NODE_ENV: 'test', API_HOST: '127.0.0.1', API_PORT: '8791',
+    FEISHU_EVENT_VERIFICATION_TOKEN: 'verify-token',
     FEISHU_SUPPLIER_ROSTER_BASE_TOKEN: 'supplier-base', FEISHU_SUPPLIER_ROSTER_TABLE_ID: 'supplier-table',
   })
   const event = normalizeFeishuEventPayload({
     header: { event_type: EVENT_TYPE },
     event: { file_token: 'supplier-base', table_id: 'supplier-table' },
   })
-  assert.equal(isAuthorizedBitableEvent(event, config), true)
-  assert.equal(resolveFeishuEventJobType(event, config), 'feishu.reference.sync')
+  assert.equal(isAuthorizedBitableEvent(event, config), false)
+  assert.equal(resolveFeishuEventJobType(event, config), null)
+  const app = await buildApp(config, {} as never)
+  try {
+    for (const action of ['record_added', 'record_edited', 'record_deleted']) {
+      const response = await app.inject({
+        method: 'POST', url: '/api/webhooks/feishu/events',
+        payload: {
+          header: { event_id: action, event_type: EVENT_TYPE, token: 'verify-token' },
+          event: {
+            file_token: 'supplier-base', table_id: 'supplier-table', revision: '10',
+            action_list: [{ record_id: 'rec-supplier', [action]: {} }],
+          },
+        },
+      })
+      assert.equal(response.statusCode, 200)
+      assert.deepEqual(response.json(), { ok: true })
+    }
+  } finally {
+    await app.close()
+  }
 })
 
 test('enqueues pearl unit-price sync for the purchase table', async () => {

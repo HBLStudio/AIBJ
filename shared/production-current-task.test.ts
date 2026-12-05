@@ -5,7 +5,7 @@ import { productionCurrentTask } from './production-current-task.js'
 test('follower on 待提交CAD submits CAD files', () => {
   const task = productionCurrentTask({ status: '待提交CAD', canSales: false, canFollow: true })
   assert.equal(task.primaryAction, 'submit_cad')
-  assert.equal(task.primaryLabel, '跟单提交CAD')
+  assert.equal(task.primaryLabel, '跟单提交CAD图')
   assert.equal(task.needsFiles, 'cad')
   assert.equal(task.waiting, false)
 })

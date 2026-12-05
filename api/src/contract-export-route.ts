@@ -1,6 +1,7 @@
-import type { FastifyInstance } from 'fastify'
+import type { FastifyInstance, RouteHandlerMethod } from 'fastify'
 import type { Pool } from 'pg'
 import type { AppConfig } from '../../shared/config.js'
+import type { ContractFileOperation } from '../../shared/contract-export-access.js'
 import { getSessionUser } from './feishu-auth.js'
 import { getContractWorkspaceRoles } from './labor-workspace-access.js'
 import { hasPolicyAction } from './permission-policies.js'
@@ -8,7 +9,7 @@ import { ContractExportError, exportSupplierContracts, parseContractExportBody }
 import { CONTRACT_EXPORT_XLSX_TYPE } from './contract-export-records.js'
 
 export async function registerContractExportRoute(app: FastifyInstance, config: AppConfig, pool: Pool | null) {
-  app.post('/api/supplier-contracts/export', async (request, reply) => {
+  const contractFileHandler = (operation: ContractFileOperation): RouteHandlerMethod => async (request, reply) => {
     const session = await getSessionUser(request, config, pool)
     if (!session) return reply.code(401).send({ error: 'unauthenticated' })
     if (!pool) return reply.code(503).send({ error: 'database_not_configured' })
@@ -24,6 +25,7 @@ export async function registerContractExportRoute(app: FastifyInstance, config: 
     }
     try {
       const result = await exportSupplierContracts(pool, config, {
+        operation,
         recordIds,
         roles,
         unionId: session.unionId,
@@ -32,6 +34,7 @@ export async function registerContractExportRoute(app: FastifyInstance, config: 
       })
       return reply
         .type(CONTRACT_EXPORT_XLSX_TYPE)
+        .header('cache-control', 'private, no-store')
         .header('content-disposition', `attachment; filename="supplier-contract.xlsx"; filename*=UTF-8''${encodeURIComponent(result.fileName)}`)
         .send(result.buffer)
     } catch (error) {
@@ -52,5 +55,8 @@ export async function registerContractExportRoute(app: FastifyInstance, config: 
       request.log.error({ err: error }, 'Contract export failed')
       return reply.code(failure.status).send({ error: failure.message, requestId: request.id })
     }
-  })
+  }
+  app.post('/api/supplier-contracts/export', contractFileHandler('export'))
+  app.post('/api/supplier-contracts/export-file', contractFileHandler('export'))
+  app.post('/api/supplier-contracts/issue', contractFileHandler('issue'))
 }

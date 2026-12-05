@@ -47,34 +47,73 @@ test('operations log labels cover notification, comment, approval and sync types
   assert.equal(operationsLogTypeLabel('sync', 'quote.record.updated'), '珠宝报价记录修改同步')
 })
 
-test('admin record lookup requires 4 characters and returns quotes without jobs', async () => {
+test('admin record lookup requires 2 characters and returns quotes with business id and sku', async () => {
   const pool = superAdminPool(async (sql) => {
     if (sql.includes('FROM quotes q')) {
-      return { rows: [{ id: 'quote-id', feishu_record_id: 'recABC123', status: 'quote_review', customer: '测试客户', updated_at: new Date('2026-09-13T00:00:00.000Z') }] }
+      return { rows: [{ id: 'quote-id', feishu_record_id: 'recABC123', business_id: 'BJ202612050001', sku: 'SKU-100', status: 'quote_review', customer: '测试客户', updated_at: new Date('2026-09-13T00:00:00.000Z') }] }
     }
+    if (sql.includes('FROM production_orders po')) return { rows: [] }
     if (sql.includes('FROM labor_fee_confirmations l')) return { rows: [] }
     if (sql.includes('FROM supplier_contracts c')) return { rows: [] }
     throw new Error(`Unexpected query: ${sql}`)
   })
   const app = await buildApp(loadConfig({ NODE_ENV: 'test', API_HOST: '127.0.0.1', API_PORT: '8791', AUTH_SESSION_COOKIE: 'test_session' }), pool as never)
-  const short = await app.inject({ method: 'GET', url: '/api/admin/records?q=rec', headers })
+  const short = await app.inject({ method: 'GET', url: '/api/admin/records?q=r', headers })
   assert.equal(short.statusCode, 400)
   assert.equal(short.json().error, 'query_too_short')
-  const found = await app.inject({ method: 'GET', url: '/api/admin/records?q=recABC123', headers })
+  const found = await app.inject({ method: 'GET', url: '/api/admin/records?q=BJ202612050001', headers })
   assert.equal(found.statusCode, 200)
   assert.equal(found.json().records[0].kind, 'quote')
   assert.equal(found.json().records[0].kindLabel, '珠宝报价')
   assert.equal(found.json().records[0].recordId, 'recABC123')
+  assert.equal(found.json().records[0].businessId, 'BJ202612050001')
+  assert.equal(found.json().records[0].sku, 'SKU-100')
   assert.equal(found.json().records[0].status, '报价审核')
   assert.equal(found.json().records[0].customer, '测试客户')
-  assert.equal(found.json().records[0].href, '/quotes/recABC123')
+  assert.equal(found.json().records[0].href, '/quotes/BJ202612050001')
   assert.equal(found.json().records[0].jobs, undefined)
+  await app.close()
+})
+
+test('admin record lookup finds production orders and resolves production timeline', async () => {
+  const pool = superAdminPool(async (sql) => {
+    if (sql.includes('FROM quotes q')) return { rows: [] }
+    if (sql.includes('FROM production_orders po')) {
+      return { rows: [{ id: 'prod-id', feishu_record_id: null, business_id: 'SC202612050008', sku: 'SC-SKU-8', status: '待确认供应商', customer: '生产客户', updated_at: new Date('2026-09-13T00:00:00.000Z') }] }
+    }
+    if (sql.includes('FROM labor_fee_confirmations l')) return { rows: [] }
+    if (sql.includes('FROM supplier_contracts c')) return { rows: [] }
+    if (sql.includes('FROM audit_logs a')) {
+      return { rows: [{ id: 'audit-1', kind: 'save', type: 'production_order.assign', title: null, detail: '待确认供应商', actor_name: '业务员', status: '待确认供应商', created_at: new Date('2026-09-13T00:02:00.000Z'), download_id: null }] }
+    }
+    if (sql.includes('FROM production_order_comments c')) {
+      return { rows: [{ id: 'pc-1', kind: 'comment', type: 'business_note', title: '加急生产', detail: null, actor_name: '业务员', status: null, created_at: new Date('2026-09-13T00:01:00.000Z'), download_id: null }] }
+    }
+    if (sql.includes('FROM notifications') || sql.includes('FROM jobs') || sql.includes('FROM feishu_sync_records')) return { rows: [] }
+    throw new Error(`Unexpected query: ${sql}`)
+  })
+  const app = await buildApp(loadConfig({ NODE_ENV: 'test', API_HOST: '127.0.0.1', API_PORT: '8791', AUTH_SESSION_COOKIE: 'test_session' }), pool as never)
+  const found = await app.inject({ method: 'GET', url: '/api/admin/records?q=SC202612050008', headers })
+  assert.equal(found.statusCode, 200)
+  assert.equal(found.json().records[0].kind, 'production')
+  assert.equal(found.json().records[0].kindLabel, '生产单')
+  assert.equal(found.json().records[0].businessId, 'SC202612050008')
+  assert.equal(found.json().records[0].sku, 'SC-SKU-8')
+  assert.equal(found.json().records[0].href, '/production-orders/SC202612050008')
+
+  const timeline = await app.inject({ method: 'GET', url: '/api/admin/records/production/SC202612050008/timeline', headers })
+  assert.equal(timeline.statusCode, 200)
+  assert.equal(timeline.json().record.kind, 'production')
+  assert.equal(timeline.json().events[0].typeLabel, '指派跟单员')
+  assert.equal(timeline.json().events[1].kind, 'comment')
+  assert.equal(timeline.json().events[1].title, '加急生产')
   await app.close()
 })
 
 test('admin record lookup finds labor by production quote record id', async () => {
   const pool = superAdminPool(async (sql) => {
     if (sql.includes('FROM quotes q')) return { rows: [] }
+    if (sql.includes('FROM production_orders po')) return { rows: [] }
     if (sql.includes('FROM labor_fee_confirmations l')) {
       return { rows: [{ id: 'labor-id', feishu_record_id: 'recLABOR1', status: '老板审核', customer: '工费客户', updated_at: new Date('2026-09-13T00:00:00.000Z') }] }
     }
@@ -94,6 +133,7 @@ test('admin record lookup finds labor by production quote record id', async () =
 test('admin record lookup finds contracts by production quote record id', async () => {
   const pool = superAdminPool(async (sql) => {
     if (sql.includes('FROM quotes q')) return { rows: [] }
+    if (sql.includes('FROM production_orders po')) return { rows: [] }
     if (sql.includes('FROM labor_fee_confirmations l')) return { rows: [] }
     if (sql.includes('FROM supplier_contracts c')) {
       return { rows: [{ id: 'contract-id', feishu_record_id: 'recCONTRACT', status: '未下发', customer: '合同客户', updated_at: new Date('2026-09-13T00:00:00.000Z') }] }
@@ -572,5 +612,45 @@ test('admin settings reject sales users', async () => {
   const saved = await app.inject({ method: 'PUT', url: '/api/admin/settings', headers, payload: { key: 'sales_quote_urgent_daily_limit', value: 3 } })
   assert.equal(saved.statusCode, 403)
   assert.deepEqual(saved.json(), { error: 'operations_access_forbidden' })
+  await app.close()
+})
+
+test('admin scheduled tasks summarizes contact sync and maintenance jobs for super admins', async () => {
+  const pool = superAdminPool(async (sql) => {
+    if (sql.includes('WHERE job_type = $1')) {
+      return {
+        rows: [{
+          id: 'contact-1',
+          status: 'completed',
+          available_at: new Date('2026-12-05T00:00:00Z'),
+          completed_at: new Date('2026-12-05T00:01:00Z'),
+          last_error: null,
+          payload: { lastResult: { employed: 32, hired: 1, restored: 0, departed: 0, skipped: 0, updated: 2, supplierPurchasersCleared: 0 } },
+          created_at: new Date('2026-12-05T00:00:00Z'),
+        }],
+      }
+    }
+    if (sql.includes('WHERE job_type = ANY($1::text[])')) {
+      return {
+        rows: [{
+          job_type: 'ops.disk.retention',
+          status: 'completed',
+          available_at: new Date('2026-12-05T01:00:00Z'),
+          completed_at: new Date('2026-12-05T01:00:05Z'),
+          last_error: null,
+          payload: { lastResult: { inboundPayloadsCleared: 10, completedJobsDeleted: 20, completedOutboxDeleted: 5 } },
+          created_at: new Date('2026-12-05T01:00:00Z'),
+        }],
+      }
+    }
+    throw new Error(`Unexpected query: ${sql}`)
+  })
+  const app = await buildApp(loadConfig({ NODE_ENV: 'test', API_HOST: '127.0.0.1', API_PORT: '8791', AUTH_SESSION_COOKIE: 'test_session' }), pool as never)
+  const response = await app.inject({ method: 'GET', url: '/api/admin/scheduled-tasks', headers })
+  assert.equal(response.statusCode, 200)
+  const tasks = response.json().tasks as Array<{ key: string; resultSummary: string | null }>
+  assert.equal(tasks.length, 4)
+  assert.match(tasks.find((item) => item.key === 'contact_sync')?.resultSummary ?? '', /在职 32 人/)
+  assert.match(tasks.find((item) => item.key === 'disk_retention')?.resultSummary ?? '', /清理入站载荷 10 条/)
   await app.close()
 })

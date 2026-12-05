@@ -77,7 +77,7 @@ export function ReferenceTableModal({ label, category, records, missingIds, page
                       return <td key={column} className="whitespace-pre-line px-3 py-3 align-top">
                         {image ? (
                           <button type="button" aria-label={`查看${image.name}`} onClick={() => preview.open(images, 0)} {...bindImageHover(preview, image)} className="group grid size-12 cursor-zoom-in place-items-center overflow-hidden rounded-md border border-[#dce5e6] bg-[#f8fafb]">
-                            <img src={image.url} alt={image.name} className="size-full object-cover transition group-hover:scale-105" />
+                            <img src={image.url} alt={image.name} width={48} height={48} loading="lazy" decoding="async" className="size-full object-cover transition group-hover:scale-105" />
                           </button>
                         ) : displayReferenceCell(column, values.get(column))}
                       </td>

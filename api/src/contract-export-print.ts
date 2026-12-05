@@ -17,6 +17,7 @@ function columnLetter(column: number) {
 function lastHeaderColumn(worksheet: ExcelJS.Worksheet, headerRow: number) {
   let lastColumn = 1
   worksheet.getRow(headerRow).eachCell({ includeEmpty: false }, (_cell, column) => {
+    if (worksheet.getColumn(column).hidden) return
     lastColumn = Math.max(lastColumn, column)
   })
   return lastColumn

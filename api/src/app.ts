@@ -1,4 +1,6 @@
+import { timingSafeEqual } from 'node:crypto'
 import { registerDataTablePermissionRoutes } from './data-table-permission-routes.js'
+import { registerDocumentRelationshipRoutes } from './document-relationship-routes.js'
 import { registerBusinessRecordIdRoutes } from './business-record-id-routes.js'
 import cors from '@fastify/cors'
 import cookie from '@fastify/cookie'
@@ -40,6 +42,8 @@ import { registerLaborReaderExportRoute } from './labor-reader-export.js'
 import { registerLaborListExportRoute } from './labor-list-export.js'
 import { registerLaborDetailExportRoute } from './labor-detail-export.js'
 import { registerContractRoutes } from './contract-routes.js'
+import { loadCollaborationConfig } from './supplier-collaboration-outbox.js'
+import { registerSupplierCollaborationRoutes } from './supplier-collaboration-routes.js'
 import { registerNewQuoteWorkspaceRoutes } from './new-quote-workspaces.js'
 import { registerLaborBatchFinalResultsRoutes } from './labor-batch-final-results.js'
 import { registerLaborBatchSupplierRoutes } from './labor-batch-suppliers.js'
@@ -56,8 +60,10 @@ import { registerBusinessOverviewRoutes } from './business-overview-routes.js'
 import { registerExchangeRateRoutes } from './exchange-rates.js'
 import { registerPublicQuoteApi } from './public-quote-api.js'
 import { registerPublicLaborApi } from './public-labor-api.js'
+import { registerPublicProjectApi } from './public-project-api.js'
 import { MAX_IMAGE_UPLOAD_BYTES, MAX_IMAGE_UPLOAD_FILES, multipartLimitError } from '../../shared/upload-limits.js'
 import { requestCorrelationId } from '../../shared/request-correlation.js'
+import { runWithRequestContext } from '../../shared/request-context.js'
 import { serializeError, serializeRequest } from './log-safety.js'
 import { registerSystemMonitoringRoutes } from './system-monitoring-routes.js'
 
@@ -65,6 +71,14 @@ type AppLifecycle = {
   requestShutdown?: () => void | Promise<void>
   registerDrain?: (drain: () => void) => void
   registerDrainWait?: (waitForDrain: () => Promise<void>) => void
+  drainTimeoutMs?: number
+}
+
+function timingSafeTokenEqual(provided: unknown, expected: string): boolean {
+  if (typeof provided !== 'string') return false
+  const a = Buffer.from(provided, 'utf8')
+  const b = Buffer.from(expected, 'utf8')
+  return a.length === b.length && timingSafeEqual(a, b)
 }
 
 export async function buildApp(config: AppConfig, pool: Pool | null, lifecycle: AppLifecycle = {}): Promise<FastifyInstance> {
@@ -128,7 +142,20 @@ export async function buildApp(config: AppConfig, pool: Pool | null, lifecycle: 
   lifecycle.registerDrain?.(beginDrain)
   lifecycle.registerDrainWait?.(async () => {
     if (activeRequests === 0) return
-    await new Promise<void>((resolve) => drainWaiters.add(resolve))
+    const timeoutMs = lifecycle.drainTimeoutMs ?? 15_000
+    await new Promise<void>((resolve) => {
+      let settled = false
+      const finish = () => {
+        if (settled) return
+        settled = true
+        clearTimeout(timer)
+        drainWaiters.delete(finish)
+        resolve()
+      }
+      const timer = setTimeout(finish, timeoutMs)
+      timer.unref?.()
+      drainWaiters.add(finish)
+    })
   })
   app.addHook('onClose', async () => {
     if (!drainSweepTimer) return
@@ -136,8 +163,17 @@ export async function buildApp(config: AppConfig, pool: Pool | null, lifecycle: 
     drainSweepTimer = undefined
   })
 
+  app.addHook('onRequest', (request, _reply, done) => {
+    runWithRequestContext({
+      requestId: request.id,
+      route: request.routeOptions.url ?? 'unmatched',
+    }, done)
+  })
+
   app.addHook('onRequest', async (request, reply) => {
     reply.header('x-request-id', request.id)
+    reply.header('x-content-type-options', 'nosniff')
+    reply.header('referrer-policy', 'strict-origin-when-cross-origin')
     const path = request.url.split('?', 1)[0]
     const internal = path.startsWith('/internal/')
     if (draining && !internal && path !== '/healthz' && path !== '/readyz') {
@@ -209,6 +245,7 @@ export async function buildApp(config: AppConfig, pool: Pool | null, lifecycle: 
   await registerQuoteListRoutes(app, config, pool)
   await registerPublicQuoteApi(app, config, pool)
   await registerPublicLaborApi(app, config, pool)
+  await registerPublicProjectApi(app, config, pool)
   await registerQuoteEventRoutes(app, config, pool)
   await registerQuoteCopyDeleteRoutes(app, config, pool)
   await registerQuoteExportRoute(app, config, pool)
@@ -236,6 +273,8 @@ export async function buildApp(config: AppConfig, pool: Pool | null, lifecycle: 
   await registerLaborListExportRoute(app, config, pool)
   await registerLaborDetailExportRoute(app, config, pool)
   await registerContractRoutes(app, config, pool)
+  await registerDocumentRelationshipRoutes(app, config, pool)
+  await registerSupplierCollaborationRoutes(app, config, pool, loadCollaborationConfig(config))
   await registerNewQuoteWorkspaceRoutes(app, config, pool)
   await registerLaborBatchFinalResultsRoutes(app, config, pool)
   await registerLaborBatchSupplierRoutes(app, config, pool)
@@ -280,8 +319,9 @@ export async function buildApp(config: AppConfig, pool: Pool | null, lifecycle: 
   })
 
   if (config.INTERNAL_DRAIN_TOKEN) {
+    const expectedDrainToken = config.INTERNAL_DRAIN_TOKEN
     const isAuthorized = (request: { headers: Record<string, string | string[] | undefined> }) =>
-      request.headers['x-aibj-internal-token'] === config.INTERNAL_DRAIN_TOKEN
+      timingSafeTokenEqual(request.headers['x-aibj-internal-token'], expectedDrainToken)
     app.get('/internal/status', async (request, reply) => {
       if (!isAuthorized(request)) return reply.code(404).send({ error: 'not_found' })
       return { draining, activeRequests }

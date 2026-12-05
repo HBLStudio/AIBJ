@@ -1,9 +1,10 @@
 import type { ProductionListRecord } from './productionWorkspaceTypes'
 import type { ProductionTableAccess } from './productionTableEditing'
-import { productionFollowerFieldsEditableBeforeLabor } from '../../shared/production-field-editing'
 import { productionSalesUploadFields } from './productionColumnOwnership'
 import { productionRecordAccess } from './productionRecordAccess'
 import { productionDesignSyncedFields } from '../../shared/production-design-sync'
+
+const followerLockedUploadStatuses = new Set(['', '待指派跟单员', '待确认作废', '已完成', '已作废', '退货'])
 
 export const productionTableAttachmentSlots = { image: 'productImages', customerLogos: 'customerLogos', dxfFiles: 'dxfFiles', packagingImages: 'packagingImages', cadImages: 'cadImages', finalConfirmationImages: 'finalConfirmationImages' } as const
 export function productionTableUploadSlot(field: string, record: ProductionListRecord, access: ProductionTableAccess) {
@@ -13,12 +14,15 @@ export function productionTableUploadSlot(field: string, record: ProductionListR
   if (follower && field === 'finalConfirmationImages') return 'finalConfirmationImages'
   if (workspaceEditor) {
     if (sales && productionSalesUploadFields.has(field)) return productionTableAttachmentSlots[field as 'image' | 'customerLogos' | 'dxfFiles']
-    if (follower && field === 'cadImages') return 'cadImages'
+    if (follower && (field === 'cadImages' || field === 'image')) return productionTableAttachmentSlots[field as 'cadImages' | 'image']
     return null
   }
   if (!sameOwnerFollower && (record.complete || record.voided)) return null
   if ((sameOwnerFollower || record.status === '待指派跟单员') && sales && productionSalesUploadFields.has(field)) return productionTableAttachmentSlots[field as 'image' | 'customerLogos' | 'dxfFiles']
-  if ((sameOwnerFollower || productionFollowerFieldsEditableBeforeLabor(record.status)) && follower && field === 'cadImages') return 'cadImages'
+  const followerInProgress = !record.voided && !record.complete && !followerLockedUploadStatuses.has(record.status)
+  if ((sameOwnerFollower || followerInProgress) && follower && (field === 'cadImages' || field === 'image')) {
+    return productionTableAttachmentSlots[field as 'cadImages' | 'image']
+  }
   return null
 }
 
@@ -31,8 +35,8 @@ export function productionTableFieldAction(field: string) {
 }
 
 export function productionTableReadOnlyReason(field: string, record: ProductionListRecord) {
-  if (record.finalConfirmationFromCad && field === 'finalConfirmationImages') return '设计开发生产单的最终确认图片使用本单 CAD 图，只读；请在 CAD 图中维护。'
-  if (record.designSourceSync && productionDesignSyncedFields.has(field)) return '此项自动同步，不能单独修改；请维护「业务 SKU」「业务生产要求」或「CAD 图」中的对应来源，保存后同步更新。'
+  if (record.finalConfirmationFromCad && field === 'finalConfirmationImages') return '设计开发生产单的最终确认图片使用本单CAD图，只读；请在CAD图中维护。'
+  if (record.designSourceSync && productionDesignSyncedFields.has(field)) return '此项自动同步，不能单独修改；请维护「业务 SKU」「业务生产要求」或「CAD图」中的对应来源，保存后同步更新。'
   const sources: Record<string, string> = {
     sku: 'SKU 列只读，第一行业务 SKU、第二行跟单 SKU，按当前阅读权限及下单状态显示；维护来源资料请使用具备权限的「业务 SKU」或「跟单 SKU」字段。',
     sampleImages: '可随时查看已提交的产品影像，包含样品或大货的照片和视频；上传仍通过当前流程操作办理。',
@@ -47,15 +51,16 @@ export function productionTableReadOnlyReason(field: string, record: ProductionL
     importedTotal: '原表合计为导入参考值，不参与当前业务计算。',
     packagingImages: '包装图来自关联资料，可点击查看附件。',
     createMethod: '创建方式由系统记录。', createdAt: '创建时间由系统记录。', updatedAt: '更新时间由系统记录，不能手动修改。', pushedAt: '业务首次完成指派跟单流程的时间，由系统记录，后续改派不刷新，不能手动修改。', recordId: '记录编号由系统生成或关联。',
-    cadResult: 'CAD 结果通过原 CAD 确认操作产生；点击查看当前可办理操作。',
+    cadResult: 'CAD图结果通过原CAD图确认操作产生；点击查看当前可办理操作。',
     sampleResult: '产品确认结果通过样品或大货确认操作产生；点击查看当前可办理操作。',
     status: '状态包含生产流程与合同下单进展，由对应流程操作更新。',
     orderStatus: '下单状态来自关联合同的下发、变更或撤回操作。',
   }
-  if (['supplier', 'quoter'].includes(field) && (record.relatedQuoteAmbiguous || record.orderStatus)) return '已生成关联工费或合同，人员与供应商由原报价流程维护。'
+  if (field === 'quoter' && (record.relatedQuoteAmbiguous || record.orderStatus)) return '已生成关联工费或合同，报价员由原报价流程维护。'
+  if (field === 'supplier' && record.relatedQuoteAmbiguous) return '关联工费记录不唯一，暂不可在列表直接修改供应商。'
   if (sources[field]) return sources[field]
   if (field === 'finalConfirmationImages') return '仅当前被指派跟单员具备跟单资料编辑权限时可添加或移除；点击查看已有图片。'
-  if (field === 'mabangOrder') return '本单业务负责人或超级管理员具备业务资料编辑权限时，可随时修改马帮单号，包括已完成或已作废的生产单。'
+  if (field === 'mabangOrder') return '本单业务负责人、进行中生产单的跟单员或超级管理员可随时修改马帮单号。'
   if (field === 'needsMold' && record.orderType !== '大货') return '版种确认仅适用于大货订单。'
   if (record.salesperson?.unionId && record.salesperson.unionId === record.handler?.unionId) return '本单业务员与跟单员为同一人，本人可按本单业务、跟单两类职责的已发布权限维护资料，无需切换身份且不受流程阶段限制；系统只读及关联工费、合同保护仍保留。'
   if (record.voided || record.complete) return '生产单已结束，当前资料已锁定。'
@@ -64,8 +69,8 @@ export function productionTableReadOnlyReason(field: string, record: ProductionL
     if (record.status !== '待确认供应商') return '仅待确认供应商阶段可预选工费审核；列表选择保存后由确认供应商操作正式提交。'
     return '仅当前跟单员或具备对应权限的管理员可在此阶段修改；正式选择仍由确认供应商操作提交。'
   }
-  if (['followerSku', 'followerRequirements', 'cadImages'].includes(field)) return '仅当前跟单员在提交工费审核前可修改；管理员沿用对应字段权限。'
-  if (['supplier', 'quoter'].includes(field)) return '仅当前跟单员在待确认供应商环节可修改；管理员沿用对应字段权限。'
+  if (['followerSku', 'followerRequirements', 'cadImages', 'supplier'].includes(field)) return '仅当前跟单员在进行中生产单可修改；修改后会同步关联合同并发送变更通知。'
+  if (field === 'quoter') return '仅当前跟单员在待确认供应商环节可修改；管理员沿用对应字段权限。'
   if (field === 'handler') return '仅业务负责人在待指派跟单员环节可修改。'
   if (field in productionTableAttachmentSlots) return '附件上传沿用当前负责人和流程环节权限；点击查看已有附件。'
   return '当前身份或流程环节不可修改此资料；业务资料在指派跟单前由业务负责人编辑。'
