@@ -1,7 +1,7 @@
 import { LoadingStatus } from './LoadingStatus'
 import { WorkspaceHeaderCell, WorkspaceTableHead } from './WorkspaceTableHead'
-import { Copy, Eye, Send, Trash2 } from 'lucide-react'
-import type { RefObject, UIEvent } from 'react'
+import { Copy, Eye, FileOutput, Send, Trash2 } from 'lucide-react'
+import type { ReactNode, RefObject, UIEvent } from 'react'
 import { useWorkspaceTableWindow } from './tableWindow'
 import { workspaceListRowHeightClass } from './workspaceListDensity'
 import type { QuoteRow } from './quoteTypes'
@@ -55,6 +55,8 @@ export function QuoteWorkspaceTable({
   onOpenProductionOrder,
   onCopyQuote,
   onDeleteQuote,
+  renderRowWorkflowMenu,
+  onExportQuote,
   onPageChange,
   onPageSizeChange,
   renderHeaderFilter,
@@ -85,6 +87,8 @@ export function QuoteWorkspaceTable({
   onOpenProductionOrder: (quote: QuoteRow) => void
   onCopyQuote: (detailId: string) => void
   onDeleteQuote: (detailId: string) => void
+  renderRowWorkflowMenu: (quote: QuoteRow, detailId: string) => ReactNode
+  onExportQuote: (detailId: string) => void
   onPageChange: (page: number) => void
   onPageSizeChange: (pageSize: number) => void
   renderHeaderFilter?: (field: QuoteColumnId) => WorkspaceHeaderFilterConfig | undefined
@@ -166,12 +170,16 @@ export function QuoteWorkspaceTable({
                       </td>
                     )
                   })}
-                    <WorkspaceRowActionMenu id={detailId ?? quote.item} label={displayId ?? quote.item} cell={(contents) => <td className={`sticky right-0 z-[1] ${workspaceListRowHeightClass(rowHeight)} px-2 py-2 text-right align-middle shadow-[-1px_0_0_#dce5e6] ${actionTone}`}><div className="inline-flex items-center gap-1">{contents}</div></td>}>
-                        {menu && <WorkspaceIconAction menuLabel="查看详情" disabled={!detailId || recognizing} onClick={() => onOpenQuote(quote)}><Eye size={15} aria-hidden="true" /></WorkspaceIconAction>}
+                    <WorkspaceRowActionMenu id={detailId ?? quote.item} documentNo={quote.businessId} sku={quote.sku} cell={(contents) => <td className={`sticky right-0 z-[1] ${workspaceListRowHeightClass(rowHeight)} px-2 py-2 text-right align-middle shadow-[-1px_0_0_#dce5e6] ${actionTone}`}><div className="inline-flex items-center gap-1">{contents}</div></td>}>
+                        {showQuoteActions && canCreateProductionOrder && quote.status === '审核通过' && <WorkspaceIconAction menuLabel="转生产单" aria-label="转生产单" title="转生产单" onClick={(event) => { event.stopPropagation(); void onOpenProductionOrder(quote) }} className="grid size-8 place-items-center rounded-md text-[#087f68] hover:bg-[#eaf8f3]"><Send size={15} /></WorkspaceIconAction>}
+                        {menu && <>
+                          {detailId && renderRowWorkflowMenu(quote, detailId)}
+                          <WorkspaceIconAction menuLabel="查看详情" disabled={!detailId || recognizing} onClick={() => onOpenQuote(quote)}><Eye size={15} aria-hidden="true" /></WorkspaceIconAction>
+                          {detailId && <WorkspaceIconAction menuLabel="导出本单 Excel" disabled={recognizing} onClick={() => onExportQuote(detailId)}><FileOutput size={15} aria-hidden="true" /></WorkspaceIconAction>}
+                        </>}
                         {showQuoteActions && <>
-                        {canCreateProductionOrder && quote.status === '审核通过' && <WorkspaceIconAction menuLabel="转生产单" aria-label="转生产单" title="转生产单" onClick={(event) => { event.stopPropagation(); void onOpenProductionOrder(quote) }} className="grid size-8 place-items-center rounded-md text-[#087f68] hover:bg-[#eaf8f3]"><Send size={15} /></WorkspaceIconAction>}
-                        {quote.canCopy && <WorkspaceIconAction menuLabel="复制本单" aria-label={`复制 ${displayId ?? ''}`} title="复制报价" onClick={(event) => { event.stopPropagation(); if (detailId) void onCopyQuote(detailId) }} className="grid size-8 place-items-center rounded-md text-[#607078] hover:bg-[#eaf8f3] hover:text-[#087f68]"><Copy size={15} /></WorkspaceIconAction>}
-                        {quote.canDelete && <WorkspaceIconAction menuLabel="删除本单" danger aria-label={`删除 ${displayId ?? ''}`} title="删除报价" onClick={(event) => { event.stopPropagation(); if (detailId) void onDeleteQuote(detailId) }} className="grid size-8 place-items-center rounded-md text-[#a94a36] hover:bg-[#fff7f5]"><Trash2 size={15} /></WorkspaceIconAction>}
+                          {quote.canCopy && <WorkspaceIconAction menuLabel="复制本单" aria-label={`复制 ${displayId ?? ''}`} title="复制报价" onClick={(event) => { event.stopPropagation(); if (detailId) void onCopyQuote(detailId) }} className="grid size-8 place-items-center rounded-md text-[#607078] hover:bg-[#eaf8f3] hover:text-[#087f68]"><Copy size={15} /></WorkspaceIconAction>}
+                          {quote.canDelete && <WorkspaceIconAction menuLabel="删除本单" danger aria-label={`删除 ${displayId ?? ''}`} title="删除报价" onClick={(event) => { event.stopPropagation(); if (detailId) void onDeleteQuote(detailId) }} className="grid size-8 place-items-center rounded-md text-[#a94a36] hover:bg-[#fff7f5]"><Trash2 size={15} /></WorkspaceIconAction>}
                         </>}
                         {quote.localId && detailId && <DocumentHistoryButton record={{ kind: 'quotation', id: quote.localId, businessId: quote.businessId ?? null }} historyId={detailId} />}
                     </WorkspaceRowActionMenu>

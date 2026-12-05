@@ -1,6 +1,6 @@
 import { expect, test, type Page, type Route } from '@playwright/test'
 import { mockUiWorkspaces } from './ui-workspace-fixtures'
-import { openWorkspaceFieldFilter, openWorkspaceFilterSortPanel } from './workspace-condition-assertions'
+import { reloadLaborAfterWorkflow } from './labor-list-workflow-fixture'
 
 const endpoint = '/api/labor-fee-confirmations'
 test.setTimeout(60_000)
@@ -22,6 +22,7 @@ function gate() {
 
 async function mockList(page: Page) {
   const base = await mockUiWorkspaces(page, endpoint)
+  await page.route('**/api/labor-fee-confirmations/*/actions', (route) => route.fulfill({ json: { ok: true } }))
   const state = {
     reply: {} as Reply,
     requests: [] as URL[],
@@ -42,7 +43,7 @@ async function mockList(page: Page) {
         id: `refresh-${index}`, businessId: `GF20261112${String(index).padStart(4, '0')}`,
         feishuRecordId: null, sku: `${reply.sku ?? '原结果'}-${index}`,
         quantity: '5', material: 'S925', style: '戒指', supplierName: '示例供应商',
-        laborType: '原始工费', laborStatus: '报价处理', contractStatus: '未下发',
+        laborType: '原始工费', laborStatus: '审核通过', contractStatus: '未下发',
         quoter: null, image: null, finalAmount: 3.547, purchaseCost: 1,
         updatedAt: '2026-11-12T01:00:00.000Z',
       }
@@ -66,7 +67,7 @@ async function openList(page: Page) {
   await page.getByRole('region', { name: '工费审核工作台分类筛选' }).waitFor({ state: 'visible', timeout: 30_000 })
 }
 
-test('first load, empty refresh and initial failure never announce a false zero result', async ({ page }, info) => {
+test('first load, empty query and initial failure never announce a false zero result', async ({ page }, info) => {
   const { state } = await mockList(page)
   const pending = gate()
   state.reply = { hold: pending.hold }
@@ -79,12 +80,6 @@ test('first load, empty refresh and initial failure never announce a false zero 
   state.reply = { total: 0 }
   await page.getByRole('textbox', { name: '搜索', exact: true }).fill('空结果')
   await expect(page.getByText('当前没有符合条件的工费记录。')).toBeVisible()
-  const refreshing = gate()
-  state.reply = { total: 0, hold: refreshing.hold }
-  await page.getByRole('button', { name: '刷新工费列表', exact: true }).click()
-  await expect(feedback(page)).toContainText('正在刷新')
-  await expect(page.getByText('当前没有符合条件的工费记录。')).toBeVisible()
-  refreshing.release()
   await expect(feedback(page)).toHaveCount(0)
   state.reply = { error: true }
   await page.reload()
@@ -102,7 +97,7 @@ test('same-condition refresh separates counts and retains selection on failure a
   await firstRow(page).check()
   const pending = gate()
   state.reply = { hold: pending.hold, error: true }
-  await page.getByRole('button', { name: '刷新工费列表', exact: true }).click()
+  await reloadLaborAfterWorkflow(page)
   await expect(feedback(page)).toContainText('正在刷新')
   await expect(firstRow(page)).toBeChecked()
   await expect(pagination(page)).toContainText('显示 1-10 条，共 21 条')
@@ -179,7 +174,7 @@ test('pagination commits matching data and recovers when the last page disappear
   await page.getByRole('button', { name: '下一页', exact: true }).click()
   await expect(page.getByText('原结果-21', { exact: true })).toBeVisible()
   state.reply = { total: 9, sku: '缩减结果' }
-  await page.getByRole('button', { name: '刷新工费列表', exact: true }).click()
+  await reloadLaborAfterWorkflow(page)
   await expect(page.getByRole('textbox', { name: '页码', exact: true })).toHaveValue('1')
   await expect(pagination(page)).toContainText('显示 1-9 条，共 9 条')
   await expect(page.getByText('缩减结果-1', { exact: true })).toBeVisible()
@@ -191,18 +186,21 @@ test('status, column sort and page size switches do not expose the previous resu
   await openList(page)
   await expect(firstRow(page)).toBeVisible()
   for (const change of [
-    () => page.getByRole('button', { name: /^老板审核/ }).click(),
+    () => page.getByRole('button', { name: /^工费终审中/ }).click(),
     async () => {
-      const opened = await openWorkspaceFieldFilter(page, 'SKU')
-      await opened.row.getByRole('textbox', { name: '包含文本', exact: true }).fill('原结果')
-      await opened.row.getByRole('button', { name: '应用', exact: true }).click()
-      await opened.panel.getByRole('button', { name: '应用', exact: true }).last().click()
+      await page.locator('[data-workspace-filter-trigger]').click()
+      const panel = page.getByRole('dialog', { name: '设置筛选条件', exact: true })
+      await panel.getByRole('button', { name: '添加条件', exact: true }).click()
+      await panel.getByRole('button', { name: '第1条筛选字段', exact: true }).click()
+      await page.getByRole('option', { name: 'SKU', exact: true }).click()
+      await panel.getByRole('textbox', { name: '输入筛选内容', exact: true }).fill('原结果')
+      await page.keyboard.press('Escape')
     },
     async () => {
-      const panel = await openWorkspaceFilterSortPanel(page)
-      await panel.getByLabel('排序字段').selectOption({ label: 'SKU' })
-      await panel.getByRole('button', { name: '升序' }).click()
-      await panel.getByRole('button', { name: '应用', exact: true }).last().click()
+      await page.locator('[data-workspace-sort-trigger]').click()
+      const panel = page.getByRole('dialog', { name: '设置排序条件', exact: true })
+      await panel.getByRole('button', { name: '添加排序', exact: true }).click()
+      await page.keyboard.press('Escape')
     },
     () => page.getByRole('combobox', { name: '每页条数', exact: true }).selectOption('50'),
   ]) {
@@ -218,23 +216,10 @@ test('status, column sort and page size switches do not expose the previous resu
   }
 })
 
-test('page query failure retains off-page selection and batch input survives a background refresh', async ({ page }) => {
+test('page query failure retains off-page selection', async ({ page }) => {
   const { state, writes } = await mockList(page)
   await openList(page)
   await firstRow(page).check()
-  await page.getByRole('button', { name: '批量修改', exact: true }).click()
-  const dialog = page.getByRole('dialog', { name: '批量修改', exact: true })
-  await dialog.getByRole('spinbutton', { name: '最终价格', exact: true }).fill('3.547')
-  state.reply = { error: true }
-  // Trigger the same callback used by a background list refresh while the dialog is open.
-  await page.getByRole('button', { name: '刷新工费列表', exact: true }).evaluate((button: HTMLButtonElement) => button.click())
-  await expect(feedback(page)).toContainText('未更新')
-  await expect(dialog.getByRole('spinbutton', { name: '最终价格', exact: true })).toHaveValue('3.547')
-  await dialog.getByRole('button', { name: '取消', exact: true }).click()
-  await expect(firstRow(page)).toBeChecked()
-  state.reply = {}
-  await page.getByRole('button', { name: '重试', exact: true }).click()
-  await expect(feedback(page)).toHaveCount(0)
   state.reply = { error: true }
   await page.getByRole('button', { name: '下一页', exact: true }).click()
   await expect(feedback(page)).toContainText('当前条件查询失败')

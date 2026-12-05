@@ -70,11 +70,27 @@ for (const workspace of [...uiWorkspaces, { path: '/data', api: '' }]) {
     expect(bounds.width).toBeLessThanOrEqual(640)
     expect(bounds.width).toBeGreaterThanOrEqual(120)
     const sortBounds = (await page.locator('[data-workspace-sort-trigger]').boundingBox())!
-    const resetBounds = (await page.getByRole('button', { name: '重置筛选', exact: true }).boundingBox())!
     expect(sortBounds.x + sortBounds.width).toBeLessThanOrEqual(bounds.x - 4)
-    expect(resetBounds.x).toBeGreaterThanOrEqual(bounds.x + bounds.width + 4)
+    if (workspace.path === '/data') {
+      const resetBounds = (await page.getByRole('button', { name: '重置筛选', exact: true }).boundingBox())!
+      expect(resetBounds.x).toBeGreaterThanOrEqual(bounds.x + bounds.width + 4)
+    } else {
+      await expect(page.getByRole('button', { name: '重置筛选' })).toHaveCount(0)
+      await expect(page.getByRole('button', { name: '刷新工费列表' })).toHaveCount(0)
+      const displayBounds = (await page.getByRole('button', { name: '显示设置', exact: true }).boundingBox())!
+      const fieldsBounds = (await page.getByRole('button', { name: '字段配置', exact: true }).boundingBox())!
+      expect(displayBounds.x).toBeGreaterThanOrEqual(bounds.x + bounds.width + 4)
+      expect(fieldsBounds.x).toBeGreaterThanOrEqual(sortBounds.x + sortBounds.width)
+      expect(fieldsBounds.x + fieldsBounds.width).toBeLessThanOrEqual(bounds.x - 4)
+    }
     const initialHeight = toolbarBounds.height
-    await page.getByRole('textbox', { name: '搜索', exact: true }).fill('较长的搜索内容'.repeat(20))
+    const searchInput = page.getByRole('textbox', { name: '搜索', exact: true })
+    await searchInput.fill('较长的搜索内容'.repeat(20))
+    if (workspace.path !== '/data') {
+      expect((await searchInput.boundingBox())!.width).toBeGreaterThanOrEqual(24)
+      await searchInput.fill('再次编辑')
+      await expect(searchInput).toHaveValue('再次编辑')
+    }
     expect((await toolbar.boundingBox())!.height).toBe(initialHeight)
     await page.screenshot({ path: testInfo.outputPath('centered-search.png') })
   })

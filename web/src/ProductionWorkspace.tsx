@@ -317,9 +317,6 @@ function DesktopProductionWorkspace({
             commitSearchOnBlur
             onboardingTarget="search"
             onQueryChange={(value) => { setQuery(value); setPage(1) }}
-            status={view}
-            onStatusChange={() => undefined}
-            onReset={() => { setQuery(''); setSearchScope('all'); setView('all'); setCategory(''); setFilters([]); setFilterLogic('and'); setSorts([]); setPage(1) }}
             leading={<ProductionFilterSortControl
               compact
               scope={{ view, category, query, searchScope: effectiveSearchScope }}
@@ -333,8 +330,9 @@ function DesktopProductionWorkspace({
               interactionMode={filterInteractionMode}
             />}
             action={<div data-production-onboarding="fields" className="production-field-controls flex items-center gap-2"><WorkspaceFieldControls lockedFieldIds={['status']} fieldClassName={productionColumnHeaderClassName} fields={availableFields} columnOrder={availableColumnOrder} visibleFieldIds={visibleFieldIds} frozenFieldIds={frozenFieldIds} onToggle={toggleColumn} onToggleFrozen={toggleFrozenField} onLocate={locateColumn} onReorder={reorder} onReset={() => { setColumnOrder(defaultProductionColumnOrder); setVisibleFieldIds(defaultProductionVisibleFields); setFrozenFieldIds([...defaultProductionFrozenFieldIds]); columnWidths.reset() }} /></div>}
+            help={<><ProductionProcessGuide /><ProductionOnboarding unionId={currentUnionId} ready={Boolean(data) && !loading} /></>}
           />
-          <WorkspaceBatchBar label="批量生产单操作" persistent={<ProductionDraftBar editing={editing} />} end={<div className={contextMenu ? 'border-t border-border pt-1' : 'flex shrink-0 items-center gap-2 self-end md:self-auto'}><ProductionProcessGuide /><ProductionOnboarding unionId={currentUnionId} ready={Boolean(data) && !loading} />{showManualCreate && <WorkspaceActionButton variant="primary" icon={Plus} className="shrink-0" onClick={() => setCreateOpen(true)}>新建生产单</WorkspaceActionButton>}</div>}>
+          <WorkspaceBatchBar label="批量生产单操作" persistent={<ProductionDraftBar editing={editing} />} end={showManualCreate && <div className={contextMenu ? 'border-t border-border pt-1' : 'flex shrink-0 items-center gap-2 self-end md:self-auto'}><WorkspaceActionButton variant="primary" icon={Plus} className="shrink-0" onClick={() => setCreateOpen(true)}>新建生产单</WorkspaceActionButton></div>}>
             <ProductionToolbarActions selectedCount={selectedIds.size}>
             {canUseProductionCustomExport(roleCodes) && <div data-production-onboarding="custom-export"><ProductionCustomExportButton ready={Boolean(data)} selectedIds={selectedIds} visibleFieldIds={visibleColumns.map((field) => field.id)} canSeeSupplier={canSeeSupplier} canSeeConfirmedLaborFee={canSeeConfirmedLaborFee} listOrder={{ sorts, personalView: activePersonalViewId !== null }} /></div>}
             {canSeeSupplier && canExportProductionInventory(roleCodes) && <ProductionInventoryExportButton selectedIds={selectedIds} listOrder={{ sorts, personalView: activePersonalViewId !== null }} />}

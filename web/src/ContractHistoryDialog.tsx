@@ -146,7 +146,7 @@ export function ContractHistoryDialog({ recordId, recordLabel, record, initialRe
   }
 
   return createPortal(
-    <div className="ui-overlay fixed inset-0 z-[120] grid place-items-center p-3 sm:p-5" role="presentation" onMouseDown={stopDialogBubble} onClick={(event) => { event.stopPropagation(); if (event.target === event.currentTarget) onClose() }}>
+    <div className="ui-overlay fixed inset-0 z-[44] grid place-items-center p-3 sm:p-5" role="presentation" onMouseDown={stopDialogBubble} onClick={(event) => { event.stopPropagation(); if (event.target === event.currentTarget) onClose() }}>
       <section ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="contract-history-title" tabIndex={-1} className="ui-dialog flex max-h-[90vh] w-full max-w-5xl flex-col overflow-hidden rounded-lg border border-[#dce5e6] bg-white shadow-2xl shadow-[#17352b]/20" onMouseDown={stopDialogBubble} onClick={stopDialogBubble}>
         <header className="flex shrink-0 items-center justify-between gap-4 border-b border-[#e8eeee] px-4 py-3 sm:px-5">
           <div className="min-w-0">

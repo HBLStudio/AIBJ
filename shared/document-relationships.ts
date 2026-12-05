@@ -1,7 +1,7 @@
 export const documentKinds = ['quotation', 'production', 'labor', 'contract'] as const
 export type DocumentKind = typeof documentKinds[number]
 export type DocumentRef = { kind: DocumentKind; id: string }
-export type DocumentNode = DocumentRef & { businessId: string | null }
+export type DocumentNode = DocumentRef & { businessId: string | null; sku?: string | null }
 export type DocumentDirection = 'upstream' | 'downstream'
 
 export const documentKindLabels: Record<DocumentKind, string> = {

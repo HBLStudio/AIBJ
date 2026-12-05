@@ -134,7 +134,7 @@ test('contract change category excludes pending changes until approved and survi
   await expect(page.getByRole('checkbox', { name: '选择合同记录 reissued', exact: true })).toHaveCount(0)
   await expect(changed).toHaveText('变更2')
   await changed.click()
-  await page.getByRole('button', { name: '重置筛选', exact: true }).click()
+  await bar.getByRole('button', { name: /^全部 4$/ }).click()
   await expect(bar.getByRole('button', { name: /^全部 4$/ })).toHaveAttribute('aria-pressed', 'true')
   await expect(existingSelection).toBeVisible()
   expect(requests.at(-1)?.searchParams.get('category')).toBeNull()

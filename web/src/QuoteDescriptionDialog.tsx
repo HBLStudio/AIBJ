@@ -136,7 +136,7 @@ export function QuoteDescriptionDialog({ title = '产品描述', draft, canEdit,
     window.addEventListener('pointerup', end)
   }
 
-  const dialogContent = <div className={floating ? 'fixed inset-0 pointer-events-none' : 'ui-overlay fixed inset-0 z-50 flex items-center justify-center p-4'} style={floating ? { zIndex: pinned ? 9998 : 40 } : undefined} onMouseDown={(event) => { if (!floating && event.target === event.currentTarget && !saving) onClose() }}>
+  const dialogContent = <div className={floating ? 'fixed inset-0 pointer-events-none' : 'ui-overlay fixed inset-0 z-50 flex items-center justify-center p-4'} style={floating ? { zIndex: pinned ? 9998 : 50 } : undefined} onMouseDown={(event) => { if (!floating && event.target === event.currentTarget && !saving) onClose() }}>
     <section ref={dialogRef} role="dialog" aria-modal={floating ? 'false' : 'true'} aria-labelledby="quote-description-title" className={`pointer-events-auto box-border flex flex-col overflow-hidden border border-[#dce5e6] bg-white shadow-2xl ${floating ? 'fixed rounded-xl' : 'ui-dialog max-h-[min(720px,calc(100vh-32px))] w-full max-w-[760px] rounded-xl'}`} style={floating ? { left: position.x, top: position.y, width: size.width, height: size.height } : undefined}>
       <header onPointerDown={startDrag} className={`flex shrink-0 items-center justify-between border-b border-[#e5ebec] px-5 py-4 ${floating ? 'cursor-move touch-none' : ''}`}>
         <div><h2 id="quote-description-title" className="text-base font-semibold text-[#1f3038]">{title}</h2>{hint ? <p className="mt-1 text-xs text-[#8a979d]">{hint}</p> : null}</div>

@@ -1,8 +1,8 @@
 import type { DocumentRef, DocumentRelationship, DocumentRelationshipGraph, DocumentNode } from '../../shared/document-relationships'
 
-export const relationshipCard = { width: 176, height: 104 }
-const columnStep = 332
-const rowStep = 142
+export const relationshipCard = { width: 212, height: 128 }
+const columnStep = 368
+const rowStep = 164
 const padding = 40
 
 export const documentKey = (node: DocumentRef) => `${node.kind}/${node.id}`

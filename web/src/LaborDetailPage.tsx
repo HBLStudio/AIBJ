@@ -34,7 +34,7 @@ import { useUnsavedChangesWarning } from './useUnsavedChangesWarning'
 import { useAutoSaveDetailEdits } from './operationSettings'
 import { laborAutoSaveFieldsDirty, useDetailAutoSave } from './quoteAutoSave'
 
-export function LaborDetailPage({ onRecordIdChange, onSystemIdChange, onBitableRecordChange, onLocalLaborIdChange, onLegacyLaborChange, onSkuChange, onRelatedQuoteChange, onRelatedQuoteLinkChange, onUrgentChange, canEdit = false, roleCodes = [], currentUnionId = null }: { onRecordIdChange?: (recordId: string | null) => void; onSystemIdChange?: (systemId: string | null) => void; onBitableRecordChange?: (record: BitableRecordReference | null) => void; onLocalLaborIdChange?: (recordId: string | null) => void; onLegacyLaborChange?: (legacy: { id: string; url: string } | null) => void; onSkuChange?: (sku: string | null) => void; onRelatedQuoteChange?: (quoteId: string | null) => void; onRelatedQuoteLinkChange?: (canLink: boolean, open?: () => void) => void; onUrgentChange?: (urgent: boolean) => void; canEdit?: boolean; roleCodes?: string[]; currentUnionId?: string | null }) {
+export function LaborDetailPage({ recordId, embedded = false, onRecordIdChange, onSystemIdChange, onBitableRecordChange, onLocalLaborIdChange, onLegacyLaborChange, onSkuChange, onRelatedQuoteChange, onRelatedQuoteLinkChange, onUrgentChange, onDirtyChange, onOpenEmbeddedRecord, canEdit = false, roleCodes = [], currentUnionId = null }: { recordId?: string; embedded?: boolean; onRecordIdChange?: (recordId: string | null) => void; onSystemIdChange?: (systemId: string | null) => void; onBitableRecordChange?: (record: BitableRecordReference | null) => void; onLocalLaborIdChange?: (recordId: string | null) => void; onLegacyLaborChange?: (legacy: { id: string; url: string } | null) => void; onSkuChange?: (sku: string | null) => void; onRelatedQuoteChange?: (quoteId: string | null) => void; onRelatedQuoteLinkChange?: (canLink: boolean, open?: () => void) => void; onUrgentChange?: (urgent: boolean) => void; onDirtyChange?: (dirty: boolean) => void; onOpenEmbeddedRecord?: (id: string) => void; canEdit?: boolean; roleCodes?: string[]; currentUnionId?: string | null }) {
   const location = useLocation()
   const locationStateRef = useRef(location.state)
   locationStateRef.current = location.state
@@ -44,10 +44,11 @@ export function LaborDetailPage({ onRecordIdChange, onSystemIdChange, onBitableR
   const notifyRef = useRef(notify)
   notifyRef.current = notify
   const autoSaveDetailEdits = useAutoSaveDetailEdits()
-  const laborId = getLaborDetailId(location.pathname)
+  const laborId = recordId ?? getLaborDetailId(location.pathname)
+  const [reloadTick, setReloadTick] = useState(0)
   const saveFeedback = useDetailSaveFeedback(laborId)
   const [detail, setDetail] = useState<LaborDetail | null>(null)
-  const recordScope = useAuthorizedRecordScope(detail, '/labor-fee')
+  const recordScope = useAuthorizedRecordScope(detail, '/labor-fee', !embedded)
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [imageTab, setImageTab] = useState<LaborImageTab>('product')
@@ -71,6 +72,12 @@ export function LaborDetailPage({ onRecordIdChange, onSystemIdChange, onBitableR
 
   useEffect(() => {
     if (!laborId) {
+      if (embedded) {
+        setError(DETAIL_UNAVAILABLE_MESSAGE)
+        setDetail(null)
+        setLoading(false)
+        return
+      }
       notifyRef.current('info', DETAIL_UNAVAILABLE_MESSAGE)
       navigate(workspaceListReturnPath(locationStateRef.current, '/labor-fee'), { replace: true })
       return
@@ -114,7 +121,7 @@ export function LaborDetailPage({ onRecordIdChange, onSystemIdChange, onBitableR
         onLocalLaborIdChange?.(next.id)
         onLegacyLaborChange?.(next.legacyLaborId ? { id: next.legacyLaborId, url: next.legacyLaborUrl ?? '' } : null)
         onUrgentChange?.(laborIsUrgent(next.laborStatus, next.urgentAt))
-        if (shouldCanonicalizeDetailId(laborId, next.businessId ?? next.feishuRecordId)) {
+        if (!embedded && shouldCanonicalizeDetailId(laborId, next.businessId ?? next.feishuRecordId)) {
           navigate(withWorkspaceRecordScope(laborDetailPath((next.businessId ?? next.feishuRecordId)!), next.recordScope), { replace: true, state: locationStateRef.current })
           return
         }
@@ -125,6 +132,11 @@ export function LaborDetailPage({ onRecordIdChange, onSystemIdChange, onBitableR
       .catch((reason) => {
         if (cancelled) return
         if (isDetailUnavailableError(reason)) {
+          if (embedded) {
+            setError(DETAIL_UNAVAILABLE_MESSAGE)
+            setDetail(null)
+            return
+          }
           leavePage = true
           notifyRef.current('info', DETAIL_UNAVAILABLE_MESSAGE)
           navigate(workspaceListReturnPath(locationStateRef.current, '/labor-fee'), { replace: true })
@@ -148,10 +160,10 @@ export function LaborDetailPage({ onRecordIdChange, onSystemIdChange, onBitableR
       onRelatedQuoteChange?.(null)
       onUrgentChange?.(false)
     }
-  }, [laborId, navigate, onBitableRecordChange, onLegacyLaborChange, onLocalLaborIdChange, onRecordIdChange, onRelatedQuoteChange, onSkuChange, onSystemIdChange, onUrgentChange, resetSync])
+  }, [laborId, embedded, reloadTick, navigate, onBitableRecordChange, onLegacyLaborChange, onLocalLaborIdChange, onRecordIdChange, onRelatedQuoteChange, onSkuChange, onSystemIdChange, onUrgentChange, resetSync])
 
   useResolveFeishuRecordId({
-    enabled: Boolean(laborId && looksLikeLocalUuid(laborId) && detail && !detail.businessId && !detail.feishuRecordId),
+    enabled: Boolean(!embedded && laborId && looksLikeLocalUuid(laborId) && detail && !detail.businessId && !detail.feishuRecordId),
     routeId: laborId,
     fetcher: async (id) => { const record = await requestJson<LaborDetail>(`/api/labor-fee-confirmations/${encodeURIComponent(id)}`); return detailPublicRecordId(record.businessId, record.feishuRecordId) },
     onResolved: (id) => navigate(withWorkspaceRecordScope(laborDetailPath(id), recordScope), { replace: true, state: location.state }),
@@ -267,10 +279,11 @@ export function LaborDetailPage({ onRecordIdChange, onSystemIdChange, onBitableR
         const result = await requestJson<{ ok?: boolean; status?: string; laborType?: string | null; contractStatus?: string | null; laborId?: string; urgentAt?: string | null }>(`/api/labor-fee-confirmations/${encodeURIComponent(recordId)}/actions`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: name, reason: reason ?? '', ...(urgentSubmit ? { urgent: true } : {}) }) })
         setStage('finish')
         if (name === 'increase_labor' && result.laborId) {
-          navigate(`/labor-fee/${encodeURIComponent(result.laborId)}`)
+          if (embedded) onOpenEmbeddedRecord?.(result.laborId)
+          else navigate(`/labor-fee/${encodeURIComponent(result.laborId)}`)
           return result.laborId
         }
-        const advanced = await advanceToNextWorkflowRecord({
+        const advanced = embedded ? 'stay' : await advanceToNextWorkflowRecord({
           scope: currentDetail.recordScope,
           recordType: 'laborFee',
           currentRecordId: recordId,
@@ -319,7 +332,9 @@ export function LaborDetailPage({ onRecordIdChange, onSystemIdChange, onBitableR
     canInvoke: anyFieldsEditable && !laborSavingAny,
     onSave: save,
   })
-  const leaveWarning = useUnsavedChangesWarning(laborCanSave && !laborSavingAny)
+  const laborDirty = laborCanSave && !laborSavingAny
+  useEffect(() => { onDirtyChange?.(laborDirty) }, [laborDirty, onDirtyChange])
+  const leaveWarning = useUnsavedChangesWarning(laborDirty)
   useDetailErrorNotification(error, '工费详情加载失败', true)
   useDetailAutoSave({
     enabled: autoSaveDetailEdits,
@@ -402,7 +417,7 @@ export function LaborDetailPage({ onRecordIdChange, onSystemIdChange, onBitableR
     <DetailErrorNotifications><section data-detail-page className="flex h-full min-h-0 flex-1 flex-col items-stretch gap-4 overflow-y-auto xl:flex-row xl:overflow-hidden">
       <div data-detail-scroll className="min-h-0 min-w-0 flex-none space-y-4 overflow-visible xl:flex-1 xl:overflow-y-auto">
         {loading && <div className="rounded-lg border border-[#dce5e6] bg-white px-4 py-10 text-center text-sm text-[#607078]"><LoadingStatus>正在加载工费详情...</LoadingStatus></div>}
-        {!loading && error && <DetailLoadRetry />}
+        {!loading && error && <DetailLoadRetry message={embedded ? error : undefined} onRetry={embedded ? () => setReloadTick((value) => value + 1) : undefined} />}
         {!loading && detail && saveError && (
           <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#e6aa9c] bg-[#fff7f5] px-4 py-3 text-sm text-[#8f3826]">
             <div className="flex min-w-0 flex-1 items-start gap-2">

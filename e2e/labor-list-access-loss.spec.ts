@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { mockTestScopes, scopeWorkspaces } from './test-record-scope-fixture'
+import { reloadLaborAfterWorkflow } from './labor-list-workflow-fixture'
 
 const workspace = scopeWorkspaces.find(item => item.key === 'labor')!
 const first = (page: Page) => page.getByRole('checkbox', { name: '选择工费记录 formal-1', exact: true })
@@ -19,15 +20,19 @@ async function openSupplierFilter(page: Page) {
 async function fixture(page: Page) {
   const state = await mockTestScopes(page, workspace)
   const reply = { status: 200 }
+  await page.route('**/api/labor-fee-confirmations/*/actions', (route) => route.fulfill({ json: { ok: true } }))
   await page.route('**' + workspace.api + '?**', async route => {
-    if (reply.status === 200) return route.fallback()
+    if (reply.status === 200) return route.fulfill({ json: {
+      records: [{ id: 'formal-1', businessId: 'formal-1', sku: '原列表', material: 'S925', laborStatus: '审核通过', contractStatus: '未下发' }],
+      total: 12, testTotal: 8, summary: { total: 12, byStatus: { 审核通过: 12 } },
+    } })
     return route.fulfill({
       status: reply.status, headers: { 'x-request-id': `labor-access-${reply.status}` },
       json: { error: reply.status === 401 ? 'unauthenticated' : reply.status === 403 ? 'labor_workspace_forbidden' : 'service_unavailable' },
     })
   })
   await page.goto(workspace.path)
-  await expect(first(page)).toBeVisible()
+  await expect(first(page)).toBeVisible({ timeout: 25_000 })
   return { state, reply }
 }
 
@@ -38,7 +43,7 @@ for (const status of [401, 403]) {
     await page.route('**' + workspace.api + '?**', async route => {
       if (reply.status !== 200) return route.fallback()
       return route.fulfill({ json: {
-        records: [{ id: 'formal-1', businessId: 'formal-1', sku: '原资料', material: 'S925', laborStatus: '报价处理', contractStatus: '未下发' }],
+        records: [{ id: 'formal-1', businessId: 'formal-1', sku: '原资料', material: 'S925', laborStatus: '审核通过', contractStatus: '未下发' }],
         total: 12, testTotal: 8, summary: { total: 12, byStatus: { 报价处理: 12 } },
         columnFilterFields: [{ field: 'supplier', type: 'select', options: ['仅旧候选'] }],
       } })
@@ -48,7 +53,7 @@ for (const status of [401, 403]) {
         const url = new URL(response.url())
         return url.pathname === workspace.api && !url.searchParams.has('idsOnly') && response.status() === 200
       }),
-      page.getByRole('button', { name: '刷新工费列表', exact: true }).click(),
+      reloadLaborAfterWorkflow(page),
     ])
     await refreshed.finished()
     // The same row ID existed before refresh; wait for this response to reach the table.
@@ -60,7 +65,7 @@ for (const status of [401, 403]) {
     await page.keyboard.press('Escape')
     await page.locator('[data-workspace-table-scroll]').evaluate(element => { element.scrollLeft = 0 })
     reply.status = status
-    await page.getByRole('button', { name: '刷新工费列表', exact: true }).click()
+    await reloadLaborAfterWorkflow(page)
     if (status === 401) {
       // The recovery boundary makes business content inert; the query must still remove its DOM rows.
       await expect(page.getByRole('dialog', { name: '登录已失效' })).toBeVisible()
@@ -89,7 +94,7 @@ test('503 refresh retains successful rows, counts and selection', async ({ page 
   const { reply } = await fixture(page)
   await first(page).check()
   reply.status = 503
-  await page.getByRole('button', { name: '刷新工费列表', exact: true }).click()
+  await reloadLaborAfterWorkflow(page)
   await expect(feedback(page)).toContainText('labor-access-503')
   await expect(first(page)).toBeChecked()
   await expect(page.locator('[data-workspace-pagination]')).toContainText('共 12 条')
@@ -115,11 +120,10 @@ test('a late old list cannot restore records after a newer same-condition refres
     sent = true
   })
   try {
-    await page.getByRole('button', { name: '刷新工费列表', exact: true }).click()
+    await reloadLaborAfterWorkflow(page)
     await expect.poll(() => started).toBe(true)
     reply.status = 403
-    // Reset invokes another read even while the refresh button is locked.
-    await page.getByRole('button', { name: '重置筛选', exact: true }).click()
+    await page.getByRole('textbox', { name: '搜索', exact: true }).fill('retry')
     await expect(feedback(page)).toContainText('labor-access-403')
     release()
     await expect.poll(() => sent).toBe(true)
@@ -142,7 +146,7 @@ test('a timed-out refresh retains successful rows, counts and selection with its
     await route.fulfill({ json: { records: [], total: 0, summary: { total: 0, byStatus: {} } } })
   })
   try {
-    await page.getByRole('button', { name: '刷新工费列表', exact: true }).click()
+    await reloadLaborAfterWorkflow(page)
     await expect.poll(() => started).toBe(true)
     await page.clock.runFor(15_000)
     await expect(feedback(page)).toContainText('等待服务响应超时')

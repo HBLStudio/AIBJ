@@ -172,7 +172,7 @@ test('quote creation switches to the pasteable grid only after enabling the sett
   await mockAuth(page, [...userPayload.user.roles, { code: 'sales', name: '业务员' }])
   await page.goto('/quotes')
   await waitForQuoteList(page)
-  await expect(page.getByRole('link', { name: '操作设置' })).toHaveAttribute('href', '/settings')
+  await expect(page.getByRole('link', { name: '个人设置' })).toHaveAttribute('href', '/settings')
   await expect(page.getByRole('button', { name: '新建报价' })).toBeVisible()
 
   await page.goto('/settings')
@@ -437,7 +437,7 @@ test('display settings change row height immediately and persist across all four
   await fields.click()
   await expect(page.getByRole('dialog', { name: '报价字段配置' })).toBeVisible()
   await page.keyboard.press('Escape')
-  await page.getByRole('button', { name: '重置筛选' }).click()
+  await expect(page.getByRole('button', { name: '重置筛选' })).toHaveCount(0)
   await page.reload()
   await waitForQuoteList(page)
   await expect(tableScroller(page)).toHaveAttribute('data-page-vertical-scroll', 'false')

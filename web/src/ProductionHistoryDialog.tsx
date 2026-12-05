@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { History, X } from 'lucide-react'
 import type { ProductionHistory } from '../../shared/production-order-history'
@@ -10,6 +10,7 @@ import { UiButton } from './UiButton'
 import { ProductionHistoryValue } from './ProductionHistoryValue'
 import { DocumentHistoryViewSwitch } from './DocumentHistoryViewSwitch'
 import { DocumentRelationshipTree } from './DocumentRelationshipTree'
+import { useNewQuoteDialogFocus } from './useNewQuoteDialogFocus'
 
 export function ProductionHistoryDialog({ recordId, recordLabel, businessId, sku, initialRelationships = false, onClose }: { recordId: string; recordLabel: string; businessId: string | null; sku: string; initialRelationships?: boolean; onClose: () => void }) {
   const [relationships, setRelationships] = useState(initialRelationships)
@@ -20,21 +21,7 @@ export function ProductionHistoryDialog({ recordId, recordLabel, businessId, sku
   const [retry, setRetry] = useState(0)
   const dialog = useRef<HTMLElement>(null)
   const title = useId()
-  const closeRef = useRef(onClose)
-  closeRef.current = onClose
-  useEffect(() => {
-    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null
-    dialog.current?.focus()
-    const key = (event: globalThis.KeyboardEvent) => {
-      if (event.key === 'Escape' && Array.from(document.querySelectorAll('[role="dialog"]')).at(-1) === dialog.current) {
-        event.preventDefault()
-        event.stopPropagation()
-        closeRef.current()
-      }
-    }
-    document.addEventListener('keydown', key)
-    return () => { document.removeEventListener('keydown', key); if (previous?.isConnected) previous.focus({ preventScroll: true }) }
-  }, [])
+  useNewQuoteDialogFocus(dialog, false, onClose)
   useEffect(() => {
     if (relationships) return
     const controller = new AbortController()
@@ -47,15 +34,9 @@ export function ProductionHistoryDialog({ recordId, recordLabel, businessId, sku
       .finally(() => { if (!controller.signal.aborted) setLoading(false) })
     return () => controller.abort()
   }, [recordId, page, retry, relationships])
-  const trapFocus = (event: KeyboardEvent<HTMLElement>) => {
-    if (event.key !== 'Tab' || !dialog.current?.contains(event.target as Node)) return
-    const controls = [...(dialog.current?.querySelectorAll<HTMLElement>('button:not(:disabled), a[href], input:not(:disabled), [tabindex]:not([tabindex="-1"])') ?? [])].filter((node) => node.getClientRects().length)
-    if (event.shiftKey && (document.activeElement === controls[0] || document.activeElement === dialog.current)) { event.preventDefault(); controls.at(-1)?.focus() }
-    else if (!event.shiftKey && document.activeElement === controls.at(-1)) { event.preventDefault(); controls[0]?.focus() }
-  }
   const entryCount = history?.entries.length ?? 0
-  return createPortal(<div className="ui-overlay fixed inset-0 z-[100] grid place-items-center p-3 sm:p-5" onClick={(event) => { event.stopPropagation(); if (event.target === event.currentTarget) onClose() }}>
-    <section ref={dialog} role="dialog" aria-modal="true" aria-labelledby={title} tabIndex={-1} onKeyDown={trapFocus} className="flex max-h-[min(90dvh,860px)] w-full max-w-5xl flex-col overflow-hidden rounded-panel border border-border bg-surface shadow-panel outline-none">
+  return createPortal(<div className="ui-overlay fixed inset-0 z-[44] grid place-items-center p-3 sm:p-5" onClick={(event) => { event.stopPropagation(); if (event.target === event.currentTarget) onClose() }}>
+    <section ref={dialog} role="dialog" aria-modal="true" aria-labelledby={title} tabIndex={-1} className="flex max-h-[min(90dvh,860px)] w-full max-w-5xl flex-col overflow-hidden rounded-panel border border-border bg-surface shadow-panel outline-none">
       <header className="flex items-start justify-between gap-3 border-b border-border bg-surface px-4 py-3.5 sm:px-5">
         <div className="min-w-0">
           <p className="mb-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-brand">生产记录履历</p>
