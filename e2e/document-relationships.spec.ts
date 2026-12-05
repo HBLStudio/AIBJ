@@ -21,9 +21,14 @@ const relationships: Record<string, Partial<Record<DocumentDirection, DocumentRe
   ] },
   [otherQuote.id]: { downstream: [{ node: quote, relations: ['quote_sync'] }] },
   [production.id]: { upstream: [{ node: quote, relations: ['quote_order'] }], downstream: [{ node: labor, relations: ['production_labor'] }] },
+  [otherOrder.id]: { downstream: [{ node: labor, relations: ['production_labor'] }] },
   [labor.id]: { upstream: [{ node: production, relations: ['production_labor'] }], downstream: [{ node: contract, relations: ['labor_contract'] }] },
   [contract.id]: { upstream: [{ node: labor, relations: ['labor_contract'] }] },
 }
+
+const relationshipKey = (record: DocumentNode) => `${record.kind}/${record.id}`
+const nodeSelector = (record: DocumentNode) => `[data-relationship-node="${relationshipKey(record)}"]`
+const edgeSelector = (from: DocumentNode, to: DocumentNode) => `[data-relationship-edge="${relationshipKey(from)}>${relationshipKey(to)}"]`
 
 async function installRelationships(page: Page) {
   await page.route('**/api/document-relationships/**', (route) => {
@@ -63,22 +68,47 @@ for (const record of [quote, production, labor, contract]) {
     const dialog = page.getByRole('dialog')
     await dialog.getByRole('button', { name: '单据关系', exact: true }).click()
     const graph = dialog.getByLabel('单据关系图')
-    await expect(graph).toContainText(record.businessId!)
+    const canvas = graph.getByRole('region', { name: '关系画布' })
+    await expect(canvas.locator(nodeSelector(record))).toHaveAttribute('data-relationship-level', '0')
+    await expect(canvas.locator('svg path[data-relationship-edge]').first()).toHaveAttribute('marker-end', /^url\(#/)
     if (record.kind === 'quotation') {
       await expect(graph.getByText('复制报价、同步报价资料')).toBeVisible()
-      await expect(graph.getByText(otherOrder.businessId!)).toBeVisible()
-      await graph.getByRole('button', { name: `展开${production.businessId}的下游` }).click()
-      await graph.getByRole('button', { name: `展开${labor.businessId}的下游` }).click()
-      await expect(graph.getByText(contract.businessId!)).toBeVisible()
+      await expect(canvas.locator(nodeSelector(otherOrder))).toHaveAttribute('data-relationship-level', '1')
+      await expect(canvas.locator(nodeSelector(contract))).toHaveAttribute('data-relationship-level', '3')
       await expect(graph.locator(`a[href="/supplier-contracts/${contract.businessId}"]`)).toHaveText('详情')
-      await graph.getByRole('button', { name: `展开${otherQuote.businessId}的下游` }).click()
-      await expect(graph.getByText('本分支已出现')).toBeVisible()
+      await expect(canvas.locator(nodeSelector(labor))).toHaveCount(1)
+      await expect(canvas.locator(edgeSelector(otherOrder, labor))).toHaveAttribute('d', / C /)
+      await expect(canvas.locator(edgeSelector(otherOrder, labor))).not.toHaveAttribute('stroke-dasharray', /.+/)
+      await expect(canvas.locator(edgeSelector(otherQuote, quote))).toHaveAttribute('stroke-dasharray', '5 4')
+      const flow = [[quote, production], [production, labor], [labor, contract]] as const
+      for (const [from, to] of flow) {
+        const line = canvas.locator(edgeSelector(from, to))
+        await expect(line).toHaveAttribute('d', / C /)
+        const ends = await line.evaluate((path, selectors) => {
+          const source = document.querySelector<HTMLElement>(selectors.source)!
+          const destination = document.querySelector<HTMLElement>(selectors.destination)!
+          const edge = path as unknown as SVGPathElement
+          const start = edge.getPointAtLength(0)
+          const end = edge.getPointAtLength(edge.getTotalLength())
+          return [start.x - source.offsetLeft - source.offsetWidth, end.x - destination.offsetLeft, start.y - source.offsetTop - source.offsetHeight / 2, end.y - destination.offsetTop - destination.offsetHeight / 2]
+        }, { source: nodeSelector(from), destination: nodeSelector(to) })
+        expect(ends.every((difference) => Math.abs(difference) < 1)).toBe(true)
+      }
+      await graph.getByRole('button', { name: '全图', exact: true }).click()
+      expect(await canvas.evaluate((element) => element.scrollWidth <= element.clientWidth + 1 && element.scrollHeight <= element.clientHeight + 1)).toBe(true)
       await dialog.screenshot({ path: info.outputPath('relationship-tree.png') })
       await writeFile(info.outputPath('relationship-tree.txt'), await graph.innerText(), 'utf8')
-      await graph.getByRole('button', { name: '查看更多关联单据' }).click()
-      await expect(graph.getByText(extraOrder.businessId!)).toBeVisible()
+      await graph.getByRole('button', { name: `收起${production.businessId}的下游` }).click()
+      await expect(canvas.locator(edgeSelector(production, labor))).toHaveCount(0)
+      await expect(canvas.locator(nodeSelector(contract))).toHaveCount(1)
+      await graph.getByRole('button', { name: `收起${otherOrder.businessId}的下游` }).click()
+      await expect(canvas.locator(nodeSelector(contract))).toHaveCount(0)
+      await graph.getByRole('button', { name: `展开${production.businessId}的下游` }).click()
+      await expect(canvas.locator(edgeSelector(labor, contract))).toHaveCount(1)
+      await graph.getByRole('button', { name: '更多下游单据' }).click()
+      await expect(canvas.locator(edgeSelector(quote, extraOrder))).toHaveCount(1)
     } else {
-      await expect(graph.getByRole('list', { name: '上游单据' }).first()).toBeVisible()
+      await expect(canvas.locator('[data-relationship-level="-1"]').first()).toBeVisible()
       if (record.kind === 'production') {
         await graph.getByRole('button', { name: `以${quote.businessId}为中心` }).click()
         await expect(graph.getByText(otherOrder.businessId!)).toBeVisible()
@@ -95,7 +125,7 @@ for (const record of [quote, production, labor, contract]) {
   })
 }
 
-test('relationship branches stay readable in the 320 pixel phone dialog', async ({ page }, info) => {
+test('the 320 pixel phone dialog keeps scrolling inside the canvas and can fit the entire graph', async ({ page }, info) => {
   test.skip(info.project.name !== 'desktop')
   await page.setViewportSize({ width: 320, height: 690 })
   await mockUiWorkspaces(page, '/api/quotes')
@@ -103,9 +133,22 @@ test('relationship branches stay readable in the 320 pixel phone dialog', async 
   await page.goto('/quotes')
   await page.getByRole('button', { name: triggerLabels.quotation }).click()
   const dialog = page.getByRole('dialog', { name: '报价单历史与关系' })
-  await dialog.getByRole('button', { name: `展开${production.businessId}的下游` }).click()
-  await dialog.getByRole('button', { name: `展开${labor.businessId}的下游` }).click()
-  await expect(dialog.getByText(contract.businessId!)).toBeVisible()
+  const canvas = dialog.getByRole('region', { name: '关系画布' })
+  await expect(canvas.locator(nodeSelector(contract))).toHaveCount(1)
+  expect(await canvas.evaluate((element) => element.scrollWidth > element.clientWidth)).toBe(true)
+  await dialog.getByRole('button', { name: '定位', exact: true }).click()
+  await expect(canvas.locator(nodeSelector(quote))).toBeInViewport()
+  await dialog.screenshot({ path: info.outputPath('relationship-tree-phone-readable.png') })
+  const boundary = await canvas.boundingBox()
+  await page.mouse.move(boundary!.x + boundary!.width - 20, boundary!.y + 12)
+  await page.mouse.down()
+  await page.mouse.move(boundary!.x + 30, boundary!.y + 12, { steps: 5 })
+  await page.mouse.up()
+  expect(await canvas.evaluate((element) => element.scrollLeft)).toBeGreaterThan(0)
+  await dialog.getByRole('button', { name: '全图', exact: true }).click()
+  expect(await canvas.evaluate((element) => element.scrollWidth <= element.clientWidth + 1)).toBe(true)
   expect(await dialog.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true)
   await dialog.screenshot({ path: info.outputPath('relationship-tree-phone.png') })
+  await dialog.getByRole('button', { name: '放大', exact: true }).click()
+  expect(await canvas.evaluate((element) => element.scrollWidth > element.clientWidth)).toBe(true)
 })
