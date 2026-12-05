@@ -100,7 +100,7 @@ test('business notifications send cards with stable IDs, times and union-id reci
     return Response.json({ code: 0, data: { message_id: 'om-test' } })
   })
   const config = loadConfig({ NODE_ENV: 'test', FEISHU_APP_ID: 'test-app', FEISHU_APP_SECRET: 'test-secret', PUBLIC_BASE_URL: 'https://aibj.example/', WEB_BASE_URL: 'http://127.0.0.1:5174' })
-  const types = ['quote.comment', 'labor.comment', 'production.comment', 'quote.comment_withdrawn', 'labor.comment_withdrawn', 'production.comment_withdrawn', 'production.submit_cad', 'production.procurement_ordered', 'quote.approve', 'quote.return', 'quote.transfer', 'quote.approved_updated', 'quote.recognition_success', 'quote.recognition_timeout', 'quote.pre_recognition', 'alert.aggregate.summary']
+  const types = ['quote.comment', 'labor.comment', 'labor.contract_changed', 'production.comment', 'quote.comment_withdrawn', 'labor.comment_withdrawn', 'production.comment_withdrawn', 'production.submit_cad', 'production.procurement_ordered', 'quote.approve', 'quote.return', 'quote.transfer', 'quote.approved_updated', 'quote.recognition_success', 'quote.recognition_timeout', 'quote.pre_recognition', 'alert.aggregate.summary']
   for (const type of types) {
     let persistedMessage: string | null = null
     let updates = 0

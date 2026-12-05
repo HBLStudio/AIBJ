@@ -11,6 +11,7 @@ const TEXT_NOTIFICATION_UUID_PREFIX: Record<string, string> = {
   'quote.approved_updated': 'aibj-qau-',
   'labor.comment': 'aibj-lcm-',
   'labor.comment_withdrawn': 'aibj-lcw-',
+  'labor.contract_changed': 'aibj-lcc-',
   'production.comment_withdrawn': 'aibj-pcw-',
   'alert.aggregate.summary': 'aibj-agg-',
   'quote.recognition_timeout': 'aibj-rto-',
