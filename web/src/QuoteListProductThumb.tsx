@@ -20,7 +20,7 @@ export function QuoteListProductThumb({
   const urgent = quoteIsUrgent(quote.status, quote.urgentAt)
   return (
     <div className="mx-auto w-14">
-      <div data-quote-list-thumb className="relative grid size-14 place-items-center overflow-hidden rounded-md bg-[#eaf8f3] text-[#087f68]">
+      <div data-quote-list-thumb className="relative grid size-14 place-items-center overflow-hidden rounded-md bg-brand-surface text-brand">
         {images[0] ? (
           <button type="button" aria-label={`放大查看 ${quote.item} 产品图`} onClick={(event) => { event.stopPropagation(); preview.open(images, 0) }} {...bindImageHover(preview, images[0])} className="size-full cursor-zoom-in">
             <DisplayImage src={images[0].url} size="thumb" alt={`${quote.item} 产品图`} loading="lazy" decoding="async" className="size-full object-cover" />

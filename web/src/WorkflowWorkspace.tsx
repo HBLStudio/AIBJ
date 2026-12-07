@@ -38,9 +38,9 @@ function Edge({ d, label, labelX, labelY, dashed = false }: { d: string; label?:
 export function WorkflowWorkspace() {
   return <div className="mx-auto w-full max-w-[1260px] space-y-3">
     <header className="flex items-center gap-2"><Workflow size={19} className="text-brand" aria-hidden="true" /><h1 className="text-xl font-semibold text-ink-strong">系统流程</h1></header>
-    <section className="overflow-x-auto rounded-panel border border-border bg-surface p-2 shadow-card sm:p-4" aria-label="AIBJ 系统业务流程图">
+    <section className="overflow-x-auto rounded-panel border border-border bg-surface p-2 shadow-card sm:p-4" aria-label="尚达 PCM 业务流程图">
       <svg viewBox="0 0 1240 720" role="img" aria-labelledby="workflow-svg-title workflow-svg-desc" className="block min-w-[1060px] w-full">
-        <title id="workflow-svg-title">AIBJ 系统业务流程图</title>
+        <title id="workflow-svg-title">尚达 PCM 业务流程图</title>
         <desc id="workflow-svg-desc">从珠宝报价开始，经过生产数据、CAD图确认、供应商确认、工费审核和合同下单；包含样品后续、重画、退回、作废和退货回路。</desc>
         <defs><marker id="workflow-arrow" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#6c8984" /></marker></defs>
 

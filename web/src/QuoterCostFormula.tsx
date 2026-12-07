@@ -230,9 +230,9 @@ export function QuoterCostFormula({
     const viewable = Boolean(item.groups?.some((group) => editableGroups.includes(group)))
     const amount = values?.[item.key] ?? 0
     const hasAmount = money(amount) !== '0.00'
-    const chipClass = `formula-chip-in group relative rounded-md border px-3 py-2 text-center ${fill ? 'w-full' : ''} ${hasAmount ? 'border-[#dce5e6] bg-white text-[#2a3c45]' : 'border-[#f4c8be] bg-danger-surface text-danger'} ${interactive && viewable ? 'cursor-pointer hover:border-[#9aa8ad] hover:bg-[#f4f7f6] focus:outline-none focus:ring-2 focus:ring-[#dce5e6]' : 'cursor-default'}`
+    const chipClass = `formula-chip-in group relative rounded-md border px-3 py-2 text-center ${fill ? 'w-full' : ''} ${hasAmount ? 'border-border bg-white text-ink' : 'border-danger-border bg-danger-surface text-danger'} ${interactive && viewable ? 'cursor-pointer hover:border-[#9aa8ad] hover:bg-surface-muted focus:outline-none focus:ring-2 focus:ring-border' : 'cursor-default'}`
     const describedBy = hover?.key === item.key ? `formula-preview-${item.key}` : undefined
-    const chipBody = <><strong className="block text-base tabular-nums">{money(amount)}</strong><span className={`text-xs ${hasAmount ? 'text-[#607078]' : 'text-[#b42318]'}`}>{item.label}</span></>
+    const chipBody = <><strong className="block text-base tabular-nums">{money(amount)}</strong><span className={`text-xs ${hasAmount ? 'text-muted' : 'text-[#b42318]'}`}>{item.label}</span></>
     return <span key={item.key} className={fill ? 'block min-w-0 w-full' : 'inline-flex shrink-0 items-center gap-2 whitespace-nowrap'}>
       {showPlus && index > 0 && <span className="text-lg font-semibold">+</span>}
       {interactive
@@ -270,9 +270,9 @@ export function QuoterCostFormula({
   }
 
   const formulaBar = (
-    <div data-quote-cost-formula className="flex flex-wrap items-center gap-x-2 gap-y-2 rounded-md border border-[#f2aaa0] bg-[#fff9f8] p-4 text-[#607078]">
+    <div data-quote-cost-formula className="flex flex-wrap items-center gap-x-2 gap-y-2 rounded-md border border-[#f2aaa0] bg-[#fff9f8] p-4 text-muted">
       <span data-formula-cluster="start" className="inline-flex shrink-0 items-center gap-2 whitespace-nowrap">
-        <div className={`rounded-md border px-4 py-2 text-center ${money(calculation?.result ?? 0) === '0.00' ? 'border-[#f2aaa0] bg-[#fff9f8] text-[#b42318]' : 'border-[#9ed8c5] bg-[#f3fcf7] text-[#087f68]'}`}><strong className="block text-base tabular-nums">{money(calculation?.result ?? 0)}</strong><span className="text-xs">采购成本</span></div>
+        <div className={`rounded-md border px-4 py-2 text-center ${money(calculation?.result ?? 0) === '0.00' ? 'border-[#f2aaa0] bg-[#fff9f8] text-[#b42318]' : 'border-[#9ed8c5] bg-[#f3fcf7] text-brand'}`}><strong className="block text-base tabular-nums">{money(calculation?.result ?? 0)}</strong><span className="text-xs">采购成本</span></div>
         <span className="text-lg font-semibold">=</span>
         <span className="text-lg">(</span>
       </span>
@@ -280,7 +280,7 @@ export function QuoterCostFormula({
       <span data-formula-cluster="end" className="inline-flex shrink-0 items-center gap-2 whitespace-nowrap">
         <span className="text-lg">)</span>
         <span className="text-lg font-semibold">×</span>
-        <span className="rounded-md border border-[#dce5e6] bg-white px-3 py-2 text-center"><strong className="block text-base tabular-nums text-[#2a3c45]">{calculation?.multiplier.toFixed(2) ?? '1.00'}</strong><span className="text-xs text-[#607078]">采购系数</span></span>
+        <span className="rounded-md border border-border bg-white px-3 py-2 text-center"><strong className="block text-base tabular-nums text-ink">{calculation?.multiplier.toFixed(2) ?? '1.00'}</strong><span className="text-xs text-muted">采购系数</span></span>
       </span>
     </div>
   )
@@ -289,14 +289,14 @@ export function QuoterCostFormula({
     if (!item) return null
     const itemRows = itemPreviews.get(item.key) ?? []
     const formula = itemRows.length ? null : metalFormula(item.key, calculation, material)
-    return <div ref={tooltipRef} id={`formula-preview-${item.key}`} role="tooltip" data-formula-preview onMouseEnter={cancelHidePreview} onMouseLeave={scheduleHidePreview} className="fixed z-[70] flex w-[320px] max-w-[calc(100vw-24px)] flex-col overflow-hidden rounded-md border border-[#dce5e6] bg-white p-3 text-left text-xs text-[#40525b] shadow-xl" style={{ left: hover.position.left, top: hover.position.top, bottom: hover.position.bottom, maxHeight: hover.position.maxHeight }}>
-      <strong className="block shrink-0 text-sm text-[#2a3c45]">{item.label}明细</strong>
-      {formula ? <div className="mt-2 min-h-0 overflow-y-auto rounded border border-[#edf1f2] bg-[#fbfcfc] p-2 leading-5"><div className="font-medium text-[#607078]">计算公式</div><div>{formula.expression}</div><div className="mt-1 font-semibold text-[#2a3c45]">= {formula.result}</div></div> : !itemRows.length ? <p className="mt-2 text-[#8a979d]">{item.groups ? '暂无已选明细' : '此项由报价计价输入自动计算'}</p> : <div data-formula-preview-list className="mt-2 max-h-64 min-h-0 space-y-2 overflow-y-auto overscroll-contain">
-        {itemRows.map((row, rowIndex) => <div key={row.id} className="rounded border border-[#edf1f2] bg-[#fbfcfc] p-2"><div className="mb-1 font-medium text-[#607078]">#{rowIndex + 1} {groupLabel(row.groupKey)}{groupOverviewTotal([row], row.groupKey, material) ? ` · ${groupOverviewTotal([row], row.groupKey, material)} 元` : ''}</div>{previewLines(row, material).map((line) => <div key={line} className="leading-5">{line}</div>)}</div>)}
+    return <div ref={tooltipRef} id={`formula-preview-${item.key}`} role="tooltip" data-formula-preview onMouseEnter={cancelHidePreview} onMouseLeave={scheduleHidePreview} className="fixed z-[70] flex w-[320px] max-w-[calc(100vw-24px)] flex-col overflow-hidden rounded-md border border-border bg-white p-3 text-left text-xs text-text shadow-xl" style={{ left: hover.position.left, top: hover.position.top, bottom: hover.position.bottom, maxHeight: hover.position.maxHeight }}>
+      <strong className="block shrink-0 text-sm text-ink">{item.label}明细</strong>
+      {formula ? <div className="mt-2 min-h-0 overflow-y-auto rounded border border-border-subtle bg-surface-muted p-2 leading-5"><div className="font-medium text-muted">计算公式</div><div>{formula.expression}</div><div className="mt-1 font-semibold text-ink">= {formula.result}</div></div> : !itemRows.length ? <p className="mt-2 text-subtle">{item.groups ? '暂无已选明细' : '此项由报价计价输入自动计算'}</p> : <div data-formula-preview-list className="mt-2 max-h-64 min-h-0 space-y-2 overflow-y-auto overscroll-contain">
+        {itemRows.map((row, rowIndex) => <div key={row.id} className="rounded border border-border-subtle bg-surface-muted p-2"><div className="mb-1 font-medium text-muted">#{rowIndex + 1} {groupLabel(row.groupKey)}{groupOverviewTotal([row], row.groupKey, material) ? ` · ${groupOverviewTotal([row], row.groupKey, material)} 元` : ''}</div>{previewLines(row, material).map((line) => <div key={line} className="leading-5">{line}</div>)}</div>)}
       </div>}
     </div>
   })()
-  const emptyNote = !calculation ? <p className="mt-2 text-xs text-[#8a979d]">暂无成本计算结果。</p> : null
+  const emptyNote = !calculation ? <p className="mt-2 text-xs text-subtle">暂无成本计算结果。</p> : null
 
   if (embedded) {
     return <>
@@ -308,13 +308,13 @@ export function QuoterCostFormula({
   }
 
   return (
-    <section className="rounded-lg border border-[#dce5e6] bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.035)]" aria-labelledby="quoter-cost-formula-title">
-      <div className="mb-3 flex items-center justify-between gap-3 border-b border-[#edf1f2] pb-3">
-        <h3 id="quoter-cost-formula-title" className="text-sm font-semibold text-[#2a3c45]">报价明细</h3>
+    <section className="rounded-lg border border-border bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.035)]" aria-labelledby="quoter-cost-formula-title">
+      <div className="mb-3 flex items-center justify-between gap-3 border-b border-border-subtle pb-3">
+        <h3 id="quoter-cost-formula-title" className="text-sm font-semibold text-ink">报价明细</h3>
       </div>
       <div className="pb-1">
         {formulaBar}
-        <div className="mt-3 border-t border-[#edf1f2] pt-3">
+        <div className="mt-3 border-t border-border-subtle pt-3">
           <QuoteCostTotals calculation={calculation} plateFeeSlot={plateFeeItem ? renderItem(plateFeeItem, 0, false, true) : undefined} />
         </div>
       </div>

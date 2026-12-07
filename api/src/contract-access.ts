@@ -4,6 +4,7 @@ import { contractFromSql } from './labor-list-query.js'
 import { contractUnassignedPurchaserSql } from './contract-list-category.js'
 import {
   CONTRACT_WORKSPACE_VISIBLE_SQL,
+  contractFollowerOwnershipSql,
   contractBusinessIdJoinSql,
   relatedQuoteBusinessJoinSql,
   contractSelect,
@@ -35,7 +36,15 @@ export function applyContractVisibility(
   if (roles.has('super_admin') || hasFullWorkspaceRead(roles)) return
   conditions.push(`NOT (${contractUnassignedPurchaserSql})`)
   values.push(unionId)
-  applyExtraContractNotifyVisibility(conditions, values, `$${values.length}`)
+  const unionParam = `$${values.length}`
+  const scopes: string[] = []
+  if (roles.has('purchaser')) {
+    const purchaserScope: string[] = []
+    applyExtraContractNotifyVisibility(purchaserScope, values, unionParam)
+    scopes.push(purchaserScope[0]!)
+  }
+  if (roles.has('order_follower')) scopes.push(contractFollowerOwnershipSql(unionParam))
+  conditions.push(scopes.length ? `(${scopes.join(' OR ')})` : 'FALSE')
 }
 
 export async function loadVisibleContractRow(pool: Pool, recordId: string, roles: Set<WorkspaceRole>, unionId: string) {

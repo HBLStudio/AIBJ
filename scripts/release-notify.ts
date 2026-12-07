@@ -108,7 +108,7 @@ export function buildReleaseNotifyCard(input: {
     schema: '2.0',
     config: { update_multi: true, width_mode: 'default' },
     header: {
-      title: { tag: 'plain_text', content: 'AIBJ 已更新发布' },
+      title: { tag: 'plain_text', content: '尚达 PCM 已更新发布' },
       subtitle: { tag: 'plain_text', content: `版本 ${input.releaseId}` },
       template: 'green',
     },

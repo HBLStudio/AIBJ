@@ -78,7 +78,6 @@ test('操作设置返回保留非默认视图和未保存搜索，刷新仍读�
   await searchBox(page).fill('这次未保存的条件')
   await expect(saveButton(page)).toBeVisible()
   await page.getByRole('link', { name: '操作设置', exact: true }).click()
-  await page.getByRole('radio', { name: '表头筛选排序', exact: true }).check()
   await page.goBack()
   await expect(page.getByRole('tab', { name: '表格', exact: true })).toHaveAttribute('aria-selected', 'true')
   await expect(searchBox(page)).toHaveValue('这次未保存的条件')
@@ -87,7 +86,7 @@ test('操作设置返回保留非默认视图和未保存搜索，刷新仍读�
   await page.reload()
   await expect(page.getByRole('tab', { name: '重复判断', exact: true })).toHaveAttribute('aria-selected', 'true', { timeout: 30_000 })
   await expect(searchBox(page)).toHaveValue('')
-  await expect(page.locator('thead [data-workspace-header-filter-trigger]').first()).toBeVisible()
+  await expect(page.locator('thead [data-workspace-header-filter-target]').first()).toBeVisible()
 })
 
 test('public view settings save explicitly and restore for another account after reload', async ({ page, context }) => {

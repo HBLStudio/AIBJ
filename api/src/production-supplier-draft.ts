@@ -70,19 +70,16 @@ export async function registerProductionSupplierDraftRoute(app: FastifyInstance,
         workflowStatus: row.workflow_status,
       })
       const isAssignedFollower = hasProductionFollowerRole(roles) && handlerId === session.unionId
-      const permissions = productionDetailFieldPermissions({ salesPolicy: false, followerPolicy, isSuperAdmin: roles.has('super_admin'), isSalesOwner: false, isAssignedFollower, sameOwnerFollower, workflowStatus, workspaceEditor, voided, complete })
+      const permissions = productionDetailFieldPermissions({ salesPolicy: false, followerPolicy, isSuperAdmin: roles.has('super_admin'), isSalesOwner: false, isAssignedFollower, sameOwnerFollower, workflowStatus, workspaceEditor })
       assertProductionFieldsEditable(permissions, false, true)
-      const supplierOnlyEdit = parsed.data.supplier !== undefined && parsed.data.quoterUnionId === undefined && parsed.data.needLaborConfirmation === undefined
       if (!workspaceEditor && !sameOwnerFollower && (voided || complete || row.void_status === '作废' || row.shipped === '已发货' || row.remake_result === '确认退货')) {
         throw Object.assign(new Error('production_order_follower_fields_locked'), { statusCode: 409 })
       }
-      if (!supplierOnlyEdit) {
-        if (!workspaceEditor && !sameOwnerFollower && workflowStatus !== '待确认供应商') {
-          throw Object.assign(new Error('production_order_follower_fields_locked'), { statusCode: 409 })
-        }
-        const linkedQuote = await client.query('SELECT 1 FROM production_quotes pq WHERE pq.deleted_at IS NULL AND (pq.production_order_id = $1 OR ($2::text IS NOT NULL AND pq.production_record_id = $2)) LIMIT 1', [request.params.orderId, row.feishu_record_id])
-        if (linkedQuote.rows.length) throw Object.assign(new Error('production_order_follower_fields_locked'), { statusCode: 409 })
+      if (!workspaceEditor && !sameOwnerFollower && workflowStatus !== '待确认供应商') {
+        throw Object.assign(new Error('production_order_follower_fields_locked'), { statusCode: 409 })
       }
+      const linkedQuote = await client.query('SELECT 1 FROM production_quotes pq WHERE pq.deleted_at IS NULL AND (pq.production_order_id = $1 OR ($2::text IS NOT NULL AND pq.production_record_id = $2)) LIMIT 1', [request.params.orderId, row.feishu_record_id])
+      if (linkedQuote.rows.length) throw Object.assign(new Error('production_order_follower_fields_locked'), { statusCode: 409 })
       const fields: Record<string, unknown> = {}
       if (parsed.data.supplier !== undefined) {
         const supplier = await findSupplierRoster(client, parsed.data.supplier)

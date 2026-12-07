@@ -71,8 +71,8 @@ test('person selectors save union IDs, supplier drafts respect follower and link
   for (const field of ['supplier', 'quoter', 'followerRequirements']) assert.ok(productionCellEditor(field, current, follower), field)
   const quoter = productionCellEditor('quoter', current, follower)!
   assert.deepEqual(productionCellPatch(quoter, 'quoter-new'), { quoterUnionId: 'quoter-new' })
-  // Assigned follower can still edit supplier on linked in-progress orders; quoter stays locked after link.
-  assert.ok(productionCellEditor('supplier', { ...current, orderStatus: '未下发' }, follower))
+  // Supplier and quoter both stay locked once a linked order exists.
+  assert.equal(productionCellEditor('supplier', { ...current, orderStatus: '未下发' }, follower), null)
   assert.equal(productionCellEditor('quoter', { ...current, orderStatus: '未下发' }, follower), null)
   for (const field of ['supplier', 'quoter']) {
     assert.equal(productionCellEditor(field, { ...current, handler: null }, follower), null)

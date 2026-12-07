@@ -6,7 +6,7 @@ export function DataWorkspaceFeedback({ saveError, syncError, canEdit, viewHasCh
 }) {
   return <>
         {saveError && (
-          <div role="alert" className="mb-2 flex shrink-0 items-center justify-between gap-3 rounded-md border border-[#f4c8be] bg-danger-surface px-3 py-2 text-sm text-danger">
+          <div role="alert" className="mb-2 flex shrink-0 items-center justify-between gap-3 rounded-md border border-danger-border bg-danger-surface px-3 py-2 text-sm text-danger">
             <span>{saveError}</span>
             <button type="button" onClick={() => setSaveError(null)} className="text-brand">关闭</button>
           </div>

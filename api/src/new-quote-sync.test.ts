@@ -12,6 +12,7 @@ for (const scenario of [
   { name: 'deleted record restored', previous: '审核通过', next: '审核通过', refresh: true, restored: true },
   { name: 'review update', previous: '老板审核', next: '老板审核', refresh: false },
   { name: 'withdrawn contract first becomes visible', previous: '老板审核', next: '老板审核', nextContract: '已撤回', refresh: true },
+  { name: 'withdrawn contract stays visible during labor revision', previous: '报价处理', next: '报价处理', nextContract: '已撤回', refresh: true },
   { name: 'approval withdrawal remains visible', previous: '审核通过', next: '老板审核', nextContract: '已撤回', refresh: false },
 ]) test('contract entry time on inbound: ' + scenario.name, async (t) => {
   const oldTime = Date.parse('2026-10-20T01:00:00Z')

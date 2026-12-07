@@ -156,10 +156,10 @@ export function QuoteSkuCatalogField({
 
   return <>
     <label className="block">
-      <span className="mb-1.5 block text-sm font-medium text-[#40525b]">SKU</span>
+      <span className="mb-1.5 block text-sm font-medium text-text">SKU</span>
       <div className="flex gap-1.5">
         <input readOnly={!canEdit} maxLength={200} aria-label="SKU" value={value} onChange={(event) => onChange(event.target.value)} className={pricingInputClass(canEdit)} />
-        {canPick && <button type="button" aria-label="选择上架款K金素链" title="选择上架款K金素链" onClick={openPicker} className="inline-flex h-10 shrink-0 items-center rounded-md border border-[#b9d8cf] px-3 text-sm font-semibold text-[#087f68] hover:bg-[#eef8f5]">选择</button>}
+        {canPick && <button type="button" aria-label="选择上架款K金素链" title="选择上架款K金素链" onClick={openPicker} className="inline-flex h-10 shrink-0 items-center rounded-md border border-border-strong px-3 text-sm font-semibold text-brand hover:bg-brand-surface">选择</button>}
       </div>
     </label>
     {picker && <ReferencePickerModal

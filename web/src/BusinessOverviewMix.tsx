@@ -60,10 +60,10 @@ export function MaterialMix({
           role="tab"
           aria-selected={tabId === tab.id}
           onClick={() => { setTabId(tab.id); setOpen(false); setFocusKey(null) }}
-          className={`h-7 rounded-md px-2 text-xs font-semibold ${tabId === tab.id ? 'bg-[#eef8f5] text-[#087f68]' : 'text-[#607078] hover:bg-[#f5f8f8] hover:text-[#40525b]'}`}
+          className={`h-7 rounded-md px-2 text-xs font-semibold ${tabId === tab.id ? 'bg-brand-surface text-brand' : 'text-muted hover:bg-surface-muted hover:text-text'}`}
         >{tab.title}</button>)}
       </div>
-      {current.items.length > RANK_LIMIT ? <span className="text-xs tabular-nums text-[#607078]">{current.items.length}</span> : null}
+      {current.items.length > RANK_LIMIT ? <span className="text-xs tabular-nums text-muted">{current.items.length}</span> : null}
     </div>
     {current.items.length === 0 ? null : <>
       <div className="mt-3"><MixPie key={tabId} title={current.title} slices={current.slices} focusKey={focusKey} onToggleFocus={pickKey} /></div>

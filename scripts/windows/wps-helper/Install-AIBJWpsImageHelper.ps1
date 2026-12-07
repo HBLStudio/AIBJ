@@ -110,7 +110,9 @@ try {
   $stage = '读取开始菜单快捷方式'
   $menu = Get-HelperMenuDirectory $context
   $menuSnapshots = @{}
-  foreach ($name in @('AIBJ图片助手.lnk', '卸载AIBJ图片助手.lnk')) {
+  $shortcutNames = @('尚达 PCM 图片助手.lnk', '卸载尚达 PCM 图片助手.lnk')
+  $legacyShortcutNames = @('AIBJ图片助手.lnk', '卸载AIBJ图片助手.lnk')
+  foreach ($name in @($shortcutNames + $legacyShortcutNames)) {
     $file = Get-HelperFullPath (Join-Path $menu $name)
     $menuSnapshots[$file] = if (Test-Path -LiteralPath $file) { [IO.File]::ReadAllBytes($file) } else { $null }
   }
@@ -136,11 +138,11 @@ try {
       $stage = '创建开始菜单快捷方式'
       New-Item -ItemType Directory -Path $menu -Force | Out-Null
       $shell = New-Object -ComObject WScript.Shell
-      foreach ($name in @('AIBJ图片助手.lnk', '卸载AIBJ图片助手.lnk')) {
+      foreach ($name in $shortcutNames) {
         $shortcut = $shell.CreateShortcut((Join-Path $menu $name))
         $shortcut.WorkingDirectory = $destination
         $shortcut.WindowStyle = 7
-        if ($name -eq 'AIBJ图片助手.lnk') {
+        if ($name -eq $shortcutNames[0]) {
           $shortcut.TargetPath = Join-Path $env:SystemRoot 'System32\wscript.exe'
           $shortcut.Arguments = '"' + (Get-HelperChild $destination 'Launch-AIBJWpsImageHelper.vbs') + '"'
         } else {
@@ -148,6 +150,12 @@ try {
           $shortcut.Arguments = '"' + (Get-HelperChild $destination 'Uninstall-AIBJWpsImageHelper.vbs') + '"'
         }
         $shortcut.Save()
+      }
+      foreach ($name in $legacyShortcutNames) {
+        $legacy = Join-Path $menu $name
+        if (-not (Test-Path -LiteralPath $legacy)) { continue }
+        $shortcut = $shell.CreateShortcut($legacy)
+        if ($shortcut.WorkingDirectory -eq $destination) { Remove-Item -LiteralPath $legacy -Force }
       }
     }
     $stage = '启用本次安装的版本'
@@ -195,7 +203,8 @@ try {
   $stage = '显示安装完成结果'
   Write-Output '图片助手已安装到当前用户目录。开机后台启动为必备设置；首次安装自动信任正式网站，更新保留原网站信任。'
   if (-not $NonInteractive) {
-    $progress.Dispose(); $progress = $null
+    if ($null -ne $progress) { $progress.Dispose() }
+    $progress = $null
     if ($QuickInstall) { Show-HelperSetupComplete $(if ($isUpdate) { '图片助手已更新，可以继续粘贴图片了。' } else { '图片助手已安装好，可以回去粘贴图片了。' }) }
     else { [Windows.Forms.MessageBox]::Show('图片助手已准备好。请返回网页检查连接，再重新复制WPS图片区域并粘贴。', '安装完成', 'OK', 'Information') | Out-Null }
   }

@@ -17,7 +17,7 @@ test('business card uses a consistent Card 2.0 layout and keeps the full id outs
   const card = buildBusinessNotificationCard(input)
   assert.equal(card.schema, '2.0')
   assert.equal(card.header.title.content, 'CAD 待确认')
-  assert.equal(card.header.subtitle.content, 'AIBJ · 生产流程')
+  assert.equal(card.header.subtitle.content, '尚达 PCM · 生产流程')
   assert.equal(card.header.template, 'blue')
   const serialized = JSON.stringify(card)
   assert.ok(serialized.includes(input.recordId))

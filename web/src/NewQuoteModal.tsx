@@ -306,7 +306,7 @@ export function NewQuoteModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="new-quote-title"
-        className="ui-dialog flex max-h-[min(900px,calc(100vh-32px))] w-full max-w-[1120px] flex-col overflow-hidden rounded-xl border border-[#dce5e6] bg-white shadow-2xl"
+        className="ui-dialog flex max-h-[min(900px,calc(100vh-32px))] w-full max-w-[1120px] flex-col overflow-hidden rounded-xl border border-border bg-white shadow-2xl"
       >
         <NewQuoteModalChrome
           tab={tab}
@@ -329,14 +329,14 @@ export function NewQuoteModal({
           {error && (
             <div
               role="alert"
-              className="mb-4 flex items-start gap-2 rounded-md border border-[#f4c8be] bg-[#fff7f5] px-3 py-2.5 text-sm text-[#a94a36]"
+              className="mb-4 flex items-start gap-2 rounded-md border border-danger-border bg-danger-surface px-3 py-2.5 text-sm text-danger"
             >
               <X size={16} className="mt-0.5 shrink-0" />
               {error}
             </div>
           )}
           {warnings.length > 0 && (
-            <div className="mb-4 rounded-md border border-[#f0dfad] bg-[#fffaf0] px-3 py-2.5 text-xs leading-5 text-[#846a21]">
+            <div className="mb-4 rounded-md border border-[#f0dfad] bg-warning-surface px-3 py-2.5 text-xs leading-5 text-[#846a21]">
               <p className="font-semibold">导入提示</p>
               {warnings.slice(0, 3).map((warning) => (
                 <p key={warning}>{warning}</p>
@@ -347,7 +347,7 @@ export function NewQuoteModal({
             </div>
           )}
           <div className="mb-3 flex items-center justify-end">
-            {parsingExcel && <span className="text-xs text-[#087f68]">正在读取 Excel...</span>}
+            {parsingExcel && <span className="text-xs text-brand">正在读取 Excel...</span>}
           </div>
           <NewQuoteProductList
             products={products}

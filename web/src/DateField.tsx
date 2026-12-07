@@ -114,8 +114,8 @@ export function DateField({ label, value, onChange }: DateFieldProps) {
   const todayValue = toDateValue(new Date(Date.UTC(new Date().getFullYear(), new Date().getMonth(), new Date().getDate())))
 
   return <div ref={wrapperRef} className="relative min-w-0">
-    <label className="mb-1.5 block text-xs font-medium text-[#52645c]">{label}</label>
-    <div className="flex h-10 min-w-0 overflow-hidden rounded-md border border-[#dce5e6] bg-white transition focus-within:border-[#79b8a7] focus-within:ring-2 focus-within:ring-[#d9f1e8]">
+    <label className="mb-1.5 block text-xs font-medium text-text">{label}</label>
+    <div className="flex h-10 min-w-0 overflow-hidden rounded-md border border-border bg-white transition focus-within:border-brand-soft focus-within:ring-2 focus-within:ring-brand-surface-hover">
       <input
         ref={inputRef}
         type="text"
@@ -125,28 +125,28 @@ export function DateField({ label, value, onChange }: DateFieldProps) {
         aria-label={label}
         onChange={(event) => onChange(event.target.value)}
         onFocus={() => setOpen(true)}
-        className="min-w-0 flex-1 bg-transparent px-3 text-sm text-[#2a3c45] outline-none placeholder:text-[#9aa7ac]"
+        className="min-w-0 flex-1 bg-transparent px-3 text-sm text-ink outline-none placeholder:text-[#9aa7ac]"
       />
-      <button type="button" aria-label={`选择${label}`} title={`选择${label}`} onClick={() => setOpen((current) => !current)} className="grid w-10 shrink-0 place-items-center border-l border-[#edf1f2] text-[#607078] hover:bg-[#f4f8f6] hover:text-[#087f68]"><Calendar size={16} /></button>
+      <button type="button" aria-label={`选择${label}`} title={`选择${label}`} onClick={() => setOpen((current) => !current)} className="grid w-10 shrink-0 place-items-center border-l border-border-subtle text-muted hover:bg-[#f4f8f6] hover:text-brand"><Calendar size={16} /></button>
     </div>
-    {open && createPortal(<div ref={popupRef} style={popupStyle} className="rounded-lg border border-[#dce5e6] bg-white p-3 shadow-2xl" role="dialog" aria-label={`${label}日期选择`}>
+    {open && createPortal(<div ref={popupRef} style={popupStyle} className="rounded-lg border border-border bg-white p-3 shadow-2xl" role="dialog" aria-label={`${label}日期选择`}>
       <div className="mb-2 flex items-center justify-between">
-        <button type="button" aria-label="上个月" title="上个月" onClick={() => setViewMonth((current) => shiftMonth(current, -1))} className="grid size-8 place-items-center rounded-md text-[#607078] hover:bg-[#eef8f5] hover:text-[#087f68]"><ChevronLeft size={17} /></button>
-        <strong className="text-sm font-semibold text-[#2a3c45]">{viewMonth.getUTCFullYear()}年{viewMonth.getUTCMonth() + 1}月</strong>
-        <button type="button" aria-label="下个月" title="下个月" onClick={() => setViewMonth((current) => shiftMonth(current, 1))} className="grid size-8 place-items-center rounded-md text-[#607078] hover:bg-[#eef8f5] hover:text-[#087f68]"><ChevronRight size={17} /></button>
+        <button type="button" aria-label="上个月" title="上个月" onClick={() => setViewMonth((current) => shiftMonth(current, -1))} className="grid size-8 place-items-center rounded-md text-muted hover:bg-brand-surface hover:text-brand"><ChevronLeft size={17} /></button>
+        <strong className="text-sm font-semibold text-ink">{viewMonth.getUTCFullYear()}年{viewMonth.getUTCMonth() + 1}月</strong>
+        <button type="button" aria-label="下个月" title="下个月" onClick={() => setViewMonth((current) => shiftMonth(current, 1))} className="grid size-8 place-items-center rounded-md text-muted hover:bg-brand-surface hover:text-brand"><ChevronRight size={17} /></button>
       </div>
-      <div className="grid grid-cols-7 text-center text-[11px] font-medium text-[#8a979d]">{weekdayLabels.map((day) => <span key={day} className="py-1">{day}</span>)}</div>
+      <div className="grid grid-cols-7 text-center text-[11px] font-medium text-subtle">{weekdayLabels.map((day) => <span key={day} className="py-1">{day}</span>)}</div>
       <div className="grid grid-cols-7 gap-0.5" role="grid">
         {days.map(({ date, currentMonth }) => {
           const dateValue = toDateValue(date)
           const isSelected = dateValue === value
           const isToday = dateValue === todayValue
-          return <button key={dateValue} type="button" role="gridcell" aria-label={dateValue} aria-selected={isSelected} onClick={() => { onChange(dateValue); closeCalendar() }} className={`h-8 rounded-md text-xs transition ${currentMonth ? 'text-[#40525b]' : 'text-[#c2cbce]'} ${isSelected ? 'bg-[#087f68] font-semibold text-white hover:bg-[#066b58]' : 'hover:bg-[#eef8f5] hover:text-[#087f68]'} ${isToday && !isSelected ? 'ring-1 ring-inset ring-[#79b8a7]' : ''}`}>{date.getUTCDate()}</button>
+          return <button key={dateValue} type="button" role="gridcell" aria-label={dateValue} aria-selected={isSelected} onClick={() => { onChange(dateValue); closeCalendar() }} className={`h-8 rounded-md text-xs transition ${currentMonth ? 'text-text' : 'text-[#c2cbce]'} ${isSelected ? 'bg-brand font-semibold text-white hover:bg-brand-hover' : 'hover:bg-brand-surface hover:text-brand'} ${isToday && !isSelected ? 'ring-1 ring-inset ring-brand-soft' : ''}`}>{date.getUTCDate()}</button>
         })}
       </div>
-      <div className="mt-2 flex items-center justify-between border-t border-[#edf1f2] pt-2 text-xs">
-        <button type="button" onClick={() => { onChange(''); closeCalendar() }} className="rounded px-1.5 py-1 text-[#607078] hover:bg-[#f4f7f6] hover:text-[#a94a36]">清除</button>
-        <button type="button" onClick={() => { onChange(todayValue); setViewMonth(monthDate(todayValue)); closeCalendar() }} className="rounded px-1.5 py-1 text-[#087f68] hover:bg-[#eef8f5]">今天</button>
+      <div className="mt-2 flex items-center justify-between border-t border-border-subtle pt-2 text-xs">
+        <button type="button" onClick={() => { onChange(''); closeCalendar() }} className="rounded px-1.5 py-1 text-muted hover:bg-surface-muted hover:text-danger">清除</button>
+        <button type="button" onClick={() => { onChange(todayValue); setViewMonth(monthDate(todayValue)); closeCalendar() }} className="rounded px-1.5 py-1 text-brand hover:bg-brand-surface">今天</button>
       </div>
     </div>, document.body)}
   </div>

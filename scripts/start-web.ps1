@@ -49,11 +49,11 @@ function Wait-AibjHttpOk([string]$Uri, [int]$Seconds, [string]$Label, [int]$Laun
   $deadline = (Get-Date).AddSeconds($Seconds)
   do {
     if (Test-AibjHttpOk $Uri) {
-      Write-Output "AIBJ $Label"
+      Write-Output "尚达 PCM $Label"
       return
     }
     if ($LauncherProcessId -gt 0 -and -not (Get-Process -Id $LauncherProcessId -ErrorAction SilentlyContinue)) {
-      throw "AIBJ $Label launcher exited before readiness; see $ErrorLog"
+      throw "尚达 PCM $Label launcher exited before readiness; see $ErrorLog"
     }
     Start-Sleep -Milliseconds 500
   } while ((Get-Date) -lt $deadline)
@@ -87,16 +87,16 @@ $owned = 'API_PORT,API_HOST,NODE_ENV,WEB_BASE_URL,FEISHU_OAUTH_REDIRECT_URI,PROD
   $apiPid = Start-AibjDetachedCmd $apiCmd
   Wait-AibjHttpOk "http://127.0.0.1:$devApiPort/readyz" 45 "debug API ready on 127.0.0.1:$devApiPort (PID $apiPid)" $apiPid $apiErr
 } else {
-  Write-Output "AIBJ debug API already ready on 127.0.0.1:$devApiPort"
+  Write-Output "尚达 PCM debug API already ready on 127.0.0.1:$devApiPort"
 }
 
 if (Test-AibjLocalPreviewOk) {
-  Write-Output "AIBJ Web already ready on 127.0.0.1:$webPort"
+  Write-Output "尚达 PCM Web already ready on 127.0.0.1:$webPort"
   return
 }
 
 if (Test-AibjHttpOk "$localWeb/") {
-  Write-Output "AIBJ Web on 127.0.0.1:$webPort is not using the local debug API; restarting preview"
+  Write-Output "尚达 PCM Web on 127.0.0.1:$webPort is not using the local debug API; restarting preview"
   Stop-AibjPortListener $webPort
 }
 
@@ -106,5 +106,5 @@ $webCmd = "cmd.exe /c set WEB_PORT=$webPort&& set AIBJ_DEV_API_PORT=$devApiPort&
 $webPid = Start-AibjDetachedCmd $webCmd
 Wait-AibjHttpOk "$localWeb/" 30 "Web ready on 127.0.0.1:$webPort (PID $webPid)" $webPid $webErr
 if (-not (Test-AibjLocalPreviewOk)) {
-  throw "AIBJ Web on 127.0.0.1:$webPort started, but /api/auth/config is not a local 127.0.0.1 callback"
+  throw "尚达 PCM Web on 127.0.0.1:$webPort started, but /api/auth/config is not a local 127.0.0.1 callback"
 }

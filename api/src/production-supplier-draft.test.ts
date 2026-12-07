@@ -42,6 +42,20 @@ test('supplier draft preserves unrelated values and stage, resolves purchaser an
   assert.ok(f.queries.some((entry) => entry.sql === 'COMMIT'))
 })
 
+test('supplier-only draft follows the 待确认供应商 stage instead of bypassing it', async (t) => {
+  const allowed = await fixture(t)
+  const saved = await allowed.save({ supplier: '测试供应商' })
+  assert.equal(saved.statusCode, 200, saved.body)
+  assert.ok(allowed.queries.some((entry) => entry.sql.startsWith('UPDATE production_orders')))
+
+  const locked = await fixture(t, { status: '待提交CAD' })
+  const rejected = await locked.save({ supplier: '测试供应商' })
+  assert.equal(rejected.statusCode, 409, rejected.body)
+  assert.equal(rejected.json().error, 'production_order_follower_fields_locked')
+  assert.ok(!locked.queries.some((entry) => entry.sql.startsWith('UPDATE production_orders')))
+  assert.ok(locked.queries.some((entry) => entry.sql === 'ROLLBACK'))
+})
+
 test('design developer saves supplier draft only on their own assigned production', async (t) => {
   for (const owner of ['follower', 'other-follower']) {
     const f = await fixture(t, { role: 'design_dev', owner })

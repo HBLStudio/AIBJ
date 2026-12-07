@@ -87,13 +87,13 @@ export function DataRecordEditor({
 
   return createPortal(
     <div className="ui-overlay fixed inset-0 z-[120] grid place-items-center p-4" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) onClose() }}>
-      <section role="dialog" aria-modal="true" aria-labelledby="data-record-editor-title" className="ui-dialog flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-xl border border-[#dce5e6] bg-white shadow-2xl shadow-[#17352b]/20">
-        <header className="flex items-center justify-between border-b border-[#edf1f2] px-5 py-3">
+      <section role="dialog" aria-modal="true" aria-labelledby="data-record-editor-title" className="ui-dialog flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-xl border border-border bg-white shadow-2xl shadow-brand-ink/20">
+        <header className="flex items-center justify-between border-b border-border-subtle px-5 py-3">
           <div>
-            <h2 id="data-record-editor-title" className="text-base font-semibold text-[#2a3c45]">{mode === 'create' ? `新增${referenceTableDisplayName(category)}记录` : (recordLabel ? `编辑 ${recordLabel}` : '编辑')}</h2>
-            {status ? <p className="mt-1 text-xs text-[#607078]">{status}</p> : null}
+            <h2 id="data-record-editor-title" className="text-base font-semibold text-ink">{mode === 'create' ? `新增${referenceTableDisplayName(category)}记录` : (recordLabel ? `编辑 ${recordLabel}` : '编辑')}</h2>
+            {status ? <p className="mt-1 text-xs text-muted">{status}</p> : null}
           </div>
-          <button type="button" aria-label="关闭记录编辑" title="关闭" disabled={busy} onClick={onClose} className="grid size-8 place-items-center rounded-md text-[#607078] hover:bg-[#f3f6f5] disabled:opacity-50"><X size={17} /></button>
+          <button type="button" aria-label="关闭记录编辑" title="关闭" disabled={busy} onClick={onClose} className="grid size-8 place-items-center rounded-md text-muted hover:bg-surface-muted disabled:opacity-50"><X size={17} /></button>
         </header>
         <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
           {error && <p role="alert" className="mb-3 rounded-md bg-danger-surface px-3 py-2 text-sm text-danger">{error}</p>}
@@ -103,13 +103,13 @@ export function DataRecordEditor({
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {idFieldDef && (
               <label className="sm:col-span-2 lg:col-span-3">
-                <span className="mb-1 block text-xs font-medium text-[#40525b]">{idFieldDef.name} · {mode === 'create' ? '保存后自动生成' : '创建后不可改'}</span>
+                <span className="mb-1 block text-xs font-medium text-text">{idFieldDef.name} · {mode === 'create' ? '保存后自动生成' : '创建后不可改'}</span>
                 <input
                   value={mode === 'create' ? '' : (values[idFieldDef.name] ?? '')}
                   placeholder={mode === 'create' ? '保存后自动生成' : undefined}
                   autoComplete="off"
                   disabled
-                  className="h-8 w-full rounded-md border border-[#dce5e6] bg-[#f7f8f8] px-2.5 text-sm text-[#2a3c45] outline-none"
+                  className="h-8 w-full rounded-md border border-border bg-[#f7f8f8] px-2.5 text-sm text-ink outline-none"
                 />
                 {mode === 'create' && referenceIdRuleFor(category).withMaterial && (
                   <span className="mt-1 block text-[11px] text-muted">请填写金属材质，ID 会按「前缀-材质-序号」生成。</span>
@@ -118,7 +118,7 @@ export function DataRecordEditor({
             )}
             {writable.filter((field) => field.name !== idField).map((field, index) => (
               <label key={field.name} className="block">
-                <span className="mb-1 block text-xs font-medium text-[#40525b]">{referenceColumnDisplayLabel(category, field.name)}</span>
+                <span className="mb-1 block text-xs font-medium text-text">{referenceColumnDisplayLabel(category, field.name)}</span>
                 <input
                   ref={index === 0 ? firstInputRef : undefined}
                   value={values[field.name] ?? ''}
@@ -126,7 +126,7 @@ export function DataRecordEditor({
                   inputMode={field.kind === 'number' ? 'decimal' : undefined}
                   autoComplete="off"
                   disabled={busy}
-                  className={`h-8 w-full rounded-md border border-[#dce5e6] bg-white px-2.5 text-sm text-[#2a3c45] outline-none focus:border-[#6fb9aa] disabled:bg-[#f7f8f8] ${field.kind === 'number' ? 'text-right' : ''}`}
+                  className={`h-8 w-full rounded-md border border-border bg-white px-2.5 text-sm text-ink outline-none focus:border-brand-soft disabled:bg-[#f7f8f8] ${field.kind === 'number' ? 'text-right' : ''}`}
                 />
               </label>
             ))}
@@ -137,8 +137,8 @@ export function DataRecordEditor({
               <dl className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
                 {readonly.map((field) => (
                   <div key={field.name} className="rounded-md bg-[#f7f8f8] px-3 py-1.5">
-                    <dt className="text-[11px] text-[#607078]">{field.name}</dt>
-                    <dd className="mt-0.5 break-all text-sm text-[#2a3c45]">{field.value || '—'}</dd>
+                    <dt className="text-[11px] text-muted">{field.name}</dt>
+                    <dd className="mt-0.5 break-all text-sm text-ink">{field.value || '—'}</dd>
                   </div>
                 ))}
               </dl>
@@ -153,7 +153,7 @@ export function DataRecordEditor({
                     key={`${image.label}-${image.url}`}
                     type="button"
                     onClick={() => preview.open([{ url: image.url, name: image.name }])}
-                    className="overflow-hidden rounded-md border border-[#dce5e6]"
+                    className="overflow-hidden rounded-md border border-border"
                   >
                     <img src={image.url} alt={image.name} width={64} height={64} loading="lazy" decoding="async" className="h-16 w-16 object-cover" />
                   </button>
@@ -162,8 +162,8 @@ export function DataRecordEditor({
             </div>
           )}
         </div>
-        <footer className="flex justify-end gap-2 border-t border-[#edf1f2] bg-[#fbfcfc] px-5 py-3">
-          <button type="button" disabled={busy} onClick={onClose} className="h-9 rounded-md border border-[#dce5e6] bg-white px-4 text-sm font-medium text-[#52645c] hover:bg-[#f4f7f6] disabled:opacity-50">取消</button>
+        <footer className="flex justify-end gap-2 border-t border-border-subtle bg-surface-muted px-5 py-3">
+          <button type="button" disabled={busy} onClick={onClose} className="h-9 rounded-md border border-border bg-white px-4 text-sm font-medium text-text hover:bg-surface-muted disabled:opacity-50">取消</button>
           <UiButton
             type="button"
             disabled={busy}

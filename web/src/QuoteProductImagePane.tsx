@@ -163,15 +163,15 @@ export function QuoteProductImagePane({
       ]} selected={activeTab} onSelect={selectTab} />
       {canEdit && (
         <div className={`mt-2 flex flex-wrap items-center justify-between gap-2 ${showingCad ? 'invisible' : ''}`}>
-          <p className="text-xs text-[#8a979d]">可粘贴图片 · 立即保存 · 至少保留一张</p>
+          <p className="text-xs text-subtle">可粘贴图片 · 立即保存 · 至少保留一张</p>
           <div className="flex flex-wrap items-center gap-1">
-            <button type="button" aria-label="添加产品图片" disabled={saving || !canEditProduct} onClick={() => addInput.current?.click()} className="inline-flex h-8 items-center gap-1 rounded-md border border-[#b9d8cf] px-2.5 text-xs font-semibold text-[#087f68] hover:bg-[#eef8f5] disabled:cursor-not-allowed disabled:opacity-50">
+            <button type="button" aria-label="添加产品图片" disabled={saving || !canEditProduct} onClick={() => addInput.current?.click()} className="inline-flex h-8 items-center gap-1 rounded-md border border-border-strong px-2.5 text-xs font-semibold text-brand hover:bg-brand-surface disabled:cursor-not-allowed disabled:opacity-50">
               <Plus size={14} />添加
             </button>
-            <button type="button" aria-label="替换当前产品图片" disabled={saving || !canReplace} title={canReplace ? '替换当前图片' : '没有可替换的图片'} onClick={() => replaceInput.current?.click()} className="inline-flex h-8 items-center gap-1 rounded-md border border-[#b9d8cf] px-2.5 text-xs font-semibold text-[#087f68] hover:bg-[#eef8f5] disabled:cursor-not-allowed disabled:opacity-50">
+            <button type="button" aria-label="替换当前产品图片" disabled={saving || !canReplace} title={canReplace ? '替换当前图片' : '没有可替换的图片'} onClick={() => replaceInput.current?.click()} className="inline-flex h-8 items-center gap-1 rounded-md border border-border-strong px-2.5 text-xs font-semibold text-brand hover:bg-brand-surface disabled:cursor-not-allowed disabled:opacity-50">
               <Replace size={14} />替换
             </button>
-            <button type="button" aria-label="删除当前产品图片" disabled={saving || !canDelete} title={canDelete ? '删除当前图片' : '至少保留一张产品图片'} onClick={() => setConfirmDelete(true)} className="inline-flex h-8 items-center gap-1 rounded-md border border-[#f0c4ba] px-2.5 text-xs font-semibold text-[#a94a36] hover:bg-[#fff7f5] disabled:cursor-not-allowed disabled:opacity-50">
+            <button type="button" aria-label="删除当前产品图片" disabled={saving || !canDelete} title={canDelete ? '删除当前图片' : '至少保留一张产品图片'} onClick={() => setConfirmDelete(true)} className="inline-flex h-8 items-center gap-1 rounded-md border border-[#f0c4ba] px-2.5 text-xs font-semibold text-danger hover:bg-danger-surface disabled:cursor-not-allowed disabled:opacity-50">
               <Trash2 size={14} />删除
             </button>
             <input ref={addInput} type="file" accept="image/*" multiple className="hidden" aria-label="添加产品图片文件" disabled={saving || !canEditProduct} onChange={handleAdd} />
@@ -179,7 +179,7 @@ export function QuoteProductImagePane({
           </div>
         </div>
       )}
-      {!notificationErrors && error && <p className="mt-1 text-xs text-[#a94a36]">{error}</p>}
+      {!notificationErrors && error && <p className="mt-1 text-xs text-danger">{error}</p>}
       {confirmDelete && (
         <ConfirmDialog
           title="删除产品图片"

@@ -204,7 +204,7 @@ export function ProductionOrderGridDialog({ creationRole = 'sales', initialRows,
     <section ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="production-grid-title" tabIndex={-1} onPaste={(event) => paste(event)}
       className="ui-dialog flex max-h-[calc(100vh-32px)] w-full max-w-[min(96vw,1600px)] flex-col overflow-hidden rounded-xl border border-border bg-white shadow-xl">
       <header className="flex shrink-0 items-center justify-between border-b border-border px-5 py-4">
-        <div><h2 id="production-grid-title" className="text-lg font-semibold text-[#1f3038]">新建生产单</h2>{identityControls}</div>
+        <div><h2 id="production-grid-title" className="text-lg font-semibold text-ink-strong">新建生产单</h2>{identityControls}</div>
         <button type="button" aria-label="关闭" disabled={busy} onClick={requestClose} className="grid size-9 shrink-0 place-items-center rounded-md text-muted hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:opacity-50"><X size={18} /></button>
       </header>
       <div hidden={!creationRole} className="min-h-0 flex-1 space-y-3 overflow-auto p-5">
@@ -240,7 +240,7 @@ export function ProductionOrderGridDialog({ creationRole = 'sales', initialRows,
               {([{ label: '低', height: 41 }, { label: '中', height: 81 }, { label: '高', height: 121 }]).map((option) => (
                 <button key={option.label} type="button" aria-pressed={rowHeight === option.height} disabled={busy}
                   onClick={() => applyRowHeight(option.height)}
-                  className={`h-9 w-11 border-r border-border last:border-r-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand disabled:opacity-50 ${rowHeight === option.height ? 'bg-[#e5f4ef] font-semibold text-brand' : 'bg-white hover:bg-[#f5f8f8]'}`}>
+                  className={`h-9 w-11 border-r border-border last:border-r-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand disabled:opacity-50 ${rowHeight === option.height ? 'bg-[#e5f4ef] font-semibold text-brand' : 'bg-white hover:bg-surface-muted'}`}>
                   {option.label}
                 </button>
               ))}
@@ -248,7 +248,7 @@ export function ProductionOrderGridDialog({ creationRole = 'sales', initialRows,
             <label className="flex items-center gap-1 text-xs text-muted">自定义
               <input aria-label="自定义行高" type="number" min={41} max={200} step={1} value={rowHeightInput} disabled={busy}
                 onChange={(event) => updateRowHeightInput(event.target.value)} onBlur={normalizeRowHeightInput}
-                className="h-9 w-[68px] rounded-md border border-border bg-white px-2 text-sm text-[#2a3c45] outline-none focus:border-brand focus:ring-2 focus:ring-brand/15 disabled:bg-slate-50" /> px
+                className="h-9 w-[68px] rounded-md border border-border bg-white px-2 text-sm text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/15 disabled:bg-slate-50" /> px
             </label>
           </div>
         </div>

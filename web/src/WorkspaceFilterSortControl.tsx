@@ -30,7 +30,6 @@ import {
   WorkspaceInlineValueEditor,
   WorkspaceSortConditionRow,
 } from './WorkspaceFilterCondition'
-import type { WorkspaceFilterInteractionMode } from './workspaceFilterMode'
 import {
   isWorkspaceFilterPopoverTarget,
   WorkspaceFilterPanel,
@@ -52,7 +51,6 @@ type WorkspaceFilterSortControlProps = {
   scopeFilters?: { count: number; content: ReactNode; onClear: () => void }
   className?: string
   compact?: boolean
-  interactionMode?: WorkspaceFilterInteractionMode
 }
 
 type PanelMode = 'filter' | 'sort' | null
@@ -112,7 +110,6 @@ export function WorkspaceFilterSortControl({
   scopeFilters,
   className,
   compact = false,
-  interactionMode = 'multidimensional',
 }: WorkspaceFilterSortControlProps) {
   const rootRef = useRef<HTMLDivElement>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
@@ -248,7 +245,7 @@ export function WorkspaceFilterSortControl({
     commitDraft({ ...currentDraft, sorts: currentDraft.sorts.filter((_, itemIndex) => itemIndex !== index) })
   }
 
-  // 2026-11-20：表头筛选排序也须保留集中查看、修改和清除条件的入口，不能按模式隐藏按钮或面板。
+  // 表头右键和工具栏共用同一组条件，工具栏始终保留查看、修改和清除入口。
   const filterPanel = panel === 'filter' && (
     <WorkspaceFilterPanel mode="filter" anchorRef={rootRef} width={filterGeometry.width} onClear={filterCount > 0 ? clearFilters : undefined}>
         {scopeFilters?.content}
@@ -299,7 +296,7 @@ export function WorkspaceFilterSortControl({
 
   return (
     <WorkspaceFilterPopoverOwner value={popoverOwner}>
-    <div ref={rootRef} data-workspace-filter-interaction-mode={interactionMode} className={`relative flex min-w-0 items-center gap-1 ${className ?? ''}`}>
+    <div ref={rootRef} data-workspace-filter-sort-control className={`relative flex min-w-0 items-center gap-1 ${className ?? ''}`}>
         <button ref={triggerRef} type="button" data-workspace-filter-sort-trigger data-workspace-filter-trigger aria-haspopup="dialog" aria-expanded={panel === 'filter'} onClick={() => openPanel('filter')} className={`inline-flex ${compact ? 'h-8 px-2' : 'h-9 px-2.5'} shrink-0 items-center gap-1.5 rounded-control border text-[13px] transition-colors ${panel === 'filter' || filterCount ? 'border-[#8fc8b9] bg-[#f4fcf8] text-[#087f68]' : 'border-border bg-surface text-muted hover:border-border-strong hover:text-brand'}`}>
           <Filter size={14} className="shrink-0" aria-hidden="true" /><span>筛选</span>{filterCount > 0 && <span data-workspace-filter-count className="rounded-full bg-[#087f68] px-1.5 text-[10px] font-semibold leading-4 text-white">{filterCount}</span>}
         </button>

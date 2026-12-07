@@ -20,8 +20,8 @@ function numericInputValue(value: string) {
 
 function deltaButtonClass(active: boolean) {
   return active
-    ? 'grid size-10 shrink-0 place-items-center rounded-md border border-[#087f68] bg-[#087f68] text-lg font-semibold leading-none text-white'
-    : 'grid size-10 shrink-0 place-items-center rounded-md border border-[#dce5e6] bg-white text-lg font-semibold leading-none text-[#40525b] hover:bg-[#f3f6f5]'
+    ? 'grid size-10 shrink-0 place-items-center rounded-md border border-brand bg-brand text-lg font-semibold leading-none text-white'
+    : 'grid size-10 shrink-0 place-items-center rounded-md border border-border bg-white text-lg font-semibold leading-none text-text hover:bg-surface-muted'
 }
 
 function AmountField({
@@ -39,7 +39,7 @@ function AmountField({
 }) {
   return (
     <div>
-      <span className="mb-1.5 block text-sm font-medium text-[#40525b]">{label}</span>
+      <span className="mb-1.5 block text-sm font-medium text-text">{label}</span>
       <div className="flex items-center gap-1.5">
         <input
           type="number"
@@ -50,7 +50,7 @@ function AmountField({
           placeholder="留空则不修改"
           value={value}
           onChange={(event) => onChange(numericInputValue(event.target.value))}
-          className="min-h-10 min-w-0 flex-1 rounded-md border border-[#dce5e6] bg-white px-3 text-sm tabular-nums text-[#2a3c45] outline-none focus:border-[#6fb9aa] [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+          className="min-h-10 min-w-0 flex-1 rounded-md border border-border bg-white px-3 text-sm tabular-nums text-ink outline-none focus:border-brand-soft [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
         />
         <button
           type="button"
@@ -137,15 +137,15 @@ export function LaborBatchFinalResultsDialog({
   }, [onCancel])
   return createPortal(
     <div className="ui-overlay fixed inset-0 z-[120] grid place-items-center p-4" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onCancel() }}>
-      <section role="dialog" aria-modal="true" aria-labelledby="labor-batch-final-results-title" className="ui-dialog w-full max-w-md overflow-hidden rounded-xl border border-[#dce5e6] bg-white shadow-2xl shadow-[#17352b]/20">
-        <header className="flex items-center justify-between border-b border-[#edf1f2] px-5 py-4">
-          <h2 id="labor-batch-final-results-title" className="text-base font-semibold text-[#2a3c45]">批量改终价/版费</h2>
-          <button type="button" aria-label="关闭批量改终价/版费" title="关闭" onClick={onCancel} className="grid size-8 place-items-center rounded-md text-[#607078] hover:bg-[#f3f6f5]"><X size={17} /></button>
+      <section role="dialog" aria-modal="true" aria-labelledby="labor-batch-final-results-title" className="ui-dialog w-full max-w-md overflow-hidden rounded-xl border border-border bg-white shadow-2xl shadow-brand-ink/20">
+        <header className="flex items-center justify-between border-b border-border-subtle px-5 py-4">
+          <h2 id="labor-batch-final-results-title" className="text-base font-semibold text-ink">批量改终价/版费</h2>
+          <button type="button" aria-label="关闭批量改终价/版费" title="关闭" onClick={onCancel} className="grid size-8 place-items-center rounded-md text-muted hover:bg-surface-muted"><X size={17} /></button>
         </header>
-        <div className="space-y-3 px-5 py-5 text-sm leading-6 text-[#52645c]">
+        <div className="space-y-3 px-5 py-5 text-sm leading-6 text-text">
           <p>将修改已选的 {count} 条记录。未填写的字段保持原值。右侧 +/- 只选择增加或减少（可先点再填，或先填再点），点「确认修改」后才提交。不选 +/- 时，已填字段写成同一数值。增减时空值按 0，结果不能小于 0。仅 {statusHint} 状态可以修改。</p>
           <div>
-            <span className="mb-1.5 block text-sm font-medium text-[#40525b]">供应商</span>
+            <span className="mb-1.5 block text-sm font-medium text-text">供应商</span>
             <SupplierPicker
               options={suppliers}
               value={supplier}
@@ -157,15 +157,15 @@ export function LaborBatchFinalResultsDialog({
               }}
               disabled={supplierLoading || !suppliers.length}
             />
-            {supplierLoading && <p className="mt-1.5 text-xs text-[#607078]">正在加载有效供应商…</p>}
+            {supplierLoading && <p className="mt-1.5 text-xs text-muted">正在加载有效供应商…</p>}
             {!supplierLoading && supplierLoadError && (
-              <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-[#a94a36]">
+              <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-danger">
                 <span>{supplierLoadError}</span>
                 <button type="button" className="font-medium underline underline-offset-2" onClick={() => setSupplierLoadAttempt((value) => value + 1)}>重试</button>
               </div>
             )}
-            {!supplierLoading && !supplierLoadError && !suppliers.length && <p className="mt-1.5 text-xs text-[#a94a36]">当前没有可选的有效供应商，供应商修改暂不可用。</p>}
-            {invalidSupplierSelection && <p className="mt-1.5 text-xs text-[#a94a36]">请选择有效的供应商。</p>}
+            {!supplierLoading && !supplierLoadError && !suppliers.length && <p className="mt-1.5 text-xs text-danger">当前没有可选的有效供应商，供应商修改暂不可用。</p>}
+            {invalidSupplierSelection && <p className="mt-1.5 text-xs text-danger">请选择有效的供应商。</p>}
           </div>
           <AmountField
             label="核定工费"
@@ -182,10 +182,10 @@ export function LaborBatchFinalResultsDialog({
             onOperation={setPlateOperation}
           />
           {hasDelta ? <p>已选择增加或减少，点「确认修改」后才会提交。</p> : null}
-          {formError && <p role="alert" className="text-sm text-[#a94a36]">{formError}</p>}
+          {formError && <p role="alert" className="text-sm text-danger">{formError}</p>}
         </div>
-        <footer className="flex justify-end gap-2 border-t border-[#edf1f2] bg-[#fbfcfc] px-5 py-3">
-          <button ref={cancelRef} type="button" onClick={onCancel} className="h-9 rounded-md border border-[#dce5e6] bg-white px-4 text-sm font-medium text-[#52645c] hover:bg-[#f4f7f6]">取消</button>
+        <footer className="flex justify-end gap-2 border-t border-border-subtle bg-surface-muted px-5 py-3">
+          <button ref={cancelRef} type="button" onClick={onCancel} className="h-9 rounded-md border border-border bg-white px-4 text-sm font-medium text-text hover:bg-surface-muted">取消</button>
           <UiButton
             type="button"
             disabled={confirmDisabled}

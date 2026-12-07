@@ -63,7 +63,7 @@ export function NewQuoteProductList({
       {products.length === 0 ? (
         <div className="rounded-lg border border-dashed border-[#d9e4e1] px-5 py-12 text-center">
           <ImagePlus size={26} className="mx-auto text-[#8aaba0]" />
-          <p className="mt-3 text-sm font-medium text-[#52645c]">还没有产品</p>
+          <p className="mt-3 text-sm font-medium text-text">还没有产品</p>
         </div>
       ) : (
         <div ref={sort.listRef} data-product-sorting={Boolean(sort.drag)} className="grid gap-3">

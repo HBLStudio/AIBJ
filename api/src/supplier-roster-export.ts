@@ -18,7 +18,7 @@ export type SupplierRosterExportRow = {
 
 export async function buildSupplierRosterWorkbook(rows: readonly SupplierRosterExportRow[]) {
   const workbook = new ExcelJS.Workbook()
-  workbook.creator = 'AIBJ'
+  workbook.creator = '尚达 PCM'
   workbook.created = new Date()
   const sheet = workbook.addWorksheet('供应商花名册')
   sheet.columns = [

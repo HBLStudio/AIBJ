@@ -32,7 +32,7 @@ function Open-HelperManagement {
     Start-Sleep -Milliseconds 500
   }
   try { Start-Process -FilePath 'http://127.0.0.1:8794/' } catch {
-    [Windows.Forms.MessageBox]::Show('图片助手还没有启动好，请稍后再试。', 'AIBJ图片助手') | Out-Null
+    [Windows.Forms.MessageBox]::Show('图片助手还没有启动好，请稍后再试。', '尚达 PCM 图片助手') | Out-Null
   }
 }
 
@@ -137,16 +137,16 @@ function Repair-HelperStartup {
     $process.WaitForExit(20000) | Out-Null
     Update-HelperTrayStatus
     if (-not $script:lastSnapshot.StartupEnabled) { throw '开机自启仍未开启' }
-    $script:icon.ShowBalloonTip(5000, 'AIBJ图片助手', '开机自启已修复。', [Windows.Forms.ToolTipIcon]::Info)
+    $script:icon.ShowBalloonTip(5000, '尚达 PCM 图片助手', '开机自启已修复。', [Windows.Forms.ToolTipIcon]::Info)
   } catch {
-    $script:icon.ShowBalloonTip(8000, 'AIBJ图片助手', '开机自启没有修复成功，请重新运行安装文件。', [Windows.Forms.ToolTipIcon]::Warning)
+    $script:icon.ShowBalloonTip(8000, '尚达 PCM 图片助手', '开机自启没有修复成功，请重新运行安装文件。', [Windows.Forms.ToolTipIcon]::Warning)
   }
 }
 
 function Copy-HelperDiagnostics {
   $snapshot = $script:lastSnapshot
   $lines = @(
-    'AIBJ图片助手 ' + $script:version,
+    '尚达 PCM 图片助手 ' + $script:version,
     '状态：' + $(if ($snapshot) { $snapshot.Label } else { '尚未检查' }),
     '说明：' + $(if ($snapshot) { $snapshot.Detail } else { '' }),
     '开机自启：' + $(if ($snapshot -and $snapshot.StartupEnabled) { '已开启' } else { '未开启' }),
@@ -155,9 +155,9 @@ function Copy-HelperDiagnostics {
   )
   try {
     [Windows.Forms.Clipboard]::SetText(($lines -join [Environment]::NewLine))
-    $script:icon.ShowBalloonTip(4000, 'AIBJ图片助手', '状态信息已复制。', [Windows.Forms.ToolTipIcon]::Info)
+    $script:icon.ShowBalloonTip(4000, '尚达 PCM 图片助手', '状态信息已复制。', [Windows.Forms.ToolTipIcon]::Info)
   } catch {
-    $script:icon.ShowBalloonTip(5000, 'AIBJ图片助手', '暂时无法复制，请稍后再试。', [Windows.Forms.ToolTipIcon]::Warning)
+    $script:icon.ShowBalloonTip(5000, '尚达 PCM 图片助手', '暂时无法复制，请稍后再试。', [Windows.Forms.ToolTipIcon]::Warning)
   }
 }
 
@@ -190,14 +190,14 @@ try {
   $script:repairItem.Add_Click({ Repair-HelperStartup })
   $script:openItem = New-Object Windows.Forms.ToolStripMenuItem '打开图片助手'
   $script:openItem.Font = New-Object Drawing.Font($menu.Font, [Drawing.FontStyle]::Bold)
-  $script:openItem.Add_Click({ try { Open-HelperManagement } catch { $script:icon.ShowBalloonTip(6000, 'AIBJ图片助手', $_.Exception.Message, [Windows.Forms.ToolTipIcon]::Warning) } })
+  $script:openItem.Add_Click({ try { Open-HelperManagement } catch { $script:icon.ShowBalloonTip(6000, '尚达 PCM 图片助手', $_.Exception.Message, [Windows.Forms.ToolTipIcon]::Warning) } })
   $script:restartItem = New-Object Windows.Forms.ToolStripMenuItem '重新打开助手'
   $script:restartItem.Add_Click({
     try {
       Start-HelperWatcher
       $script:startedAt = [DateTime]::UtcNow
       Update-HelperTrayStatus
-    } catch { $script:icon.ShowBalloonTip(6000, 'AIBJ图片助手', $_.Exception.Message, [Windows.Forms.ToolTipIcon]::Warning) }
+    } catch { $script:icon.ShowBalloonTip(6000, '尚达 PCM 图片助手', $_.Exception.Message, [Windows.Forms.ToolTipIcon]::Warning) }
   })
   $copyItem = New-Object Windows.Forms.ToolStripMenuItem '复制诊断信息'
   $copyItem.Add_Click({ Copy-HelperDiagnostics })
@@ -209,7 +209,7 @@ try {
       Close-HelperTray
     } catch {
       $exitItem.Enabled = $true
-      $script:icon.ShowBalloonTip(10000, 'AIBJ图片助手', $_.Exception.Message, [Windows.Forms.ToolTipIcon]::Warning)
+      $script:icon.ShowBalloonTip(10000, '尚达 PCM 图片助手', $_.Exception.Message, [Windows.Forms.ToolTipIcon]::Warning)
     }
   })
   [void]$menu.Items.Add($script:statusItem)
@@ -237,7 +237,7 @@ try {
   $script:timer.Start()
   Update-HelperTrayStatus
   if ($Installed) {
-    $script:icon.ShowBalloonTip(8000, 'AIBJ图片助手', '图片助手已安装好，可以回去粘贴图片了。', [Windows.Forms.ToolTipIcon]::Info)
+    $script:icon.ShowBalloonTip(8000, '尚达 PCM 图片助手', '图片助手已安装好，可以回去粘贴图片了。', [Windows.Forms.ToolTipIcon]::Info)
   }
   if ($SmokeTest) {
     Write-Output ('AIBJ_TRAY_OK ' + $script:lastSnapshot.Label)

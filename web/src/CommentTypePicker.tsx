@@ -69,7 +69,7 @@ export function CommentTypePicker({
   }, [open])
 
   const menu = open ? createPortal(
-    <div ref={menuRef} role="listbox" aria-label="评论类型" style={menuStyle} className="w-max min-w-[10.5rem] overflow-hidden rounded-lg border border-[#d7e0df] bg-white p-1 shadow-xl shadow-[#17352b]/10">
+    <div ref={menuRef} role="listbox" aria-label="评论类型" style={menuStyle} className="w-max min-w-[10.5rem] overflow-hidden rounded-lg border border-border bg-white p-1 shadow-xl shadow-brand-ink/10">
       {options.map((option) => {
         const Icon = TYPE_ICONS[option.value]
         const checked = option.value === selected.value
@@ -80,11 +80,11 @@ export function CommentTypePicker({
             role="option"
             aria-selected={checked}
             onClick={() => { onChange(option.value); setOpen(false) }}
-            className={`flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs leading-4 whitespace-nowrap ${checked ? 'bg-[#edf6ef] text-[#1f5f46]' : 'text-[#40525b] hover:bg-[#f2f8f5]'}`}
+            className={`flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs leading-4 whitespace-nowrap ${checked ? 'bg-brand-surface text-brand-ink' : 'text-text hover:bg-brand-surface'}`}
           >
             <Icon size={14} className="shrink-0" aria-hidden="true" />
             <span className="flex-1">{option.label}</span>
-            {checked && <Check size={14} className="shrink-0 text-[#087f68]" />}
+            {checked && <Check size={14} className="shrink-0 text-brand" />}
           </button>
         )
       })}
@@ -106,7 +106,7 @@ export function CommentTypePicker({
           selected.value === 'quoter_note' ? 'bg-[#f6f1ff] text-[#6844a3]'
             : selected.value === 'supplier_note' ? 'bg-[#eef8f3] text-[#1f6f5a]'
               : selected.value === 'private' ? 'bg-[#f4f6f7] text-[#5b6f78]'
-                : 'text-[#607078] hover:bg-[#ecfaf4] hover:text-[#087f68]'
+                : 'text-muted hover:bg-brand-surface hover:text-brand'
         }`}
       >
         <SelectedIcon size={14} className="shrink-0" aria-hidden="true" />

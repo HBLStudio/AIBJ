@@ -107,7 +107,7 @@ async function expectBatchBarSitsOnTable(page: Page, label: string) {
   expect(gap).toBeLessThan(16)
 }
 
-test('shows AIBJ2.0 brand in the list header and document title', async ({ page }) => {
+test('shows 尚达 PCM brand in the list header and document title', async ({ page }) => {
   await page.route('**/api/auth/me', async (route) => {
     await route.fulfill({
       status: 200,
@@ -133,8 +133,8 @@ test('shows AIBJ2.0 brand in the list header and document title', async ({ page 
 
   await page.goto('/quotes')
 
-  await expect(page).toHaveTitle('AIBJ2.0 | 珠宝报价')
-  await expect(page.getByText('AIBJ2.0', { exact: true })).toBeVisible()
+  await expect(page).toHaveTitle('尚达 PCM | 珠宝报价')
+  await expect(page.getByText('尚达 PCM', { exact: true })).toBeVisible()
   await expect(page.getByText('JEWELRY OPERATIONS')).toBeVisible()
 })
 
@@ -164,7 +164,7 @@ test('shows the labor confirmation workspace for a permitted role', async ({ pag
   await page.goto('/labor-fee')
 
   await expect(page).toHaveURL(/\/labor-fee$/)
-  await expect(page).toHaveTitle('AIBJ2.0 | 工费审核')
+  await expect(page).toHaveTitle('尚达 PCM | 工费审核')
   await expect(page.getByRole('heading', { name: '工费审核工作台暂未开放' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: /全部工费/ })).toBeVisible()
   const statusBar = page.getByRole('region', { name: '工费审核工作台分类筛选' })
@@ -219,7 +219,7 @@ test('shows the production workspace for an order follower and hides create', as
 
   await page.goto('/quotes')
   await expect(page).toHaveURL(/\/production-orders$/)
-  await expect(page).toHaveTitle('AIBJ2.0 | 生产数据')
+  await expect(page).toHaveTitle('尚达 PCM | 生产数据')
   await expect(page.getByRole('region', { name: '生产状态筛选' }).getByText('流程状态', { exact: true })).toBeVisible()
   const statusHeader = page.locator('thead [data-workspace-column="status"]')
   await expect(statusHeader).toBeVisible()
@@ -877,7 +877,7 @@ test('opens a production order detail page with inline production details visibl
   await expect(page.getByText('GSR-DRAWER-1')).toBeVisible()
   await page.getByText('GSR-DRAWER-1').click()
   await expect(page).toHaveURL(/\/production-orders\/po-drawer-1$/)
-  await expect(page).toHaveTitle('AIBJ2.0 | 生产数据详情')
+  await expect(page).toHaveTitle('尚达 PCM | 生产数据详情')
   await expect(page.getByRole('navigation', { name: '页面导航' })).toContainText('生产数据')
   await expect(page.getByRole('navigation', { name: '页面导航' })).toContainText('详情')
   await expect(page.getByRole('button', { name: /全部/ })).toHaveCount(0)
@@ -892,7 +892,7 @@ test('opens a production order detail page with inline production details visibl
     const steps = progress.getByRole('list', { name: '生产流程时间线' }).getByRole('listitem')
     await expect(steps.first().locator('svg.lucide-check')).toHaveCount(1)
     await expect(steps.first().locator('.border-solid')).toHaveCSS('border-left-style', 'solid')
-    await expect(steps.first().locator('.border-solid')).toHaveCSS('border-left-color', 'rgb(8, 127, 104)')
+    await expect(steps.first().locator('.border-solid')).toHaveCSS('border-left-color', 'rgb(29, 107, 88)')
     await expect(steps.nth(2)).toHaveAttribute('aria-current', 'step')
     await expect(steps.nth(2).locator('.border-dashed')).toHaveCSS('border-left-style', 'dashed')
     await expect(steps.nth(3).locator('svg.lucide-check')).toHaveCount(0)
@@ -1426,7 +1426,7 @@ test('shows the data workspace for a quoter and lets them edit a record in the t
   await page.goto('/data')
 
   await expect(page).toHaveURL(/\/data$/)
-  await expect(page).toHaveTitle('AIBJ2.0 | 数据管理')
+  await expect(page).toHaveTitle('尚达 PCM | 数据管理')
   await expect(page.getByRole('navigation', { name: '参考表' }).getByRole('button', { name: /^珍珠费表/ })).toBeVisible()
   await expect(page.getByPlaceholder('筛选表名')).toBeVisible()
   await expect(page.getByPlaceholder(/珍珠费ID/)).toBeVisible()
@@ -2162,7 +2162,7 @@ test('contract list sends page, pageSize, sort and columnFilters to the server',
     })
   })
   await page.goto('/supplier-contracts')
-  await expect(page).toHaveTitle('AIBJ2.0 | 合同下单')
+  await expect(page).toHaveTitle('尚达 PCM | 合同下单')
   await expect(page.getByText('GZR-CONTRACT-1')).toBeVisible()
   await expect(page.getByText('2026-09-10 10:16:24')).toBeVisible()
   await expectMaterialStyleCell(page)

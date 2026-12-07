@@ -79,14 +79,13 @@ test('assigned follower saves requirements through PATCH while CAD is awaiting u
   }
 })
 
-test('follower requirements stay editable while a record is in labor confirmation', async (t) => {
+test('follower requirements are locked once a record enters labor confirmation', async (t) => {
   const f = await fixture(t, 'manual', '工费确认中')
   const response = await f.save()
-  assert.equal(response.statusCode, 200, response.body)
-  const update = f.queries.find(({ sql }) => sql.startsWith('UPDATE production_orders'))!
-  assert.equal((update.values?.[1] as Record<string, unknown>).followerRequirements, '修改后的跟单要求')
-  assert.ok(!update.sql.includes('workflow_status'))
-  assert.ok(f.queries.some(({ sql }) => sql === 'COMMIT'))
+  assert.equal(response.statusCode, 409, response.body)
+  assert.equal(JSON.parse(response.body).error, 'production_order_follower_fields_locked')
+  assert.ok(!f.queries.some(({ sql }) => sql.startsWith('UPDATE production_orders')))
+  assert.ok(!f.queries.some(({ sql }) => sql === 'COMMIT'))
 })
 
 test('串珠款 follower SKU save completes the order and skips every later workflow node', async (t) => {

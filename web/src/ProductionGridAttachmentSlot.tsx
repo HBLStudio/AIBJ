@@ -20,11 +20,11 @@ function FilePreview({ item, label, disabled, onRemove }: { item: FileItem; labe
 
   return <div className={`relative flex h-8 max-w-full shrink-0 items-center gap-1 rounded border border-[#e1e9e9] bg-white ${item.slot === 'dxfFiles' ? 'px-1' : 'w-8'}`} title={item.file.name}>
     {item.slot === 'dxfFiles'
-      ? <FileCode2 size={15} className="shrink-0 text-[#61727b]" />
-      : <img src={url || undefined} alt={item.file.name} className="size-full rounded bg-[#f4f7f7] object-contain" />}
-    {item.slot === 'dxfFiles' && <span className="max-w-28 truncate text-[11px] text-[#40525b]">{item.file.name}</span>}
+      ? <FileCode2 size={15} className="shrink-0 text-muted" />
+      : <img src={url || undefined} alt={item.file.name} className="size-full rounded bg-surface-muted object-contain" />}
+    {item.slot === 'dxfFiles' && <span className="max-w-28 truncate text-[11px] text-text">{item.file.name}</span>}
     <button type="button" aria-label={label} disabled={disabled} onClick={onRemove}
-      className={`grid shrink-0 place-items-center rounded text-[#607078] hover:bg-[#fff1ee] hover:text-[#a94a36] disabled:opacity-40 ${item.slot === 'dxfFiles' ? 'size-5' : 'absolute -right-0.5 -top-0.5 size-3 bg-white'}`}><X size={10} /></button>
+      className={`grid shrink-0 place-items-center rounded text-muted hover:bg-[#fff1ee] hover:text-danger disabled:opacity-40 ${item.slot === 'dxfFiles' ? 'size-5' : 'absolute -right-0.5 -top-0.5 size-3 bg-white'}`}><X size={10} /></button>
   </div>
 }
 
@@ -38,7 +38,7 @@ export function ProductionGridAttachmentSlot({ row, label, accept, disabled, ite
     </div>
     <button type="button" data-grid-attachment aria-label={`第${row}行上传${label}`} disabled={disabled} onClick={() => fileInput.current?.click()}
       title={items.length ? `继续添加${label}` : `添加${label}，也可粘贴或拖入文件`}
-      className="grid size-7 shrink-0 place-items-center rounded border border-dashed border-[#b8d8cf] text-[#087f68] hover:bg-[#e8f6f1] focus-visible:outline focus-visible:outline-brand disabled:opacity-40">
+      className="grid size-7 shrink-0 place-items-center rounded border border-dashed border-[#b8d8cf] text-brand hover:bg-[#e8f6f1] focus-visible:outline focus-visible:outline-brand disabled:opacity-40">
       <Plus size={14} />
     </button>{input}
   </div>

@@ -339,9 +339,9 @@ for (const viewport of [
       }
     })
     expect(palette).toEqual({
-      brand: '#087f68',
-      brandSurface: '#eef8f5',
-      border: '#dce5e6',
+      brand: '#1d6b58',
+      brandSurface: '#eef4f0',
+      border: '#e0e1d9',
     })
     await page.getByLabel('搜索', { exact: true }).fill('123')
     await expect(page.locator('mark[data-search-highlight]').first()).toBeVisible()

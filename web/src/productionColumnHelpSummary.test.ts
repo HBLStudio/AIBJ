@@ -41,9 +41,11 @@ test('displayed common stage badges match real editors for owners and administra
     const editable = (current: ProductionTableAccess) => Boolean(productionCellEditor(field.id, record, current) || productionTableUploadSlot(field.id, record, current))
     const stage = help.stages[0]
     const regularInProgress = !record.complete && !record.voided && !['待指派跟单员', '待确认作废', '结单待审核', '已结单', ''].includes(status)
+    const beforeLabor = ['待提交CAD', '待确认CAD', '待确认供应商', '待跟单填写SKU'].includes(status)
     const displayed = help.owner !== 'readonly' && (
       stage.states.includes('全部状态（含结束）')
       || regularInProgress && stage.states.includes('进行中（除结束）')
+      || beforeLabor && stage.states.includes('提交工费审核前')
       || stage.states.includes(productionStatusDisplayLabel(status))
     )
     const actual = kind === 'admin'

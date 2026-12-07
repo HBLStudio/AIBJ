@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="pcm-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#24519b"/>
+      <stop offset="1" stop-color="#102a55"/>
+    </linearGradient>
+  </defs>
+  <rect width="1024" height="1024" fill="url(#pcm-bg)"/>
+  <g fill="#f2d29a">
+    <path d="M492 305 Q535 492 722 535 Q535 578 492 765 Q449 578 262 535 Q449 492 492 305 Z"/>
+    <path d="M716 276 Q729 331 784 344 Q729 357 716 412 Q703 357 648 344 Q703 331 716 276 Z"/>
+    <circle cx="344" cy="704" r="38"/>
+  </g>
+</svg>

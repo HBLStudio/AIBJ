@@ -8,15 +8,12 @@ import {
   setWorkspaceActionMode,
   useOperationSettings,
 } from './operationSettings'
-import { CheckCircle2, FilePlus2, Monitor, Mouse, PanelTop, Save, SlidersHorizontal } from 'lucide-react'
+import { CheckCircle2, FilePlus2, Monitor, Mouse, PanelTop, Save } from 'lucide-react'
 import './referenceWorkspace.css'
 import { WpsImageSettings } from './WpsImageSettings'
-import { WorkspaceFilterModeSettings } from './WorkspaceFilterModeSettings'
-import { useWorkspaceFilterInteractionMode } from './workspaceFilterMode'
 
 export function OperationSettingsPage() {
   const settings = useOperationSettings()
-  const [filterInteractionMode, setFilterInteractionMode] = useWorkspaceFilterInteractionMode()
   const actionModeName = useId()
 
   return <div data-reference-page className="operation-settings-page mx-auto w-full max-w-4xl pb-8">
@@ -28,7 +25,7 @@ export function OperationSettingsPage() {
     </header>
 
     <section aria-label="当前配置" className="mt-3">
-      <div className="flex flex-wrap items-center gap-2"><span className="mr-1 text-xs font-medium text-muted">当前配置</span><span className="inline-flex items-center gap-1.5 rounded-full border border-border-strong bg-brand-surface px-2.5 py-1 text-xs font-medium text-brand">操作方式：{settings.workspaceActionMode === 'context-menu' ? '右键菜单' : '点击按钮'}</span><span className="inline-flex items-center gap-1.5 rounded-full border border-border-strong bg-brand-surface px-2.5 py-1 text-xs font-medium text-brand">筛选模式：{filterInteractionMode === 'multidimensional' ? '多维表格' : '表头筛选'}</span><StatusChip label="新版表格" enabled={settings.useGridCreateForms} /><StatusChip label="新标签页" enabled={settings.openRecordsInNewTab} /><StatusChip label="自动保存" enabled={settings.autoSaveDetailEdits} /></div>
+      <div className="flex flex-wrap items-center gap-2"><span className="mr-1 text-xs font-medium text-muted">当前配置</span><span className="inline-flex items-center gap-1.5 rounded-full border border-border-strong bg-brand-surface px-2.5 py-1 text-xs font-medium text-brand">操作方式：{settings.workspaceActionMode === 'context-menu' ? '右键菜单' : '点击按钮'}</span><StatusChip label="新版表格" enabled={settings.useGridCreateForms} /><StatusChip label="新标签页" enabled={settings.openRecordsInNewTab} /><StatusChip label="自动保存" enabled={settings.autoSaveDetailEdits} /></div>
     </section>
 
     <div className="mt-5 space-y-4">
@@ -43,10 +40,6 @@ export function OperationSettingsPage() {
           </label>)}
         </fieldset>
       </SettingsSection>
-      <SettingsSection icon={SlidersHorizontal} title="列表筛选与排序" description="适用于报价管理、生产管理、工费管理、合同管理和基础数据；切换后保留当前列表条件。">
-        <div className="py-4"><WorkspaceFilterModeSettings mode={filterInteractionMode} onChange={setFilterInteractionMode} /></div>
-      </SettingsSection>
-
       <SettingsSection icon={FilePlus2} title="新建表格体验" description="选择新建报价的录入方式；生产单和工费单始终使用表格创建。">
         <SettingToggle label="使用新版表格创建报价" description="仅适用于新建报价。支持直接粘贴和编辑表格；关闭后使用原有图片/Excel 导入方式。" checked={settings.useGridCreateForms} onChange={setUseGridCreateForms} />
       </SettingsSection>

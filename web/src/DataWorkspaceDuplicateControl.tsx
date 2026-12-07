@@ -111,21 +111,21 @@ export function DataWorkspaceDuplicateControl({
       role="dialog"
       aria-label="选择重复判断列"
       style={menuStyle}
-      className="ui-menu flex flex-col overflow-hidden rounded-lg border border-[#d7e0df] bg-white py-3 shadow-xl shadow-[#17352b]/10"
+      className="ui-menu flex flex-col overflow-hidden rounded-lg border border-border bg-white py-3 shadow-xl shadow-brand-ink/10"
     >
-      <label className="mx-3 flex h-9 shrink-0 items-center gap-2 rounded-md border border-[#dce5e6] px-2 text-[#607078] focus-within:border-[#6fb9aa] focus-within:ring-2 focus-within:ring-[#d9f3eb]">
+      <label className="mx-3 flex h-9 shrink-0 items-center gap-2 rounded-md border border-border px-2 text-muted focus-within:border-brand-soft focus-within:ring-2 focus-within:ring-brand-surface-hover">
         <Search size={15} />
         <input
           value={query}
           onChange={(event) => setQuery(event.target.value)}
           placeholder="搜索字段"
           aria-label="搜索重复判断字段"
-          className="min-w-0 flex-1 bg-transparent text-sm text-[#2a3c45] outline-none"
+          className="min-w-0 flex-1 bg-transparent text-sm text-ink outline-none"
         />
       </label>
       <div className="mt-2 min-h-0 flex-1 overflow-y-auto px-2">
         {filtered.length === 0 ? (
-          <p className="px-2 py-6 text-center text-sm text-[#607078]">没有可用于重复判断的字段</p>
+          <p className="px-2 py-6 text-center text-sm text-muted">没有可用于重复判断的字段</p>
         ) : (
           <div className="flex flex-col gap-0.5">
             {filtered.map((column) => {
@@ -138,9 +138,9 @@ export function DataWorkspaceDuplicateControl({
                   aria-pressed={checked}
                   disabled={disabled}
                   onClick={() => toggle(column)}
-                  className={`flex h-9 w-full items-center gap-2 rounded-md px-2 text-left text-sm ${checked ? 'bg-[#eef8f5] font-medium text-[#087f68]' : 'text-[#40525b] hover:bg-[#f5f9f7]'} disabled:text-[#607078] disabled:hover:bg-transparent`}
+                  className={`flex h-9 w-full items-center gap-2 rounded-md px-2 text-left text-sm ${checked ? 'bg-brand-surface font-medium text-brand' : 'text-text hover:bg-surface-muted'} disabled:text-muted disabled:hover:bg-transparent`}
                 >
-                  <span className={`grid size-4 shrink-0 place-items-center rounded border ${checked ? 'border-[#087f68] bg-[#087f68] text-white' : 'border-[#c5d2d0] bg-white'}`}>
+                  <span className={`grid size-4 shrink-0 place-items-center rounded border ${checked ? 'border-brand bg-brand text-white' : 'border-[#c5d2d0] bg-white'}`}>
                     {checked ? <Check size={12} strokeWidth={3} aria-hidden="true" /> : null}
                   </span>
                   <span className="min-w-0 truncate">{referenceColumnDisplayLabel(category, column)}</span>
@@ -151,13 +151,13 @@ export function DataWorkspaceDuplicateControl({
         )}
       </div>
       {atLimit && (
-        <p className="shrink-0 px-3 pt-1 text-xs text-[#825e2d]">最多选择 {DATA_WORKSPACE_DUPLICATE_KEY_LIMIT} 列</p>
+        <p className="shrink-0 px-3 pt-1 text-xs text-warning">最多选择 {DATA_WORKSPACE_DUPLICATE_KEY_LIMIT} 列</p>
       )}
       <button
         type="button"
         disabled={!keys.length}
         onClick={() => onChange([])}
-        className="mx-3 mt-2 inline-flex h-8 shrink-0 items-center gap-1 rounded px-1 text-sm font-medium text-[#087f68] hover:bg-[#eef8f5] disabled:text-[#607078] disabled:hover:bg-transparent"
+        className="mx-3 mt-2 inline-flex h-8 shrink-0 items-center gap-1 rounded px-1 text-sm font-medium text-brand hover:bg-brand-surface disabled:text-muted disabled:hover:bg-transparent"
       >
         <RotateCcw size={14} />清空
       </button>
@@ -173,7 +173,7 @@ export function DataWorkspaceDuplicateControl({
         aria-expanded={open}
         aria-pressed={keys.length > 0}
         onClick={() => setOpen((value) => !value)}
-        className={`inline-flex h-9 items-center gap-1.5 rounded-md border bg-white px-3 text-sm ${open || keys.length ? 'border-[#6fb9aa] text-[#087f68]' : 'border-[#dce5e6] text-[#52645c]'}`}
+        className={`inline-flex h-9 items-center gap-1.5 rounded-md border bg-white px-3 text-sm ${open || keys.length ? 'border-brand-soft text-brand' : 'border-border text-text'}`}
       >
         <ListChecks size={15} />
         {keys.length ? `重复判断 · ${keys.length}列` : '重复判断'}

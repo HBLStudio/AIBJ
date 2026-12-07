@@ -60,7 +60,6 @@ import type { WorkspaceFilterLogic, WorkspaceSortRule } from './workspaceListMod
 import { WorkspaceFilterFieldEditor, WorkspaceFilterSortControl } from './WorkspaceFilterSortControl'
 import { WorkspaceStatusFilterMenu } from './WorkspaceStatusFilterMenu'
 import { applyWorkspaceHeaderFilter, applyWorkspaceHeaderSort } from './workspaceFilterSort'
-import { useWorkspaceFilterInteractionMode } from './workspaceFilterMode'
 import { workspaceOrderStatusText } from './workspaceStatusColumn'
 import { displayLaborStatus } from '../../shared/workspace-status-labels'
 import { useWorkspaceTableWindow } from './tableWindow'
@@ -112,7 +111,6 @@ export function LaborWorkspace({ roleCodes = [], currentUnionId = null, canViewT
   const [filters, setFilters] = useState<WorkspaceColumnFilter[]>(initialListView.filters)
   const [filterLogic, setFilterLogic] = useState<WorkspaceFilterLogic>(initialListView.filterLogic ?? 'and')
   const [sorts, setSorts] = useState<WorkspaceSortRule[]>(() => initialListView.sorts ?? (initialListView.sort ? [initialListView.sort] : []))
-  const [filterInteractionMode] = useWorkspaceFilterInteractionMode()
   const [batchReasonAction, setBatchReasonAction] = useState<LaborBatchReasonAction | null>(null)
   const [batchStatusWarning, setBatchStatusWarning] = useState<{ action: LaborBatchAction; urgent?: boolean } | null>(null)
   const [batchFinalOpen, setBatchFinalOpen] = useState(false)
@@ -147,7 +145,6 @@ export function LaborWorkspace({ roleCodes = [], currentUnionId = null, canViewT
   }, [columnFilterFields, records])
   const visibleColumns = pinWorkspaceStatusColumn(pinWorkspaceFrozenColumns(columnOrder.filter((id) => visibleFieldIds.includes(id))), 'laborStatus').map((id) => laborFieldById.get(id)!).filter(Boolean)
   const renderLaborHeaderFilter = (field: typeof visibleColumns[number]): WorkspaceHeaderFilterConfig | undefined => {
-    if (filterInteractionMode !== 'header') return undefined
     const selectedFilter = filters.find((item) => item.field === field.id)
     const statusSort = field.id === 'laborStatus'
       ? sorts.find((rule) => rule.field === 'laborStatus' || rule.field === 'orderStatus')
@@ -382,7 +379,6 @@ export function LaborWorkspace({ roleCodes = [], currentUnionId = null, canViewT
           filterMeta={filterMetaById}
           onApply={(nextFilters, nextLogic, nextSorts) => { setFilters(nextFilters); setFilterLogic(nextLogic); setSorts(nextSorts) }}
           renderFilterEditor={(args) => <WorkspaceFilterFieldEditor {...args} displayValue={args.field === 'orderStatus' ? workspaceOrderStatusText : args.field === 'laborStatus' ? displayLaborStatus : undefined} />}
-          interactionMode={filterInteractionMode}
         />}
       />
       <LaborWorkspaceBatchBar scope={scope} selectedIds={selectedIds} selection={headerSelection}

@@ -20,14 +20,14 @@ export class AsyncLoadBoundary extends Component<AsyncLoadBoundaryProps, AsyncLo
   render() {
     if (!this.state.hasError) return this.props.children
     return (
-      <div role="alert" className="grid min-h-[320px] place-items-center rounded-lg border border-[#f4c8be] bg-[#fff7f5] px-6 py-10 text-center">
+      <div role="alert" className="grid min-h-[320px] place-items-center rounded-lg border border-danger-border bg-danger-surface px-6 py-10 text-center">
         <div>
-          <h2 className="text-base font-semibold text-[#a94a36]">{this.props.title ?? '页面加载失败'}</h2>
+          <h2 className="text-base font-semibold text-danger">{this.props.title ?? '页面加载失败'}</h2>
           {this.props.description ? <p className="mt-2 text-sm text-[#8a5b4d]">{this.props.description}</p> : null}
           <button
             type="button"
             onClick={() => window.location.reload()}
-            className="mt-4 inline-flex h-9 items-center rounded-md bg-[#a94a36] px-4 text-sm font-semibold text-white hover:bg-[#8e3828]"
+            className="mt-4 inline-flex h-9 items-center rounded-md bg-danger px-4 text-sm font-semibold text-white hover:bg-[#8e3828]"
           >
             重新加载
           </button>

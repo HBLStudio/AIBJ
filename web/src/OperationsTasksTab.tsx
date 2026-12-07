@@ -49,17 +49,17 @@ export function OperationsTasksTab({
           role="tab"
           aria-selected={active}
           onClick={() => onSubTabChange(item.id)}
-          className={`inline-flex h-9 items-center gap-1.5 rounded-md px-3 text-sm font-semibold ${active ? 'bg-[#087f68] text-white' : 'border border-[#dce5e6] bg-white text-[#607078] hover:border-[#8fbcb0] hover:text-[#087f68]'}`}
+          className={`inline-flex h-9 items-center gap-1.5 rounded-md px-3 text-sm font-semibold ${active ? 'bg-brand text-white' : 'border border-border bg-white text-muted hover:border-focus hover:text-brand'}`}
         >
           <span>{item.label}</span>
-          {item.count ? <span className={`rounded-full px-1.5 py-0.5 text-[11px] tabular-nums leading-none ${active ? 'bg-white/20 text-white' : 'bg-[#fff2ee] text-[#a94a36]'}`}>{item.count}</span> : null}
+          {item.count ? <span className={`rounded-full px-1.5 py-0.5 text-[11px] tabular-nums leading-none ${active ? 'bg-white/20 text-white' : 'bg-[#fff2ee] text-danger'}`}>{item.count}</span> : null}
         </button>
       })}
     </div>
 
     {subTab === 'queue' && (
       loading && !metrics
-        ? <div className="rounded-lg border border-dashed border-[#cfdcdf] bg-white px-4 py-12 text-center text-sm text-[#607078]"><LoadingStatus>正在加载队列与失败任务...</LoadingStatus></div>
+        ? <div className="rounded-lg border border-dashed border-border bg-white px-4 py-12 text-center text-sm text-muted"><LoadingStatus>正在加载队列与失败任务...</LoadingStatus></div>
         : metrics && <OperationsHealthTab
           metrics={metrics}
           jobs={jobs}

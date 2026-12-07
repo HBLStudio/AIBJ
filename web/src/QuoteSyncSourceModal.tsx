@@ -22,7 +22,7 @@ export function QuoteSyncSourceModal(props: {
     emptyText={labor ? '没有匹配的工费审核记录' : undefined}
     onSelect={(recordId) => props.onSelect(recordId, sourceType)}
     sourceControls={(busy) => <div className="mb-3 flex gap-2" role="group" aria-label="同步来源">
-      {(['quote', 'labor'] as const).map((type) => <button key={type} type="button" disabled={busy} aria-pressed={sourceType === type} onClick={() => setSourceType(type)} className={`rounded-md border px-3 py-2 text-sm disabled:opacity-50 ${sourceType === type ? 'border-[#087f68] bg-[#eef8f5] text-[#087f68]' : 'border-[#dce5e6] text-[#607078]'}`}>{type === 'quote' ? '珠宝报价' : '工费审核'}</button>)}
+      {(['quote', 'labor'] as const).map((type) => <button key={type} type="button" disabled={busy} aria-pressed={sourceType === type} onClick={() => setSourceType(type)} className={`rounded-md border px-3 py-2 text-sm disabled:opacity-50 ${sourceType === type ? 'border-brand bg-brand-surface text-brand' : 'border-border text-muted'}`}>{type === 'quote' ? '珠宝报价' : '工费审核'}</button>)}
     </div>}
   />
 }

@@ -165,13 +165,32 @@ export async function applyLaborAction(
         `SELECT before_value->>'contractStatus' AS contract_status
            FROM audit_logs
           WHERE entity_type = 'labor_fee_confirmation' AND entity_id = $1
-            AND action IN ('labor.withdraw_approval', 'labor.update_labor')
+            AND action IN ('labor.withdraw_approval', 'labor.update_labor', 'labor.contract_return_modification')
             AND before_value->>'contractStatus' IN ('已下发', '已变更')
           ORDER BY created_at DESC, id DESC
           LIMIT 1`,
         [row.id],
       )
       previouslyIssued = Boolean(withdrawal.rows[0]?.contract_status)
+      if (!previouslyIssued) {
+        // A contract can exist without a labor row when labor confirmation was
+        // skipped. In that case the labor audit trail has no prior status, so
+        // fall back to the contract export history itself.
+        const exported = await client.query<{ exported: boolean }>(
+          `SELECT EXISTS (
+             SELECT 1
+               FROM supplier_contracts sc
+               JOIN audit_logs a ON a.entity_type = 'supplier_contract'
+                                AND a.entity_id = sc.id
+                                AND a.action = 'contract.export'
+              WHERE sc.production_quote_id = $1
+                AND sc.deleted_at IS NULL
+                AND a.after_value->>'status' IN ('已下发', '已变更', '已变更已下发')
+           ) AS exported`,
+          [current.production_quote_id],
+        )
+        previouslyIssued = exported.rows[0]?.exported === true
+      }
     }
     const transition = laborTransition(action, {
       laborStatus: current.labor_status,

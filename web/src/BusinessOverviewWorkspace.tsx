@@ -55,16 +55,16 @@ export function BusinessOverviewWorkspace() {
   return <section className="min-w-0 space-y-4">
     <div className="flex flex-wrap items-center justify-between gap-2">
       <div className="flex flex-wrap gap-2" role="tablist" aria-label="统计范围">
-        {RANGES.map((item) => <button key={item.id} type="button" role="tab" aria-selected={range === item.id} onClick={() => setRange(item.id)} className={`h-9 rounded-md px-3 text-sm font-semibold ${range === item.id ? 'bg-[#087f68] text-white' : 'border border-[#dce5e6] bg-white text-[#607078] hover:border-[#8fbcb0] hover:text-[#087f68]'}`}>{item.label}</button>)}
+        {RANGES.map((item) => <button key={item.id} type="button" role="tab" aria-selected={range === item.id} onClick={() => setRange(item.id)} className={`h-9 rounded-md px-3 text-sm font-semibold ${range === item.id ? 'bg-brand text-white' : 'border border-border bg-white text-muted hover:border-focus hover:text-brand'}`}>{item.label}</button>)}
       </div>
       <div className="flex items-center gap-2">
-        {current ? <p className="text-xs text-[#607078]">更新于 {formatDateTime(current.generatedAt)}</p> : null}
-        <button type="button" onClick={() => setReloadKey((value) => value + 1)} disabled={loading} title="刷新经营概览" aria-label="刷新经营概览" className="grid size-9 place-items-center rounded-md border border-[#dce5e6] bg-white text-[#607078] hover:border-[#8fbcb0] hover:text-[#087f68] disabled:cursor-not-allowed disabled:opacity-50"><RefreshCw size={16} className={loading ? 'animate-spin' : ''} /></button>
+        {current ? <p className="text-xs text-muted">更新于 {formatDateTime(current.generatedAt)}</p> : null}
+        <button type="button" onClick={() => setReloadKey((value) => value + 1)} disabled={loading} title="刷新经营概览" aria-label="刷新经营概览" className="grid size-9 place-items-center rounded-md border border-border bg-white text-muted hover:border-focus hover:text-brand disabled:cursor-not-allowed disabled:opacity-50"><RefreshCw size={16} className={loading ? 'animate-spin' : ''} /></button>
       </div>
     </div>
     <p data-frontend-metrics-scope role="note" className="text-xs leading-5 text-muted">统计范围：仅展示当前账号可访问的服务端业务汇总；当前版本不启用前端行为埋点，不采集客户内容、字段值、Cookie 或完整 URL。</p>
-    {error && <div role="alert" className="flex items-center justify-between gap-3 rounded-md border border-[#f4c8be] bg-[#fff7f5] px-3 py-2 text-sm text-[#a94a36]"><span>{error}</span><button type="button" onClick={() => setReloadKey((value) => value + 1)} title="重试加载" aria-label="重试加载" className="grid size-8 shrink-0 place-items-center rounded-md border border-[#e6aa9c] bg-white hover:bg-[#fff7f5]"><RotateCcw size={14} /></button></div>}
-    {loading && !current ? <div className="rounded-lg border border-dashed border-[#cfdcdf] bg-white px-4 py-12 text-center text-sm text-[#607078]"><LoadingStatus>正在加载经营概览...</LoadingStatus></div> : current && <>
+    {error && <div role="alert" className="flex items-center justify-between gap-3 rounded-md border border-danger-border bg-danger-surface px-3 py-2 text-sm text-danger"><span>{error}</span><button type="button" onClick={() => setReloadKey((value) => value + 1)} title="重试加载" aria-label="重试加载" className="grid size-8 shrink-0 place-items-center rounded-md border border-[#e6aa9c] bg-white hover:bg-danger-surface"><RotateCcw size={14} /></button></div>}
+    {loading && !current ? <div className="rounded-lg border border-dashed border-border bg-white px-4 py-12 text-center text-sm text-muted"><LoadingStatus>正在加载经营概览...</LoadingStatus></div> : current && <>
       <BusinessOverviewKpis summary={current.summary} previous={current.previous} daily={current.daily} toDate={current.toDate} range={current.range} grain={current.dailyGrain} />
       <MaterialMix key={`${current.range}:${current.generatedAt}:mix`} mix={current.mix} mixDaily={current.mixDaily} days={current.days} toDate={current.toDate} grain={current.dailyGrain} />
       <div className="grid gap-3 lg:grid-cols-3">

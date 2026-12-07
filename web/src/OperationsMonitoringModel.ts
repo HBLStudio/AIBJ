@@ -1,10 +1,10 @@
 import type { MonitorHistoryPoint, MonitorState, SystemMonitoringSnapshot } from '../../shared/system-monitoring'
 
 export const monitoringStates: Record<MonitorState, { label: string; tone: string }> = {
-  ok: { label: '正常', tone: 'border-[#b9d8cf] bg-[#eef8f5] text-[#0f5c4c]' },
-  attention: { label: '需关注', tone: 'border-[#f0d6ad] bg-[#fffaf2] text-[#825e2d]' },
-  problem: { label: '异常', tone: 'border-[#f4c8be] bg-[#fff7f5] text-[#a94a36]' },
-  unknown: { label: '待核对', tone: 'border-[#dce5e6] bg-[#f8fafb] text-[#607078]' },
+  ok: { label: '正常', tone: 'border-border-strong bg-brand-surface text-brand-hover' },
+  attention: { label: '需关注', tone: 'border-warning-border bg-warning-surface text-warning' },
+  problem: { label: '异常', tone: 'border-danger-border bg-danger-surface text-danger' },
+  unknown: { label: '待核对', tone: 'border-border bg-surface-muted text-muted' },
 }
 
 export function monitoringNumber(value: number | null | undefined, suffix = '', digits = 1) {

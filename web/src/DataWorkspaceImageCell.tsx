@@ -70,10 +70,10 @@ export function DataWorkspaceImageCell({
         setHovered(false)
         onPasteHover?.(false)
       }}
-      className={`flex max-w-[240px] items-center gap-1 overflow-x-auto px-2.5 py-1 ${selected || hovered ? 'ring-2 ring-inset ring-[#087f68]' : ''}`}
+      className={`flex max-w-[240px] items-center gap-1 overflow-x-auto px-2.5 py-1 ${selected || hovered ? 'ring-2 ring-inset ring-brand' : ''}`}
     >
       {images.map((image, index) => (
-        <div key={image.id ?? `${image.url}-${index}`} className="relative size-8 shrink-0 overflow-hidden rounded border border-[#dce5e6] bg-[#f8fafb]" {...(broken.has(image.url) ? {} : bindImageHover(preview, image))}>
+        <div key={image.id ?? `${image.url}-${index}`} className="relative size-8 shrink-0 overflow-hidden rounded border border-border bg-surface-muted" {...(broken.has(image.url) ? {} : bindImageHover(preview, image))}>
           <button
             type="button"
             aria-label={`查看${image.name}`}
@@ -102,7 +102,7 @@ export function DataWorkspaceImageCell({
             disabled={disabled}
             onMouseDown={stopCellSelect}
             onClick={() => commit(planDataWorkspaceImageDelete(images, index))}
-            className="absolute right-0 top-0 z-[1] grid size-3.5 place-items-center rounded-bl bg-white/95 text-[#a94a36] hover:bg-[#fff7f5] disabled:opacity-50"
+            className="absolute right-0 top-0 z-[1] grid size-3.5 place-items-center rounded-bl bg-white/95 text-danger hover:bg-danger-surface disabled:opacity-50"
           >
             <X size={9} />
           </button>}
@@ -114,7 +114,7 @@ export function DataWorkspaceImageCell({
         title={disabled ? undefined : '粘贴图片或点击选择文件'}
         disabled={disabled}
         onClick={() => addInput.current?.click()}
-        className="grid size-8 shrink-0 place-items-center rounded border border-dashed border-[#b9d8cf] text-[#087f68] hover:bg-[#eef8f5] disabled:opacity-50"
+        className="grid size-8 shrink-0 place-items-center rounded border border-dashed border-border-strong text-brand hover:bg-brand-surface disabled:opacity-50"
       >
         <Plus size={14} />
       </button>}

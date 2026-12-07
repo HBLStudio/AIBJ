@@ -65,7 +65,7 @@ export function MixPie({
       viewBox="0 0 180 180"
       role="img"
       aria-label={`${title}占比`}
-      className="size-36 shrink-0 touch-none outline-none focus-visible:ring-2 focus-visible:ring-[#087f68]"
+      className="size-36 shrink-0 touch-none outline-none focus-visible:ring-2 focus-visible:ring-brand"
       tabIndex={0}
       onKeyDown={(event) => {
         if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') {
@@ -108,12 +108,12 @@ export function MixPie({
           onMouseEnter={() => setSelected(sliceIndex)}
           onFocus={() => setSelected(sliceIndex)}
           onClick={() => pick(sliceIndex, slice.key)}
-          className={`grid w-full grid-cols-[0.7rem_minmax(0,1fr)_auto_3.25rem] items-baseline gap-x-2 rounded-md px-1 py-0.5 text-left text-xs ${focusKey === slice.key ? 'bg-[#eef8f5]' : sliceIndex === index ? 'bg-[#f3f8f6]' : 'hover:bg-[#f7fafa]'} ${focusKey && slice.key !== focusKey ? 'opacity-45' : ''}`}
+          className={`grid w-full grid-cols-[0.7rem_minmax(0,1fr)_auto_3.25rem] items-baseline gap-x-2 rounded-md px-1 py-0.5 text-left text-xs ${focusKey === slice.key ? 'bg-brand-surface' : sliceIndex === index ? 'bg-[#f3f8f6]' : 'hover:bg-[#f7fafa]'} ${focusKey && slice.key !== focusKey ? 'opacity-45' : ''}`}
         >
           <i className="mt-1 size-2.5 shrink-0 rounded-full" style={{ background: slice.color }} />
-          <span data-mix-label className="text-[#40525b]" title={slice.name}>{slice.name}</span>
-          <span className="tabular-nums text-[#607078]">{slice.total}</span>
-          <span className="text-right tabular-nums text-[#607078]">{formatMixPercent(slice.percent)}</span>
+          <span data-mix-label className="text-text" title={slice.name}>{slice.name}</span>
+          <span className="tabular-nums text-muted">{slice.total}</span>
+          <span className="text-right tabular-nums text-muted">{formatMixPercent(slice.percent)}</span>
         </button>
       </li>)}
     </ul>

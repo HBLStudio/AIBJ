@@ -51,8 +51,8 @@ export function renderQuoteCell(columnId: QuoteColumnId, quote: QuoteRow, nowMs:
   }
   if (columnId === 'customer') return quote.customer ? <HighlightedText text={quote.customer} field="customer" /> : '未填写'
   if (columnId === 'status') return <WorkspaceStatusCell workflow={displayQuoteStatus(quote.status)} order={quote.orderStatus} tone={quote.status} />
-  if (columnId === 'salesperson') return quote.salesperson ? <PersonBadge person={{ name: quote.salesperson, unionId: quote.salespersonUnionId, avatarUrl: quote.salespersonAvatarUrl }} highlightField="salesperson" /> : <span className="text-[#607078]">未分配</span>
-  if (columnId === 'quoter') return quote.quoter ? <PersonBadge person={{ name: quote.quoter, unionId: quote.quoterUnionId, avatarUrl: quote.quoterAvatarUrl }} highlightField="quoter" /> : <span className="text-[#607078]">未分配</span>
+  if (columnId === 'salesperson') return quote.salesperson ? <PersonBadge person={{ name: quote.salesperson, unionId: quote.salespersonUnionId, avatarUrl: quote.salespersonAvatarUrl }} highlightField="salesperson" /> : <span className="text-muted">未分配</span>
+  if (columnId === 'quoter') return quote.quoter ? <PersonBadge person={{ name: quote.quoter, unionId: quote.quoterUnionId, avatarUrl: quote.quoterAvatarUrl }} highlightField="quoter" /> : <span className="text-muted">未分配</span>
   if (columnId === 'submittedAt') return <span className="whitespace-nowrap">{formatBeijingDateTime(quote.submittedAt) || '—'}</span>
   if (columnId === 'reviewSubmittedAt') return <span className="whitespace-nowrap">{formatBeijingDateTime(quote.reviewSubmittedAt) || '—'}</span>
   if (columnId === 'approvedAt') return <span className="whitespace-nowrap">{formatBeijingDateTime(quote.approvedAt) || '未通过'}</span>

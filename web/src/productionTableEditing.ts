@@ -1,12 +1,10 @@
 import { productionFieldById, productionFieldValue, type ProductionListRecord, type ProductionListResponse } from './productionWorkspaceTypes'
-import { productionFollowerCanEditAssignmentField, productionFollowerCanEditDetailField } from '../../shared/production-field-editing'
+import { productionFollowerFieldsEditableBeforeLabor } from '../../shared/production-field-editing'
 import { productionSalesEditableFields, productionAssignmentEditableFields } from './productionColumnOwnership'
 import { productionRecordAccess } from './productionRecordAccess'
 import { productionDesignSyncedFields } from '../../shared/production-design-sync'
 import { workspaceStatusText } from './workspaceStatusColumn'
 import { productionProductImagesChoiceEditable } from '../../shared/production-order-workflow'
-
-const followerLockedTableStatuses = new Set(['', '待指派跟单员', '待确认作废', '结单待审核', '已完成', '已结单', '已作废', '退货'])
 
 export type ProductionTableAccess = { permissions: ProductionListResponse['permissions']; roleCodes: string[]; unionId?: string | null; choices?: ProductionTableChoices }
 export type ProductionTableChoices = { handlers: Array<{ unionId: string; name: string; avatarUrl?: string | null }>; quoters: Array<{ unionId: string; name: string; avatarUrl?: string | null }>; suppliers: Array<{ name: string; purchaserUnionId: string; purchaserName: string }> }
@@ -17,28 +15,25 @@ export function productionCellEditor(field: string, record: ProductionListRecord
   if (record.finalConfirmationFromCad && field === 'finalConfirmationImages') return null
   if (record.designSourceSync && productionDesignSyncedFields.has(field)) return null
   const ability = productionRecordAccess(record, access)
+  if (field === 'mabangOrder') return ability.sales
+    ? { key: 'mabangOrder', kind: 'text', endpoint: 'details', maxLength: 200 } : null
   const sameOwnerFollower = ability.sameOwner
   const workspaceEditor = ability.workspaceEditor
-  const followerInProgress = ability.follower && !record.voided && !record.complete && !followerLockedTableStatuses.has(record.status)
-  if (field === 'mabangOrder') return ability.sales || followerInProgress || (ability.follower && (workspaceEditor || sameOwnerFollower))
-    ? { key: 'mabangOrder', kind: 'text', endpoint: 'details', maxLength: 200 } : null
   if (!workspaceEditor && !sameOwnerFollower && (record.voided || record.complete)) return null
   const sales = ability.sales && (workspaceEditor || sameOwnerFollower || record.status === '待指派跟单员')
-  const follow = ability.follower && (workspaceEditor || sameOwnerFollower || followerInProgress)
+  const follow = ability.follower && (workspaceEditor || sameOwnerFollower || productionFollowerFieldsEditableBeforeLabor(record.status))
   const target = field
   if (target === 'handler') {
     if (!sales || !workspaceEditor && ((!sameOwnerFollower && record.status !== '待指派跟单员') || !ability.actions.includes('confirm_order'))) return null
     const people = access.choices?.handlers ?? []
     return { key: 'handlerId', kind: 'select', endpoint: 'handler', allowEmpty: true, options: people.map((person) => person.unionId), optionLabels: Object.fromEntries(people.map((person) => [person.unionId, person.name])) }
   }
-  if (target === 'supplier') {
-    if (record.relatedQuoteAmbiguous || (record.orderStatus && record.orderStatus !== '未下发') || !follow) return null
-    return { key: 'supplier', kind: 'select', endpoint: 'supplier', options: access.choices?.suppliers.map((item) => item.name) ?? [] }
-  }
-  if (target === 'quoter') {
+  if (target === 'supplier' || target === 'quoter') {
     if (record.relatedQuoteAmbiguous || record.orderStatus || !follow || !workspaceEditor && ((!sameOwnerFollower && record.status !== '待确认供应商') || !ability.actions.includes('confirm_supplier'))) return null
     const people = access.choices?.quoters ?? []
-    return { key: 'quoterUnionId', kind: 'select', endpoint: 'supplier', allowEmpty: true, options: people.map((person) => person.unionId), optionLabels: Object.fromEntries(people.map((person) => [person.unionId, person.name])) }
+    return target === 'supplier'
+      ? { key: 'supplier', kind: 'select', endpoint: 'supplier', options: access.choices?.suppliers.map((item) => item.name) ?? [] }
+      : { key: 'quoterUnionId', kind: 'select', endpoint: 'supplier', allowEmpty: true, options: people.map((person) => person.unionId), optionLabels: Object.fromEntries(people.map((person) => [person.unionId, person.name])) }
   }
   if (target === 'laborFlow') {
     if (record.relatedQuoteAmbiguous || record.orderStatus || !follow || !workspaceEditor && ((!sameOwnerFollower && record.status !== '待确认供应商') || !ability.actions.includes('confirm_supplier'))) return null
@@ -46,18 +41,11 @@ export function productionCellEditor(field: string, record: ProductionListRecord
   }
   if (target === 'followerRequirements') return follow ? { key: target, kind: 'textarea', endpoint: 'details', maxLength: 8000 } : null
   const assignment = productionAssignmentEditableFields.has(target)
-  const followerContractAssignment = follow && productionFollowerCanEditAssignmentField(target)
-  const followerContractDetail = follow && productionFollowerCanEditDetailField(target)
   if (assignment) {
-    const salesAssignmentAllowed = sales && (workspaceEditor || ((sameOwnerFollower || record.status === '待指派跟单员') && ability.actions.includes('confirm_order')))
-    if (!salesAssignmentAllowed && !followerContractAssignment) return null
+    if (!sales || !workspaceEditor && ((!sameOwnerFollower && record.status !== '待指派跟单员') || !ability.actions.includes('confirm_order'))) return null
     if (target === 'needsMold' && record.orderType !== '大货') return null
     if (target === 'needsProductImages' && (record.orderType === '串珠款' || !productionProductImagesChoiceEditable(record.status))) return null
-  } else if (target === 'followerSku') {
-    if (!follow) return null
-  } else if (!followerContractDetail && (!sales || !productionSalesEditableFields.has(target))) {
-    return null
-  }
+  } else if (target === 'followerSku' ? !follow : !sales || !productionSalesEditableFields.has(target)) return null
   const definition = productionFieldById.get(target)
   if (!definition) return null
   const kind = ['productionRequirements', 'quoteDetails', 'remark'].includes(target) ? 'textarea' : definition.options ? 'select' : definition.type === 'number' ? 'number' : 'text'

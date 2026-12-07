@@ -49,7 +49,7 @@ test('quote, labor review and contract senders prefer business IDs and keep lega
     if (kind === 'quote') assert.ok(queries.some((sql) => sql.includes('q.feishu_record_id, n.created_at')))
     if (kind === 'contract') {
       assert.match(recordField, /^关联工费 ID/)
-      assert.equal(card.header.subtitle.content, 'AIBJ · 合同下单')
+      assert.equal(card.header.subtitle.content, '尚达 PCM · 合同下单')
       assert.deepEqual(card.body.elements.at(-1).behaviors, [{ type: 'open_url', default_url: row.action_url }])
     }
   }

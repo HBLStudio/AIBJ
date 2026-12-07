@@ -41,10 +41,10 @@ test('permission summary puts workspaces first and hides raw action keys', () =>
   assert.deepEqual(permissionSummaryLabels(previewUser().permissions), ['报价管理工作台', '重新识别', '提交审核'])
 })
 
-test('order follower preview lists the production workspace', () => {
+test('order follower preview lists the production and contract workspaces', () => {
   const follower = ownRolePreviewsFor(currentUser).find((user) => user.previewRoleCode === 'order_follower')
   assert.ok(follower)
-  assert.deepEqual(permissionSummaryLabels(selectedPermissionItems(follower)), ['生产管理工作台'])
+  assert.deepEqual(permissionSummaryLabels(selectedPermissionItems(follower)), ['生产管理工作台', '合同管理工作台'])
 })
 
 test('boss preview lists labor confirmation and the business overview', () => {

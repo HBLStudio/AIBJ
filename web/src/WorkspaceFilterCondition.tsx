@@ -50,11 +50,11 @@ export function workspaceFilterFieldLabel(fields: WorkspaceFilterFieldOption[], 
 }
 
 export function workspaceFilterFieldVisual(meta: WorkspaceColumnFilterMeta | undefined, field: WorkspaceFilterFieldOption | undefined) {
-  if (field?.icon) return { Icon: field.icon, color: 'text-[#087f68]', background: 'bg-[#eaf8f3]' }
+  if (field?.icon) return { Icon: field.icon, color: 'text-brand', background: 'bg-brand-surface' }
   if (meta?.type === 'image') return { Icon: ImageIcon, color: 'text-[#8a5b13]', background: 'bg-[#fff4d9]' }
   if (meta?.type === 'number') return { Icon: Hash, color: 'text-[#3d67a5]', background: 'bg-[#eaf0ff]' }
   if (meta?.type === 'date') return { Icon: CalendarDays, color: 'text-[#7654a6]', background: 'bg-[#f2ecff]' }
-  if (meta?.type === 'select' || meta?.type === 'materialStyle' || meta?.type === 'dualSelect') return { Icon: CircleDot, color: 'text-[#087f68]', background: 'bg-[#e5f7ef]' }
+  if (meta?.type === 'select' || meta?.type === 'materialStyle' || meta?.type === 'dualSelect') return { Icon: CircleDot, color: 'text-brand', background: 'bg-[#e5f7ef]' }
   if (field?.field.toLocaleLowerCase().includes('人')) return { Icon: UserRound, color: 'text-[#3d67a5]', background: 'bg-[#eaf0ff]' }
   return { Icon: AlignLeft, color: 'text-[#526d78]', background: 'bg-[#edf3f5]' }
 }
@@ -118,17 +118,17 @@ export function FieldPicker({
         aria-expanded={open}
         aria-label={ariaLabel}
         onClick={() => setOpen((currentOpen) => !currentOpen)}
-         className={`flex h-8 w-full min-w-0 items-center gap-1.5 rounded-md border bg-white px-2 text-left text-[13px] transition-colors ${open ? 'border-[#42aa93] ring-2 ring-[#d9f3eb]' : 'border-[#dce5e6] hover:border-[#9acabc]'}`}
+         className={`flex h-8 w-full min-w-0 items-center gap-1.5 rounded-md border bg-white px-2 text-left text-[13px] transition-colors ${open ? 'border-[#42aa93] ring-2 ring-brand-surface-hover' : 'border-border hover:border-brand-soft'}`}
       >
         <span className={`grid size-[18px] shrink-0 place-items-center rounded ${visual.background} ${visual.color}`}><Icon size={12} aria-hidden="true" /></span>
-        <span className={`min-w-0 flex-1 truncate ${value ? 'text-[#2a3c45]' : 'text-[#7c8b90]'}`}>{current?.label ?? '选择字段'}</span>
-        <ChevronDown size={13} className={`shrink-0 text-[#8aa19a] transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
+        <span className={`min-w-0 flex-1 truncate ${value ? 'text-ink' : 'text-subtle'}`}>{current?.label ?? '选择字段'}</span>
+        <ChevronDown size={13} className={`shrink-0 text-subtle transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
       </button>
       {open && (
         <WorkspaceFilterPopover anchorRef={triggerRef} label={ariaLabel} width={220} maxHeight={330} onClose={() => setOpen(false)} className="p-1">
-          <label className="flex h-8 shrink-0 items-center gap-1.5 rounded border border-[#dce5e6] px-2 text-[#7c8b90] focus-within:border-[#6fb9aa] focus-within:ring-2 focus-within:ring-[#d9f3eb]">
+          <label className="flex h-8 shrink-0 items-center gap-1.5 rounded border border-border px-2 text-subtle focus-within:border-brand-soft focus-within:ring-2 focus-within:ring-brand-surface-hover">
             <Search size={13} aria-hidden="true" />
-            <input ref={inputRef} autoFocus value={query} onChange={(event) => setQuery(event.target.value)} placeholder="搜索字段" aria-label="搜索字段" className="min-w-0 flex-1 bg-transparent text-[13px] text-[#2a3c45] outline-none placeholder:text-[#8a989d]" />
+            <input ref={inputRef} autoFocus value={query} onChange={(event) => setQuery(event.target.value)} placeholder="搜索字段" aria-label="搜索字段" className="min-w-0 flex-1 bg-transparent text-[13px] text-ink outline-none placeholder:text-subtle" />
           </label>
           <div className="mt-1 min-h-0 overflow-y-auto overscroll-contain">
             {visibleFields.map((field) => {
@@ -143,7 +143,7 @@ export function FieldPicker({
                   aria-selected={field.field === value}
                   disabled={disabled}
                   onClick={() => { onChange(field.field); setOpen(false); setQuery(''); triggerRef.current?.focus({ preventScroll: true }) }}
-                  className={`flex h-8 w-full items-center gap-1.5 rounded px-2 text-left text-[13px] ${field.field === value ? 'bg-[#edf6ff] text-[#2467c6]' : 'text-[#40525b] hover:bg-[#f5f9f7]'} disabled:cursor-not-allowed disabled:opacity-40`}
+                  className={`flex h-8 w-full items-center gap-1.5 rounded px-2 text-left text-[13px] ${field.field === value ? 'bg-[#edf6ff] text-[#2467c6]' : 'text-text hover:bg-surface-muted'} disabled:cursor-not-allowed disabled:opacity-40`}
                 >
                   <span className={`grid size-[18px] shrink-0 place-items-center rounded ${itemVisual.background} ${itemVisual.color}`}><ItemIcon size={12} aria-hidden="true" /></span>
                   <span className="min-w-0 flex-1 truncate">{field.label}</span>
@@ -151,7 +151,7 @@ export function FieldPicker({
                 </button>
               )
             })}
-            {visibleFields.length === 0 && <div className="px-2 py-4 text-center text-xs text-[#7c8b90]">没有匹配的字段</div>}
+            {visibleFields.length === 0 && <div className="px-2 py-4 text-center text-xs text-subtle">没有匹配的字段</div>}
           </div>
         </WorkspaceFilterPopover>
       )}
@@ -172,12 +172,12 @@ function OperatorPicker({ value, meta, onChange, ariaLabel }: {
 
   return (
     <div className="min-w-0">
-      <button ref={triggerRef} type="button" aria-haspopup="listbox" aria-expanded={open} aria-label={ariaLabel} onClick={() => setOpen((current) => !current)} className={`flex h-8 w-full items-center justify-between gap-1 rounded-md border bg-white px-2 text-[13px] text-[#40525b] ${open ? 'border-[#42aa93] ring-2 ring-[#d9f3eb]' : 'border-[#dce5e6] hover:border-[#9acabc]'}`}>
-        <span className="truncate">{label}</span><ChevronDown size={13} className={`shrink-0 text-[#8aa19a] transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
+      <button ref={triggerRef} type="button" aria-haspopup="listbox" aria-expanded={open} aria-label={ariaLabel} onClick={() => setOpen((current) => !current)} className={`flex h-8 w-full items-center justify-between gap-1 rounded-md border bg-white px-2 text-[13px] text-text ${open ? 'border-[#42aa93] ring-2 ring-brand-surface-hover' : 'border-border hover:border-brand-soft'}`}>
+        <span className="truncate">{label}</span><ChevronDown size={13} className={`shrink-0 text-subtle transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
       </button>
       {open && <WorkspaceFilterPopover anchorRef={triggerRef} label={ariaLabel} width={136} maxHeight={options.length * 32 + 10} onClose={() => setOpen(false)} className="p-1">
         <div className="min-h-0 overflow-y-auto overscroll-contain">
-          {options.map((item) => <button key={item.value} type="button" role="option" aria-selected={item.value === value} onClick={() => { onChange(item.value); setOpen(false); triggerRef.current?.focus({ preventScroll: true }) }} className={`flex h-8 w-full items-center justify-between rounded px-2 text-[13px] ${item.value === value ? 'bg-[#edf6ff] text-[#2467c6]' : 'text-[#40525b] hover:bg-[#f5f9f7]'}`}><span>{item.label}</span>{item.value === value && <Check size={13} aria-hidden="true" />}</button>)}
+          {options.map((item) => <button key={item.value} type="button" role="option" aria-selected={item.value === value} onClick={() => { onChange(item.value); setOpen(false); triggerRef.current?.focus({ preventScroll: true }) }} className={`flex h-8 w-full items-center justify-between rounded px-2 text-[13px] ${item.value === value ? 'bg-[#edf6ff] text-[#2467c6]' : 'text-text hover:bg-surface-muted'}`}><span>{item.label}</span>{item.value === value && <Check size={13} aria-hidden="true" />}</button>)}
         </div>
       </WorkspaceFilterPopover>}
     </div>
@@ -218,25 +218,25 @@ function SearchableValuePicker({
 
   return (
     <div className="min-w-0">
-      <button ref={triggerRef} type="button" aria-haspopup="listbox" aria-expanded={open} aria-label={label} onClick={() => setOpen((current) => !current)} className={`flex h-8 w-full min-w-0 items-center gap-1.5 rounded-md border bg-white px-2 text-left text-[13px] ${open ? 'border-[#42aa93] ring-2 ring-[#d9f3eb]' : 'border-[#dce5e6] hover:border-[#9acabc]'}`}>
-        <span className={`min-w-0 flex-1 truncate ${values.length ? 'text-[#2a3c45]' : 'text-[#8a989d]'}`}>{summary}</span>
+      <button ref={triggerRef} type="button" aria-haspopup="listbox" aria-expanded={open} aria-label={label} onClick={() => setOpen((current) => !current)} className={`flex h-8 w-full min-w-0 items-center gap-1.5 rounded-md border bg-white px-2 text-left text-[13px] ${open ? 'border-[#42aa93] ring-2 ring-brand-surface-hover' : 'border-border hover:border-brand-soft'}`}>
+        <span className={`min-w-0 flex-1 truncate ${values.length ? 'text-ink' : 'text-subtle'}`}>{summary}</span>
         {values.length > 1 && <span className="shrink-0 rounded bg-[#edf6ff] px-1.5 text-[11px] font-medium text-[#2467c6]">{values.length}</span>}
-        <ChevronDown size={13} className={`shrink-0 text-[#8aa19a] transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
+        <ChevronDown size={13} className={`shrink-0 text-subtle transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
       </button>
       {open && <WorkspaceFilterPopover anchorRef={triggerRef} label={label} width={secondary ? 200 : 220} maxHeight={234} onClose={() => setOpen(false)} className="p-1">
-        <label className="flex h-8 shrink-0 items-center gap-1.5 rounded border border-[#dce5e6] px-2 text-[#7c8b90] focus-within:border-[#6fb9aa] focus-within:ring-2 focus-within:ring-[#d9f3eb]">
-          <Search size={12} aria-hidden="true" /><input ref={inputRef} autoFocus value={query} onChange={(event) => setQuery(event.target.value)} placeholder={`搜索${label}`} aria-label={`搜索${label}`} className="min-w-0 flex-1 bg-transparent text-[13px] text-[#2a3c45] outline-none placeholder:text-[#8a989d]" />
+        <label className="flex h-8 shrink-0 items-center gap-1.5 rounded border border-border px-2 text-subtle focus-within:border-brand-soft focus-within:ring-2 focus-within:ring-brand-surface-hover">
+          <Search size={12} aria-hidden="true" /><input ref={inputRef} autoFocus value={query} onChange={(event) => setQuery(event.target.value)} placeholder={`搜索${label}`} aria-label={`搜索${label}`} className="min-w-0 flex-1 bg-transparent text-[13px] text-ink outline-none placeholder:text-subtle" />
         </label>
         <div className="mt-1 min-h-0 overflow-y-auto overscroll-contain">
           {visible.map((option) => {
             const selected = values.includes(option)
-            return <button key={option} type="button" role="option" aria-selected={selected} onClick={() => toggle(option)} className={`flex min-h-8 w-full items-center gap-1.5 rounded px-2 text-left text-[13px] ${selected ? 'bg-[#edf6ff] text-[#2467c6]' : 'text-[#40525b] hover:bg-[#f5f9f7]'}`}>
-              {isPerson ? <span className="grid size-[18px] shrink-0 place-items-center rounded-full bg-[#65b13a] text-[9px] font-semibold text-white">{displayValue(option).slice(0, 1)}</span> : <span className="grid size-[18px] shrink-0 place-items-center rounded border border-[#dce5e6] text-[#8a989d]">{selected ? <Check size={12} aria-hidden="true" /> : null}</span>}
+            return <button key={option} type="button" role="option" aria-selected={selected} onClick={() => toggle(option)} className={`flex min-h-8 w-full items-center gap-1.5 rounded px-2 text-left text-[13px] ${selected ? 'bg-[#edf6ff] text-[#2467c6]' : 'text-text hover:bg-surface-muted'}`}>
+              {isPerson ? <span className="grid size-[18px] shrink-0 place-items-center rounded-full bg-[#65b13a] text-[9px] font-semibold text-white">{displayValue(option).slice(0, 1)}</span> : <span className="grid size-[18px] shrink-0 place-items-center rounded border border-border text-subtle">{selected ? <Check size={12} aria-hidden="true" /> : null}</span>}
               <span className="min-w-0 flex-1 truncate">{displayValue(option)}</span>
               {isPerson && selected && <Check size={14} className="shrink-0 text-[#2467c6]" aria-hidden="true" />}
             </button>
           })}
-          {visible.length === 0 && <div className="px-2 py-3 text-center text-xs text-[#7c8b90]">没有匹配的选项</div>}
+          {visible.length === 0 && <div className="px-2 py-3 text-center text-xs text-subtle">没有匹配的选项</div>}
         </div>
       </WorkspaceFilterPopover>}
     </div>
@@ -244,7 +244,7 @@ function SearchableValuePicker({
 }
 
 function ValueInput({ value, type, label, onChange }: { value: string; type: 'text' | 'number' | 'date'; label: string; onChange: (value: string) => void }) {
-  return <input type={type} inputMode={type === 'number' ? 'decimal' : undefined} value={value} onChange={(event) => onChange(event.target.value)} aria-label={label} placeholder={type === 'date' ? '请选择日期' : type === 'number' ? '请输入数值' : '请输入内容'} className="h-8 w-full min-w-0 rounded-md border border-[#dce5e6] bg-white px-2 text-[13px] text-[#2a3c45] outline-none placeholder:text-[#8a989d] focus:border-[#6fb9aa] focus:ring-2 focus:ring-[#d9f3eb]" />
+  return <input type={type} inputMode={type === 'number' ? 'decimal' : undefined} value={value} onChange={(event) => onChange(event.target.value)} aria-label={label} placeholder={type === 'date' ? '请选择日期' : type === 'number' ? '请输入数值' : '请输入内容'} className="h-8 w-full min-w-0 rounded-md border border-border bg-white px-2 text-[13px] text-ink outline-none placeholder:text-subtle focus:border-brand-soft focus:ring-2 focus:ring-brand-surface-hover" />
 }
 
 export function WorkspaceInlineValueEditor({
@@ -336,7 +336,7 @@ export function WorkspaceFilterConditionRow({
       <FieldPicker value={field} fields={fields} filterMeta={filterMeta} onChange={onFieldChange} ariaLabel={`第${index + 1}条筛选字段`} />
       <OperatorPicker value={operator} meta={meta} onChange={changeOperator} ariaLabel={`第${index + 1}条筛选操作`} />
       {needsValue && <div className="min-w-0">{valueEditor}</div>}
-      <button type="button" aria-label={`删除第${index + 1}条筛选条件`} title="删除条件" onClick={onRemove} className="grid size-6 place-items-center rounded text-[#8a989d] hover:bg-[#fff7f5] hover:text-[#a94a36]"><X size={14} aria-hidden="true" /></button>
+      <button type="button" aria-label={`删除第${index + 1}条筛选条件`} title="删除条件" onClick={onRemove} className="grid size-6 place-items-center rounded text-subtle hover:bg-danger-surface hover:text-danger"><X size={14} aria-hidden="true" /></button>
     </div>
   )
 }
@@ -366,17 +366,17 @@ export function WorkspaceSortConditionRow({
   canMoveUp: boolean
   canMoveDown: boolean
 }) {
-  return <div data-workspace-sort-row className="grid min-w-0 grid-cols-[22px_minmax(150px,1fr)_84px_48px] items-center gap-1 border-b border-[#edf1f2] pb-1.5 last:border-b-0 last:pb-0">
+  return <div data-workspace-sort-row className="grid min-w-0 grid-cols-[22px_minmax(150px,1fr)_84px_48px] items-center gap-1 border-b border-border-subtle pb-1.5 last:border-b-0 last:pb-0">
     <span className="grid size-[22px] place-items-center rounded-full bg-[#edf6ff] text-[11px] font-semibold text-[#2467c6]">{index + 1}</span>
     <FieldPicker value={rule.field} fields={fields} filterMeta={filterMeta} disabledFields={disabledFields} onChange={onFieldChange} ariaLabel={`第${index + 1}级排序字段`} />
     <div className="grid h-8 grid-cols-2 gap-0.5 rounded-md bg-[#f0f4f4] p-0.5" role="group" aria-label={`第${index + 1}级排序方向`}>
-      <button type="button" aria-label="升序" aria-pressed={rule.direction === 'asc'} onClick={() => onDirectionChange('asc')} className={`rounded text-xs ${rule.direction === 'asc' ? 'bg-white font-medium text-[#087f68] shadow-sm' : 'text-[#607078] hover:bg-white/75'}`} title="升序"><ArrowUp size={13} className="mx-auto" aria-hidden="true" /></button>
-      <button type="button" aria-label="降序" aria-pressed={rule.direction === 'desc'} onClick={() => onDirectionChange('desc')} className={`rounded text-xs ${rule.direction === 'desc' ? 'bg-white font-medium text-[#087f68] shadow-sm' : 'text-[#607078] hover:bg-white/75'}`} title="降序"><ArrowDown size={13} className="mx-auto" aria-hidden="true" /></button>
+      <button type="button" aria-label="升序" aria-pressed={rule.direction === 'asc'} onClick={() => onDirectionChange('asc')} className={`rounded text-xs ${rule.direction === 'asc' ? 'bg-white font-medium text-brand shadow-sm' : 'text-muted hover:bg-white/75'}`} title="升序"><ArrowUp size={13} className="mx-auto" aria-hidden="true" /></button>
+      <button type="button" aria-label="降序" aria-pressed={rule.direction === 'desc'} onClick={() => onDirectionChange('desc')} className={`rounded text-xs ${rule.direction === 'desc' ? 'bg-white font-medium text-brand shadow-sm' : 'text-muted hover:bg-white/75'}`} title="降序"><ArrowDown size={13} className="mx-auto" aria-hidden="true" /></button>
     </div>
     <div className="flex items-center justify-end gap-0.5">
-      <button type="button" aria-label="上移排序优先级" title="上移" disabled={!canMoveUp} onClick={() => onMove(-1)} className="grid size-6 place-items-center rounded text-[#607078] hover:bg-[#eaf8f3] hover:text-[#087f68] disabled:cursor-not-allowed disabled:opacity-30"><MoveUp size={13} aria-hidden="true" /></button>
-      <button type="button" aria-label="下移排序优先级" title="下移" disabled={!canMoveDown} onClick={() => onMove(1)} className="grid size-6 place-items-center rounded text-[#607078] hover:bg-[#eaf8f3] hover:text-[#087f68] disabled:cursor-not-allowed disabled:opacity-30"><MoveDown size={13} aria-hidden="true" /></button>
-      <button type="button" aria-label={`删除第${index + 1}级排序`} title="删除排序" onClick={onRemove} className="grid size-6 place-items-center rounded text-[#8a989d] hover:bg-[#fff7f5] hover:text-[#a94a36]"><X size={14} aria-hidden="true" /></button>
+      <button type="button" aria-label="上移排序优先级" title="上移" disabled={!canMoveUp} onClick={() => onMove(-1)} className="grid size-6 place-items-center rounded text-muted hover:bg-brand-surface hover:text-brand disabled:cursor-not-allowed disabled:opacity-30"><MoveUp size={13} aria-hidden="true" /></button>
+      <button type="button" aria-label="下移排序优先级" title="下移" disabled={!canMoveDown} onClick={() => onMove(1)} className="grid size-6 place-items-center rounded text-muted hover:bg-brand-surface hover:text-brand disabled:cursor-not-allowed disabled:opacity-30"><MoveDown size={13} aria-hidden="true" /></button>
+      <button type="button" aria-label={`删除第${index + 1}级排序`} title="删除排序" onClick={onRemove} className="grid size-6 place-items-center rounded text-subtle hover:bg-danger-surface hover:text-danger"><X size={14} aria-hidden="true" /></button>
     </div>
   </div>
 }

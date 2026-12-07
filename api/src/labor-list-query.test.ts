@@ -145,7 +145,7 @@ test('labor and contract lists filter and search materialStyle from payload 材�
   assert.doesNotMatch(contractSearchExpression, /business_record_ids/)
 })
 
-test('labor and contract search query business ids only for their own prefixes', () => {
+test('labor and contract search query their own business ids and the linked records on contracts', () => {
   const values: string[] = []
   const add = (value: string) => { values.push(value); return `$${values.length}` }
   const normal = laborSearchCondition('银', add)
@@ -161,7 +161,12 @@ test('labor and contract search query business ids only for their own prefixes',
   assert.match(contractId, /module = 'contract'/)
   assert.match(contractId, /record_id = c\.id/)
   assert.equal(contractValues.at(-1), 'HT202611020001%')
-  assert.doesNotMatch(contractSearchCondition('gf202611020001', contractAdd), /business_record_ids/)
+  const contractLinkedLabor = contractSearchCondition('gf202611020001', contractAdd)
+  assert.match(contractLinkedLabor, /module = 'labor'/)
+  assert.match(contractLinkedLabor, /record_id = l\.id/)
+  const contractLinkedProduction = contractSearchCondition('sc202611020001', contractAdd)
+  assert.match(contractLinkedProduction, /module = 'production'/)
+  assert.match(contractLinkedProduction, /production_order\.production_order_id/)
 })
 
 test('labor and contract lists use the same 生产要求 fallback as detail', () => {

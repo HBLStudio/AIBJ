@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify'
 import type { Pool } from 'pg'
 import { z } from 'zod'
 import type { AppConfig } from '../../shared/config.js'
-import { laborDetailRowsEditAllowed, laborFieldsSaveAllowed } from '../../shared/labor-actions.js'
+import { laborEditAllowed, laborFieldsSaveAllowed } from '../../shared/labor-actions.js'
 import { getSessionUser } from './feishu-auth.js'
 import { diffLaborFinalAmountChanges, enqueueLaborContractChangeNotifications } from './contract-change-list.js'
 import { notifyContractFieldsChanged, type ContractFieldChangeSummary } from './contract-change-notifications.js'
@@ -40,7 +40,7 @@ export async function registerNewQuoteWorkspaceRoutes(app: FastifyInstance, conf
     if (!await hasPolicyAction(pool, session, 'labor', 'labor.save')) return reply.code(403).send({ error: 'labor_edit_forbidden' })
     const row = await loadVisibleLaborRow(pool, request.params.recordId, roles, session.unionId)
     if (!row) return reply.code(404).send({ error: 'labor_not_found' })
-    if (!laborDetailRowsEditAllowed(roles, row.labor_status, { actorUnionId: session.unionId, assignedQuoterUnionId: row.quoter_union_id, legacyLaborId: row.legacy_labor_id })) {
+    if (!laborEditAllowed(roles, row.labor_status, { actorUnionId: session.unionId, assignedQuoterUnionId: row.quoter_union_id, legacyLaborId: row.legacy_labor_id })) {
       return reply.code(403).send({ error: 'labor_edit_forbidden' })
     }
     try {
@@ -97,6 +97,7 @@ export async function registerNewQuoteWorkspaceRoutes(app: FastifyInstance, conf
           productionQuoteId: contractChange.productionQuoteId,
           feishuRecordId: contractChange.feishuRecordId ?? row.feishu_record_id,
           contractId: contractChange.contractId ?? null,
+          productionOrderId: row.production_record_id ?? null,
           sourceLabel: '老板已修改最终价格/最终版费',
           changes: finalChanges,
           operatorUnionId: session.unionId,
@@ -105,6 +106,7 @@ export async function registerNewQuoteWorkspaceRoutes(app: FastifyInstance, conf
           eventKey: `final:${contractChange.auditId ?? row.id}`,
           quoterUnionId: row.quoter_union_id,
           followerUnionId,
+          laborStatus: row.labor_status,
           purchaserUnionIds: [contractChange.afterPurchaserUnionId, contractChange.beforePurchaserUnionId],
           supplierNames: [contractChange.afterSupplierName, contractChange.beforeSupplierName],
           beforeContractStatus: contractChange.beforeContractStatus,

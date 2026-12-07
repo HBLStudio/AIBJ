@@ -43,7 +43,7 @@ export function businessNotificationCopy(type: string, title: string, body: stri
   if (['quote.approve', 'quote.recognition_success', 'labor.approve'].includes(type)) tone = 'success'
   if (type === 'production.confirm_sample' && /已完成/.test(title)) tone = 'success'
   if (['quote.approve', 'production.approve_close'].includes(type)) tone = 'success'
-  if (['quote.return', 'quote.recognition_timeout', 'alert.aggregate.summary', 'labor.return', 'labor.return_to_follower', 'labor.contract_changed', 'production.void', 'production.contract_changed', 'production.request_close', 'production.reject_close', 'supplier.roster.duplicates', 'supplier.roster.purchaser_departed', 'contract.status_changed'].includes(type)) tone = 'warning'
+  if (['quote.return', 'quote.recognition_timeout', 'alert.aggregate.summary', 'labor.return', 'labor.return_to_follower', 'labor.contract_changed', 'labor.return_modification', 'production.void', 'production.contract_changed', 'production.request_close', 'production.reject_close', 'supplier.roster.duplicates', 'supplier.roster.purchaser_departed', 'contract.status_changed', 'contract.return_modification'].includes(type)) tone = 'warning'
   if (type === 'contract.voided') tone = 'danger'
   if (type === 'production.confirm_cad' && /重画|作废/.test(title)) tone = 'warning'
   if (type === 'production.confirm_sample' && /重做|重新/.test(title)) tone = 'warning'

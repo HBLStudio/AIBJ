@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { Children, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Ellipsis } from 'lucide-react'
 import { useOperationSettings } from './operationSettings'
@@ -116,10 +116,13 @@ export function WorkspaceListMenuTrigger() {
     }} title="也可在列表中点击鼠标右键">菜单</UiButton>
 }
 
-export function WorkspaceListActionMenu({ label, children }: { label: string; children: ReactNode }) {
+export function WorkspaceListActionMenu({ label, leading, emptyMessage, children }: { label: string; leading?: ReactNode; emptyMessage?: string; children: ReactNode }) {
   const menu = useWorkspaceActionMenu()
   if (!menu?.listSlot) return null
+  const hasActions = Children.toArray(children).some(Boolean)
   return createPortal(<div data-workspace-action-section data-workspace-action-bar>
-    <p className="workspace-menu-section-label">{label}</p>{children}
+    <p className="workspace-menu-section-label">{label}</p>
+    {leading}
+    {hasActions ? children : emptyMessage ? <p data-workspace-action-empty className="px-2.5 py-2 text-xs text-muted">{emptyMessage}</p> : null}
   </div>, menu.listSlot)
 }

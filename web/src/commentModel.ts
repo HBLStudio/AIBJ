@@ -57,9 +57,9 @@ export function canMutateCommentContent(comment: QuoteComment, viewerUnionId: st
 }
 
 export function commentCardClassName(comment: QuoteComment) {
-  if (comment.withdrawnAt) return 'min-w-0 shrink-0 overflow-hidden rounded-md border border-[#f0c5bb] bg-[#fff7f5] px-3 py-3'
+  if (comment.withdrawnAt) return 'min-w-0 shrink-0 overflow-hidden rounded-md border border-danger-border bg-danger-surface px-3 py-3'
   if (comment.editedAt) return 'min-w-0 shrink-0 overflow-hidden rounded-md border border-[#ead9a0] bg-[#fffdf5] px-3 py-3'
-  return 'min-w-0 shrink-0 overflow-hidden rounded-md border border-[#e5ebec] bg-white px-3 py-3'
+  return 'min-w-0 shrink-0 overflow-hidden rounded-md border border-border-subtle bg-white px-3 py-3'
 }
 
 export function fillCommentEditor(editor: HTMLElement, body: string, mentions: Mention[]) {

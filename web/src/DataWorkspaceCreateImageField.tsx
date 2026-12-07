@@ -26,14 +26,14 @@ export function DataWorkspaceCreateImageField({ column, images, disabled, saved,
   return <div role="group" aria-label={`${column}上传区`}
     onMouseEnter={() => { setHovered(true); onPasteHover(!locked) }}
     onMouseLeave={() => { setHovered(false); onPasteHover(false) }}
-    className={`rounded-lg border border-dashed p-3 transition ${hovered && !locked ? 'border-[#087f68] bg-[#e8f8f1]' : 'border-[#9bcfc0] bg-[#f5fcf9]'}`}>
+    className={`rounded-lg border border-dashed p-3 transition ${hovered && !locked ? 'border-brand bg-brand-surface' : 'border-brand-soft bg-[#f5fcf9]'}`}>
     {images.length === 0 && saved ? <p className="text-sm text-muted">未添加图片。</p> : images.length === 0 ? <button type="button" aria-label={`选择或粘贴${column}`} disabled={locked} onClick={() => inputRef.current?.click()}
       className="flex min-h-[132px] w-full flex-col items-center justify-center text-center disabled:opacity-50">
       <span className="flex gap-2 text-[#4aa183]"><ImagePlus size={22} /><ClipboardPaste size={22} /></span>
       <span className="mt-2 text-sm font-semibold text-brand">选择或粘贴图片</span>
-      <span className="mt-1 text-xs text-[#607078]">点击选择文件，或按 Ctrl+V</span>
+      <span className="mt-1 text-xs text-muted">点击选择文件，或按 Ctrl+V</span>
     </button> : <div className="flex flex-wrap items-start gap-2">
-      {images.map((image, index) => <div key={image.id ?? image.url} className="relative size-[72px] shrink-0 overflow-hidden rounded-md border border-[#dce5e6] bg-white">
+      {images.map((image, index) => <div key={image.id ?? image.url} className="relative size-[72px] shrink-0 overflow-hidden rounded-md border border-border bg-white">
         <button type="button" aria-label={`查看${image.name}`} disabled={disabled} onClick={() => onPreview(images, index)}
           className="grid size-full cursor-zoom-in place-items-center overflow-hidden">
           {broken.has(image.url) ? <span className="px-1 text-center text-[10px] text-warning">图片不可用</span> : <img src={image.url} alt={image.name} className="size-full object-cover"
@@ -43,7 +43,7 @@ export function DataWorkspaceCreateImageField({ column, images, disabled, saved,
           className="absolute right-0.5 top-0.5 grid size-5 place-items-center rounded bg-white/95 text-danger hover:bg-danger-surface disabled:opacity-50"><X size={12} /></button>}
       </div>)}
       {!saved && <button type="button" aria-label={`添加${column}`} disabled={disabled} onClick={() => inputRef.current?.click()}
-        className="grid size-[72px] shrink-0 place-items-center rounded-md border border-dashed border-[#b9d8cf] bg-white text-[#087f68] hover:bg-[#eef8f5] disabled:opacity-50"><Plus size={20} /></button>}
+        className="grid size-[72px] shrink-0 place-items-center rounded-md border border-dashed border-border-strong bg-white text-brand hover:bg-brand-surface disabled:opacity-50"><Plus size={20} /></button>}
     </div>}
     {images.length > 0 && <p className={`mt-2 text-xs ${saved ? 'text-brand' : 'text-muted'}`}>{saved ? '本列图片已保存，不会重复上传。' : '可继续选择或粘贴图片'}</p>}
     <input ref={inputRef} type="file" accept="image/*" multiple className="hidden" aria-label={`添加${column}文件`} disabled={locked}

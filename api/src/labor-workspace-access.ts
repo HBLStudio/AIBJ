@@ -6,7 +6,7 @@ import { getPolicyRoles, type PermissionSession } from './permission-policies.js
 import { contractListStatusSql, contractVoidedAtSql } from './contract-void-status.js'
 import { testRecordAccessibleSql, testRecordListSql, testRecordSql, type TestRecordScope } from './test-record-scope.js'
 
-export type WorkspaceRole = 'super_admin' | 'boss' | 'quoter' | 'design_dev' | 'purchaser' | 'labor_fee_reader' | 'workspace_reader' | 'workspace_editor'
+export type WorkspaceRole = 'super_admin' | 'boss' | 'quoter' | 'design_dev' | 'purchaser' | 'order_follower' | 'labor_fee_reader' | 'workspace_reader' | 'workspace_editor'
 export type QueueRow = {
   id: string
   production_quote_id: string
@@ -65,9 +65,31 @@ export const MAX_IMAGE_TOKEN_LENGTH = 500
 export const laborStatuses = new Set(['报价处理', '老板审核', '审核通过', '退回报价', '退回跟单'])
 export const contractStatuses = new Set(['未下发', '已下发', '已变更', '已变更已下发', '已撤回', '已作废'])
 export const effectiveContractStatusSql = `COALESCE(NULLIF(BTRIM(pq.contract_status), ''), '未下发')`
-export const CONTRACT_WORKSPACE_VISIBLE_SQL = `(pq.labor_status = '审核通过' OR (pq.labor_status = '老板审核' AND pq.contract_status = '已撤回'))`
+export const CONTRACT_WORKSPACE_VISIBLE_SQL = `(pq.labor_status = '审核通过' OR pq.contract_status = '已撤回')`
 export const effectiveLaborTypeSql = `COALESCE(NULLIF(BTRIM(pq.labor_type), ''), '原始工费')`
-const workspaceRoleCodes: WorkspaceRole[] = ['super_admin', 'boss', 'quoter', 'design_dev', 'purchaser', 'labor_fee_reader', 'workspace_reader', 'workspace_editor']
+const workspaceRoleCodes: WorkspaceRole[] = ['super_admin', 'boss', 'quoter', 'design_dev', 'purchaser', 'order_follower', 'labor_fee_reader', 'workspace_reader', 'workspace_editor']
+
+// A follower may enter the contract workspace only for contracts that belong
+// to a production order assigned to them. Name-based or purchaser-based
+// matches never grant this scope.
+export function contractFollowerOwnershipSql(unionParam: string) {
+  return `EXISTS (
+    SELECT 1
+      FROM production_orders owned_po
+     WHERE owned_po.deleted_at IS NULL
+       AND COALESCE(
+         NULLIF(BTRIM(owned_po.handler_union_id), ''),
+         NULLIF(BTRIM(owned_po.payload->>'handlerId'), '')
+       ) = ${unionParam}
+       AND (
+         owned_po.id = pq.production_order_id
+         OR (
+           pq.production_record_id IS NOT NULL
+           AND owned_po.feishu_record_id = pq.production_record_id
+         )
+       )
+  )`
+}
 
 export const laborBusinessIdJoinSql = businessRecordIdJoin('labor_business', 'labor', 'l.id')
 export const contractBusinessIdJoinSql = businessRecordIdJoin('contract_business', 'contract', 'c.id')
@@ -137,7 +159,7 @@ export async function getWorkspaceRoles(pool: Pool, session: PermissionSession) 
 }
 
 export async function getContractWorkspaceRoles(pool: Pool, session: PermissionSession) {
-  const roles = await getPolicyRoles(pool, session, ['contract'], 'workspace.access', ['super_admin', 'purchaser', 'workspace_reader', 'workspace_editor'])
+  const roles = await getPolicyRoles(pool, session, ['contract'], 'workspace.access', ['super_admin', 'purchaser', 'order_follower', 'workspace_reader', 'workspace_editor'])
   return new Set([...roles].filter((role): role is WorkspaceRole => workspaceRoleCodes.includes(role as WorkspaceRole)))
 }
 
@@ -146,7 +168,7 @@ export function hasLaborWorkspaceAccess(roles: Set<string>) {
 }
 
 export function hasContractWorkspaceAccess(roles: Set<string>) {
-  return roles.has('super_admin') || roles.has('purchaser') || hasFullWorkspaceRead(roles)
+  return roles.has('super_admin') || roles.has('purchaser') || roles.has('order_follower') || hasFullWorkspaceRead(roles)
 }
 
 export function hasFullWorkspaceRead(roles: Set<string>) {

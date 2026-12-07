@@ -68,9 +68,9 @@ export function ClampedTextarea({
       placeholder={placeholder}
       rows={4}
       onChange={readOnly || !onChange ? undefined : (event) => onChange(event.target.value)}
-      className={`w-full resize-none overflow-x-hidden rounded-md border border-[#dce5e6] px-3 py-2 text-sm leading-6 break-words text-[#2a3c45] outline-none [overflow-wrap:anywhere] ${
+      className={`w-full resize-none overflow-x-hidden rounded-md border border-border px-3 py-2 text-sm leading-6 break-words text-ink outline-none [overflow-wrap:anywhere] ${
         scrollable ? 'overflow-y-auto' : 'overflow-y-hidden'
-      } ${readOnly ? 'cursor-default bg-[#f8fafb]' : 'bg-white focus:border-[#79b8a7] focus:ring-2 focus:ring-[#d9f1e8]'}`}
+      } ${readOnly ? 'cursor-default bg-surface-muted' : 'bg-white focus:border-brand-soft focus:ring-2 focus:ring-brand-surface-hover'}`}
       style={{ height, overscrollBehavior: 'contain' }}
     />
   )

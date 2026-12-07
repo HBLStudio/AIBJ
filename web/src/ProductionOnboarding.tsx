@@ -138,25 +138,25 @@ function TourOverlay({ active, onClose, onFinish, onNext, onPrev }: { active: Ac
   return createPortal(
     <div className="fixed inset-0 z-[120]" aria-label={`${module.label}引导`}>
       {padded ? <>
-        <div aria-hidden="true" className="absolute inset-x-0 top-0 bg-[#17352b]/45" style={{ height: padded.top }} />
-        <div aria-hidden="true" className="absolute inset-x-0 bottom-0 bg-[#17352b]/45" style={{ top: padded.bottom }} />
-        <div aria-hidden="true" className="absolute left-0 bg-[#17352b]/45" style={{ top: padded.top, width: padded.left, height: padded.bottom - padded.top }} />
-        <div aria-hidden="true" className="absolute right-0 bg-[#17352b]/45" style={{ top: padded.top, left: padded.right, height: padded.bottom - padded.top }} />
+        <div aria-hidden="true" className="absolute inset-x-0 top-0 bg-brand-ink/45" style={{ height: padded.top }} />
+        <div aria-hidden="true" className="absolute inset-x-0 bottom-0 bg-brand-ink/45" style={{ top: padded.bottom }} />
+        <div aria-hidden="true" className="absolute left-0 bg-brand-ink/45" style={{ top: padded.top, width: padded.left, height: padded.bottom - padded.top }} />
+        <div aria-hidden="true" className="absolute right-0 bg-brand-ink/45" style={{ top: padded.top, left: padded.right, height: padded.bottom - padded.top }} />
         <div aria-hidden="true" className="pointer-events-auto absolute rounded-lg border-2 border-[#d6fa72] shadow-[0_0_0_3px_rgba(8,127,104,0.35)]" style={targetStyle ?? undefined} />
-      </> : <div aria-hidden="true" className="absolute inset-0 bg-[#17352b]/45" />}
-      <section ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="production-onboarding-title" tabIndex={-1} className="ui-dialog fixed rounded-lg border border-[#dce5e6] bg-white p-4 text-[#2a3c45] shadow-2xl outline-none" style={cardStyle}>
+      </> : <div aria-hidden="true" className="absolute inset-0 bg-brand-ink/45" />}
+      <section ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="production-onboarding-title" tabIndex={-1} className="ui-dialog fixed rounded-lg border border-border bg-white p-4 text-ink shadow-2xl outline-none" style={cardStyle}>
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#087f68]">{module.label} · {active.index + 1}/{module.steps.length}</p>
-            <h2 id="production-onboarding-title" className="mt-1 text-base font-semibold text-[#1f3038]">{step.title}</h2>
+            <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-brand">{module.label} · {active.index + 1}/{module.steps.length}</p>
+            <h2 id="production-onboarding-title" className="mt-1 text-base font-semibold text-ink-strong">{step.title}</h2>
           </div>
-          <button type="button" aria-label="退出操作引导" title="退出" onClick={onClose} className="grid size-7 shrink-0 place-items-center rounded-md text-[#607078] hover:bg-[#eef8f5] hover:text-[#087f68]"><X size={16} aria-hidden="true" /></button>
+          <button type="button" aria-label="退出操作引导" title="退出" onClick={onClose} className="grid size-7 shrink-0 place-items-center rounded-md text-muted hover:bg-brand-surface hover:text-brand"><X size={16} aria-hidden="true" /></button>
         </div>
-        {targetMissing || !targetRect ? <p role="status" className="mt-2 text-xs text-[#607078]">正在定位相关控件…</p> : null}
-        <p className="mt-2 text-sm leading-6 text-[#40525b]">{step.description}</p>
-        <p className="mt-2 rounded-md bg-[#f5f8f7] px-2.5 py-2 text-xs leading-5 text-[#607078]"><span className="font-medium text-[#40525b]">怎么做：</span>{step.action}</p>
+        {targetMissing || !targetRect ? <p role="status" className="mt-2 text-xs text-muted">正在定位相关控件…</p> : null}
+        <p className="mt-2 text-sm leading-6 text-text">{step.description}</p>
+        <p className="mt-2 rounded-md bg-[#f5f8f7] px-2.5 py-2 text-xs leading-5 text-muted"><span className="font-medium text-text">怎么做：</span>{step.action}</p>
         <div className="mt-4 flex items-center justify-between gap-2">
-          <button type="button" onClick={onClose} className="text-xs text-[#607078] hover:text-[#087f68]">跳过本组</button>
+          <button type="button" onClick={onClose} className="text-xs text-muted hover:text-brand">跳过本组</button>
           <div className="flex items-center gap-2">
             <button type="button" disabled={active.index === 0} onClick={onPrev} className={uiButtonClass('secondary', 'disabled:opacity-50', 'sm')}><ChevronLeft size={14} aria-hidden="true" />上一步</button>
             <button type="button" onClick={advance} className={uiButtonClass('primary', undefined, 'sm')}>{active.index === module.steps.length - 1 ? '完成' : '下一步'}{active.index < module.steps.length - 1 ? <ChevronRight size={14} aria-hidden="true" /> : null}</button>
@@ -219,17 +219,17 @@ export function ProductionOnboarding({ unionId = null, ready }: ProductionOnboar
 
   return <div ref={rootRef} className="relative shrink-0" data-production-onboarding="trigger">
     <button ref={triggerRef} type="button" aria-haspopup="menu" aria-expanded={launcherOpen} aria-label="操作引导" title="操作引导和快捷键" onClick={() => { setLauncherOpen((value) => !value); setInviteOpen(false) }} className={uiButtonClass('secondary', 'cursor-pointer whitespace-nowrap max-sm:px-2', 'md')}><CircleHelp size={14} aria-hidden="true" />操作引导</button>
-    {inviteOpen && <section role="dialog" aria-label="生产工作台快速上手" className="ui-menu absolute right-0 top-[calc(100%+8px)] z-[30] w-[min(350px,calc(100vw-24px))] rounded-lg border border-[#b9d8cf] bg-white p-4 shadow-xl shadow-[#17352b]/15">
-      <div className="flex items-start gap-3"><span className="grid size-9 shrink-0 place-items-center rounded-full bg-[#eef8f5] text-[#087f68]"><Play size={16} fill="currentColor" aria-hidden="true" /></span><div><h2 className="text-sm font-semibold text-[#1f3038]">生产工作台快速上手</h2><p className="mt-1 text-xs leading-5 text-[#607078]">用 1 分钟认识视图、搜索、表格处理和流程办理入口。</p></div></div>
+    {inviteOpen && <section role="dialog" aria-label="生产工作台快速上手" className="ui-menu absolute right-0 top-[calc(100%+8px)] z-[30] w-[min(350px,calc(100vw-24px))] rounded-lg border border-border-strong bg-white p-4 shadow-xl shadow-brand-ink/15">
+      <div className="flex items-start gap-3"><span className="grid size-9 shrink-0 place-items-center rounded-full bg-brand-surface text-brand"><Play size={16} fill="currentColor" aria-hidden="true" /></span><div><h2 className="text-sm font-semibold text-ink-strong">生产工作台快速上手</h2><p className="mt-1 text-xs leading-5 text-muted">用 1 分钟认识视图、搜索、表格处理和流程办理入口。</p></div></div>
       <div className="mt-4 flex justify-end gap-2"><UiButton size="sm" onClick={dismissInvite}>以后再说</UiButton><UiButton size="sm" variant="primary" onClick={() => start('quickstart')}>开始学习</UiButton></div>
     </section>}
-    {replayNotice && <p role="status" className="absolute right-0 top-[calc(100%+8px)] z-[30] rounded-md border border-[#b9d8cf] bg-white px-3 py-2 text-xs text-[#087f68] shadow-lg">引导完成，可随时重新学习。</p>}
-    {launcherOpen && <section role="menu" aria-label="选择操作引导" className="ui-menu absolute right-0 top-[calc(100%+8px)] z-[30] w-[min(320px,calc(100vw-24px))] rounded-lg border border-[#dce5e6] bg-white p-2 shadow-xl shadow-[#17352b]/15">
-      <p className="px-2 py-1 text-xs text-[#607078]">按功能分组学习，需要时可重复打开。</p>
-      {productionOnboardingModules.map((module) => <button key={module.id} type="button" role="menuitem" onClick={() => start(module.id)} className="mt-1 flex w-full items-start gap-3 rounded-md px-2 py-2.5 text-left hover:bg-[#eef8f5]"><span className="mt-0.5 grid size-7 shrink-0 place-items-center rounded bg-[#f5f8f7] text-[#087f68]"><RotateCcw size={14} aria-hidden="true" /></span><span className="min-w-0"><span className="block text-sm font-medium text-[#2a3c45]">{module.label}</span><span className="mt-0.5 block text-xs leading-5 text-[#607078]">{module.description}</span></span></button>)}
-      <button type="button" role="menuitem" onClick={() => { setLauncherOpen(false); setShortcutsOpen(true) }} className="mt-1 flex w-full items-center gap-2 rounded-md px-2 py-2 text-left text-sm text-[#087f68] hover:bg-[#eef8f5]"><Keyboard size={15} aria-hidden="true" />快捷键速查</button>
+    {replayNotice && <p role="status" className="absolute right-0 top-[calc(100%+8px)] z-[30] rounded-md border border-border-strong bg-white px-3 py-2 text-xs text-brand shadow-lg">引导完成，可随时重新学习。</p>}
+    {launcherOpen && <section role="menu" aria-label="选择操作引导" className="ui-menu absolute right-0 top-[calc(100%+8px)] z-[30] w-[min(320px,calc(100vw-24px))] rounded-lg border border-border bg-white p-2 shadow-xl shadow-brand-ink/15">
+      <p className="px-2 py-1 text-xs text-muted">按功能分组学习，需要时可重复打开。</p>
+      {productionOnboardingModules.map((module) => <button key={module.id} type="button" role="menuitem" onClick={() => start(module.id)} className="mt-1 flex w-full items-start gap-3 rounded-md px-2 py-2.5 text-left hover:bg-brand-surface"><span className="mt-0.5 grid size-7 shrink-0 place-items-center rounded bg-[#f5f8f7] text-brand"><RotateCcw size={14} aria-hidden="true" /></span><span className="min-w-0"><span className="block text-sm font-medium text-ink">{module.label}</span><span className="mt-0.5 block text-xs leading-5 text-muted">{module.description}</span></span></button>)}
+      <button type="button" role="menuitem" onClick={() => { setLauncherOpen(false); setShortcutsOpen(true) }} className="mt-1 flex w-full items-center gap-2 rounded-md px-2 py-2 text-left text-sm text-brand hover:bg-brand-surface"><Keyboard size={15} aria-hidden="true" />快捷键速查</button>
     </section>}
-    {shortcutsOpen && <section role="dialog" aria-label="生产工作台快捷键速查" className="ui-menu absolute right-0 top-[calc(100%+8px)] z-[30] w-[min(380px,calc(100vw-24px))] rounded-lg border border-[#dce5e6] bg-white p-4 shadow-xl shadow-[#17352b]/15"><div className="flex items-center justify-between gap-3"><h2 className="text-sm font-semibold text-[#1f3038]">快捷键速查</h2><button type="button" aria-label="关闭快捷键速查" onClick={() => { setShortcutsOpen(false); triggerRef.current?.focus() }} className="grid size-7 place-items-center rounded-md text-[#607078] hover:bg-[#eef8f5] hover:text-[#087f68]"><X size={16} aria-hidden="true" /></button></div><p className="mt-1 text-xs text-[#607078]">macOS 可将 Ctrl 替换为 ⌘。修改后仍需点击保存。</p><dl className="mt-3 divide-y divide-[#edf1f2]">{productionShortcutTips.map(([title, text]) => <div key={title} className="grid grid-cols-[5.5rem_1fr] gap-3 py-2 text-xs leading-5"><dt className="font-medium text-[#40525b]">{title}</dt><dd className="text-[#607078]">{text}</dd></div>)}</dl></section>}
+    {shortcutsOpen && <section role="dialog" aria-label="生产工作台快捷键速查" className="ui-menu absolute right-0 top-[calc(100%+8px)] z-[30] w-[min(380px,calc(100vw-24px))] rounded-lg border border-border bg-white p-4 shadow-xl shadow-brand-ink/15"><div className="flex items-center justify-between gap-3"><h2 className="text-sm font-semibold text-ink-strong">快捷键速查</h2><button type="button" aria-label="关闭快捷键速查" onClick={() => { setShortcutsOpen(false); triggerRef.current?.focus() }} className="grid size-7 place-items-center rounded-md text-muted hover:bg-brand-surface hover:text-brand"><X size={16} aria-hidden="true" /></button></div><p className="mt-1 text-xs text-muted">macOS 可将 Ctrl 替换为 ⌘。修改后仍需点击保存。</p><dl className="mt-3 divide-y divide-border-subtle">{productionShortcutTips.map(([title, text]) => <div key={title} className="grid grid-cols-[5.5rem_1fr] gap-3 py-2 text-xs leading-5"><dt className="font-medium text-text">{title}</dt><dd className="text-muted">{text}</dd></div>)}</dl></section>}
     {active && <TourOverlay active={active} onClose={closeTour} onFinish={finishTour} onNext={nextStep} onPrev={previousStep} />}
   </div>
 }

@@ -109,8 +109,8 @@ export function QuoteOrderGridDialog({ onClose, onSubmit }: { onClose: () => voi
         event.preventDefault(); fill(row - 1, row, column)
       }
     },
-    className: `relative border-b border-r border-[#e6ecec] p-0 align-middle outline-none ${
-      fillPreview && fillPreview.column === column && row >= fillPreview.row && row <= fillPreview.endRow ? 'bg-[#e8f8f1] ring-1 ring-inset ring-brand' :
+    className: `relative border-b border-r border-border-subtle p-0 align-middle outline-none ${
+      fillPreview && fillPreview.column === column && row >= fillPreview.row && row <= fillPreview.endRow ? 'bg-brand-surface ring-1 ring-inset ring-brand' :
       selected.row === row && selected.column === column ? 'ring-1 ring-inset ring-brand' : ''}`,
   })
   const handle = (row: number, column: number, label: string) => selected.row === row && selected.column === column && !busy && (
@@ -235,7 +235,7 @@ export function QuoteOrderGridDialog({ onClose, onSubmit }: { onClose: () => voi
     <section ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="quote-grid-title" tabIndex={-1} onPaste={paste}
       className="ui-dialog flex max-h-[calc(100vh-32px)] w-full max-w-[min(96vw,1600px)] flex-col overflow-hidden rounded-xl border border-border bg-white shadow-xl">
       <header className="flex shrink-0 items-center justify-between border-b border-border px-5 py-4">
-        <div><h2 id="quote-grid-title" className="text-lg font-semibold text-[#1f3038]">新建报价</h2><p className="mt-1 text-xs text-muted">每行一款产品，单款与批量统一填写。</p></div>
+        <div><h2 id="quote-grid-title" className="text-lg font-semibold text-ink-strong">新建报价</h2><p className="mt-1 text-xs text-muted">每行一款产品，单款与批量统一填写。</p></div>
         <button type="button" aria-label="关闭" disabled={busy} onClick={requestClose} className="grid size-9 shrink-0 place-items-center rounded-md text-muted hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:opacity-50"><X size={18} /></button>
       </header>
       <div className="min-h-0 flex-1 space-y-3 overflow-auto p-5">
@@ -255,16 +255,16 @@ export function QuoteOrderGridDialog({ onClose, onSubmit }: { onClose: () => voi
             <span>行高</span>
             <div role="group" aria-label="行高" className="flex overflow-hidden rounded-md border border-border">
               {([{ label: '低', height: 41 }, { label: '中', height: 81 }, { label: '高', height: 121 }]).map((option) => <button key={option.label} type="button" aria-pressed={rowHeight === option.height} disabled={busy}
-                onClick={() => applyRowHeight(option.height)} className={`h-9 w-11 border-r border-border last:border-r-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand disabled:opacity-50 ${rowHeight === option.height ? 'bg-[#e5f4ef] font-semibold text-brand' : 'bg-white hover:bg-[#f5f8f8]'}`}>{option.label}</button>)}
+                onClick={() => applyRowHeight(option.height)} className={`h-9 w-11 border-r border-border last:border-r-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand disabled:opacity-50 ${rowHeight === option.height ? 'bg-[#e5f4ef] font-semibold text-brand' : 'bg-white hover:bg-surface-muted'}`}>{option.label}</button>)}
             </div>
             <label className="flex items-center gap-1 text-xs text-muted">自定义
               <input aria-label="自定义行高" type="number" min={41} max={200} step={1} value={rowHeightInput} disabled={busy}
                 onChange={(event) => updateRowHeightInput(event.target.value)} onBlur={normalizeRowHeightInput}
-                className="h-9 w-[68px] rounded-md border border-border bg-white px-2 text-sm text-[#2a3c45] outline-none focus:border-brand focus:ring-2 focus:ring-brand/15 disabled:bg-slate-50" /> px
+                className="h-9 w-[68px] rounded-md border border-border bg-white px-2 text-sm text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/15 disabled:bg-slate-50" /> px
             </label>
           </div>
         </div>
-        <div className="rounded-lg border border-[#cce9df] bg-[#f1faf6] px-3 py-2 text-xs leading-6 text-[#42645a]">
+        <div className="rounded-lg border border-[#cce9df] bg-brand-surface px-3 py-2 text-xs leading-6 text-[#42645a]">
           <p>每行一款产品，可粘贴 Excel 区域或添加图片。</p>
           <details><summary tabIndex={0} className="w-fit cursor-pointer rounded font-medium text-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">粘贴、填充与图片说明</summary>
             <p className="mt-1">选中起始单元格后按 Ctrl+V，可粘贴 Excel 单元格区域；按当前列顺序匹配。选中单元格后可拖动右下角填充柄向下复制，双击可填充到最后一行。{canUploadCad ? '产品图片和CAD图单元格支持粘贴剪贴板图片，也可选择图片文件；CAD图选填。' : '产品图片单元格支持粘贴剪贴板图片，也可选择图片文件。'}右上角可切换低、中、高行高，或输入 41–200 px 的自定义行高。</p>
@@ -272,20 +272,20 @@ export function QuoteOrderGridDialog({ onClose, onSubmit }: { onClose: () => voi
         </div>
         {error && <p role="alert" className="whitespace-pre-line rounded bg-danger-surface p-2 text-sm text-danger">{error}</p>}
         <div className="workspace-table-body-scroll-y max-h-[50vh] overflow-auto rounded-lg border border-border" aria-label="报价编辑表格">
-          <table ref={table} className="w-full min-w-[1450px] table-fixed border-separate border-spacing-0 text-left text-[12px] text-[#40525b]">
+          <table ref={table} className="w-full min-w-[1450px] table-fixed border-separate border-spacing-0 text-left text-[12px] text-text">
             <colgroup><col style={{ width: 44 }} />{columns.map(({ key, width }) => <col key={key} style={{ width }} />)}{imageSlots.map((slot) => <col key={slot} style={{ width: 270 }} />)}<col style={{ width: 64 }} /></colgroup>
-            <thead className="sticky top-0 z-20 bg-[#f5f8f8] text-[#52645c]"><tr>
-              {['行号', ...columns.map(({ label }) => label), '产品图片 *', ...(canUploadCad ? ['CAD图（选填）'] : []), '操作'].map((label) => <th key={label} scope="col" className={`border-b border-r border-[#dce5e5] bg-[#f4f7f7] px-2 py-2 font-semibold ${label === '产品图片 *' ? 'text-danger' : ''} ${label === '操作' ? 'sticky right-0 z-30 shadow-[-1px_0_0_#dce5e6]' : ''}`}>{label}</th>)}
+            <thead className="sticky top-0 z-20 bg-surface-muted text-text"><tr>
+              {['行号', ...columns.map(({ label }) => label), '产品图片 *', ...(canUploadCad ? ['CAD图（选填）'] : []), '操作'].map((label) => <th key={label} scope="col" className={`border-b border-r border-[#dce5e5] bg-surface-muted px-2 py-2 font-semibold ${label === '产品图片 *' ? 'text-danger' : ''} ${label === '操作' ? 'sticky right-0 z-30 shadow-[-1px_0_0_var(--color-border)]' : ''}`}>{label}</th>)}
             </tr></thead>
             <tbody>{rows.map((row, index) => <tr key={row.id} data-product-id={row.id} style={{ height: rowHeight }}>
-              <td className="border-b border-r border-[#e6ecec] px-3 text-[#607078]">{index + 1}</td>
+              <td className="border-b border-r border-border-subtle px-3 text-muted">{index + 1}</td>
               {columns.map(({ key, label }, column) => { const props = cellProps(index, column); return <td key={key} {...props}>
                 <div data-cell={index * columns.length + column} className="relative">
                   {key === 'material' || key === 'style' ? <div className="px-1">
                     <FieldSelect ariaLabel={`第${index + 1}行 ${label}`} value={row[key]} options={key === 'material' ? MATERIAL_OPTIONS : STYLE_OPTIONS}
                       includeEmpty emptyLabel="请选择" searchable clipboard disabled={busy} size="sm" onChange={(value) => update(index, key, value)} />
                   </div> : <textarea rows={1} aria-label={`第${index + 1}行 ${label}`} value={row[key] ?? ''} maxLength={key === 'supplierNote' ? 2000 : undefined} onChange={(event) => update(index, key, event.target.value)}
-                    className="block h-10 w-full bg-transparent px-2.5 text-[13px] text-[#2a3c45] outline-none focus:bg-[#f7fbf8]" />}
+                    className="block h-10 w-full bg-transparent px-2.5 text-[13px] text-ink outline-none focus:bg-surface-muted" />}
                 </div>
                 {handle(index, column, label)}
               </td> })}
@@ -293,12 +293,12 @@ export function QuoteOrderGridDialog({ onClose, onSubmit }: { onClose: () => voi
                 const column = columns.length + slotIndex
                 const label = slot === 'images' ? '产品图片' : 'CAD图'
                 const props = cellProps(index, column)
-                return <td key={slot} {...props} data-image-row={index} data-image-slot={slot} aria-label={`第${index + 1}行${label}，点击后可粘贴图片`} className={`${props.className} px-2 focus-within:bg-[#f7fbf8]`}>
+                return <td key={slot} {...props} data-image-row={index} data-image-slot={slot} aria-label={`第${index + 1}行${label}，点击后可粘贴图片`} className={`${props.className} px-2 focus-within:bg-surface-muted`}>
                   <QuoteGridImageCell images={row[slot] ?? []} row={index} label={label} height={rowHeight} onAdd={() => { filesRef.current?.setAttribute('data-row', String(index)); filesRef.current?.setAttribute('data-slot', slot); filesRef.current?.click() }} onRemove={(id) => removeImage(index, id, slot)} />
                   {handle(index, column, label)}
                 </td>
               })}
-              <td className="sticky right-0 z-[1] border-b border-[#e6ecec] bg-white text-center shadow-[-1px_0_0_#dce5e6]"><button type="button" aria-label={`删除第${index + 1}行`} disabled={busy || rows.length === 1} onClick={() => setRows((current) => current.filter((_, rowIndex) => rowIndex !== index))} className="grid size-8 place-items-center text-danger disabled:opacity-40"><Trash2 size={14} /></button></td>
+              <td className="sticky right-0 z-[1] border-b border-border-subtle bg-white text-center shadow-[-1px_0_0_var(--color-border)]"><button type="button" aria-label={`删除第${index + 1}行`} disabled={busy || rows.length === 1} onClick={() => setRows((current) => current.filter((_, rowIndex) => rowIndex !== index))} className="grid size-8 place-items-center text-danger disabled:opacity-40"><Trash2 size={14} /></button></td>
             </tr>)}</tbody>
           </table>
         </div>

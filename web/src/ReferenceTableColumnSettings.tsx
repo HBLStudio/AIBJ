@@ -135,21 +135,21 @@ export function ReferenceTableColumnSettings({
         aria-expanded={open}
         disabled={saving}
         onClick={() => setOpen((current) => !current)}
-        className={`inline-flex h-9 items-center gap-1.5 rounded-md border bg-white px-3 text-sm ${open ? 'border-[#6fb9aa] text-[#087f68]' : 'border-[#dce5e6] text-[#52645c]'}`}
+        className={`inline-flex h-9 items-center gap-1.5 rounded-md border bg-white px-3 text-sm ${open ? 'border-brand-soft text-brand' : 'border-border text-text'}`}
       >
         <Columns3 size={15} />
         字段配置
       </button>
       {open && (
-        <section role="dialog" aria-label="字段配置" className="ui-menu absolute right-0 top-[calc(100%+8px)] z-30 w-80 overflow-hidden rounded-lg border border-[#d7e0df] bg-white py-3 shadow-xl shadow-[#17352b]/10">
-          <label className="mx-3 flex h-9 items-center gap-2 rounded-md border border-[#dce5e6] px-2 text-[#607078] focus-within:border-[#6fb9aa] focus-within:ring-2 focus-within:ring-[#d9f3eb]">
+        <section role="dialog" aria-label="字段配置" className="ui-menu absolute right-0 top-[calc(100%+8px)] z-30 w-80 overflow-hidden rounded-lg border border-border bg-white py-3 shadow-xl shadow-brand-ink/10">
+          <label className="mx-3 flex h-9 items-center gap-2 rounded-md border border-border px-2 text-muted focus-within:border-brand-soft focus-within:ring-2 focus-within:ring-brand-surface-hover">
             <Search size={15} />
             <input
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               placeholder="搜索字段"
               aria-label="搜索字段"
-              className="min-w-0 flex-1 bg-transparent text-sm text-[#2a3c45] outline-none"
+              className="min-w-0 flex-1 bg-transparent text-sm text-ink outline-none"
             />
           </label>
           <div className="mt-2 max-h-[min(480px,calc(100vh-180px))] overflow-y-auto px-2">
@@ -172,10 +172,10 @@ export function ReferenceTableColumnSettings({
                     setDragged(null)
                     setDropTarget(null)
                   }}
-                  className={`relative flex h-10 items-center gap-2 rounded-md px-2 ${visible ? 'text-[#40525b] hover:bg-[#f5f9f7]' : 'text-[#607078] hover:bg-[#fafafa]'}`}
+                  className={`relative flex h-10 items-center gap-2 rounded-md px-2 ${visible ? 'text-text hover:bg-surface-muted' : 'text-muted hover:bg-[#fafafa]'}`}
                 >
                   {isDropTarget && (
-                    <span className={`pointer-events-none absolute ${dropTarget?.placeAfter ? '-bottom-px' : '-top-px'} left-2 right-2 z-10 h-0.5 rounded bg-[#087f68]`} />
+                    <span className={`pointer-events-none absolute ${dropTarget?.placeAfter ? '-bottom-px' : '-top-px'} left-2 right-2 z-10 h-0.5 rounded bg-brand`} />
                   )}
                   <button
                     type="button"
@@ -188,7 +188,7 @@ export function ReferenceTableColumnSettings({
                       setDragged(null)
                       setDropTarget(null)
                     }}
-                    className="grid size-7 shrink-0 cursor-grab place-items-center rounded text-[#8aa19a] hover:bg-[#eaf5f1] active:cursor-grabbing"
+                    className="grid size-7 shrink-0 cursor-grab place-items-center rounded text-subtle hover:bg-brand-surface active:cursor-grabbing"
                   >
                     <GripVertical size={16} />
                   </button>
@@ -200,17 +200,17 @@ export function ReferenceTableColumnSettings({
                     aria-pressed={visible}
                     disabled={onlyVisible || saving}
                     onClick={() => toggleColumn(id)}
-                    className="grid size-7 place-items-center rounded text-[#61727b] hover:bg-[#eaf5f1] hover:text-[#087f68] disabled:opacity-50"
+                    className="grid size-7 place-items-center rounded text-muted hover:bg-brand-surface hover:text-brand disabled:opacity-50"
                   >
                     {visible ? <Eye size={15} /> : <EyeOff size={15} />}
                   </button>
                 </div>
               )
             })}
-            {!filtered.length && <p className="px-2 py-4 text-center text-sm text-[#607078]">未找到匹配字段</p>}
+            {!filtered.length && <p className="px-2 py-4 text-center text-sm text-muted">未找到匹配字段</p>}
           </div>
-          {!notificationErrors && error && <p role="alert" className="mx-3 mt-2 text-xs text-[#a94a36]">{error}</p>}
-          <button type="button" disabled={saving} onClick={resetColumns} className="mx-3 mt-2 inline-flex h-8 items-center gap-1 rounded px-1 text-sm font-medium text-[#087f68] hover:bg-[#eef8f5] disabled:opacity-50">
+          {!notificationErrors && error && <p role="alert" className="mx-3 mt-2 text-xs text-danger">{error}</p>}
+          <button type="button" disabled={saving} onClick={resetColumns} className="mx-3 mt-2 inline-flex h-8 items-center gap-1 rounded px-1 text-sm font-medium text-brand hover:bg-brand-surface disabled:opacity-50">
             <RotateCcw size={14} />
             恢复默认
           </button>

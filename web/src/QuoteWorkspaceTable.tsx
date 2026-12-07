@@ -6,7 +6,7 @@ import { useWorkspaceTableWindow } from './tableWindow'
 import { workspaceListRowHeightClass } from './workspaceListDensity'
 import type { QuoteRow } from './quoteTypes'
 import { QuoteTypeIcon, quoteTableColumns, type QuoteColumnId } from './QuoteListControls'
-import { WorkspaceHeaderFilterButton, WorkspacePagination, type WorkspaceHeaderFilterConfig } from './WorkspaceListControls'
+import { WorkspaceHeaderFilterCell, WorkspacePagination, type WorkspaceHeaderFilterConfig } from './WorkspaceListControls'
 import { WorkspaceTableScroller } from './WorkspaceTableScroller'
 import { workspaceFrozenColumnLefts, workspaceStickyClass, workspaceStickyStyle, workspaceStickyTone } from './workspaceStickyColumns'
 import { WorkspaceSelectAllCheckbox, useWorkspaceHeaderSelection } from './WorkspaceSelectAllCheckbox'
@@ -122,13 +122,12 @@ export function QuoteWorkspaceTable({
                 const frozenLeft = frozenColumns.lefts.get(columnId)
                 const headerClassName = `${frozenLeft == null ? 'sticky top-0 z-[3] bg-[#f8fafb]' : workspaceStickyClass({ header: true, last: frozenColumns.lastFrozenId === columnId })} h-[42px] whitespace-nowrap border-b border-[#dce5e6] px-2 text-center text-xs font-[650] text-[#607078]`
                 return (
-                  <WorkspaceHeaderCell key={columnId} data-workspace-column={columnId} scope="col" style={workspaceStickyStyle(frozenLeft)} className={headerClassName}>
+                  <WorkspaceHeaderFilterCell key={columnId} field={columnId} headerFilter={renderHeaderFilter?.(columnId)} data-workspace-column={columnId} scope="col" style={workspaceStickyStyle(frozenLeft)} className={headerClassName}>
                     <div className="inline-flex items-center justify-center gap-[5px]">
                       <span className="shrink-0 text-muted"><QuoteTypeIcon column={column} size={14} /></span>
                       <span className="whitespace-nowrap">{column.label}</span>
-                      {renderHeaderFilter?.(columnId) && <WorkspaceHeaderFilterButton field={columnId} {...renderHeaderFilter(columnId)!} />}
                     </div>
-                  </WorkspaceHeaderCell>
+                  </WorkspaceHeaderFilterCell>
                 )
               })}
                 {!menu && <WorkspaceHeaderCell scope="col" className="sticky top-0 right-0 z-[5] h-[42px] border-b border-[#dce5e6] bg-[#f8fafb] px-2 text-center text-xs font-[650] text-[#607078] shadow-[-1px_0_0_#dce5e6]">

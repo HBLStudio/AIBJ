@@ -39,12 +39,12 @@ function KpiCell({
   const delta = !showDelta ? '' : hours ? hoursDelta(current, previous) : periodDelta(left, right)
   const baseline = showDelta ? periodDeltaBaseline(range) : ''
   return <div role="group" aria-label={label}>
-    <p className="text-xs text-[#607078]">{label}</p>
-    <p className="mt-1.5 text-[1.65rem] font-semibold leading-none tabular-nums text-[#263c43]">
+    <p className="text-xs text-muted">{label}</p>
+    <p className="mt-1.5 text-[1.65rem] font-semibold leading-none tabular-nums text-ink">
       {value}
-      {unit ? <span className="ml-1 text-sm font-medium text-[#607078]">{unit}</span> : null}
+      {unit ? <span className="ml-1 text-sm font-medium text-muted">{unit}</span> : null}
     </p>
-    {delta && baseline ? <p className="mt-1 text-[11px] text-[#607078]">
+    {delta && baseline ? <p className="mt-1 text-[11px] text-muted">
       {baseline}{' '}
       <span className="tabular-nums" style={{ color: periodDeltaTone(kind, left, right) }}>{delta}</span>
     </p> : null}

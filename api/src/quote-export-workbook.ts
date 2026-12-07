@@ -74,7 +74,7 @@ export async function createQuoteExportWorkbook(
   if (!rows.length) throw new Error('quote_export_empty')
   const exportedAt = options.exportedAt instanceof Date ? options.exportedAt : new Date()
   const workbook = new ExcelJS.Workbook()
-  workbook.creator = 'AIBJ 报价工作台'
+  workbook.creator = '尚达 PCM 报价工作台'
   workbook.created = exportedAt
   const worksheet = workbook.addWorksheet('报价导出', { views: [{ state: 'frozen', ySplit: 1 }] })
   worksheet.columns = QUOTE_EXPORT_COLUMNS.map(({ key, width }) => ({ key, width }))

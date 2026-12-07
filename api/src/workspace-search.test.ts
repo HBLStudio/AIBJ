@@ -109,6 +109,13 @@ test('labor and contract search include legacy/related IDs, supplierNotes, scope
   const contractRec = contractSearchCondition('recABC1234', (v) => v, 'all')
   assert.match(contractRec, /pq\.feishu_record_id/)
 
+  const contractLaborId = contractSearchCondition('GF202612030047', (v) => v, 'all')
+  assert.match(contractLaborId, /bri\.module = 'labor'/)
+  assert.match(contractLaborId, /bri\.record_id = l\.id/)
+  const contractProductionId = contractSearchCondition('SC202612030047', (v) => v, 'id')
+  assert.match(contractProductionId, /bri\.module = 'production'/)
+  assert.match(contractProductionId, /production_order\.production_order_id/)
+
   assert.ok(laborSearchRankSql(['123'], (v) => v, 'all'))
   assert.ok(contractSearchRankSql(['123'], (v) => v, 'all'))
 })

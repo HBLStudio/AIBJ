@@ -26,8 +26,8 @@ export function StoneSubtotalField({ row, material, index, value, inputClass, on
   return <div className="space-y-1.5">
     <input aria-label={`第${index + 1}行小计`} title={hint} type="number" inputMode="decimal" min="0" step="any" value={value} onChange={(event) => onChange(event.target.value)} className={`${inputClass} ${manual ? 'border-[#e4c994] bg-[#fffdf7]' : 'bg-[#f7fbf9]'}`} />
     <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] leading-4">
-      <span title={hint} className={manual ? 'text-[#946723]' : 'text-[#087f68]'}>{manual ? '手填' : '自动'}</span>
-      {manual && <button type="button" title={hint} onClick={() => onChange('')} className="whitespace-nowrap text-[#087f68] hover:underline">恢复自动</button>}
+      <span title={hint} className={manual ? 'text-[#946723]' : 'text-brand'}>{manual ? '手填' : '自动'}</span>
+      {manual && <button type="button" title={hint} onClick={() => onChange('')} className="whitespace-nowrap text-brand hover:underline">恢复自动</button>}
     </div>
   </div>
 }

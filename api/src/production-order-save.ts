@@ -1,7 +1,6 @@
 import { hasProductionFollowerRole } from '../../shared/production-following.js'
 import { productionNeedsCadConfirmation } from '../../shared/production-entry.js'
-import { productionActorOwnsBothFields, productionFollowerCanEditDetailField, productionMabangNumberEditable, productionSameOwnerSupplierStep } from '../../shared/production-field-editing.js'
-import { productionIsComplete, productionIsVoid } from '../../shared/production-order-workflow.js'
+import { productionActorOwnsBothFields, productionMabangNumberEditable, productionSameOwnerSupplierStep } from '../../shared/production-field-editing.js'
 import crypto from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
@@ -23,7 +22,7 @@ import { hasProductionOwnerRole } from '../../shared/production-entry.js'
 import { hasPolicyAction } from './permission-policies.js'
 import { getProductionSameOwnerPolicy, productionRecordAccess, productionPolicyReader } from './production-same-owner-access.js'
 import { assertProductionAttachmentsEditable, assertProductionFieldsEditable, productionDetailFieldPermissions } from './production-order-detail.js'
-import { assignmentDetailsSchema, type AssignmentDetailsInput } from '../../shared/production-assignment-details.js'
+import { assignmentDetailsSchema, hasAssignmentDetails, type AssignmentDetailsInput } from '../../shared/production-assignment-details.js'
 import { buildAssignmentDetailsPatch } from './production-assignment-details.js'
 import { cleanProductionWorkspaceUploads, isProductionWorkflowMedia, persistProductionWorkspaceUpload, PRODUCTION_ATTACHMENT_SLOTS, readProductionWorkspaceUploads, type ProductionWorkspaceUpload } from './production-workspace-uploads.js'
 import { diffProductionContractChanges, enqueueProductionContractChangeNotifications } from './contract-change-list.js'
@@ -40,12 +39,7 @@ import {
 const MAX_ORDER_IMAGE_COUNT = 10
 const ATTACHMENT_SLOTS = PRODUCTION_ATTACHMENT_SLOTS
 const LIST_ATTACHMENT_REMOVAL_SLOTS = ['cadImages', 'productImages', 'customerLogos', 'dxfFiles', 'finalConfirmationImages'] as const
-const isSalesOnlyAttachment = (slot: string) => ['customerLogos', 'dxfFiles'].includes(slot)
-const isSharedProductImage = (slot: string) => slot === 'productImages'
-const hasFollowerContractDetailInputs = (input: AssignmentDetailsInput) =>
-  (Object.keys(input) as Array<keyof AssignmentDetailsInput>).some((key) => input[key] !== undefined && productionFollowerCanEditDetailField(key))
-const hasSalesOnlyDetailInputs = (input: AssignmentDetailsInput & { sku?: string; productionRequirements?: string }) =>
-  input.sku !== undefined || input.productionRequirements !== undefined || input.expectedQuantity !== undefined || input.quoteDetails !== undefined
+const isSalesAttachment = (slot: string) => ['productImages', 'customerLogos', 'dxfFiles'].includes(slot)
 const attachmentRemovalSchema = z.object({ slot: z.enum(LIST_ATTACHMENT_REMOVAL_SLOTS), fileToken: z.string().trim().min(1).max(500) })
 const payloadSchema = assignmentDetailsSchema.extend({
   ...attachmentMutationShape,
@@ -147,25 +141,19 @@ export async function registerProductionOrderSaveRoute(app: FastifyInstance, con
         return reply.code(400).send({ error: 'production_order_attachment_intent_invalid' })
       }
       if (!Object.keys(parsed.data).length && uploadedFiles.length === 0) return reply.code(400).send({ error: 'production_order_fields_required' })
-      if (!potentialSales && hasSalesOnlyDetailInputs(parsed.data)) {
+      if (!potentialSales && (parsed.data.sku !== undefined || parsed.data.productionRequirements !== undefined || hasAssignmentDetails(parsed.data))) {
         return reply.code(403).send({ error: 'production_order_save_forbidden' })
       }
-      if (!potentialSales && !potentialFollow && hasFollowerContractDetailInputs(parsed.data)) {
+      if (!potentialFollow && (parsed.data.followerSku !== undefined || parsed.data.followerRequirements !== undefined || uploadedFiles.some((file) => !isSalesAttachment(file.slot)))) {
         return reply.code(403).send({ error: 'production_order_save_forbidden' })
       }
-      if (!potentialFollow && (parsed.data.followerSku !== undefined || parsed.data.followerRequirements !== undefined || uploadedFiles.some((file) => !isSalesOnlyAttachment(file.slot) && !isSharedProductImage(file.slot)))) {
+      if (!potentialFollow && parsed.data.removeAttachments?.some((item) => !isSalesAttachment(item.slot))) {
         return reply.code(403).send({ error: 'production_order_save_forbidden' })
       }
-      if (!potentialFollow && parsed.data.removeAttachments?.some((item) => !isSalesOnlyAttachment(item.slot) && !isSharedProductImage(item.slot))) {
+      if (!potentialSales && uploadedFiles.some((file) => isSalesAttachment(file.slot))) {
         return reply.code(403).send({ error: 'production_order_save_forbidden' })
       }
-      if (!potentialSales && uploadedFiles.some((file) => isSalesOnlyAttachment(file.slot))) {
-        return reply.code(403).send({ error: 'production_order_save_forbidden' })
-      }
-      if (!potentialSales && parsed.data.removeAttachments?.some((item) => isSalesOnlyAttachment(item.slot))) {
-        return reply.code(403).send({ error: 'production_order_save_forbidden' })
-      }
-      if (!potentialSales && !potentialFollow && (uploadedFiles.some((file) => isSharedProductImage(file.slot)) || parsed.data.removeAttachments?.some((item) => isSharedProductImage(item.slot)))) {
+      if (!potentialSales && parsed.data.removeAttachments?.some((item) => isSalesAttachment(item.slot))) {
         return reply.code(403).send({ error: 'production_order_save_forbidden' })
       }
       try {
@@ -224,8 +212,6 @@ async function saveProductionWorkspaceRecord(
       create_method: string
       order_type: string | null
       cad_result: string | null
-      sample_result: string | null
-      shipped: string | null
       void_status: string | null
       remake_result: string | null
       handler_union_id: string | null
@@ -236,7 +222,7 @@ async function saveProductionWorkspaceRecord(
       created_at: string | Date
       final_confirmation_from_cad?: boolean
     }>(
-      `SELECT po.id, po.feishu_record_id, po.create_method, po.order_type, po.cad_result, po.sample_result, po.shipped, po.void_status, po.remake_result, po.handler_union_id, po.salesperson_union_id, po.workflow_status, po.payload, po.sku, po.created_at, ${productionFinalFromCadSql()} AS final_confirmation_from_cad
+      `SELECT po.id, po.feishu_record_id, po.create_method, po.order_type, po.cad_result, po.void_status, po.remake_result, po.handler_union_id, po.salesperson_union_id, po.workflow_status, po.payload, po.sku, po.created_at, ${productionFinalFromCadSql()} AS final_confirmation_from_cad
          FROM production_orders po
         WHERE po.id = $1 AND po.deleted_at IS NULL AND po.create_method <> 'excel'
           AND (NOT $2::boolean OR po.payload->>'origin' = 'test')
@@ -297,34 +283,15 @@ async function saveProductionWorkspaceRecord(
       // advanced. Current ownership and field policy still apply; no writes or
       // restoration of the old result occur.
       for (const slot of attachmentSlots) {
-        const salesAllowed = input.canSales && (workspaceEditor || roles.has('super_admin') || isSalesOwner)
-        const followerAllowed = input.canFollow && (workspaceEditor || roles.has('super_admin') || isAssignedFollower)
-        const allowed = isSharedProductImage(slot)
-          ? (salesAllowed || followerAllowed)
-          : isSalesOnlyAttachment(slot)
-            ? salesAllowed
-            : followerAllowed
+        const allowed = isSalesAttachment(slot)
+          ? input.canSales && (workspaceEditor || roles.has('super_admin') || isSalesOwner)
+          : input.canFollow && (workspaceEditor || roles.has('super_admin') || isAssignedFollower)
         if (!allowed) throw Object.assign(new Error('production_order_attachment_locked'), { statusCode: 409 })
       }
       await client.query('COMMIT')
       return
     }
-    const voided = productionIsVoid({ voidStatus: row.void_status, remakeResult: row.remake_result, workflowStatus: row.workflow_status })
-    const complete = productionIsComplete({
-      createMethod: row.create_method,
-      orderType: row.order_type,
-      voidStatus: row.void_status,
-      cadResult: row.cad_result,
-      sampleResult: row.sample_result ?? null,
-      remakeResult: row.remake_result,
-      shipped: row.shipped ?? null,
-      contractExportedAt: null,
-      handlerUnionId: handlerId || null,
-      hasFollowerSku: Boolean(typeof payload.followerSku === 'string' && payload.followerSku.trim()),
-      orderQuantity: null,
-      workflowStatus: row.workflow_status,
-    })
-    if (!workspaceEditor && !mabangOnly && !sameOwnerFollower && (voided || row.void_status === '作废' || row.remake_result === '确认退货')) {
+    if (!workspaceEditor && !mabangOnly && !sameOwnerFollower && (row.void_status === '作废' || row.remake_result === '确认退货')) {
       throw Object.assign(new Error('production_order_action_forbidden'), { statusCode: 409 })
     }
     const fieldPermissions = productionDetailFieldPermissions({
@@ -335,17 +302,14 @@ async function saveProductionWorkspaceRecord(
       isAssignedFollower,
       sameOwnerFollower,
       workspaceEditor,
-      voided,
-      complete,
       workflowStatus,
     })
-    if (input.mabangOrder !== undefined && !productionMabangNumberEditable({ salesPolicy: input.canSales, isSuperAdmin: roles.has('super_admin') || workspaceEditor, isSalesOwner, followerContractEdit: fieldPermissions.canEditFollowerContractFields })) {
+    if (input.mabangOrder !== undefined && !productionMabangNumberEditable({ salesPolicy: input.canSales, isSuperAdmin: roles.has('super_admin') || workspaceEditor, isSalesOwner })) {
       throw Object.assign(new Error('production_order_sales_fields_locked'), { statusCode: 409 })
     }
-    const hasSalesFields = hasSalesOnlyDetailInputs(input)
+    const hasSalesFields = input.sku !== undefined || input.productionRequirements !== undefined || hasAssignmentDetails({ ...input, mabangOrder: undefined })
     const hasFollowerFields = input.followerSku !== undefined || input.followerRequirements !== undefined
-    const hasFollowerContractFields = hasFollowerContractDetailInputs({ ...input, mabangOrder: undefined })
-    assertProductionFieldsEditable(fieldPermissions, hasSalesFields, hasFollowerFields, hasFollowerContractFields)
+    assertProductionFieldsEditable(fieldPermissions, hasSalesFields, hasFollowerFields)
     assertProductionAttachmentsEditable({
       salesPolicy: input.canSales,
       followerPolicy: input.canFollow,
@@ -354,8 +318,6 @@ async function saveProductionWorkspaceRecord(
       isAssignedFollower,
       sameOwnerFollower,
       workspaceEditor,
-      voided,
-      complete,
       workflowStatus,
     }, attachmentSlots)
     const removed = planAttachmentMutation(payload, input, input.removeAttachments ?? [])
@@ -368,8 +330,7 @@ async function saveProductionWorkspaceRecord(
         throw Object.assign(new Error('too_many_production_order_attachments'), { statusCode: 413 })
       }
     }
-    const allowAssignmentPatch = fieldPermissions.canEditSalesFields || fieldPermissions.canEditFollowerContractFields || input.mabangOrder !== undefined
-    const businessPatch = allowAssignmentPatch ? await buildAssignmentDetailsPatch(input, payload, new Date(row.created_at), client) : { payload: {}, fields: {} }
+    const businessPatch = input.canSales ? await buildAssignmentDetailsPatch(input, payload, new Date(row.created_at), client) : { payload: {}, fields: {} }
     const uploadedMeta: Record<Slot, Array<Record<string, unknown>>> = { cadImages: [], sampleImages: [], moldImages: [], productImages: [], customerLogos: [], dxfFiles: [], finalConfirmationImages: [] }
     for (const file of input.uploadedFiles) {
       const assetId = crypto.randomUUID()

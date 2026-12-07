@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 import { useOpenRecordsInNewTab } from './operationSettings'
 
-const defaultClassName = 'break-all font-mono text-xs text-[#087f68] underline decoration-[#b9d8cf] underline-offset-2 hover:text-[#066b58]'
+const defaultClassName = 'break-all font-mono text-xs text-brand underline decoration-border-strong underline-offset-2 hover:text-brand-hover'
 
 export function AppRecordLink({
   to,

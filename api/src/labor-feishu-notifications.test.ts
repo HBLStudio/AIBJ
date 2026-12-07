@@ -54,7 +54,7 @@ test('labor review cards use shared layout with real ID and Beijing time', () =>
   const card = buildLaborReviewCard({ ...product, quoter: '报价员甲', submittedAt: '2026-09-15T01:00:00Z' })
   assert.equal(card.schema, '2.0')
   assert.equal(card.header.title.content, '工费待审核')
-  assert.equal(card.header.subtitle.content, 'AIBJ · 工费审核')
+  assert.equal(card.header.subtitle.content, '尚达 PCM · 工费审核')
   assert.equal(card.header.template, 'blue')
   assert.equal(card.body.elements[0]?.img_key, 'img_v3_labor')
   assert.equal(fieldText(card)[0]?.text.content, 'SKU\nSKU-001')
@@ -99,7 +99,7 @@ test('labor outcomes keep full reasons and use semantic colors with contract nav
     assert.match(JSON.stringify(card), /下一步：/)
   }
   const contract = buildLaborOutcomeCard({ ...input, kind: 'labor.supplier_contract', actionUrl: 'https://aibj.example/supplier-contracts/contract-1' })
-  assert.equal(contract.header.subtitle.content, 'AIBJ · 合同下单')
+  assert.equal(contract.header.subtitle.content, '尚达 PCM · 合同下单')
   assert.match(JSON.stringify(contract), /关联工费 ID/)
   assert.deepEqual(contract.body.elements.at(-1)?.behaviors, [{ type: 'open_url', default_url: 'https://aibj.example/supplier-contracts/contract-1' }])
   assert.doesNotMatch(JSON.stringify(contract), /<at[\s/>]|"tag":"person"/)

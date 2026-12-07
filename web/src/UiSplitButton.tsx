@@ -71,7 +71,7 @@ export function UiSplitButton({
           id={menuId}
           role="menu"
           aria-label={menuAriaLabel}
-          className="absolute right-0 top-[calc(100%+4px)] z-20 min-w-full rounded-md border border-[#dce5e6] bg-white py-1 shadow-lg"
+          className="absolute right-0 top-[calc(100%+4px)] z-20 min-w-full rounded-md border border-border bg-white py-1 shadow-lg"
         >
           {items.map((item) => (
             <button
@@ -79,7 +79,7 @@ export function UiSplitButton({
               type="button"
               role="menuitem"
               disabled={item.disabled}
-              className={`flex w-full px-3 py-2 text-left text-sm disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-white ${item.variant === 'danger' ? 'text-danger hover:bg-danger-surface' : item.variant === 'warning' ? 'text-warning hover:bg-warning-surface' : 'text-[#1f3038] hover:bg-[#eef8f5]'}`}
+              className={`flex w-full px-3 py-2 text-left text-sm disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-white ${item.variant === 'danger' ? 'text-danger hover:bg-danger-surface' : item.variant === 'warning' ? 'text-warning hover:bg-warning-surface' : 'text-ink-strong hover:bg-brand-surface'}`}
               onClick={() => {
                 if (item.disabled) return
                 setOpen(false)

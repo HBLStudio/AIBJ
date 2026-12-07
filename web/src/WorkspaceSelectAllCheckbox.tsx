@@ -63,15 +63,20 @@ export function WorkspaceSelectionStatus({
   onClear: () => void
 }) {
   const menu = useWorkspaceActionMenu()
-  if (snapshot.selectedCount <= 0) return null
-  if (menu) return <div className="my-1 border-y border-border py-1">
+  if (snapshot.selectedCount <= 0) {
+    if (!menu) return null
+    return <div data-workspace-selection-summary data-empty className="my-1 border-y border-border py-1">
+      <p className="px-2.5 py-1 text-xs text-muted">未勾选批量记录</p>
+    </div>
+  }
+  if (menu) return <div data-workspace-selection-summary className="my-1 border-y border-border py-1">
     <p className="px-2.5 py-1 text-xs text-muted">{`${workspaceSelectionCountText(snapshot)}${extra ?? ''}`}</p>
     <WorkspaceActionButton onClick={onClear}>取消选择</WorkspaceActionButton>
   </div>
   return (
-    <span className="inline-flex items-center gap-2 text-xs text-[#607078]">
+    <span data-workspace-selection-summary className="inline-flex items-center gap-2 text-xs text-muted">
       <span>{`${workspaceSelectionCountText(snapshot)}${extra ?? ''}`}</span>
-      <button type="button" onClick={onClear} className="font-medium text-[#087f68] hover:underline">取消选择</button>
+      <button type="button" onClick={onClear} className="font-medium text-brand hover:underline">取消选择</button>
     </span>
   )
 }

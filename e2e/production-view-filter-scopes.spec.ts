@@ -108,12 +108,9 @@ test('流程分类与搜索可编辑，保存失败保留调整并可重试，�
   expect(afterBox.y).toBe(initialBox.y)
 })
 
-test('清除解除全部范围和字段条件但保留排序，两种筛选模式都不残留隐藏范围', async ({ page }) => {
+test('清除解除全部范围和字段条件但保留排序，不残留隐藏范围', async ({ page }) => {
   test.setTimeout(90_000)
   const { requests } = await setup(page, { category: 'bulk', query: 'MOR', isDefault: true })
-  await page.getByRole('link', { name: '操作设置', exact: true }).click()
-  await page.getByRole('radio', { name: '表头筛选排序', exact: true }).check()
-  await page.goBack()
   await expect(view(page)).toHaveAttribute('aria-pressed', 'true')
   await trigger(page).click()
   await expect(panel(page).getByRole('group', { name: '当前筛选范围' })).toBeVisible()

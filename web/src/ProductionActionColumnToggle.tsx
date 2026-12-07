@@ -18,7 +18,7 @@ export function useProductionActionColumn(unionId?: string | null) {
 
 export function ProductionActionColumnToggle({ expanded, onToggle }: { expanded: boolean; onToggle: () => void }) {
   const Icon = expanded ? ChevronRight : ChevronLeft
-  return <button type="button" aria-label={expanded ? '收起操作列' : '展开操作列'} aria-expanded={expanded} title={expanded ? '收起后仅显示提交和历史记录' : '展开显示全部操作'} onClick={(event) => { event.stopPropagation(); onToggle() }} onDoubleClick={(event) => event.stopPropagation()} className="inline-flex min-h-8 items-center justify-center gap-1 rounded px-1 text-xs text-[#526770] hover:bg-[#e8f5ef] focus-visible:outline-2 focus-visible:outline-[#087f68]">
+  return <button type="button" aria-label={expanded ? '收起操作列' : '展开操作列'} aria-expanded={expanded} title={expanded ? '收起后仅显示提交和历史记录' : '展开显示全部操作'} onClick={(event) => { event.stopPropagation(); onToggle() }} onDoubleClick={(event) => event.stopPropagation()} className="inline-flex min-h-8 items-center justify-center gap-1 rounded px-1 text-xs text-[#526770] hover:bg-brand-surface focus-visible:outline-2 focus-visible:outline-brand">
     <span>操作</span><Icon size={14} aria-hidden="true" />
   </button>
 }

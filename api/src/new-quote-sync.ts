@@ -190,9 +190,8 @@ export async function syncNewQuoteFromFeishu(
     if (nextLaborStatus === '审核通过' && existingRow?.labor_status !== '审核通过') {
       mergedPayload.fields.生产要求 = await laborRequirementsSnapshot(client, mergedPayload.fields)
     }
-    const wasInContract = existingRow?.labor_status === '审核通过'
-      || (existingRow?.labor_status === '老板审核' && existingRow.contract_status === '已撤回')
-    const isInContract = nextLaborStatus === '审核通过' || (nextLaborStatus === '老板审核' && nextContractStatus === '已撤回')
+    const wasInContract = existingRow?.labor_status === '审核通过' || existingRow?.contract_status === '已撤回'
+    const isInContract = nextLaborStatus === '审核通过' || nextContractStatus === '已撤回'
     if (!deleted && isInContract && (!wasInContract || existingRow?.deleted_at
       || (nextLaborStatus === '审核通过' && existingRow?.labor_status !== '审核通过'))) {
       mergedPayload.fields[CONTRACT_WORKSPACE_ENTERED_AT_FIELD] = Date.now()

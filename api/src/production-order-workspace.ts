@@ -212,8 +212,6 @@ export async function registerProductionWorkspaceRoutes(app: FastifyInstance, co
       isAssignedFollower,
       sameOwnerFollower,
       workspaceEditor,
-      voided,
-      complete,
       workflowStatus: productionListStatus(statusInput),
     })
     const canReviewCloseInFeishu = roles.has('production_closer') && row.close_status === '待审核' && !voided && !complete
@@ -248,7 +246,7 @@ export async function registerProductionWorkspaceRoutes(app: FastifyInstance, co
       ...fieldPermissions,
       canEditAcrossWorkflow: sameOwnerFollower || workspaceEditor,
       workspaceEditor,
-      canEditMabangOrder: productionMabangNumberEditable({ salesPolicy: actionKeys.has('production.order.edit_sales'), isSuperAdmin: isSuperAdmin || workspaceEditor, isSalesOwner, followerContractEdit: fieldPermissions.canEditFollowerContractFields }),
+      canEditMabangOrder: productionMabangNumberEditable({ salesPolicy: actionKeys.has('production.order.edit_sales'), isSuperAdmin: isSuperAdmin || workspaceEditor, isSalesOwner }),
       cadResult: row.cad_result,
       cadConfirmedAt: row.cad_confirmed_at,
       sampleResult: row.sample_result,

@@ -5,6 +5,10 @@ import { canAccessTestRecord } from './test-record-scope.js'
 
 export async function canDownloadContractArchive(pool: Pool, exportId: string, unionId: string, roles: Set<WorkspaceRole>) {
   if (!hasContractWorkspaceAccess(roles)) return false
+  // Entering the contract workspace as a follower must never grant access to
+  // the saved supplier files. A real purchaser or administrator keeps the
+  // existing archive scope.
+  if (roles.has('order_follower') && !roles.has('super_admin') && !roles.has('purchaser')) return false
   const conditions = [CONTRACT_WORKSPACE_VISIBLE_SQL]
   const values: Array<string | number | string[]> = [exportId]
   applyContractVisibility(conditions, values, roles, unionId)

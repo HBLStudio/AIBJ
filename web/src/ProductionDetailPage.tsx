@@ -16,6 +16,7 @@ import { ProductionSupplierStep } from './ProductionSupplierStep'
 import { ProductionDetailActions } from './ProductionDetailActions'
 import { ProductionMoldConfirmation } from './ProductionMoldConfirmation'
 import { ProductionDetailCadUpload } from './ProductionDetailCadUpload'
+import { productionFollowerFieldsEditableBeforeLabor } from '../../shared/production-field-editing'
 import { ProductionDetailImagePane } from './ProductionDetailImagePane'
 import { ProductionDetailProductInfo } from './ProductionDetailProductInfo'
 import { ProductionDetailSection } from './ProductionDetailSection'
@@ -114,10 +115,9 @@ export function ProductionDetailPage({
     : null
   const canEditSalesFields = !detail?.workspaceEditor && (canSalesAct || canFollowAct) && (detail?.canEditSalesFields ?? canSalesAct)
   const canEditFollowerFields = !detail?.workspaceEditor && (canSalesAct || canFollowAct) && (detail?.canEditFollowerFields ?? canFollowAct)
-  const canEditFollowerContractFields = !detail?.workspaceEditor && (canSalesAct || canFollowAct) && Boolean(detail?.canEditFollowerContractFields)
-  const canSaveLegacyFields = canEditSalesFields || canEditFollowerFields || canEditFollowerContractFields || Boolean(detail?.workspaceEditor && (canSalesAct || canFollowAct))
+  const canSaveLegacyFields = canEditSalesFields || canEditFollowerFields || Boolean(detail?.workspaceEditor && (canSalesAct || canFollowAct))
   useEffect(() => { if (detail?.designSourceSync) { setFollowerSku(sku); setFollowerRequirements(productionRequirements) } }, [detail?.designSourceSync, sku, productionRequirements])
-  const assignmentDraft = useProductionAssignmentDetails(detail, (canEditSalesFields && Boolean(detail?.canEditAcrossWorkflow || detail?.status === '待指派跟单员')) || canEditFollowerContractFields)
+  const assignmentDraft = useProductionAssignmentDetails(detail, canEditSalesFields && Boolean(detail?.canEditAcrossWorkflow || detail?.status === '待指派跟单员'))
   const mobileClient = useMemo(() => typeof navigator !== 'undefined' && isMobileProductionClient(navigator.userAgent, navigator.platform, navigator.maxTouchPoints), [])
 
   useEffect(() => {
@@ -229,28 +229,14 @@ export function ProductionDetailPage({
       : undefined
     try {
       const body = new FormData()
-      const assignmentPayload = !assignmentDraft.dirty
-        ? {}
-        : canEditSalesFields
-          ? assignmentDraft.values
-          : {
-            mabangOrder: assignmentDraft.values.mabangOrder,
-            salePrice: assignmentDraft.values.salePrice,
-            saleCurrency: assignmentDraft.values.saleCurrency,
-            customerVersionFee: assignmentDraft.values.customerVersionFee,
-            remark: assignmentDraft.values.remark,
-          }
       body.append('payload', JSON.stringify({
         ...(canEditSalesFields ? { sku, productionRequirements } : {}),
         ...(canEditFollowerFields && !detail.designSourceSync ? { followerSku, followerRequirements } : {}),
-        ...assignmentPayload,
+        ...(assignmentDraft.dirty ? assignmentDraft.values : {}),
         ...(uploadMutation ? { attachmentMutationId: uploadMutation } : {}),
       }))
       attachments.appendTo(body)
-      if (assignmentDraft.dirty) {
-        if (canEditSalesFields) assignmentDraft.appendFiles(body)
-        else for (const file of assignmentDraft.files.productImages) body.append('productImages', file)
-      }
+      if (assignmentDraft.dirty) assignmentDraft.appendFiles(body)
       await saveMutation.mutateAsync(body)
       if (assignmentDraft.dirty) assignmentDraft.markSaved()
       queryClient.setQueryData<ProductionDetail>(['production-order-detail', orderId], (current) => current ? {
@@ -366,7 +352,7 @@ export function ProductionDetailPage({
     setImageTab(tab)
   }
   const action = task.primaryAction && allowed.has(task.primaryAction) ? task.primaryAction : null
-  const cadUpload = detail && !detail.workspaceEditor && canEditFollowerFields && (detail.canEditAcrossWorkflow || (!detail.voided && !detail.complete))
+  const cadUpload = detail && !detail.workspaceEditor && canEditFollowerFields && (detail.canEditAcrossWorkflow || (!detail.voided && !detail.complete && productionFollowerFieldsEditableBeforeLabor(detail.status)))
     ? <ProductionDetailCadUpload files={cadFiles} disabled={busy || (detail.voided && !detail.canEditAcrossWorkflow)} hasSavedFiles={Boolean(detail.cadImages?.length)} onAdd={addCad} onRemove={(index) => setCadFiles((current) => current.filter((_, item) => item !== index))} /> : null
   const closeReviewNotice = detail?.canReviewCloseInFeishu ? (
     <p className="rounded-control border border-warning-border bg-warning-surface p-3 text-sm text-warning">

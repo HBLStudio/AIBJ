@@ -121,10 +121,10 @@ export function AccessDeniedPage({ userName, previewing, onAccessGranted }: Acce
 
   if (previewing) {
     return (
-      <section className="rounded-lg border border-[#dce5e6] bg-white px-6 py-10 text-center shadow-[0_1px_2px_rgba(15,23,42,0.035)]">
-        <ShieldAlert size={28} className="mx-auto text-[#087f68]" />
-        <h1 className="mt-4 text-xl font-semibold text-[#1f3038]">当前预览身份没有工作台权限</h1>
-        <p className="mt-2 text-sm text-[#607078]">当前预览身份没有 AIBJ Web 工作台访问权限。</p>
+      <section className="rounded-lg border border-border bg-white px-6 py-10 text-center shadow-[0_1px_2px_rgba(15,23,42,0.035)]">
+        <ShieldAlert size={28} className="mx-auto text-brand" />
+        <h1 className="mt-4 text-xl font-semibold text-ink-strong">当前预览身份没有工作台权限</h1>
+        <p className="mt-2 text-sm text-muted">当前预览身份没有尚达 PCM 工作台访问权限。</p>
       </section>
     )
   }
@@ -136,14 +136,14 @@ export function AccessDeniedPage({ userName, previewing, onAccessGranted }: Acce
   const rejected = latest?.status === 'rejected'
 
   return (
-    <section className="mx-auto w-full max-w-xl rounded-lg border border-[#dce5e6] bg-white px-6 py-8 shadow-[0_1px_2px_rgba(15,23,42,0.035)]">
+    <section className="mx-auto w-full max-w-xl rounded-lg border border-border bg-white px-6 py-8 shadow-[0_1px_2px_rgba(15,23,42,0.035)]">
       <div className="flex items-start gap-3">
         <div className="grid size-11 shrink-0 place-items-center rounded-lg bg-[#fff4d9] text-[#9a6a18]">
           <ShieldAlert size={22} />
         </div>
         <div>
-          <h1 className="text-xl font-semibold text-[#1f3038]">还没有工作台权限</h1>
-          <p className="mt-1 text-sm leading-6 text-[#607078]">
+          <h1 className="text-xl font-semibold text-ink-strong">还没有工作台权限</h1>
+          <p className="mt-1 text-sm leading-6 text-muted">
             {userName ? `${userName}，` : ''}当前账号可以登录，但还没有可进入的工作台。
           </p>
         </div>
@@ -152,7 +152,7 @@ export function AccessDeniedPage({ userName, previewing, onAccessGranted }: Acce
       <div className="mt-6 rounded-md border border-[#e7eee8] bg-[#f7faf8] px-4 py-3">
         <p className="text-xs font-semibold tracking-wide text-[#6d7c74]">开通方式</p>
         <p className="mt-2 text-sm leading-6 text-[#405049]">
-          请在飞书联系 <span className="font-semibold text-[#1f3038]">{contacts.join('、')}</span> 开通权限，
+          请在飞书联系 <span className="font-semibold text-ink-strong">{contacts.join('、')}</span> 开通权限，
           或在本页提交申请。申请会发给黄彬琳，她在飞书卡片里同意后会自动开通。
           如需「仅阅读」或「可编辑」，请联系管理员配置具体工作台范围。
         </p>
@@ -171,7 +171,7 @@ export function AccessDeniedPage({ userName, previewing, onAccessGranted }: Acce
         </p>
       )}
       {rejected && (
-        <p className="mt-4 rounded-md border border-[#f0d6ad] bg-[#fffaf2] px-3 py-2 text-sm text-[#825e2d]">
+        <p className="mt-4 rounded-md border border-warning-border bg-warning-surface px-3 py-2 text-sm text-warning">
           上次「{latest.roleName}」申请未通过。可以再次申请，或在飞书联系 {contacts.join('、')}。
         </p>
       )}
@@ -186,14 +186,14 @@ export function AccessDeniedPage({ userName, previewing, onAccessGranted }: Acce
             void submit()
           }}
         >
-          <p className="text-sm font-medium text-[#1f3038]">选择要申请的角色</p>
+          <p className="text-sm font-medium text-ink-strong">选择要申请的角色</p>
           <div role="radiogroup" aria-label="申请角色" className="space-y-2">
             {(meta.roles.length ? meta.roles : []).map((role) => {
               const checked = selectedRole === role.code
               return (
                 <label
                   key={role.code}
-                  className={`flex cursor-pointer items-start gap-3 rounded-md border px-3 py-2.5 ${checked ? 'border-[#8fbcb0] bg-[#f3faf6]' : 'border-[#e3ebe6] hover:bg-[#f7faf8]'}`}
+                  className={`flex cursor-pointer items-start gap-3 rounded-md border px-3 py-2.5 ${checked ? 'border-focus bg-[#f3faf6]' : 'border-[#e3ebe6] hover:bg-[#f7faf8]'}`}
                 >
                   <input
                     type="radio"
@@ -204,8 +204,8 @@ export function AccessDeniedPage({ userName, previewing, onAccessGranted }: Acce
                     className="mt-1"
                   />
                   <span>
-                    <span className="block text-sm font-semibold text-[#1f3038]">{role.name}</span>
-                    <span className="mt-0.5 block text-xs leading-5 text-[#607078]">{role.description}</span>
+                    <span className="block text-sm font-semibold text-ink-strong">{role.name}</span>
+                    <span className="mt-0.5 block text-xs leading-5 text-muted">{role.description}</span>
                   </span>
                 </label>
               )

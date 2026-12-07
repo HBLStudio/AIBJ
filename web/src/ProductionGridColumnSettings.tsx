@@ -32,7 +32,7 @@ export function ProductionGridColumnSettings({ role, order, disabled, onChange, 
   }, [open])
   return <>
     <button ref={trigger} type="button" disabled={disabled} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}
-      className="inline-flex h-9 items-center gap-1.5 rounded-md border border-border bg-white px-3 text-sm text-[#42645a] hover:bg-[#f1faf6] disabled:opacity-50">
+      className="inline-flex h-9 items-center gap-1.5 rounded-md border border-border bg-white px-3 text-sm text-[#42645a] hover:bg-brand-surface disabled:opacity-50">
       <Columns3 size={15} />字段顺序
     </button>
     {open && createPortal(<div className="ui-overlay fixed inset-0 z-[70] grid place-items-center p-4"
@@ -49,8 +49,8 @@ export function ProductionGridColumnSettings({ role, order, disabled, onChange, 
       <section ref={panel} role="dialog" aria-modal="true" aria-labelledby={titleId}
         className="ui-dialog flex max-h-[calc(100vh-32px)] w-full max-w-md flex-col overflow-hidden rounded-xl border border-border bg-white shadow-xl">
         <header className="flex items-center justify-between border-b border-border px-4 py-3">
-          <h3 id={titleId} className="font-semibold text-[#1f3038]">字段顺序</h3>
-          <button type="button" aria-label="关闭字段顺序" onClick={() => setOpen(false)} className="grid size-8 place-items-center rounded hover:bg-[#f1faf6]"><X size={17} /></button>
+          <h3 id={titleId} className="font-semibold text-ink-strong">字段顺序</h3>
+          <button type="button" aria-label="关闭字段顺序" onClick={() => setOpen(false)} className="grid size-8 place-items-center rounded hover:bg-brand-surface"><X size={17} /></button>
         </header>
         <ol aria-label="字段排序列表" className="min-h-0 overflow-y-auto px-4 pb-3">
           {columns.map((column, index) => {
@@ -70,9 +70,9 @@ export function ProductionGridColumnSettings({ role, order, disabled, onChange, 
                 }} className="grid size-8 cursor-grab place-items-center rounded text-muted focus-visible:ring-2 focus-visible:ring-brand"><GripVertical size={16} /></button>
               <span className="min-w-0 flex-1">{column.label}</span>
               <button type="button" aria-label={`上移${column.label}`} disabled={disabled || index === 0} onClick={() => move(id, gridColumnId(columns[index - 1]!))}
-                className="grid size-8 place-items-center rounded text-brand hover:bg-[#f1faf6] disabled:opacity-30"><ArrowUp size={15} /></button>
+                className="grid size-8 place-items-center rounded text-brand hover:bg-brand-surface disabled:opacity-30"><ArrowUp size={15} /></button>
               <button type="button" aria-label={`下移${column.label}`} disabled={disabled || index === columns.length - 1} onClick={() => move(id, gridColumnId(columns[index + 1]!))}
-                className="grid size-8 place-items-center rounded text-brand hover:bg-[#f1faf6] disabled:opacity-30"><ArrowDown size={15} /></button>
+                className="grid size-8 place-items-center rounded text-brand hover:bg-brand-surface disabled:opacity-30"><ArrowDown size={15} /></button>
             </li>
           })}
         </ol>

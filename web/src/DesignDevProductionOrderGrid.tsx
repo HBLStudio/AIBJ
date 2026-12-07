@@ -132,11 +132,11 @@ export function DesignDevProductionOrderGrid({ allowedOrigins, roleCodes, onSubm
         <div className="ml-auto flex flex-wrap items-center justify-end gap-2 text-sm text-[#42645a]">
           <span>行高</span><div role="group" aria-label="行高" className="flex overflow-hidden rounded-md border border-border">
             {([{ label: '低', height: 41 }, { label: '中', height: 81 }, { label: '高', height: 121 }]).map((option) => <button key={option.label} type="button" aria-pressed={rowHeight === option.height} disabled={busy}
-              onClick={() => setHeight(option.height)} className={`h-9 w-11 border-r border-border last:border-r-0 disabled:opacity-50 ${rowHeight === option.height ? 'bg-[#e5f4ef] font-semibold text-brand' : 'bg-white hover:bg-[#f5f8f8]'}`}>{option.label}</button>)}
+              onClick={() => setHeight(option.height)} className={`h-9 w-11 border-r border-border last:border-r-0 disabled:opacity-50 ${rowHeight === option.height ? 'bg-[#e5f4ef] font-semibold text-brand' : 'bg-white hover:bg-surface-muted'}`}>{option.label}</button>)}
           </div>
           <label className="flex items-center gap-1 text-xs text-muted">自定义<input aria-label="自定义行高" type="number" min={41} max={200} step={1} value={heightInput} disabled={busy}
             onChange={(event) => { const value = event.target.value; setHeightInput(value); if (/^\d+$/.test(value) && Number(value) >= 41 && Number(value) <= 200) setRowHeight(Number(value)) }}
-            onBlur={() => setHeightInput(String(rowHeight))} className="h-9 w-[68px] rounded-md border border-border bg-white px-2 text-sm text-[#2a3c45] outline-none focus:border-brand focus:ring-2 focus:ring-brand/15" />px</label>
+            onBlur={() => setHeightInput(String(rowHeight))} className="h-9 w-[68px] rounded-md border border-border bg-white px-2 text-sm text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/15" />px</label>
         </div>
       </div>
       <p className="text-xs text-muted">{origin === 'design_dev' ? '填写 SKU，选择订单类型（样品／大货），添加产品图或包装图后创建工费单，进入报价处理，由本人提交老板审核；报价员为本人。' : '填写 SKU 后创建工费单，进入报价处理。'}其他字段选填。</p>

@@ -105,6 +105,6 @@ test('contract list displays empty labor type as 原始工费 and empty status a
   assert.match(withdrawnContractAccentClass, /#c9a84c/)
   assert.match(withdrawnContractCardClass, /#c9a84c/)
   assert.match(withdrawnListRowTone({ withdrawn: true, selected: false }).row, /#fffaf3/)
-  assert.match(withdrawnListRowTone({ withdrawn: true, selected: true }).row, /#f0faf6/)
+  assert.match(withdrawnListRowTone({ withdrawn: true, selected: true }).row, /bg-brand-surface/)
   assert.equal(withdrawnListRowTone({ withdrawn: false, selected: false }).row.includes('fffaf3'), false)
 })

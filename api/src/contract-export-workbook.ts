@@ -302,7 +302,7 @@ export async function createSupplierContractWorkbook(
   const workbook = new ExcelJS.Workbook()
   const exportedAt = options.exportedAt instanceof Date ? options.exportedAt : new Date()
   await workbook.xlsx.load(excelMediaBuffer(await fs.promises.readFile(templatePath)))
-  workbook.creator = 'AIBJ'
+  workbook.creator = '尚达 PCM'
   workbook.created = exportedAt
   applyContractExportThemeFont(workbook)
   const groups = groupContractExportRecords(records)

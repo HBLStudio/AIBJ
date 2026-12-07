@@ -30,7 +30,7 @@ export function LegacyRecordLink({ id, url, recordType, className, emptyClassNam
   }, [dialogOpen])
 
   const content = highlightField ? <HighlightedText text={text} field={highlightField} /> : text
-  if (!text) return <span className={emptyClassName ?? 'text-[#607078]'}>—</span>
+  if (!text) return <span className={emptyClassName ?? 'text-muted'}>—</span>
   if (!href) return <span className={className} title={text}>{content}</span>
 
   return (
@@ -54,12 +54,12 @@ export function LegacyRecordLink({ id, url, recordType, className, emptyClassNam
       </a>
       {dialogOpen && createPortal(
         <div className="ui-overlay fixed inset-0 z-[130] grid place-items-center p-2 sm:p-4" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setDialogOpen(false) }}>
-          <section role="dialog" aria-modal="true" aria-labelledby="legacy-record-title" className="ui-dialog flex h-[94vh] w-[96vw] max-w-[1500px] flex-col overflow-hidden rounded-lg border border-[#dce5e6] bg-white shadow-2xl shadow-[#17352b]/20">
-            <header className="flex shrink-0 items-center justify-between gap-3 border-b border-[#edf1f2] px-4 py-3 sm:px-5">
-              <h2 id="legacy-record-title" className="min-w-0 truncate text-sm font-semibold text-[#2a3c45]">旧系统{recordType} · {text}</h2>
+          <section role="dialog" aria-modal="true" aria-labelledby="legacy-record-title" className="ui-dialog flex h-[94vh] w-[96vw] max-w-[1500px] flex-col overflow-hidden rounded-lg border border-border bg-white shadow-2xl shadow-brand-ink/20">
+            <header className="flex shrink-0 items-center justify-between gap-3 border-b border-border-subtle px-4 py-3 sm:px-5">
+              <h2 id="legacy-record-title" className="min-w-0 truncate text-sm font-semibold text-ink">旧系统{recordType} · {text}</h2>
               <div className="flex shrink-0 items-center gap-1">
-                <a href={href} target="_blank" rel="noopener noreferrer" aria-label="在新标签页打开旧系统记录" title="在新标签页打开" className="grid size-9 place-items-center rounded-md text-[#607078] hover:bg-[#f3f6f5] hover:text-[#087f68]"><ExternalLink size={17} /></a>
-                <button ref={closeRef} type="button" aria-label="关闭旧系统记录" title="关闭" onClick={() => setDialogOpen(false)} className="grid size-9 place-items-center rounded-md text-[#607078] hover:bg-[#f3f6f5]"><X size={18} /></button>
+                <a href={href} target="_blank" rel="noopener noreferrer" aria-label="在新标签页打开旧系统记录" title="在新标签页打开" className="grid size-9 place-items-center rounded-md text-muted hover:bg-surface-muted hover:text-brand"><ExternalLink size={17} /></a>
+                <button ref={closeRef} type="button" aria-label="关闭旧系统记录" title="关闭" onClick={() => setDialogOpen(false)} className="grid size-9 place-items-center rounded-md text-muted hover:bg-surface-muted"><X size={18} /></button>
               </div>
             </header>
             <div className="min-h-0 flex-1 overflow-auto bg-[#f7f9f8]">

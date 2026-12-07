@@ -16,7 +16,7 @@ export function DataWorkspaceHeader({ category, loading, canEdit, onCreate, onIm
       {category && !canEdit && <span className="inline-flex shrink-0 items-center gap-1 rounded-control bg-surface px-2 py-1 text-xs text-muted"><LockKeyhole size={12} aria-hidden="true" />只读</span>}
     </div>
     <div className="flex shrink-0 flex-wrap items-center gap-2">
-      {category === SUPPLIER_ROSTER_TABLE && <a href="/api/data/suppliers/export.xlsx" download className="inline-flex items-center gap-2 rounded-control border border-[#dce5e6] bg-white px-3 py-2 text-sm font-medium text-ink-strong hover:bg-surface focus-visible:outline-2 focus-visible:outline-[#087f68]">
+      {category === SUPPLIER_ROSTER_TABLE && <a href="/api/data/suppliers/export.xlsx" download className="inline-flex items-center gap-2 rounded-control border border-border bg-white px-3 py-2 text-sm font-medium text-ink-strong hover:bg-surface focus-visible:outline-2 focus-visible:outline-brand">
         <Download size={15} aria-hidden="true" />导出编号清单
       </a>}
       {category === SUPPLIER_ROSTER_TABLE && <SupplierRosterImport disabled={!canEdit} onImported={onImported} />}

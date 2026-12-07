@@ -19,9 +19,9 @@ export function QuoteCostTotals({ calculation, plateFeeSlot }: { calculation: Qu
       {quoteCostTotalItems(calculation).map(([label, amount]) => (
         label === '版费' && plateFeeSlot
           ? <div key={label} className="min-w-0">{plateFeeSlot}</div>
-          : <div key={label} className="rounded-md border border-[#dce5e6] bg-[#fbfcfc] px-3 py-2 text-center text-[#2a3c45]">
+          : <div key={label} className="rounded-md border border-border bg-surface-muted px-3 py-2 text-center text-ink">
               <strong className="block text-base tabular-nums">{money(amount)}</strong>
-              <span className="text-xs text-[#607078]">{label}</span>
+              <span className="text-xs text-muted">{label}</span>
             </div>
       ))}
     </div>

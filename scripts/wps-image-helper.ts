@@ -46,5 +46,5 @@ server.on('error', (error: NodeJS.ErrnoException) => {
   console.error(error.code === 'EADDRINUSE' ? '图片助手端口已占用，请检查是否已启动图片助手。' : '图片助手未能启动，请重试。')
   process.exitCode = 1
 })
-server.listen(8794, '127.0.0.1', () => { console.log('AIBJ图片助手已启动：http://127.0.0.1:8794；仅在粘贴时读取WPS原图，启动设置请在管理页查看。') })
+server.listen(8794, '127.0.0.1', () => { console.log('尚达 PCM 图片助手已启动：http://127.0.0.1:8794；仅在粘贴时读取WPS原图，启动设置请在管理页查看。') })
 for (const signal of ['SIGINT', 'SIGTERM'] as const) process.on(signal, () => server.close())

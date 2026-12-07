@@ -61,11 +61,11 @@ test('partial current-page selection does not claim other pages', () => {
 test('current-page header never advertises all matching rows', () => {
   const page = workspaceHeaderCheckboxClass('page')
   assert.match(page, /bg-white/)
-  assert.equal(page.includes('bg-[#087f68]'), false)
+  assert.equal(/(^|\s)bg-brand(\s|$)/.test(page), false)
 
   const none = workspaceHeaderCheckboxClass('none')
   assert.match(none, /bg-white/)
-  assert.equal(none.includes('bg-[#087f68]'), false)
+  assert.equal(/(^|\s)bg-brand(\s|$)/.test(none), false)
 })
 
 test('selectWorkspacePageIds keeps already selected ids from other pages', () => {

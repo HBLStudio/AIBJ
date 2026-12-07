@@ -235,7 +235,7 @@ export async function buildApp(config: AppConfig, pool: Pool | null, lifecycle: 
   if (config.NODE_ENV !== 'production') {
     await app.register(swagger, {
       openapi: {
-        info: { title: 'AIBJ API', version: '0.1.0' },
+        info: { title: '尚达 PCM API', version: '0.1.0' },
       },
     })
     await app.register(swaggerUi, { routePrefix: '/docs' })

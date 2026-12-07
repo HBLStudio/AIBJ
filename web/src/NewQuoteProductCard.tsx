@@ -62,17 +62,17 @@ export function NewQuoteProductCard({
   const imageGrid = singleImage
     ? "grid-cols-[minmax(0,1fr)_44px] items-end"
     : "grid-cols-2";
-  const labelClass = "mb-1.5 block text-xs font-semibold text-[#52645c]";
+  const labelClass = "mb-1.5 block text-xs font-semibold text-text";
   const fieldClass = (field: FieldName) =>
-    `w-full rounded-md border px-3 text-sm text-[#2e4640] outline-none ${errors[field] ? "border-[#d96953] bg-[#fffaf8] focus:border-[#d96953]" : "border-[#dce5e6] focus:border-[#6fb9aa] focus:ring-2 focus:ring-[#d9f3eb]"}`;
+    `w-full rounded-md border px-3 text-sm text-[#2e4640] outline-none ${errors[field] ? "border-[#d96953] bg-[#fffaf8] focus:border-[#d96953]" : "border-border focus:border-brand-soft focus:ring-2 focus:ring-brand-surface-hover"}`;
   return (
     <article
       data-product-id={product.id}
       onMouseEnter={() => { if (!sorting) onPasteTargetChange(true) }}
       onMouseLeave={() => onPasteTargetChange(false)}
-      className={`relative rounded-lg border p-4 pl-12 shadow-[0_1px_2px_rgba(15,23,42,0.035)] ${isPasteTarget ? "border-[#087f68] bg-[#f7fcfa] shadow-[0_0_0_2px_rgba(8,127,104,0.12)]" : "border-[#dfe8e5] bg-white"}`}
+      className={`relative rounded-lg border p-4 pl-12 shadow-[0_1px_2px_rgba(15,23,42,0.035)] ${isPasteTarget ? "border-brand bg-[#f7fcfa] shadow-[0_0_0_2px_rgba(8,127,104,0.12)]" : "border-[#dfe8e5] bg-white"}`}
     >
-      <span data-product-number className="absolute left-3 top-5 grid size-7 place-items-center rounded-full bg-[#ecfaf4] text-sm font-semibold text-[#087f68]">
+      <span data-product-number className="absolute left-3 top-5 grid size-7 place-items-center rounded-full bg-brand-surface text-sm font-semibold text-brand">
         {index + 1}
       </span>
       {sortHandle && (
@@ -94,7 +94,7 @@ export function NewQuoteProductCard({
         title={recognizing ? "识别完成前不能删除这一行。" : undefined}
         disabled={recognizing}
         onClick={onRemove}
-        className="absolute right-3 top-3 grid size-8 place-items-center rounded-md text-[#8a979d] hover:bg-[#fff2ef] hover:text-[#a94a36] disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent disabled:hover:text-[#8a979d]"
+        className="absolute right-3 top-3 grid size-8 place-items-center rounded-md text-subtle hover:bg-[#fff2ef] hover:text-danger disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent disabled:hover:text-subtle"
       >
         <Trash2 size={16} />
       </button>
@@ -122,7 +122,7 @@ export function NewQuoteProductCard({
                       event.currentTarget.style.display = "none";
                     }}
                   />
-                  <span className="absolute inset-0 grid place-items-center bg-[#1f3038]/0 text-white opacity-0 transition group-hover:bg-[#1f3038]/25 group-hover:opacity-100">
+                  <span className="absolute inset-0 grid place-items-center bg-ink-strong/0 text-white opacity-0 transition group-hover:bg-ink-strong/25 group-hover:opacity-100">
                     <Eye size={24} />
                   </span>
                 </button>
@@ -130,7 +130,7 @@ export function NewQuoteProductCard({
                   type="button"
                   aria-label={`移除 ${image.name}`}
                   onClick={() => onRemoveImage(image.id)}
-                  className="absolute right-1 top-1 z-[2] grid size-6 place-items-center rounded bg-[#1f3038]/75 text-white opacity-0 transition group-hover:opacity-100"
+                  className="absolute right-1 top-1 z-[2] grid size-6 place-items-center rounded bg-ink-strong/75 text-white opacity-0 transition group-hover:opacity-100"
                 >
                   <X size={13} />
                 </button>
@@ -139,7 +139,7 @@ export function NewQuoteProductCard({
             <button
               type="button"
               onClick={() => imageInput.current?.click()}
-              className="grid aspect-square place-items-center rounded-md border border-dashed border-[#9bcfc0] text-[#087f68] hover:bg-[#ecfaf4]"
+              className="grid aspect-square place-items-center rounded-md border border-dashed border-brand-soft text-brand hover:bg-brand-surface"
             >
               <Plus size={18} />
               <span className="sr-only">添加或粘贴图片</span>
@@ -154,14 +154,14 @@ export function NewQuoteProductCard({
             />
           </div>
           {errors.images ? (
-            <p className="mt-2 text-xs text-[#a94a36]">{errors.images}</p>
+            <p className="mt-2 text-xs text-danger">{errors.images}</p>
           ) : null}
           {canUploadCad && <div className="mt-3"><NewQuoteCadField images={product.cadImages ?? []} onChange={(cadImages) => onChange({ cadImages })} /></div>}
         </div>
         <div className="grid h-full gap-3 pr-8 md:grid-cols-[minmax(0,1fr)_minmax(11rem,13rem)_minmax(11rem,13rem)] md:items-stretch">
           <div className="flex min-h-0 flex-col">
             <div className="mb-1.5 flex h-4 items-center justify-between gap-2">
-              <span className="text-xs font-semibold text-[#52645c]">
+              <span className="text-xs font-semibold text-text">
                 补充描述 <em className="not-italic text-[#c15c46]">*</em>
               </span>
               {onPreRecognize ? (
@@ -186,13 +186,13 @@ export function NewQuoteProductCard({
               }
               rows={5}
               placeholder="例如：厚银、白金、电镀颜色、石头品质等"
-              className={`${fieldClass("productionRequirement")} min-h-[150px] flex-1 resize-none py-2 read-only:cursor-not-allowed read-only:bg-[#f6f8f7] read-only:text-[#52645c]`}
+              className={`${fieldClass("productionRequirement")} min-h-[150px] flex-1 resize-none py-2 read-only:cursor-not-allowed read-only:bg-[#f6f8f7] read-only:text-text`}
             />
             {preRecognizeHint ? (
-              <p className={`mt-1.5 text-xs ${preRecognizeFailed ? "text-[#a94a36]" : "text-[#5f746c]"}`}>{preRecognizeHint}</p>
+              <p className={`mt-1.5 text-xs ${preRecognizeFailed ? "text-danger" : "text-[#5f746c]"}`}>{preRecognizeHint}</p>
             ) : null}
             {errors.productionRequirement ? (
-              <p className="mt-1.5 text-xs text-[#a94a36]">
+              <p className="mt-1.5 text-xs text-danger">
                 {errors.productionRequirement}
               </p>
             ) : null}
@@ -215,7 +215,7 @@ export function NewQuoteProductCard({
                 onChange={(value) => onChange({ material: normalizeMaterial(value) })}
               />
               {errors.material ? (
-                <p className="mt-1.5 text-xs text-[#a94a36]">{errors.material}</p>
+                <p className="mt-1.5 text-xs text-danger">{errors.material}</p>
               ) : null}
             </label>
             <label>
@@ -234,7 +234,7 @@ export function NewQuoteProductCard({
                 onChange={(value) => onChange({ style: value })}
               />
               {errors.style ? (
-                <p className="mt-1.5 text-xs text-[#a94a36]">{errors.style}</p>
+                <p className="mt-1.5 text-xs text-danger">{errors.style}</p>
               ) : null}
             </label>
           </div>
@@ -250,7 +250,7 @@ export function NewQuoteProductCard({
                 className={`${fieldClass("customer")} h-9`}
               />
               {errors.customer ? (
-                <p className="mt-1.5 text-xs text-[#a94a36]">{errors.customer}</p>
+                <p className="mt-1.5 text-xs text-danger">{errors.customer}</p>
               ) : null}
             </label>
             <label>
@@ -265,7 +265,7 @@ export function NewQuoteProductCard({
                 className={`${fieldClass("sku")} h-9`}
               />
               {errors.sku ? (
-                <p className="mt-1.5 text-xs text-[#a94a36]">{errors.sku}</p>
+                <p className="mt-1.5 text-xs text-danger">{errors.sku}</p>
               ) : null}
             </label>
           </div>
@@ -281,7 +281,7 @@ export function NewQuoteProductCard({
               onChange={(event) => onChange({ supplierNote: event.target.value })}
               className={`${fieldClass("supplierNote")} min-h-[90px] flex-1 resize-y py-2`}
             />
-            {errors.supplierNote ? <p className="mt-1.5 text-xs text-[#a94a36]">{errors.supplierNote}</p> : null}
+            {errors.supplierNote ? <p className="mt-1.5 text-xs text-danger">{errors.supplierNote}</p> : null}
           </label>
           </div>
         </div>

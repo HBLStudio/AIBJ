@@ -5,7 +5,7 @@ import { Client } from 'pg'
 const databaseUrl = process.env.DATABASE_URL
 if (!databaseUrl) throw new Error('DATABASE_URL is required')
 
-const marker = 'AIBJ 材质款式联动测试报价'
+const marker = '尚达 PCM 材质款式联动测试报价'
 const client = new Client({ connectionString: databaseUrl })
 const detailGroups = [
   '链条明细', '配件明细', '石头明细', '链条电镀费', '倒模电镀费', '焊接费',

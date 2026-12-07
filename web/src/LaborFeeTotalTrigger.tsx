@@ -89,7 +89,7 @@ export function LaborFeeTotalTrigger({ calculation }: { calculation: QuoteCalcul
         hidden={!open}
         className={`absolute right-0 top-full z-40 w-[min(22.5rem,calc(100vw-2rem))] pt-2 text-left ${open ? '' : 'pointer-events-none'}`}
       >
-        <div className="rounded-lg border border-[#dce5e6] bg-white p-3.5 shadow-lg">
+        <div className="rounded-lg border border-border bg-white p-3.5 shadow-lg">
           <strong className="block text-sm font-semibold text-[#1f2937]">工费合计</strong>
           <div className="mt-2.5 grid max-h-[260px] grid-cols-2 gap-1 overflow-y-auto" role="grid" aria-label="总工费分项">
             {items.map((item, index) => (
@@ -98,7 +98,7 @@ export function LaborFeeTotalTrigger({ calculation }: { calculation: QuoteCalcul
                 type="button"
                 role="gridcell"
                 aria-selected={selectedKeys.has(item.key)}
-                className={`flex min-w-0 select-none items-center justify-between gap-2 rounded border px-2 py-1.5 text-left text-[13px] leading-snug ${selectedKeys.has(item.key) ? 'border-[#2563eb] bg-[#dbeafe] shadow-[inset_0_0_0_1px_rgba(37,99,235,0.12)]' : 'border-transparent bg-[#f8fafb] hover:border-[#93c5fd] hover:bg-[#eff6ff]'}`}
+                className={`flex min-w-0 select-none items-center justify-between gap-2 rounded border px-2 py-1.5 text-left text-[13px] leading-snug ${selectedKeys.has(item.key) ? 'border-[#2563eb] bg-[#dbeafe] shadow-[inset_0_0_0_1px_rgba(37,99,235,0.12)]' : 'border-transparent bg-surface-muted hover:border-[#93c5fd] hover:bg-[#eff6ff]'}`}
                 onPointerDown={(event) => {
                   if (event.button !== 0) return
                   event.preventDefault()
@@ -122,12 +122,12 @@ export function LaborFeeTotalTrigger({ calculation }: { calculation: QuoteCalcul
                   toggleCell(index)
                 }}
               >
-                <span className="min-w-0 truncate text-[#607078]">{item.label}</span>
+                <span className="min-w-0 truncate text-muted">{item.label}</span>
                 <strong className="shrink-0 tabular-nums text-[#1f2937]">{formatMoneyNumber(item.amount)} 元</strong>
               </button>
             ))}
           </div>
-          <div className="mt-2.5 flex items-center justify-between gap-2.5 border-t border-[#dce5e6] pt-2.5 text-xs text-[#607078]" aria-live="polite">
+          <div className="mt-2.5 flex items-center justify-between gap-2.5 border-t border-border pt-2.5 text-xs text-muted" aria-live="polite">
             <span>已选 {selectedItems.length} 项</span>
             <strong className="text-[13px] tabular-nums text-[#0f766e]">合计 {formatMoneyNumber(selectedTotal)} 元</strong>
           </div>

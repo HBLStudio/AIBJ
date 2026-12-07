@@ -45,8 +45,8 @@ export function NewQuoteImportPanel({
           onMouseLeave={() => onPasteHoverChange(false)}
           className={`mb-5 flex min-h-[176px] items-center rounded-lg border border-dashed p-5 transition ${
             pasteHover
-              ? 'cursor-copy border-[#087f68] bg-[#e8f8f1] shadow-[inset_0_0_0_2px_rgba(8,127,104,0.14)]'
-              : 'border-[#9bcfc0] bg-[#f5fcf9]'
+              ? 'cursor-copy border-brand bg-brand-surface shadow-[inset_0_0_0_2px_rgba(8,127,104,0.14)]'
+              : 'border-brand-soft bg-[#f5fcf9]'
           }`}
         >
           <div className="w-full text-center">
@@ -54,8 +54,8 @@ export function NewQuoteImportPanel({
               <ImagePlus size={24} className="text-[#4aa183]" />
               <ClipboardPaste size={24} className="text-[#4aa183]" />
             </div>
-            <h3 className="mt-2 font-semibold text-[#1f5f46]">选择或粘贴图片</h3>
-            <p className="mt-1 text-xs text-[#607078]">
+            <h3 className="mt-2 font-semibold text-brand-ink">选择或粘贴图片</h3>
+            <p className="mt-1 text-xs text-muted">
               {tab === 'single' ? '每张图片视为一个产品' : '每次选择或粘贴的图片视为一个产品'}
             </p>
             <UiButton
@@ -78,15 +78,15 @@ export function NewQuoteImportPanel({
                 event.target.value = ''
               }}
             />
-            <p className="mt-2 text-xs text-[#8a979d]">鼠标移入框内后可直接按 Ctrl+V</p>
+            <p className="mt-2 text-xs text-subtle">鼠标移入框内后可直接按 Ctrl+V</p>
           </div>
         </div>
       )}
       {tab === 'excel' && (
         <div className="mb-5 flex flex-wrap items-center justify-between gap-4 rounded-lg border border-[#dbe8e2] bg-[#f7fcf9] p-4">
           <div>
-            <h3 className="font-semibold text-[#1f5f46]">导入产品数据</h3>
-            <p className="mt-1 text-xs leading-5 text-[#607078]">每一行识别为一款产品，同一行的多张图片归为一款。</p>
+            <h3 className="font-semibold text-brand-ink">导入产品数据</h3>
+            <p className="mt-1 text-xs leading-5 text-muted">每一行识别为一款产品，同一行的多张图片归为一款。</p>
           </div>
           <div className="flex w-full flex-wrap items-center gap-2">
             <ExcelPasteArea disabled={busy} accept=".xlsx" onFile={onExcelPaste} />
@@ -94,14 +94,14 @@ export function NewQuoteImportPanel({
               type="button"
               disabled={busy || downloading}
               onClick={() => { void downloadTemplate() }}
-              className="inline-flex h-9 items-center gap-2 rounded-md border border-[#9bcfc0] bg-white px-3 text-sm font-semibold text-[#087f68] hover:bg-[#ecfaf4] disabled:opacity-50"
+              className="inline-flex h-9 items-center gap-2 rounded-md border border-brand-soft bg-white px-3 text-sm font-semibold text-brand hover:bg-brand-surface disabled:opacity-50"
             >
               <FileSpreadsheet size={16} />
               下载模板
             </button>
           </div>
           {downloadError && (
-            <p role="alert" className="mt-3 w-full text-sm text-[#a94a36]">{downloadError}</p>
+            <p role="alert" className="mt-3 w-full text-sm text-danger">{downloadError}</p>
           )}
         </div>
       )}

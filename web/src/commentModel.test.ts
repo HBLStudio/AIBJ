@@ -36,10 +36,10 @@ test('privatize stays available for own non-synced comments', () => {
 })
 
 test('comment cards use withdrawn and edited borders', () => {
-  assert.match(commentCardClassName({ ...base, withdrawnAt: '2026-09-17T02:00:00.000Z' }), /#f0c5bb/)
+  assert.match(commentCardClassName({ ...base, withdrawnAt: '2026-09-17T02:00:00.000Z' }), /border-danger-border/)
   assert.match(commentCardClassName({ ...base, editedAt: '2026-09-17T02:00:00.000Z' }), /#ead9a0/)
-  assert.match(commentCardClassName(base), /#e5ebec/)
-  assert.match(commentCardClassName({ ...base, withdrawnAt: '2026-09-17T02:00:00.000Z', editedAt: '2026-09-17T01:00:00.000Z' }), /#f0c5bb/)
+  assert.match(commentCardClassName(base), /border-border-subtle/)
+  assert.match(commentCardClassName({ ...base, withdrawnAt: '2026-09-17T02:00:00.000Z', editedAt: '2026-09-17T01:00:00.000Z' }), /border-danger-border/)
 })
 
 test('approval tone follows the semantic outcome', () => {

@@ -1,5 +1,5 @@
 import { lazy, Suspense, useState } from 'react'
-import { ArrowLeft, ChevronDown, ChevronRight, Menu, Settings, Sparkles } from 'lucide-react'
+import { ArrowLeft, ChevronDown, ChevronRight, Menu, Settings } from 'lucide-react'
 import { Link } from 'react-router'
 import { HeaderIdentitySummary } from './HeaderIdentitySummary'
 import type { AdminPreviewUser } from './AdminUserSwitcher'
@@ -77,7 +77,7 @@ export function AppHeader(props: AppHeaderProps) {
           ) : (
             <>
               <div className={`shrink-0 items-center gap-2.5 px-1 py-1 ${activeWorkspaceName ? 'hidden sm:flex' : 'flex'}`}>
-                <div className="grid size-9 place-items-center rounded-card bg-brand-deep text-brand-accent"><Sparkles size={17} strokeWidth={2.5} /></div>
+                <img src="/brand/pcm-app-icon.svg" alt="" aria-hidden="true" className="size-9 shadow-sm" />
                 <div className="hidden sm:block">
                   <p className="font-serif text-lg leading-none">尚达 PCM</p>
                   <p className="mt-1 text-[9px] tracking-[0.12em] text-muted">PRODUCT &amp; COST MANAGEMENT</p>

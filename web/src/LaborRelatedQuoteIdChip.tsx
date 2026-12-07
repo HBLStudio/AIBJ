@@ -10,14 +10,14 @@ export function LaborRelatedQuoteIdChip({
   return (
     <>
       <span className="h-4 w-px bg-[#d7e5e0]" aria-hidden="true" />
-      <span className="shrink-0 text-xs font-semibold text-[#61727b]">关联报价 ID</span>
+      <span className="shrink-0 text-xs font-semibold text-muted">关联报价 ID</span>
       {relatedQuoteId && canLink ? (
         <button
           type="button"
           aria-label="修改关联报价"
           title="选错了可以点这里换一条"
           onClick={onLink}
-          className="max-w-64 truncate text-sm font-bold text-[#087f68] underline decoration-[#b9d8cf] underline-offset-2 hover:text-[#066b58]"
+          className="max-w-64 truncate text-sm font-bold text-brand underline decoration-border-strong underline-offset-2 hover:text-brand-hover"
         >
           {relatedQuoteId}
         </button>
@@ -29,7 +29,7 @@ export function LaborRelatedQuoteIdChip({
           aria-label="选择关联报价"
           title="选择关联报价"
           onClick={onLink}
-          className="max-w-64 truncate text-sm font-bold text-[#087f68] underline decoration-[#b9d8cf] decoration-dashed underline-offset-2 hover:text-[#066b58]"
+          className="max-w-64 truncate text-sm font-bold text-brand underline decoration-border-strong decoration-dashed underline-offset-2 hover:text-brand-hover"
         >
           选择报价
         </button>

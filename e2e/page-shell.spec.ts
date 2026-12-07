@@ -117,7 +117,7 @@ test('keeps header and page content on the same width across workspaces', async 
     const navigation = compact ? page.getByRole('dialog', { name: '工作台导航' }) : page.locator('[data-app-header-bar]')
     if (compact) {
       await expect(compactNav).toHaveText(name)
-      await expect(compactNav).toHaveCSS('background-color', 'rgb(22, 49, 40)')
+      await expect(compactNav).toHaveCSS('background-color', 'rgb(23, 42, 36)')
       await expect(compactNav).toHaveAccessibleDescription(`当前工作台：${name}`)
       await compactNav.focus()
       await page.keyboard.press('Enter')
@@ -138,7 +138,7 @@ test('keeps header and page content on the same width across workspaces', async 
     const active = navigation.locator('a[aria-current="page"]')
     await expect(active).toHaveCount(1)
     await expect(active).toHaveText(name)
-    await expect(active).toHaveCSS('background-color', 'rgb(22, 49, 40)')
+    await expect(active).toHaveCSS('background-color', 'rgb(23, 42, 36)')
     if (compact) {
       await expect(active.locator('svg')).toBeVisible()
       await page.keyboard.press('Escape')

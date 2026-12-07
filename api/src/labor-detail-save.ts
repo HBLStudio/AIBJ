@@ -1,7 +1,7 @@
 import type { Pool } from 'pg'
 import type { AppConfig } from '../../shared/config.js'
 import { jsonbParam } from '../../shared/json.js'
-import { laborDetailRowsEditAllowed } from '../../shared/labor-actions.js'
+import { laborEditAllowed } from '../../shared/labor-actions.js'
 import { calculateQuoteCost, normalizeQuoteCalculationRows, quoteCostFieldsWithDerivedWeight, validateQuoteCalculationInputs } from '../../shared/quote-calculation.js'
 import { diffLaborDetailRowsChanges, enqueueLaborContractChangeNotifications } from './contract-change-list.js'
 import { lockLaborDetailTarget } from './labor-detail-target.js'
@@ -54,7 +54,7 @@ export async function saveLaborDetailRows(pool: Pool, input: {
     roles = await getWorkspaceRoles(client as unknown as Pool, session)
     if (!await hasPolicyAction(client as unknown as Pool, session, 'labor', 'labor.save')) throw new Error('labor_status_changed')
     const actor = { actorUnionId: session.unionId, assignedQuoterUnionId: target.quoter_union_id, legacyLaborId: target.legacy_labor_id }
-    if (!laborDetailRowsEditAllowed(roles, target.labor_status, actor)
+    if (!laborEditAllowed(roles, target.labor_status, actor)
       || (noteSource && !laborCanSync(roles, target.labor_status, actor))) throw new Error('labor_status_changed')
     if (noteSource) await assertLockedLaborSourceScope(client, noteSource.id, target.payload, roles, session.unionId)
     const fields = payloadFields(target.payload)
@@ -140,6 +140,7 @@ export async function saveLaborDetailRows(pool: Pool, input: {
         eventKey: `detail:v${version}`,
         quoterUnionId: target.quoter_union_id ?? row.quoter_union_id,
         followerUnionId,
+        laborStatus: row.labor_status,
         purchaserUnionIds: [target.purchaser_union_id ?? row.purchaser_union_id],
         supplierNames: [target.supplier_name ?? row.supplier_name],
         beforeContractStatus: target.contract_status ?? row.contract_status,

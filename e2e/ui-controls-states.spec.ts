@@ -162,7 +162,7 @@ test('state gallery compares existing controls and modal focus without API write
   await expect(page.getByRole('button', { name: '拖动控件', exact: true })).toHaveCSS('cursor', 'grab')
   const input = page.getByRole('textbox', { name: '焦点输入示例', exact: true })
   await input.focus()
-  await expect(input).toHaveCSS('border-color', 'rgb(8, 127, 104)')
+  await expect(input).toHaveCSS('border-color', 'rgb(29, 107, 88)')
   await expect(input).not.toHaveCSS('box-shadow', 'none')
   await page.screenshot({ path: testInfo.outputPath('states-gallery.png'), fullPage: true, animations: 'disabled' })
   await page.getByRole('button', { name: '重试示例', exact: true }).click()
@@ -197,7 +197,7 @@ for (const view of ['quote', 'production', 'labor']) {
     for (const name of ['添加行数', '自定义行高']) {
       const input = dialog.getByRole('spinbutton', { name, exact: true })
       await input.focus()
-      await expect(input).toHaveCSS('border-color', 'rgb(8, 127, 104)')
+      await expect(input).toHaveCSS('border-color', 'rgb(29, 107, 88)')
       await expect(input).not.toHaveCSS('box-shadow', 'none')
     }
     if (view === 'quote') {

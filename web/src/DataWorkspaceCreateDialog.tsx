@@ -227,11 +227,11 @@ export function DataWorkspaceCreateDialog({
         tabIndex={-1}
         aria-modal="true"
         aria-labelledby={titleId}
-        className="ui-dialog flex max-h-[min(88vh,760px)] w-full max-w-xl flex-col overflow-hidden rounded-xl border border-[#dce5e6] bg-white shadow-2xl shadow-[#17352b]/20"
+        className="ui-dialog flex max-h-[min(88vh,760px)] w-full max-w-xl flex-col overflow-hidden rounded-xl border border-border bg-white shadow-2xl shadow-brand-ink/20"
       >
-        <header className="flex shrink-0 items-center justify-between border-b border-[#edf1f2] px-5 py-4">
-          <h2 id={titleId} className="text-base font-semibold text-[#2a3c45]">新增{category}记录</h2>
-          <button type="button" aria-label="关闭弹窗" title="关闭" disabled={saving} onClick={requestClose} className="grid size-8 place-items-center rounded-md text-[#607078] hover:bg-[#f3f6f5] disabled:opacity-50">
+        <header className="flex shrink-0 items-center justify-between border-b border-border-subtle px-5 py-4">
+          <h2 id={titleId} className="text-base font-semibold text-ink">新增{category}记录</h2>
+          <button type="button" aria-label="关闭弹窗" title="关闭" disabled={saving} onClick={requestClose} className="grid size-8 place-items-center rounded-md text-muted hover:bg-surface-muted disabled:opacity-50">
             <X size={17} />
           </button>
         </header>
@@ -242,8 +242,8 @@ export function DataWorkspaceCreateDialog({
               <p className="mt-1">{pendingImageCount ? `还有 ${pendingImageCount} 张图片尚未确认上传成功，可在下方检查并重试；已成功列不会重复上传。` : '待上传图片已移除，可完成并关闭。'}</p>
             </div>}
             {category === EXCHANGE_RATE_CATEGORY ? <p className="text-xs text-muted">1 单位外币兑换的人民币金额；人民币固定为 1。已保存的月份与币种不可覆盖，填写空缺币种可补充该月汇率。</p> : <label className="block">
-              <span className="mb-1.5 block text-sm font-medium text-[#40525b]">{idField}</span>
-              <div className="flex h-9 items-center rounded-md border border-[#edf1f2] bg-[#f8fafb] px-2.5 text-sm text-[#607078]">{result ? result.record.businessId || result.record.values[idField] || result.record.id : '保存后自动生成'}</div>
+              <span className="mb-1.5 block text-sm font-medium text-text">{idField}</span>
+              <div className="flex h-9 items-center rounded-md border border-border-subtle bg-surface-muted px-2.5 text-sm text-muted">{result ? result.record.businessId || result.record.values[idField] || result.record.id : '保存后自动生成'}</div>
             </label>}
             {fields.map((column) => {
               const kind = dataWorkspaceCellKind(category, column, idField, 'create', filterFields)
@@ -251,9 +251,9 @@ export function DataWorkspaceCreateDialog({
               const placeholder = column === '金属材质' && needsMaterial ? '必填，用于生成 ID' : undefined
               return (
                 <div key={column}>
-                  <div className="mb-1.5 text-sm font-medium text-[#40525b]">
+                  <div className="mb-1.5 text-sm font-medium text-text">
                     {referenceColumnDisplayLabel(category, column)}
-                    {column === '金属材质' && needsMaterial ? <span className="ml-1 text-[#a94a36]">*</span> : null}
+                    {column === '金属材质' && needsMaterial ? <span className="ml-1 text-danger">*</span> : null}
                   </div>
                   {category === EXCHANGE_RATE_CATEGORY && column === EXCHANGE_RATE_MONTH_FIELD ? (
                     <MonthField label={column} value={values[column] ?? ''} disabled={textLocked} onChange={(value) => setValue(column, value)} />
@@ -296,8 +296,8 @@ export function DataWorkspaceCreateDialog({
                       onChange={(value) => setSelectValue(column, value)}
                     />
                   ) : numeric ? (
-                    <div className="flex h-9 items-center overflow-hidden rounded-md border border-[#dce5e6] bg-white focus-within:border-[#087f68]">
-                      <Hash size={14} className="ml-2.5 shrink-0 text-[#8aa19a]" aria-hidden="true" />
+                    <div className="flex h-9 items-center overflow-hidden rounded-md border border-border bg-white focus-within:border-brand">
+                      <Hash size={14} className="ml-2.5 shrink-0 text-subtle" aria-hidden="true" />
                       <input
                         aria-label={referenceColumnDisplayLabel(category, column)}
                         value={values[column] ?? ''}
@@ -306,7 +306,7 @@ export function DataWorkspaceCreateDialog({
                         inputMode="decimal"
                         placeholder={placeholder}
                         onChange={(event) => setValue(column, event.target.value)}
-                        className="h-full min-w-0 flex-1 bg-transparent px-2.5 text-right text-sm tabular-nums text-[#2a3c45] outline-none disabled:opacity-50"
+                        className="h-full min-w-0 flex-1 bg-transparent px-2.5 text-right text-sm tabular-nums text-ink outline-none disabled:opacity-50"
                       />
                     </div>
                   ) : (
@@ -317,7 +317,7 @@ export function DataWorkspaceCreateDialog({
                       disabled={textLocked}
                       placeholder={placeholder}
                       onChange={(event) => setValue(column, event.target.value)}
-                      className="h-9 w-full rounded-md border border-[#dce5e6] bg-white px-2.5 text-sm text-[#2a3c45] outline-none focus:border-[#087f68] disabled:opacity-50"
+                      className="h-9 w-full rounded-md border border-border bg-white px-2.5 text-sm text-ink outline-none focus:border-brand disabled:opacity-50"
                     />
                   )}
                   {result?.failedUploads.find((failure) => failure.column === column) && images[column]?.length > 0 && <p role="alert" className="mt-1 text-sm text-danger">
@@ -326,9 +326,9 @@ export function DataWorkspaceCreateDialog({
                 </div>
               )
             })}
-            {error && <p role="alert" className="text-sm text-[#a94a36]">{error}</p>}
+            {error && <p role="alert" className="text-sm text-danger">{error}</p>}
           </div>
-          <footer className="flex shrink-0 justify-end gap-2 border-t border-[#edf1f2] bg-[#fbfcfc] px-5 py-3">
+          <footer className="flex shrink-0 justify-end gap-2 border-t border-border-subtle bg-surface-muted px-5 py-3">
             <UiButton type="button" disabled={saving} onClick={requestClose} variant="secondary" size="md">取消</UiButton>
             <UiButton type="submit" disabled={saving} variant="primary" size="md">
               {saving ? '保存中...' : result ? pendingImageCount ? '重试未上传图片' : '完成' : '保存'}

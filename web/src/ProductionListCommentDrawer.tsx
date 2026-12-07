@@ -43,21 +43,21 @@ export function ProductionListCommentDrawer({ anchorRef, record, canEdit, refres
   }, [anchorRef])
   return (
     <div style={{ top }} className="pointer-events-none fixed inset-x-3 bottom-3 z-20 xl:inset-x-4">
-    <aside aria-label="生产单评论区" style={{ width: `min(${PRODUCTION_LIST_COMMENT_WIDTH}px, calc(100vw - 1rem))` }} className="pointer-events-auto absolute bottom-0 right-0 top-0 z-30 flex min-w-0 flex-col overflow-hidden rounded-l-panel border border-r-0 border-[#dce5e6] bg-white shadow-[-12px_0_30px_rgba(23,53,43,0.14)]">
-      <header className="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-[#edf1f2] px-2.5 text-sm font-semibold text-[#2a3c45]">
+    <aside aria-label="生产单评论区" style={{ width: `min(${PRODUCTION_LIST_COMMENT_WIDTH}px, calc(100vw - 1rem))` }} className="pointer-events-auto absolute bottom-0 right-0 top-0 z-30 flex min-w-0 flex-col overflow-hidden rounded-l-panel border border-r-0 border-border bg-white shadow-[-12px_0_30px_rgba(23,53,43,0.14)]">
+      <header className="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-border-subtle px-2.5 text-sm font-semibold text-ink">
         <div className="flex min-w-0 items-center gap-2">
-          <MessageSquareText size={17} className="shrink-0 text-[#087f68]" aria-hidden="true" />
+          <MessageSquareText size={17} className="shrink-0 text-brand" aria-hidden="true" />
           <span className="shrink-0">评论区</span>
-          {record && <span className="min-w-0 truncate text-xs font-normal text-[#607078]" title={recordLabel(record)}>· {recordLabel(record)}</span>}
+          {record && <span className="min-w-0 truncate text-xs font-normal text-muted" title={recordLabel(record)}>· {recordLabel(record)}</span>}
         </div>
-        <button type="button" aria-label="收起评论区" aria-expanded="true" title="收起评论区" onClick={onToggleCollapsed} className="grid size-7 shrink-0 place-items-center rounded-md text-[#607078] hover:bg-[#eef8f5] hover:text-[#087f68]"><ChevronRight size={17} /></button>
+        <button type="button" aria-label="收起评论区" aria-expanded="true" title="收起评论区" onClick={onToggleCollapsed} className="grid size-7 shrink-0 place-items-center rounded-md text-muted hover:bg-brand-surface hover:text-brand"><ChevronRight size={17} /></button>
       </header>
       {record ? (
         <div className="min-h-0 flex-1 overflow-hidden">
           <QuoteComments key={record.id} recordId={record.id} canEdit={canEdit && !record.voided} canMarkQuoterComment={false} endpointPrefix="/api/production-workspace" refreshKey={refreshKey} remark={record.remark} compact />
         </div>
       ) : (
-        <div className="flex min-h-0 flex-1 items-center justify-center px-6 text-center text-sm text-[#607078]">点击生产单行查看评论</div>
+        <div className="flex min-h-0 flex-1 items-center justify-center px-6 text-center text-sm text-muted">点击生产单行查看评论</div>
       )}
     </aside>
     </div>

@@ -411,6 +411,37 @@ try { Wait-HelperStopped @{} -NonInteractive; throw 'must reject running helper'
   assert.match((await exec('powershell.exe', ['-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-File', probe], { timeout: 30_000 })).stdout, /graphical dialogs passed/)
 })
 
+test('setup progress dialog loads Windows Forms in a fresh host', { skip: !windows }, async () => {
+  const f = await fixture()
+  const probe = path.join(f.sandbox, 'progress-probe.ps1')
+  const dialog = path.join(f.source, 'WpsImageHelper.InstallDialog.ps1').replaceAll("'", "''")
+  await writeFile(probe, `\uFEFF
+. '${dialog}'
+$progress = Show-HelperSetupProgress
+try {
+  if ($null -eq $progress) { throw 'progress dialog was not created' }
+  if ($progress -isnot [Windows.Forms.Form]) { throw 'unexpected progress window' }
+  if (-not $progress.Visible) { throw 'progress window was not shown' }
+  'progress passed'
+} finally { if ($null -ne $progress) { $progress.Dispose() } }
+`)
+  for (const host of ['powershell.exe', 'pwsh.exe']) {
+    const result = await exec(host, ['-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-File', probe], { timeout: 30_000 })
+    assert.match(result.stdout, /progress passed/)
+  }
+})
+
+test('quick install completes through the progress window without a confirmation dialog', { skip: !windows }, async () => {
+  const f = await fixture()
+  await exec('powershell.exe', [
+    '-NoProfile', '-STA', '-WindowStyle', 'Hidden', '-ExecutionPolicy', 'Bypass', '-File', path.join(f.source, 'Install-AIBJWpsImageHelper.ps1'),
+    '-InstallDirectory', f.installed, '-NoLaunch', '-NoShortcut',
+    '-TestMode', '-TestRegistryFile', f.registry, '-QuickInstall',
+  ], { timeout: 180_000 })
+  assert.deepEqual(await json(settings(f)), { version: 1, trustedOrigins: [official], startAtLogin: true })
+  assert.ok((await json(f.registry)).AIBJWpsImageHelperTask)
+})
+
 test('unsafe install roots and escaping manifests are rejected before side effects', { skip: !windows }, async () => {
   const f = await fixture()
   const manifest = await json(path.join(f.source, 'manifest.json'))

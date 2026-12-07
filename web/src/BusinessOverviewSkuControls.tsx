@@ -108,11 +108,11 @@ function SkuDateRangePicker({
     setOpen(false)
   }
 
-  const menu = open ? createPortal(<div ref={menuRef} role="dialog" aria-label="选择时间跨度" style={menuStyle} className="overflow-auto rounded-md border border-[#cfdedd] bg-white p-3 shadow-lg shadow-[#17352b]/15">
+  const menu = open ? createPortal(<div ref={menuRef} role="dialog" aria-label="选择时间跨度" style={menuStyle} className="overflow-auto rounded-md border border-[#cfdedd] bg-white p-3 shadow-lg shadow-brand-ink/15">
     <div className="mb-3 flex items-center justify-between">
-      <button type="button" aria-label="上个月" disabled={!canPrev} onClick={() => setMonth((current) => new Date(current.getFullYear(), current.getMonth() - 1, 1))} className="grid size-7 place-items-center rounded text-[#607078] hover:bg-[#eef8f5] hover:text-[#087f68] disabled:cursor-not-allowed disabled:opacity-50"><ChevronLeft size={16} /></button>
-      <span className="text-sm font-semibold text-[#2a3c45]">{month.getFullYear()}年{month.getMonth() + 1}月</span>
-      <button type="button" aria-label="下个月" disabled={!canNext} onClick={() => setMonth((current) => new Date(current.getFullYear(), current.getMonth() + 1, 1))} className="grid size-7 place-items-center rounded text-[#607078] hover:bg-[#eef8f5] hover:text-[#087f68] disabled:cursor-not-allowed disabled:opacity-50"><ChevronRight size={16} /></button>
+      <button type="button" aria-label="上个月" disabled={!canPrev} onClick={() => setMonth((current) => new Date(current.getFullYear(), current.getMonth() - 1, 1))} className="grid size-7 place-items-center rounded text-muted hover:bg-brand-surface hover:text-brand disabled:cursor-not-allowed disabled:opacity-50"><ChevronLeft size={16} /></button>
+      <span className="text-sm font-semibold text-ink">{month.getFullYear()}年{month.getMonth() + 1}月</span>
+      <button type="button" aria-label="下个月" disabled={!canNext} onClick={() => setMonth((current) => new Date(current.getFullYear(), current.getMonth() + 1, 1))} className="grid size-7 place-items-center rounded text-muted hover:bg-brand-surface hover:text-brand disabled:cursor-not-allowed disabled:opacity-50"><ChevronRight size={16} /></button>
     </div>
     <div className="grid grid-cols-7 gap-y-1 text-center text-[11px]">
       {WEEKDAYS.map((day) => <span key={day} className="h-6 leading-6 text-[#809097]">{day}</span>)}
@@ -122,7 +122,7 @@ function SkuDateRangePicker({
         const disabled = Boolean(min && day < min) || Boolean(max && day > max)
         const selected = day === value.start || day === value.end
         const inRange = Boolean(value.start && value.end && day > value.start && day < value.end)
-        return <button key={`${day}:${date.getMonth()}`} type="button" disabled={disabled} aria-label={`选择 ${day}`} onClick={() => pick(day)} className={`mx-auto grid size-7 place-items-center rounded text-xs transition ${disabled ? 'cursor-not-allowed text-[#d3dbde]' : selected ? 'bg-[#087f68] font-semibold text-white' : inRange ? 'bg-[#e7f6f0] text-[#087f68]' : inMonth ? 'text-[#40525b] hover:bg-[#eef8f5] hover:text-[#087f68]' : 'text-[#b1bdc0] hover:bg-[#f5f8f8]'}`}>{date.getDate()}</button>
+        return <button key={`${day}:${date.getMonth()}`} type="button" disabled={disabled} aria-label={`选择 ${day}`} onClick={() => pick(day)} className={`mx-auto grid size-7 place-items-center rounded text-xs transition ${disabled ? 'cursor-not-allowed text-[#d3dbde]' : selected ? 'bg-brand font-semibold text-white' : inRange ? 'bg-[#e7f6f0] text-brand' : inMonth ? 'text-text hover:bg-brand-surface hover:text-brand' : 'text-[#b1bdc0] hover:bg-surface-muted'}`}>{date.getDate()}</button>
       })}
     </div>
   </div>, document.body) : null
@@ -134,7 +134,7 @@ function SkuDateRangePicker({
       aria-expanded={open}
       aria-label="时间跨度"
       onClick={() => setOpen((current) => !current)}
-      className={`inline-flex h-8 max-w-[16rem] items-center gap-1.5 rounded-md border px-2 text-left text-xs ${open ? 'border-[#6fb9aa] bg-[#f4fcf8] ring-2 ring-[#d9f3eb]' : 'border-[#dce5e6] bg-white text-[#52645c] hover:border-[#8fbcb0]'}`}
+      className={`inline-flex h-8 max-w-[16rem] items-center gap-1.5 rounded-md border px-2 text-left text-xs ${open ? 'border-brand-soft bg-[#f4fcf8] ring-2 ring-brand-surface-hover' : 'border-border bg-white text-text hover:border-focus'}`}
     >
       <CalendarDays size={14} className="shrink-0 text-[#6d9389]" />
       <span className="min-w-0 truncate tabular-nums">{skuRangeLabel(value.start, value.end, today)}</span>
@@ -159,9 +159,9 @@ function SkuDayPager({
   const current = Math.min(Math.max(1, page), pageCount)
   const pageLabel = skuPageRangeLabel(pageDays, today)
   return <div className="flex items-center gap-1">
-    <button type="button" aria-label="更近" disabled={current === 1} onClick={() => onPageChange(current - 1)} className="grid size-8 place-items-center rounded-md border border-[#dce5e6] bg-white text-[#61727b] hover:border-[#8fbcb0] hover:text-[#087f68] disabled:cursor-not-allowed disabled:opacity-50"><ChevronLeft size={16} /></button>
-    {pageLabel ? <span className="min-w-[4.5rem] px-1 text-center text-xs tabular-nums text-[#52645c]" aria-label="当前页日期">{pageLabel}</span> : null}
-    <button type="button" aria-label="更早" disabled={current === pageCount} onClick={() => onPageChange(current + 1)} className="grid size-8 place-items-center rounded-md border border-[#dce5e6] bg-white text-[#61727b] hover:border-[#8fbcb0] hover:text-[#087f68] disabled:cursor-not-allowed disabled:opacity-50"><ChevronRight size={16} /></button>
+    <button type="button" aria-label="更近" disabled={current === 1} onClick={() => onPageChange(current - 1)} className="grid size-8 place-items-center rounded-md border border-border bg-white text-muted hover:border-focus hover:text-brand disabled:cursor-not-allowed disabled:opacity-50"><ChevronLeft size={16} /></button>
+    {pageLabel ? <span className="min-w-[4.5rem] px-1 text-center text-xs tabular-nums text-text" aria-label="当前页日期">{pageLabel}</span> : null}
+    <button type="button" aria-label="更早" disabled={current === pageCount} onClick={() => onPageChange(current + 1)} className="grid size-8 place-items-center rounded-md border border-border bg-white text-muted hover:border-focus hover:text-brand disabled:cursor-not-allowed disabled:opacity-50"><ChevronRight size={16} /></button>
   </div>
 }
 

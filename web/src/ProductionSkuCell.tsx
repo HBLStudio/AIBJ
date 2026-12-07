@@ -3,7 +3,7 @@ import { productionHiddenSku, productionHiddenSkuHint, productionSkuLines } from
 import { HighlightedText } from './SearchHighlight'
 
 export function ProductionSkuCell({ record, combined = false }: { record: ProductionListRecord; combined?: boolean }) {
-  if (combined) return <span className="flex min-w-0 flex-col gap-1 font-medium text-[#40525b]">
+  if (combined) return <span className="flex min-w-0 flex-col gap-1 font-medium text-text">
     {productionSkuLines(record).map((text, index) => {
       const owner = index === 0 ? 'business' : 'follower'
       const label = index === 0 ? '业务 SKU' : '跟单 SKU'

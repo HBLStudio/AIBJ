@@ -63,8 +63,8 @@ export function DataWorkspaceImageField({
     />
   )
   const zoneClass = hovered
-    ? 'border-[#087f68] bg-[#e8f8f1] shadow-[inset_0_0_0_2px_rgba(8,127,104,0.14)]'
-    : 'border-[#9bcfc0] bg-[#f5fcf9]'
+    ? 'border-brand bg-brand-surface shadow-[inset_0_0_0_2px_rgba(8,127,104,0.14)]'
+    : 'border-brand-soft bg-[#f5fcf9]'
 
   return (
     <div
@@ -88,12 +88,12 @@ export function DataWorkspaceImageField({
             <ClipboardPaste size={22} className="text-[#4aa183]" />
           </div>
           <span className="mt-2 text-sm font-semibold text-brand">选择或粘贴图片</span>
-          <span className="mt-1 text-xs text-[#607078]">点击选择文件，或按 Ctrl+V</span>
+          <span className="mt-1 text-xs text-muted">点击选择文件，或按 Ctrl+V</span>
         </button>
       ) : (
         <div className="flex flex-wrap items-start gap-2">
           {images.map((image, index) => (
-            <div key={image.id ?? `${image.url}-${index}`} className="relative size-[72px] shrink-0 overflow-hidden rounded-md border border-[#dce5e6] bg-white" {...(broken.has(image.url) ? {} : bindImageHover(preview, image))}>
+            <div key={image.id ?? `${image.url}-${index}`} className="relative size-[72px] shrink-0 overflow-hidden rounded-md border border-border bg-white" {...(broken.has(image.url) ? {} : bindImageHover(preview, image))}>
               <button
                 type="button"
                 aria-label={`查看${image.name}`}
@@ -118,7 +118,7 @@ export function DataWorkspaceImageField({
                 aria-label={`删除${image.name}`}
                 disabled={disabled}
                 onClick={() => commit(planDataWorkspaceImageDelete(images, index))}
-                className="absolute right-0.5 top-0.5 z-[1] grid size-5 place-items-center rounded bg-white/95 text-[#a94a36] hover:bg-[#fff7f5] disabled:opacity-50"
+                className="absolute right-0.5 top-0.5 z-[1] grid size-5 place-items-center rounded bg-white/95 text-danger hover:bg-danger-surface disabled:opacity-50"
               >
                 <X size={12} />
               </button>
@@ -130,14 +130,14 @@ export function DataWorkspaceImageField({
             title="粘贴图片或点击选择文件"
             disabled={disabled}
             onClick={() => openPicker()}
-            className="grid size-[72px] shrink-0 place-items-center rounded-md border border-dashed border-[#b9d8cf] bg-white text-[#087f68] hover:bg-[#eef8f5] disabled:opacity-50"
+            className="grid size-[72px] shrink-0 place-items-center rounded-md border border-dashed border-border-strong bg-white text-brand hover:bg-brand-surface disabled:opacity-50"
           >
             <Plus size={20} />
           </button>
         </div>
       )}
       {images.length > 0 && (
-        <p className="mt-2 text-xs text-[#8a979d]">可继续选择或粘贴图片</p>
+        <p className="mt-2 text-xs text-subtle">可继续选择或粘贴图片</p>
       )}
       {fileInput}
     </div>

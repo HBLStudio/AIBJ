@@ -13,9 +13,9 @@ export function StoneDetailSummary({ row, material }: { row: DetailRow; material
   const primary = ['石头材质', '石头形状'].map((key) => fields.get(key)).filter(Boolean).join(' · ')
   const secondary = ['石头规格', '石头等级', '石头颜色'].map((key) => fields.get(key)).filter(Boolean).join(' · ')
   return <div title={info} className="space-y-1 leading-5">
-    {primary && <div className="font-medium text-[#2a3c45]">{primary}</div>}
-    {secondary && <div className="text-[#607078]">{secondary}</div>}
-    {extra.map((line, index) => <div key={index} className="text-[#607078]">{line}</div>)}
+    {primary && <div className="font-medium text-ink">{primary}</div>}
+    {secondary && <div className="text-muted">{secondary}</div>}
+    {extra.map((line, index) => <div key={index} className="text-muted">{line}</div>)}
     {!info && '—'}
   </div>
 }

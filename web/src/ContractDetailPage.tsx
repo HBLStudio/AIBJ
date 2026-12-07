@@ -252,7 +252,7 @@ export function ContractDetailPage({
     <>
     <section data-detail-page className="flex h-full min-h-0 flex-1 flex-col items-stretch gap-4 overflow-y-auto xl:flex-row xl:overflow-hidden">
       <div data-detail-scroll className="min-h-0 min-w-0 flex-1 space-y-4 overflow-visible xl:overflow-y-auto">
-        {loading && <div className="rounded-lg border border-[#dce5e6] bg-white px-4 py-10 text-center text-sm text-[#607078]"><LoadingStatus>正在加载合同详情...</LoadingStatus></div>}
+        {loading && <div className="rounded-lg border border-border bg-white px-4 py-10 text-center text-sm text-muted"><LoadingStatus>正在加载合同详情...</LoadingStatus></div>}
         {!loading && error && <div role="alert" tabIndex={-1} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-danger-border bg-danger-surface px-4 py-3 text-sm text-danger">
           <div className="flex min-w-0 flex-1 items-start gap-2"><CircleAlert size={17} aria-hidden="true" className="mt-0.5 shrink-0" /><span>{error}</span></div>
           {detail

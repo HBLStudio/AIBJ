@@ -110,7 +110,7 @@ export function DailyTrend({
   }
   const primary = series[0]
   return <div>
-    <div className="flex flex-wrap items-center justify-end gap-3 text-xs text-[#607078]">
+    <div className="flex flex-wrap items-center justify-end gap-3 text-xs text-muted">
       {series.map((item) => <span key={item.key} className="inline-flex items-center gap-1.5">
         <i className={item.key === 'approved' ? 'size-2 rounded-[1px]' : 'size-2 rounded-full'} style={{ background: item.color }} />
         {item.label}
@@ -120,7 +120,7 @@ export function DailyTrend({
       viewBox={`0 0 ${VIEW_W} ${VIEW_H}`}
       role="img"
       aria-label={title}
-      className="mt-1 h-28 w-full touch-none outline-none focus-visible:ring-2 focus-visible:ring-[#087f68]"
+      className="mt-1 h-28 w-full touch-none outline-none focus-visible:ring-2 focus-visible:ring-brand"
       tabIndex={0}
       onMouseMove={pick}
       onClick={pick}
@@ -147,6 +147,6 @@ export function DailyTrend({
         : <circle key={item.key} cx={xAt(index, points.length)} cy={yAt(item.value(current), peak)} r="3.5" fill={item.color} />) : null}
       {labelIndexes(points.length).map((labelIndex) => <text key={points[labelIndex]?.date ?? labelIndex} x={xAt(labelIndex, points.length)} y={VIEW_H - 6} textAnchor="middle" fill="#607078" fontSize="11">{points[labelIndex] ? pointLabel(points[labelIndex].date, toDate, grain) : ''}</text>)}
     </svg>
-    <p className="mt-1 text-sm text-[#40525b]">{current ? `${pointLabel(current.date, toDate, grain)} · ${series.map((item) => `${item.label} ${item.value(current)}`).join(' · ')}` : ''}</p>
+    <p className="mt-1 text-sm text-text">{current ? `${pointLabel(current.date, toDate, grain)} · ${series.map((item) => `${item.label} ${item.value(current)}`).join(' · ')}` : ''}</p>
   </div>
 }

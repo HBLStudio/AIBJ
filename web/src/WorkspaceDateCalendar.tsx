@@ -45,7 +45,7 @@ export function WorkspaceDateCalendar({
 
   return <WorkspaceFilterPopover anchorRef={anchorRef} label="选择日期" role="dialog" width={280} maxHeight={370} onClose={onClose} className="p-2">
     <header className="flex h-8 shrink-0 items-center justify-between px-1">
-      <strong data-calendar-month className="text-[13px] font-semibold text-[#2a3c45]">{title}</strong>
+      <strong data-calendar-month className="text-[13px] font-semibold text-ink">{title}</strong>
       <div className="flex items-center gap-1">
         <button type="button" aria-label="上个月" title="上个月" onClick={() => moveMonth(-1)} className="grid size-7 place-items-center rounded text-[#66757a] hover:bg-[#f0f5f3]"><ChevronLeft size={15} aria-hidden="true" /></button>
         <button type="button" aria-label="下个月" title="下个月" onClick={() => moveMonth(1)} className="grid size-7 place-items-center rounded text-[#66757a] hover:bg-[#f0f5f3]"><ChevronRight size={15} aria-hidden="true" /></button>

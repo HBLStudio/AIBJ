@@ -100,7 +100,6 @@ export type ProductionDetail = ProductionListRecord & {
   canEditSalesFields?: boolean
   canEditMabangOrder?: boolean
   canEditFollowerFields?: boolean
-  canEditFollowerContractFields?: boolean
   canEditAcrossWorkflow?: boolean
   canSeeSupplier?: boolean
   canSeeConfirmedLaborFee?: boolean

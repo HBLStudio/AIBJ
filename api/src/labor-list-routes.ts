@@ -354,7 +354,7 @@ export async function registerLaborListRoutes(app: FastifyInstance, config: AppC
         }),
         // Purchasers receive only a fixed global total: never apply their search
         // or column filters to inaccessible records, which would reveal metadata.
-        canViewUnassignedPurchaser ? null : pool.query<{ unassigned_total: string | number }>(
+        canViewUnassignedPurchaser || !roles.has('purchaser') ? null : pool.query<{ unassigned_total: string | number }>(
           `SELECT COUNT(*)::int AS unassigned_total
              FROM supplier_contracts c
              JOIN production_quotes pq ON pq.id = c.production_quote_id
@@ -383,6 +383,7 @@ export async function registerLaborListRoutes(app: FastifyInstance, config: AppC
         ...(testTotal === undefined ? {} : { testTotal }),
         records: rows.rows.map((row) => mapContractList(row, row.workspace_contract_status)),
         canIssueContracts: roles.has('super_admin') || roles.has('purchaser'),
+        canReturnContracts: roles.has('order_follower') || roles.has('super_admin'),
         canViewUnassignedPurchaser,
         total,
         page,

@@ -42,7 +42,7 @@ function ImageHoverOverlay({ url, left, top, zIndex }: HoverSession & { zIndex?:
     <div
       data-image-hover-preview
       aria-hidden="true"
-      className="pointer-events-none fixed z-[76] overflow-hidden rounded-2xl border border-[#dce5e6] bg-white p-3 shadow-[0_18px_40px_rgba(31,48,56,0.18)]"
+      className="pointer-events-none fixed z-[76] overflow-hidden rounded-2xl border border-border bg-white p-3 shadow-[0_18px_40px_rgba(31,48,56,0.18)]"
       style={{ left, top, width: IMAGE_HOVER_PREVIEW_SIZE, height: IMAGE_HOVER_PREVIEW_SIZE, zIndex }}
     >
       <img src={url} alt="" className="size-full object-contain" />

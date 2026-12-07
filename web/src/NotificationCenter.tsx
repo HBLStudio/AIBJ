@@ -39,11 +39,11 @@ export function NotificationPanel({
       <Search size={16} aria-hidden="true" /><span className="sr-only">搜索通知</span>
       <input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="搜索单号或通知内容" className="min-w-0 flex-1 bg-transparent text-sm text-ink outline-none" />
     </label>
-    {mutationError && <p role="alert" className="border-b border-[#f4d3cb] bg-[#fff7f5] px-5 py-2 text-xs leading-5 text-[#a94a36]">{mutationError}</p>}
+    {mutationError && <p role="alert" className="border-b border-[#f4d3cb] bg-danger-surface px-5 py-2 text-xs leading-5 text-danger">{mutationError}</p>}
     <div className="min-h-0 flex-1 overflow-y-auto">
       {loading && <div className="flex items-center justify-center gap-2 px-5 py-16 text-sm text-muted"><LoadingStatus>正在加载通知...</LoadingStatus></div>}
-      {!loading && error && <div className="px-5 py-16 text-center text-sm text-[#a94a36]">{error}<button type="button" onClick={() => void load()} className="ml-2 font-semibold underline">重试</button></div>}
-      {!loading && !error && !visibleNotifications.length && <div className="px-5 py-16 text-center text-sm text-[#607078]">{query.trim() ? '没有匹配的通知' : tab === 'unread' ? '没有未读通知' : '暂无通知'}</div>}
+      {!loading && error && <div className="px-5 py-16 text-center text-sm text-danger">{error}<button type="button" onClick={() => void load()} className="ml-2 font-semibold underline">重试</button></div>}
+      {!loading && !error && !visibleNotifications.length && <div className="px-5 py-16 text-center text-sm text-muted">{query.trim() ? '没有匹配的通知' : tab === 'unread' ? '没有未读通知' : '暂无通知'}</div>}
       {!loading && !error && visibleNotifications.map((notification) => {
         const tone = notificationTone(notification.type)
         const title = humanizeNotificationTitle(notification.title, notification.type)
@@ -53,14 +53,14 @@ export function NotificationPanel({
             <NotificationIcon type={notification.type} />
             <span className="min-w-0">
               <span className="flex items-start justify-between gap-3">
-                <span className={`text-sm ${notification.readAt ? 'font-medium text-[#52605a]' : 'font-semibold text-[#2a3c45]'}`}>{title}</span>
+                <span className={`text-sm ${notification.readAt ? 'font-medium text-[#52605a]' : 'font-semibold text-ink'}`}>{title}</span>
               </span>
               {notification.businessId && <span className="mt-1 block break-all text-xs font-medium text-ink">{notification.businessId}</span>}
               {!!notification.fields?.length && <span className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted">{notification.fields.map(field => <span key={field.label} className="break-all">{field.label}：{field.value}</span>)}</span>}
-              {body ? <span className="mt-1 block whitespace-pre-wrap break-words text-xs leading-5 text-[#607078]">{body}</span> : null}
-              <time className="mt-2 block text-[11px] text-[#607078]">{formatBeijingDateTime(notification.createdAt)}</time>
+              {body ? <span className="mt-1 block whitespace-pre-wrap break-words text-xs leading-5 text-muted">{body}</span> : null}
+              <time className="mt-2 block text-[11px] text-muted">{formatBeijingDateTime(notification.createdAt)}</time>
             </span>
-            {notification.actionUrl ? <ExternalLink size={14} className="mt-1 shrink-0 text-[#8a979d]" /> : <span className="size-3.5" />}
+            {notification.actionUrl ? <ExternalLink size={14} className="mt-1 shrink-0 text-subtle" /> : <span className="size-3.5" />}
           </button>
         </article>
       })}

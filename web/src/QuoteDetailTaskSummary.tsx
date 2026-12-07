@@ -27,19 +27,19 @@ function nextActionForStatus(status: string) {
 export function QuoteDetailTaskSummary({ quote }: { quote: QuoteRow }) {
   const handler = handlerForQuote(quote)
   return (
-    <section data-quote-detail-summary aria-label="当前处理摘要" className="rounded-lg border border-[#dce5e6] bg-white px-4 py-3">
+    <section data-quote-detail-summary aria-label="当前处理摘要" className="rounded-lg border border-border bg-white px-4 py-3">
       <div className="grid gap-3 sm:grid-cols-3 sm:gap-4">
         <div className="min-w-0">
-          <p className="text-xs font-medium text-[#607078]">当前状态</p>
+          <p className="text-xs font-medium text-muted">当前状态</p>
           <div className="mt-1.5"><StatusBadge status={quote.status}>{displayQuoteStatus(quote.status) || '未知状态'}</StatusBadge></div>
         </div>
         <div className="min-w-0">
-          <p className="text-xs font-medium text-[#607078]">待处理人</p>
-          <div className="mt-1.5 min-h-7 text-sm">{handler ? <PersonBadge person={handler} /> : <span className="text-[#607078]">当前无需指定处理人</span>}</div>
+          <p className="text-xs font-medium text-muted">待处理人</p>
+          <div className="mt-1.5 min-h-7 text-sm">{handler ? <PersonBadge person={handler} /> : <span className="text-muted">当前无需指定处理人</span>}</div>
         </div>
         <div className="min-w-0">
-          <p className="text-xs font-medium text-[#607078]">下一步</p>
-          <p className="mt-1.5 text-sm leading-5 text-[#40525b]">{nextActionForStatus(quote.status)}</p>
+          <p className="text-xs font-medium text-muted">下一步</p>
+          <p className="mt-1.5 text-sm leading-5 text-text">{nextActionForStatus(quote.status)}</p>
         </div>
       </div>
     </section>

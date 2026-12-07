@@ -32,20 +32,20 @@ export function workspaceFrozenColumnLefts(visibleIds: string[], widthOf: (id: s
 }
 
 export function workspaceStickyFill(tone: WorkspaceStickyTone = 'default') {
-  if (tone === 'header') return 'bg-[#f8fafb]'
-  if (tone === 'recognizing') return 'bg-[#fff8e8] group-hover:bg-[#fff1d6] group-focus-visible:bg-[#eef8f5]'
-  if (tone === 'urgent') return 'bg-[#fff7f5] group-hover:bg-[#ffeee8] group-focus-visible:bg-[#ffeee8]'
+  if (tone === 'header') return 'bg-surface-muted'
+  if (tone === 'recognizing') return 'bg-warning-surface group-hover:bg-[#fff1d6] group-focus-visible:bg-brand-surface'
+  if (tone === 'urgent') return 'bg-danger-surface group-hover:bg-[#ffeee8] group-focus-visible:bg-[#ffeee8]'
   if (tone === 'urgentSelected') return 'bg-[#fde8e1] group-hover:bg-[#fce0d7] group-focus-visible:bg-[#fce0d7]'
-  if (tone === 'unread') return 'bg-[#ecf8f2] group-hover:bg-[#e2f5eb] group-focus-visible:bg-[#eef8f5]'
-  if (tone === 'withdrawn') return 'bg-[#fffaf3] group-hover:bg-[#fff4e3] group-focus-visible:bg-[#eef8f5]'
-  if (tone === 'selected') return 'bg-[#f0faf6] group-hover:bg-[#e8f6f0] group-focus-visible:bg-[#eef8f5]'
-  return 'bg-white group-hover:bg-[#f8fbfa] group-focus-visible:bg-[#eef8f5]'
+  if (tone === 'unread') return 'bg-[#ecf8f2] group-hover:bg-[#e2f5eb] group-focus-visible:bg-brand-surface'
+  if (tone === 'withdrawn') return 'bg-[#fffaf3] group-hover:bg-[#fff4e3] group-focus-visible:bg-brand-surface'
+  if (tone === 'selected') return 'bg-brand-surface group-hover:bg-brand-surface-hover/60 group-focus-visible:bg-brand-surface'
+  return 'bg-white group-hover:bg-surface-muted group-focus-visible:bg-brand-surface'
 }
 
 export function workspaceStickyClass(input: { header?: boolean; last?: boolean; tone?: WorkspaceStickyTone } = {}) {
   const tone = input.header ? 'header' : (input.tone ?? 'default')
   const z = input.header ? 'z-[5]' : 'z-[2]'
-  const edge = input.last ? 'shadow-[1px_0_0_#dce5e6]' : ''
+  const edge = input.last ? 'shadow-[1px_0_0_var(--color-border)]' : ''
   return `sticky ${input.header ? 'top-0 ' : ''}${z} ${workspaceStickyFill(tone)} ${edge}`.trim()
 }
 

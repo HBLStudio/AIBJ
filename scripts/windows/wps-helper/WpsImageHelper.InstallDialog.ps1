@@ -1,8 +1,14 @@
+function Initialize-HelperWindowsForms {
+  if ($script:HelperWindowsFormsReady) { return }
+  Add-Type -AssemblyName System.Windows.Forms -ErrorAction Stop
+  Add-Type -AssemblyName System.Drawing -ErrorAction Stop
+  $script:HelperWindowsFormsReady = $true
+}
+
 function New-HelperInstallDialog([bool]$IsUpdate, $Settings = $null) {
-  Add-Type -AssemblyName System.Windows.Forms
-  Add-Type -AssemblyName System.Drawing
+  Initialize-HelperWindowsForms
   $form = New-Object Windows.Forms.Form
-  $form.Text = '安装 AIBJ图片助手'
+  $form.Text = '安装尚达 PCM 图片助手'
   $form.ClientSize = New-Object Drawing.Size(520, 310)
   $form.StartPosition = 'CenterScreen'
   $form.FormBorderStyle = 'FixedDialog'
@@ -33,7 +39,7 @@ function New-HelperInstallDialog([bool]$IsUpdate, $Settings = $null) {
   $hint.SetBounds(20, 200, 480, 55)
   $hint.Text = '可取消勾选网站信任。确认安装后设置才生效。'
   if ($IsUpdate) {
-    $form.Text = '更新 AIBJ图片助手'
+    $form.Text = '更新尚达 PCM 图片助手'
     if ($null -ne $Settings) {
       $trust.Checked = $script:HelperOfficialOrigin -in @($Settings.trustedOrigins)
     }
@@ -68,8 +74,7 @@ function Show-HelperInstallDialog([bool]$IsUpdate, $Settings = $null) {
 }
 
 function New-HelperRunningDialog {
-  Add-Type -AssemblyName System.Windows.Forms
-  Add-Type -AssemblyName System.Drawing
+  Initialize-HelperWindowsForms
   $form = New-Object Windows.Forms.Form
   $form.Text = '正在结束旧版图片助手'
   $form.ClientSize = New-Object Drawing.Size(540, 205)
@@ -111,8 +116,9 @@ function Wait-HelperStopped($Context, [switch]$NonInteractive) {
 }
 
 function Show-HelperSetupProgress {
+  try { Initialize-HelperWindowsForms } catch { return $null }
   $form = New-Object Windows.Forms.Form
-  $form.Text = '正在安装 AIBJ图片助手'
+  $form.Text = '正在安装尚达 PCM 图片助手'
   $form.ClientSize = New-Object Drawing.Size(440, 145)
   $form.StartPosition = 'CenterScreen'
   $form.FormBorderStyle = 'FixedDialog'
@@ -132,8 +138,7 @@ function Show-HelperSetupProgress {
 }
 
 function Show-HelperSetupComplete([string]$Message = '图片助手已安装好，可以回去粘贴图片了。') {
-  Add-Type -AssemblyName System.Windows.Forms
-  Add-Type -AssemblyName System.Drawing
+  try { Initialize-HelperWindowsForms } catch { return }
   $form = New-Object Windows.Forms.Form
   $form.Text = '安装完成'
   $form.ClientSize = New-Object Drawing.Size(440, 145)
@@ -164,14 +169,13 @@ function Show-HelperSetupComplete([string]$Message = '图片助手已安装好�
 }
 
 function New-HelperSetupFailureDialog([string]$Action, [string]$Message, [string]$Diagnostics) {
-  Add-Type -AssemblyName System.Windows.Forms
-  Add-Type -AssemblyName System.Drawing
+  Initialize-HelperWindowsForms
   $advice = '请重新打开助手的安装或卸载窗口重试。'
   if ($Message -match '正在运行|自动退出|旧版') { $advice = '请重新启动电脑后，再双击安装文件重试。' }
   elseif ($Message -match '设置正由其他操作') { $advice = '请关闭其他图片助手的安装或卸载窗口，再打开一次重试。' }
   elseif ($Message -match '安装包|文件大小') { $advice = '安装文件不完整，请重新下载后重试。' }
   $form = New-Object Windows.Forms.Form
-  $form.Text = 'AIBJ图片助手' + $Action + '未完成'
+  $form.Text = '尚达 PCM 图片助手' + $Action + '未完成'
   $form.ClientSize = New-Object Drawing.Size(580, 330)
   $form.StartPosition = 'CenterScreen'
   $form.FormBorderStyle = 'FixedDialog'
@@ -218,6 +222,7 @@ function New-HelperSetupFailureDialog([string]$Action, [string]$Message, [string
 }
 
 function Show-HelperSetupFailure([string]$Action, [string]$Message, [string]$Diagnostics = $Message) {
+  try { Initialize-HelperWindowsForms } catch { return }
   $form = New-HelperSetupFailureDialog $Action $Message $Diagnostics
   try { $form.ShowDialog() | Out-Null } finally { $form.Dispose() }
   Write-Output 'AIBJ_SETUP_HANDLED'

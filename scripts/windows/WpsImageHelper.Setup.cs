@@ -98,7 +98,7 @@ internal static class HelperSetup
     {
         var form = new Form
         {
-            Text = "AIBJ图片助手" + title,
+            Text = "尚达 PCM 图片助手" + title,
             Font = new Font("Microsoft YaHei UI", 10),
             ClientSize = new Size(580, 330),
             AutoScaleMode = AutoScaleMode.Dpi,

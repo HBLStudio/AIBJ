@@ -138,23 +138,23 @@ export function QuoteSilverPriceField({
 
   return <>
     <label className="block">
-      <span className="mb-1.5 flex items-center gap-2 text-sm font-medium text-[#40525b]">银价 {source === 'auto' && <span className="text-xs font-normal text-[#087f68]">自动</span>}</span>
+      <span className="mb-1.5 flex items-center gap-2 text-sm font-medium text-text">银价 {source === 'auto' && <span className="text-xs font-normal text-brand">自动</span>}</span>
       <div className="flex gap-1.5">
         <input type="number" min="0" step="any" aria-label="银价" value={displayValue} readOnly={!canEdit} onChange={(event) => onChange(event.target.value, 'manual')} className={inputClass} />
-        {canManage && <button type="button" aria-label="管理银价" title="管理银价" onClick={openManager} className="grid size-10 shrink-0 place-items-center rounded-md border border-[#b9d8cf] text-[#087f68] hover:bg-[#eef8f5]"><Settings2 size={16} /></button>}
-        {canEdit && source === 'manual' && <button type="button" aria-label="恢复自动银价" title="恢复自动银价" disabled={saving} onClick={() => onChange(resolvedActive, 'auto')} className="grid size-10 shrink-0 place-items-center rounded-md border border-[#dce5e6] text-[#607078] hover:bg-[#f4f7f6]"><RotateCcw size={15} /></button>}
+        {canManage && <button type="button" aria-label="管理银价" title="管理银价" onClick={openManager} className="grid size-10 shrink-0 place-items-center rounded-md border border-border-strong text-brand hover:bg-brand-surface"><Settings2 size={16} /></button>}
+        {canEdit && source === 'manual' && <button type="button" aria-label="恢复自动银价" title="恢复自动银价" disabled={saving} onClick={() => onChange(resolvedActive, 'auto')} className="grid size-10 shrink-0 place-items-center rounded-md border border-border text-muted hover:bg-surface-muted"><RotateCcw size={15} /></button>}
       </div>
     </label>
     {managerOpen && createPortal(<div className="ui-overlay fixed inset-0 z-[100] flex items-center justify-center p-4" onMouseDown={(event) => { if (event.target === event.currentTarget) closeManager() }}>
-      <section role="dialog" aria-modal="true" aria-labelledby="silver-price-manager-title" className="ui-dialog flex max-h-[calc(100vh-32px)] w-full max-w-3xl flex-col overflow-hidden rounded-xl border border-[#dce5e6] bg-white shadow-2xl">
-        <header className="flex items-center justify-between border-b border-[#e5ebec] px-5 py-4"><h2 id="silver-price-manager-title" className="text-base font-semibold text-[#1f3038]">银价管理</h2><button type="button" aria-label="关闭银价管理" title="关闭" disabled={saving} onClick={closeManager} className="grid size-8 place-items-center rounded-md text-[#607078] hover:bg-[#f3f6f5]"><X size={17} /></button></header>
+      <section role="dialog" aria-modal="true" aria-labelledby="silver-price-manager-title" className="ui-dialog flex max-h-[calc(100vh-32px)] w-full max-w-3xl flex-col overflow-hidden rounded-xl border border-border bg-white shadow-2xl">
+        <header className="flex items-center justify-between border-b border-border-subtle px-5 py-4"><h2 id="silver-price-manager-title" className="text-base font-semibold text-ink-strong">银价管理</h2><button type="button" aria-label="关闭银价管理" title="关闭" disabled={saving} onClick={closeManager} className="grid size-8 place-items-center rounded-md text-muted hover:bg-surface-muted"><X size={17} /></button></header>
         <div className="min-h-0 space-y-4 overflow-y-auto p-5">
-          <div className="rounded-lg border border-[#e5ebec] bg-[#fbfdfc] p-3.5">
+          <div className="rounded-lg border border-border-subtle bg-surface-muted p-3.5">
             <div className="flex items-end gap-3">
-              <label className="block min-w-0 flex-1"><span className="mb-1.5 block text-xs font-medium text-[#52645c]">银价（元/g）</span><input type="number" min="0" step="any" value={periodDraft.price} onChange={(event) => setPeriodDraft({ price: event.target.value })} placeholder="请输入银价" className={inputClass} /></label>
+              <label className="block min-w-0 flex-1"><span className="mb-1.5 block text-xs font-medium text-text">银价（元/g）</span><input type="number" min="0" step="any" value={periodDraft.price} onChange={(event) => setPeriodDraft({ price: event.target.value })} placeholder="请输入银价" className={inputClass} /></label>
               <UiButton type="button" disabled={saving} onClick={() => void savePeriod()} className="shrink-0 shadow-sm" variant="primary" size="lg"><Plus size={15} />确认生效</UiButton>
             </div>
-            {!notificationErrors && managerError && <p role="alert" className="mt-2.5 rounded-md border border-[#f4c8be] bg-[#fff7f5] px-3 py-2 text-xs text-[#a94a36]">{managerError}</p>}
+            {!notificationErrors && managerError && <p role="alert" className="mt-2.5 rounded-md border border-danger-border bg-danger-surface px-3 py-2 text-xs text-danger">{managerError}</p>}
             <p className="mt-2.5 text-xs text-muted">确认后立即生效，直到下一次银价更新。</p>
           </div>
           <SilverPriceHistory periods={periods} loading={periodsLoading} error={periodsError} notificationErrors={notificationErrors}

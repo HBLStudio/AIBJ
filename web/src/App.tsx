@@ -73,7 +73,7 @@ const previewRoles: PreviewRole[] = [
   { id: 'design_dev', name: '设计开发', title: '生产管理、工费管理', workspaces: ['production', 'labor', 'workflow', 'settings'] },
   { id: 'boss', name: '老板', title: '工费管理、经营概览', workspaces: ['labor', 'overview', 'workflow', 'settings'] },
   { id: 'purchaser', name: '采购员', title: '合同管理', workspaces: ['contract', 'workflow', 'settings'] },
-  { id: 'order_follower', name: '跟单员', title: '生产管理', workspaces: ['production', 'workflow', 'settings'] },
+  { id: 'order_follower', name: '跟单员', title: '生产管理、合同管理', workspaces: ['production', 'contract', 'workflow', 'settings'] },
   { id: 'production_closer', name: '生产结单审核', title: '生产管理', workspaces: ['production', 'workflow', 'settings'] },
   { id: 'workspace_reader', name: '工作台只读', title: '已配置工作台的全部记录', workspaces: [] },
   { id: 'workspace_editor', name: '工作台编辑', title: '已配置工作台的资料编辑', workspaces: [] },

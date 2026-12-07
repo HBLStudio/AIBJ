@@ -46,7 +46,7 @@ export function ProductionTextCellEditor({ field, label, name, record, editor, e
       if (event.key === 'Enter' && (!['textarea', 'text'].includes(editor.kind) || event.ctrlKey || event.metaKey)) { event.preventDefault(); control.current?.blur() }
     },
     className: visible
-      ? 'w-full min-w-0 rounded border border-[#087f68] bg-white px-2 py-1.5 text-sm text-[#263d45] outline-none ring-2 ring-[#087f68]/15'
+      ? 'w-full min-w-0 rounded border border-brand bg-white px-2 py-1.5 text-sm text-[#263d45] outline-none ring-2 ring-brand/15'
       : 'pointer-events-none absolute left-2 top-2 h-px w-px border-0 p-0 opacity-0',
   }
   return <div ref={root} className="relative" onClick={visible ? (event) => event.stopPropagation() : undefined} onDoubleClick={visible ? (event) => event.stopPropagation() : undefined}>

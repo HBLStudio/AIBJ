@@ -39,19 +39,19 @@ export function QuoteAssigneePicker({
     return () => { window.removeEventListener('mousedown', close); window.removeEventListener('keydown', escape) }
   }, [open])
   return <div ref={rootRef} className="relative mt-1.5">
-    <button type="button" aria-label={triggerAriaLabel} aria-haspopup="listbox" aria-expanded={open} disabled={disabled || !people.length} onClick={() => setOpen((current) => !current)} className="flex h-10 w-full items-center gap-2 rounded-md border border-[#dce5e6] bg-white px-3 text-left text-sm text-[#40525b] hover:border-[#6fb9aa] disabled:cursor-not-allowed disabled:opacity-50">
-      {selected ? <><PersonAvatar person={selected} size="xs" /><span className="min-w-0 flex-1 truncate">{selected.name}</span><QuoteReviewCountMark count={selected.quoteReviewCount} />{defaultBadge(selected.unionId, defaultUnionId)}</> : <span className="flex-1 text-[#607078]">请选择报价员</span>}
-      <ChevronDown size={14} className="ml-auto shrink-0 text-[#607078]" />
+    <button type="button" aria-label={triggerAriaLabel} aria-haspopup="listbox" aria-expanded={open} disabled={disabled || !people.length} onClick={() => setOpen((current) => !current)} className="flex h-10 w-full items-center gap-2 rounded-md border border-border bg-white px-3 text-left text-sm text-text hover:border-brand-soft disabled:cursor-not-allowed disabled:opacity-50">
+      {selected ? <><PersonAvatar person={selected} size="xs" /><span className="min-w-0 flex-1 truncate">{selected.name}</span><QuoteReviewCountMark count={selected.quoteReviewCount} />{defaultBadge(selected.unionId, defaultUnionId)}</> : <span className="flex-1 text-muted">请选择报价员</span>}
+      <ChevronDown size={14} className="ml-auto shrink-0 text-muted" />
     </button>
-    {open && <div role="listbox" aria-label={listAriaLabel} className="mt-1 max-h-52 overflow-y-auto rounded-md border border-[#d7e0df] bg-white p-1 shadow-inner shadow-[#17352b]/5">
-      {people.map((user) => <button type="button" role="option" aria-selected={user.unionId === value} key={user.unionId || user.name} onClick={() => { onChange(user.unionId); setOpen(false) }} className={`flex w-full items-center gap-2 rounded px-2.5 py-2 text-left text-sm ${user.unionId === value ? 'bg-[#edf8f3] text-[#087f68]' : 'text-[#40525b] hover:bg-[#f2f8f5]'}`}>
+    {open && <div role="listbox" aria-label={listAriaLabel} className="mt-1 max-h-52 overflow-y-auto rounded-md border border-border bg-white p-1 shadow-inner shadow-brand-ink/5">
+      {people.map((user) => <button type="button" role="option" aria-selected={user.unionId === value} key={user.unionId || user.name} onClick={() => { onChange(user.unionId); setOpen(false) }} className={`flex w-full items-center gap-2 rounded px-2.5 py-2 text-left text-sm ${user.unionId === value ? 'bg-[#edf8f3] text-brand' : 'text-text hover:bg-brand-surface'}`}>
         <PersonAvatar person={user} size="sm" />
         <span className="min-w-0 flex-1 truncate">{user.name}</span>
         <QuoteReviewCountMark count={user.quoteReviewCount} />
         {defaultBadge(user.unionId, defaultUnionId)}
-        {user.unionId === value && <Check size={14} className="shrink-0 text-[#087f68]" />}
+        {user.unionId === value && <Check size={14} className="shrink-0 text-brand" />}
       </button>)}
-      {!people.length && <p className="px-2.5 py-4 text-center text-xs text-[#607078]">暂无可选报价员</p>}
+      {!people.length && <p className="px-2.5 py-4 text-center text-xs text-muted">暂无可选报价员</p>}
     </div>}
   </div>
 }

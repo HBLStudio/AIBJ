@@ -160,10 +160,10 @@ export function DesignDevProductionOrderModal({ allowedOrigins, roleCodes, onClo
     <section ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="design-dev-order-title" tabIndex={-1}
       className="ui-dialog flex max-h-[calc(100vh-32px)] w-full max-w-[min(96vw,1600px)] flex-col overflow-hidden rounded-xl border border-border bg-white shadow-xl">
       <header className="flex shrink-0 items-center justify-between border-b border-border px-5 py-4">
-        <h2 id="design-dev-order-title" className="text-lg font-semibold text-[#1f3038]">新建工费单</h2>
+        <h2 id="design-dev-order-title" className="text-lg font-semibold text-ink-strong">新建工费单</h2>
         <button type="button" aria-label="关闭" disabled={busy} onClick={requestClose} className="grid size-9 shrink-0 place-items-center rounded-md text-muted hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:opacity-50"><X size={18} /></button>
       </header>
-      {error && <div className="mx-5 mt-3 rounded-md bg-[#fff7f5] p-3 text-sm text-[#a94a36]">
+      {error && <div className="mx-5 mt-3 rounded-md bg-danger-surface p-3 text-sm text-danger">
         <p role="alert">{error}</p>
         {submissionRef.current.pending && <button type="button" disabled={busy} onClick={() => void verifySubmission()}
           className="mt-2 rounded border border-current px-3 py-1 font-medium disabled:opacity-50">核实本次结果</button>}

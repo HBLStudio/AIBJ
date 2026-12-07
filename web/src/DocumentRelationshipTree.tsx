@@ -339,7 +339,7 @@ function RelationshipCanvas({ graph, hiddenRelations, onToggleRelation, onShowAl
                 <div className="grid grid-cols-2 gap-x-2 gap-y-1">
                   {group.relations.map((relation) => (
                     <label key={relation} className="flex min-h-7 cursor-pointer items-center gap-1.5 rounded-control px-1 text-xs text-text hover:bg-surface-muted">
-                      <input type="checkbox" className="size-3.5 shrink-0 accent-[#087f68]" checked={!hiddenRelations.has(relation)}
+                      <input type="checkbox" className="size-3.5 shrink-0 accent-brand" checked={!hiddenRelations.has(relation)}
                         onChange={() => onToggleRelation(relation)} />
                       <span className="min-w-0 leading-4">{documentRelationshipLabels[relation]}</span>
                     </label>

@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { DocumentNode, DocumentRelationshipGraph } from '../../shared/document-relationships'
 import {
-  chooseRelationshipLabelPosition, filterDocumentRelationshipGraph, type RelationshipLabelRect,
+  chooseRelationshipLabelPosition, documentKey, filterDocumentRelationshipGraph, layoutDocumentRelationships,
+  relationshipCard, type RelationshipLabelRect,
 } from './documentRelationshipLayout'
 
 const node = (kind: DocumentNode['kind'], id: string): DocumentNode => ({ kind, id, businessId: id, sku: 'SKU-1' })
@@ -53,4 +54,40 @@ test('关系名称避开单据卡片', () => {
   const card = { left: 40, top: 40, right: 260, bottom: 180 }
   const placed = chooseRelationshipLabelPosition([{ x: 150, y: 110 }, { x: 150, y: 200 }], '关联报价', [], [card])
   assert.deepEqual(placed, { x: 150, y: 200 })
+})
+
+test('同一单据分出多条关系时，关系名称放在各自连线中段而不是挤在起止节点旁', () => {
+  const centerQuote = node('quotation', 'quote-center')
+  const orders = [
+    node('production', 'order-top'),
+    node('production', 'order-middle'),
+    node('production', 'order-bottom'),
+  ]
+  const fanOut: DocumentRelationshipGraph = {
+    root: centerQuote,
+    nodes: [centerQuote, ...orders],
+    edges: orders.map((order) => ({ from: centerQuote, to: order, relations: ['quote_order' as const] })),
+  }
+  const placed = layoutDocumentRelationships(fanOut, centerQuote)
+  const cards = new Map(placed.cards.map((card) => [documentKey(card.node), card]))
+  const centerY = cards.get(documentKey(centerQuote))!.y + relationshipCard.height / 2
+  const labelYs = placed.edges.map((edge) => {
+    const targetY = cards.get(edge.to)!.y + relationshipCard.height / 2
+    assert.ok(Math.abs(edge.labelY - (centerY + targetY) / 2) < 1, `关系名称未落在连线中段：${JSON.stringify(edge)}`)
+    return edge.labelY
+  })
+  assert.deepEqual(labelYs, [186, 268, 350])
+  assert.ok(Math.max(...labelYs) - Math.min(...labelYs) >= 128, '多分支关系名称仍挤在同一高度')
+})
+
+test('关系名称靠近画布边缘时收回到可读区域', () => {
+  const placed = chooseRelationshipLabelPosition(
+    [{ x: -40, y: -40 }],
+    '关联报价',
+    [],
+    [],
+    { left: 4, right: 220, top: 4, bottom: 120 },
+  )
+  assert.ok(placed.x >= 34 && placed.x <= 186)
+  assert.ok(placed.y >= 16 && placed.y <= 108)
 })

@@ -166,7 +166,7 @@ export function buildProductionCloseRequestCard(input: {
     config: { update_multi: true, width_mode: 'default' },
     header: {
       title: { tag: 'plain_text', content: '生产单待审核结单' },
-      subtitle: { tag: 'plain_text', content: `AIBJ · 生产流程 · ${input.recordId || '结单申请'}` },
+      subtitle: { tag: 'plain_text', content: `尚达 PCM · 生产流程 · ${input.recordId || '结单申请'}` },
       template: 'orange',
     },
     body: {
@@ -231,7 +231,7 @@ export function buildProductionCloseResultCard(input: {
         tag: 'plain_text',
         content: stale ? '结单申请已处理' : approved ? '生产单已结单' : '结单申请已拒绝',
       },
-      subtitle: { tag: 'plain_text', content: `AIBJ · 生产流程 · ${input.recordId || '结单申请'}` },
+      subtitle: { tag: 'plain_text', content: `尚达 PCM · 生产流程 · ${input.recordId || '结单申请'}` },
       template: stale ? 'grey' : approved ? 'green' : 'red',
     },
     body: {

@@ -3,9 +3,9 @@ type StatusTone = { wrap: string; dot: string }
 const startTone: StatusTone = { wrap: 'bg-[#eef6f8] text-[#2d6a7e]', dot: 'bg-[#4f90a8]' }
 const reviewTone: StatusTone = { wrap: 'bg-[#fff7eb] text-[#8a5b13]', dot: 'bg-[#d39a2a]' }
 const warningTone: StatusTone = { wrap: 'bg-warning-surface text-warning', dot: 'bg-warning' }
-const successTone: StatusTone = { wrap: 'bg-[#eaf8f3] text-[#087f68]', dot: 'bg-[#087f68]' }
+const successTone: StatusTone = { wrap: 'bg-brand-surface text-brand', dot: 'bg-brand' }
 const dangerTone: StatusTone = { wrap: 'bg-danger-surface text-danger', dot: 'bg-danger' }
-const mutedTone: StatusTone = { wrap: 'bg-[#f4f6f6] text-[#607078]', dot: 'bg-[#9aa8ad]' }
+const mutedTone: StatusTone = { wrap: 'bg-[#f4f6f6] text-muted', dot: 'bg-[#9aa8ad]' }
 
 const statusBadgeTones: Record<string, StatusTone> = {
   业务确认: startTone,

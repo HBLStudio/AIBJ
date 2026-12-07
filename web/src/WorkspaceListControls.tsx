@@ -1,6 +1,6 @@
 import { createPortal } from 'react-dom'
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
-import { AlignLeft, ArrowDown, ArrowUp, CalendarDays, ChevronLeft, ChevronRight, CircleDot, Columns3, Eye, EyeOff, Filter, GripVertical, Hash, Image as ImageIcon, Pin, PinOff, RotateCcw, Search, UserRound, X } from 'lucide-react'
+import { Children, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type ThHTMLAttributes } from 'react'
+import { AlignLeft, CalendarDays, ChevronLeft, ChevronRight, CircleDot, Columns3, Eye, EyeOff, GripVertical, Hash, Image as ImageIcon, Pin, PinOff, RotateCcw, Search, UserRound, X } from 'lucide-react'
 import { useWorkspaceSearch } from './useWorkspaceSearch'
 import { FieldSelect } from './FieldSelect'
 import { useFocusSearchOnFind } from './focusSearchShortcut'
@@ -122,16 +122,17 @@ export function WorkspaceToolbar({
   )
 }
 
-export function WorkspaceBatchBar({ children, end, label, persistent }: { children: ReactNode; end?: ReactNode; label: string; persistent?: ReactNode }) {
+export function WorkspaceBatchBar({ children, end, label, persistent, selection }: { children: ReactNode; end?: ReactNode; label: string; persistent?: ReactNode; selection?: ReactNode }) {
   const menu = useWorkspaceActionMenu()
+  const hasActions = Boolean(end) || Children.toArray(children).some(Boolean)
   if (menu) return <>
-    <WorkspaceListActionMenu label={label}>{children}{end}</WorkspaceListActionMenu>
+    <WorkspaceListActionMenu label={label} leading={hasActions ? <>{selection}{end}</> : null} emptyMessage={hasActions ? undefined : '当前没有可用的列表操作'}>{children}</WorkspaceListActionMenu>
     {persistent ? <div data-workspace-batch-bar className="my-1 flex flex-wrap items-center gap-2 empty:hidden">{persistent}</div> : null}
   </>
   return (
     <div data-workspace-batch-bar className="mt-1 mb-1 flex flex-col gap-3 bg-transparent md:flex-row md:items-center md:justify-between">
       <div className="min-w-0">
-        <div data-workspace-action-bar className="flex flex-wrap items-center gap-2" aria-label={label}>{children}{persistent}</div>
+        <div data-workspace-action-bar className="flex flex-wrap items-center gap-2" aria-label={label}>{children}{selection}{persistent}</div>
       </div>
       {end}
     </div>
@@ -247,56 +248,65 @@ export function WorkspaceColumnHeader({ field, onSelectColumn, headerFilter, cla
   wrapLabel?: boolean
 }) {
   const startAligned = align ? align === 'left' : field.type === 'person' || field.id === 'productSupplier' || field.id === 'productionRequirements' || field.id === 'supplier'
-  return <WorkspaceHeaderCell data-workspace-column={field.id} style={style} className={onSelectColumn ? `${className} cursor-pointer` : className} title={!fieldLabel && onSelectColumn ? `点击选择${field.label}列，按 Ctrl+C 复制` : undefined} align={startAligned ? 'left' : 'center'} wrap={wrapLabel} onClick={onSelectColumn ? () => onSelectColumn(field.id) : undefined}>
+  return <WorkspaceHeaderFilterCell field={field.id} headerFilter={headerFilter} data-workspace-column={field.id} style={style} className={onSelectColumn ? `${className} cursor-pointer` : className} title={!fieldLabel && onSelectColumn ? `点击选择${field.label}列，按 Ctrl+C 复制` : undefined} align={startAligned ? 'left' : 'center'} wrap={wrapLabel} onClick={onSelectColumn ? () => onSelectColumn(field.id) : undefined}>
     <div className={`${wrapLabel ? 'flex w-full' : 'inline-flex'} items-center gap-[5px] ${resizeHandle ? 'max-w-full' : ''} ${startAligned ? 'justify-start' : 'justify-center'}`}>
       <span className="shrink-0 text-muted"><WorkspaceFieldIcon field={field} size={14} /></span>
       <span title={fieldLabel ? undefined : field.label} className={wrapLabel ? 'min-w-0 flex-1 whitespace-normal break-words text-center leading-tight' : resizeHandle ? 'min-w-0 truncate' : 'whitespace-nowrap'}>{fieldLabel ?? field.label}</span>
-      {headerFilter && <WorkspaceHeaderFilterButton field={field.id} {...headerFilter} />}
     </div>
     {resizeHandle}
-  </WorkspaceHeaderCell>
+  </WorkspaceHeaderFilterCell>
 }
 
-export function WorkspaceHeaderFilterButton({
+function headerFilterMenuPosition(cell: HTMLTableCellElement, clientX: number) {
+  const rect = cell.getBoundingClientRect()
+  const left = Math.max(rect.left + 8, Math.min(clientX, rect.right - 8))
+  return columnFilterMenuPosition(
+    { left, bottom: rect.bottom },
+    { width: window.innerWidth, height: window.innerHeight },
+    292,
+  )
+}
+
+export function WorkspaceHeaderFilterCell({
   field,
-  meta,
-  selectedFilter,
-  sortField,
-  sortDirection,
-  onFilter,
-  onSort,
-  renderMenu,
-}: { field: string } & WorkspaceHeaderFilterConfig) {
-  const [open, setOpen] = useState(false)
-  const [style, setStyle] = useState<{ left: number; top: number; maxHeight?: number }>()
-  const rootRef = useRef<HTMLSpanElement>(null)
-  const buttonRef = useRef<HTMLButtonElement>(null)
-  const hasFilter = Boolean(selectedFilter?.empty || selectedFilter?.values.length || selectedFilter?.secondaryValues?.length)
+  headerFilter,
+  children,
+  title,
+  ...props
+}: ThHTMLAttributes<HTMLTableCellElement> & {
+  field: string
+  headerFilter?: WorkspaceHeaderFilterConfig
+  children: ReactNode
+  wrap?: boolean
+}) {
+  const [style, setStyle] = useState<{ left: number; top: number; maxHeight?: number } | null>(null)
+  const cellRef = useRef<HTMLTableCellElement | null>(null)
+  const pointerX = useRef(0)
+  const open = style !== null
 
   useEffect(() => {
     if (!open) return
     const updatePosition = () => {
-      const rect = buttonRef.current?.getBoundingClientRect()
-      if (!rect) return
-      setStyle(columnFilterMenuPosition(
-        { left: rect.left, bottom: rect.bottom },
-        { width: window.innerWidth, height: window.innerHeight },
-        292,
-      ))
+      const cell = cellRef.current
+      if (!cell?.isConnected) {
+        setStyle(null)
+        return
+      }
+      setStyle(headerFilterMenuPosition(cell, pointerX.current))
     }
     const close = (event: PointerEvent) => {
       const target = event.target
-      if (rootRef.current?.contains(target as Node)) return
+      if (cellRef.current?.contains(target as Node)) return
       if (target instanceof Element && target.closest('[data-workspace-header-filter-menu]')) return
-      setOpen(false)
+      setStyle(null)
     }
     const escape = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return
+      if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing || event.keyCode === 229) return
       event.preventDefault()
-      setOpen(false)
-      buttonRef.current?.focus({ preventScroll: true })
+      const cell = cellRef.current
+      setStyle(null)
+      cell?.focus({ preventScroll: true })
     }
-    updatePosition()
     window.addEventListener('resize', updatePosition)
     window.addEventListener('scroll', updatePosition, true)
     document.addEventListener('pointerdown', close, true)
@@ -309,40 +319,38 @@ export function WorkspaceHeaderFilterButton({
     }
   }, [open])
 
-  const menuArgs: WorkspaceHeaderFilterMenuArgs = {
+  const menuArgs: WorkspaceHeaderFilterMenuArgs | null = headerFilter && style ? {
     field,
-    meta,
-    selectedFilter,
-    sortField,
-    style: style ?? { left: 0, top: 0 },
-    onFilter,
-    onSort,
-    onClose: () => setOpen(false),
-  }
-  const menu = renderMenu?.(menuArgs) ?? <WorkspaceColumnFilterMenu {...menuArgs} />
+    meta: headerFilter.meta,
+    selectedFilter: headerFilter.selectedFilter,
+    sortField: headerFilter.sortField,
+    style,
+    onFilter: headerFilter.onFilter,
+    onSort: headerFilter.onSort,
+    onClose: () => setStyle(null),
+  } : null
+  const menu = menuArgs && (headerFilter?.renderMenu?.(menuArgs) ?? <WorkspaceColumnFilterMenu {...menuArgs} />)
+  const cellTitle = title ?? (headerFilter ? '右键设置筛选和排序' : undefined)
 
-  return (
-    <span ref={rootRef} className="relative inline-flex shrink-0" data-workspace-header-filter-trigger>
-      <button
-        ref={buttonRef}
-        type="button"
-        aria-label={`打开${field}表头筛选和排序`}
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        title="筛选和排序"
-        onPointerDown={(event) => event.stopPropagation()}
-        onClick={(event) => { event.stopPropagation(); setOpen((current) => !current) }}
-        className={`grid size-5 place-items-center rounded text-[11px] transition-colors ${open || hasFilter || sortField === field ? 'text-[#087f68]' : 'text-[#7d8d92] hover:bg-[#eaf5f1] hover:text-[#087f68]'}`}
-      >
-        {sortField === field
-          ? sortDirection === 'asc'
-            ? <ArrowUp size={12} aria-hidden="true" />
-            : <ArrowDown size={12} aria-hidden="true" />
-          : <Filter size={12} aria-hidden="true" />}
-      </button>
-      {open && style && createPortal(<div data-workspace-header-filter-menu>{menu}</div>, document.body)}
-    </span>
-  )
+  return <>
+    <WorkspaceHeaderCell
+      {...props}
+      title={cellTitle}
+      tabIndex={headerFilter ? -1 : props.tabIndex}
+      aria-haspopup={headerFilter ? 'dialog' : props['aria-haspopup']}
+      data-workspace-header-filter-target={headerFilter ? field : undefined}
+      onContextMenu={headerFilter ? (event) => {
+        event.preventDefault()
+        event.stopPropagation()
+        cellRef.current = event.currentTarget
+        pointerX.current = event.clientX
+        setStyle(headerFilterMenuPosition(event.currentTarget, event.clientX))
+      } : props.onContextMenu}
+    >
+      {children}
+    </WorkspaceHeaderCell>
+    {menu && createPortal(<div data-workspace-header-filter-menu>{menu}</div>, document.body)}
+  </>
 }
 
 export function WorkspaceFieldIcon({ field, size = 14 }: { field: WorkspaceField; size?: number }) {
@@ -400,7 +408,7 @@ export function WorkspaceFieldControls({ fields, columnOrder, visibleFieldIds, f
   }
 
   return <div ref={rootRef} className="relative shrink-0">
-    <button ref={triggerRef} type="button" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen((value) => !value)} className={`inline-flex h-9 items-center gap-1.5 rounded-control border bg-surface px-3 text-sm transition-colors ${open ? 'border-border-strong bg-brand-surface text-brand' : 'border-border text-text hover:border-border-strong hover:bg-brand-surface/60 hover:text-brand'}`}><Columns3 size={15} />字段配置</button>
+    <button ref={triggerRef} type="button" title="字段配置" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen((value) => !value)} className={`inline-flex h-9 items-center gap-1.5 rounded-control border bg-surface px-3 text-sm transition-colors ${open ? 'border-border-strong bg-brand-surface text-brand' : 'border-border text-text hover:border-border-strong hover:bg-brand-surface/60 hover:text-brand'}`}><Columns3 size={15} />字段配置</button>
     {open && <section role="dialog" aria-label="字段配置" className="ui-menu absolute right-0 top-[calc(100%+8px)] z-30 w-80 max-w-[calc(100vw-24px)] overflow-hidden rounded-lg border border-border bg-surface py-3 shadow-popover"><label className="mx-3 flex h-9 items-center gap-2 rounded-md border border-[#dce5e6] px-2 text-[#607078] focus-within:border-[#6fb9aa] focus-within:ring-2 focus-within:ring-[#d9f3eb]"><Search size={15} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="搜索字段" aria-label="搜索字段" className="min-w-0 flex-1 bg-transparent text-sm text-[#2a3c45] outline-none" /></label><div className="mt-2 max-h-[min(480px,calc(100vh-180px))] overflow-y-auto px-2">{filtered.map((id) => { const field = byId.get(id)!; const visible = visibleSet.has(id); const frozen = frozenSet.has(id); const locked = lockedSet.has(id); const onlyVisible = visible && visibleFieldIds.length === 1; const target = dropTarget?.id === id; return <div key={id} data-workspace-field={id} data-workspace-field-fixed={locked || undefined} onDragOver={(event) => { if (!dragged || dragged === id || locked) return; event.preventDefault(); setDropTarget({ id, after: event.clientY > event.currentTarget.getBoundingClientRect().top + event.currentTarget.getBoundingClientRect().height / 2 }) }} onDrop={(event) => { event.preventDefault(); if (!locked && dragged && dragged !== id) onReorder(dragged, id, dropTarget?.after ?? false); setDragged(null); setDropTarget(null) }} className={`relative flex h-10 items-center gap-2 rounded-md px-2 ${fieldClassName?.(field) ?? ''} ${visible ? 'text-[#40525b] hover:bg-[#f5f9f7]' : 'text-[#607078] hover:bg-[#fafafa]'}`}>{target && <span className={`pointer-events-none absolute ${dropTarget?.after ? '-bottom-px' : '-top-px'} left-2 right-2 z-10 h-0.5 rounded bg-[#087f68]`} />}<button type="button" draggable={!locked} disabled={locked} title={locked ? '状态固定在第一列并冻结' : `拖拽${field.label}调整顺序`} aria-label={locked ? '状态固定在第一列并冻结' : `调整${field.label}顺序；可用上下箭头移动`} onKeyDown={(event) => moveWithKeyboard(event, id)} onDragStart={() => setDragged(id)} onDragEnd={() => { setDragged(null); setDropTarget(null) }} className="grid size-7 shrink-0 cursor-grab place-items-center rounded text-[#8aa19a] hover:bg-[#eaf5f1] active:cursor-grabbing"><GripVertical size={16} /></button><WorkspaceFieldIcon field={field} size={16} />{onLocate ? <button type="button" aria-label={'定位' + field.label + '列'} title={'显示并定位' + field.label + '列'} onClick={() => { onLocate(id); setOpen(false) }} className="min-w-0 flex-1 truncate text-left text-sm hover:text-[#087f68] focus-visible:outline-2 focus-visible:outline-[#087f68]">{field.label}</button> : <span className="min-w-0 flex-1 truncate text-sm">{field.label}</span>}{onToggleFrozen && <button type="button" title={frozen ? "取消冻结" + field.label + "列" : "冻结" + field.label + "列"} aria-label={frozen ? "取消冻结" + field.label + "列" : "冻结" + field.label + "列"} aria-pressed={frozen} disabled={locked} onClick={() => onToggleFrozen(id)} className={frozen ? "grid size-7 place-items-center rounded text-[#087f68] hover:bg-[#eaf5f1]" : "grid size-7 place-items-center rounded text-[#61727b] hover:bg-[#eaf5f1] hover:text-[#087f68]"}>{frozen ? <Pin size={15} /> : <PinOff size={15} />}</button>}<button type="button" title={visible ? `隐藏${field.label}` : `显示${field.label}`} aria-label={`${visible ? '隐藏' : '显示'}${field.label}`} aria-pressed={visible} disabled={locked || onlyVisible} onClick={() => onToggle(id)} className="grid size-7 place-items-center rounded text-[#61727b] hover:bg-[#eaf5f1] hover:text-[#087f68] disabled:opacity-50">{visible ? <Eye size={15} /> : <EyeOff size={15} />}</button></div> })}</div><button type="button" onClick={onReset} className="mx-3 mt-2 inline-flex h-8 items-center gap-1 rounded px-1 text-sm font-medium text-[#087f68] hover:bg-[#eef8f5]"><RotateCcw size={14} />恢复默认</button></section>}
   </div>
 }

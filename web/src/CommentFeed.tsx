@@ -33,7 +33,7 @@ export function CommentFeed({ comments, viewerUnionId, canEdit, updatingCommentI
   const visibleRemark = showComments ? remark?.trim() : undefined
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden bg-white">
-      <div role="tablist" aria-label="评论与系统通知" className={`flex shrink-0 border-b border-[#edf1f2] ${compact ? 'h-10 px-2' : 'h-12 px-3'}`}>
+      <div role="tablist" aria-label="评论与系统通知" className={`flex shrink-0 border-b border-border-subtle ${compact ? 'h-10 px-2' : 'h-12 px-3'}`}>
         {tabs.map(({ value, label, icon: Icon }, index) => (
           <button key={value} type="button" role="tab" id={`${id}-${value}`} aria-selected={activeTab === value} aria-controls={`${id}-panel`} tabIndex={activeTab === value ? 0 : -1}
             onClick={() => setActiveTab(value)}
@@ -44,19 +44,19 @@ export function CommentFeed({ comments, viewerUnionId, canEdit, updatingCommentI
               setActiveTab(tabs[nextIndex].value)
               event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[nextIndex]?.focus()
             }}
-            className={`inline-flex min-w-0 items-center justify-center gap-1.5 border-b-2 px-3 text-sm font-semibold outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus ${activeTab === value ? 'border-[#087f68] text-[#087f68]' : 'border-transparent text-[#607078] hover:text-[#087f68]'}`}
+            className={`inline-flex min-w-0 items-center justify-center gap-1.5 border-b-2 px-3 text-sm font-semibold outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus ${activeTab === value ? 'border-brand text-brand' : 'border-transparent text-muted hover:text-brand'}`}
           ><Icon size={16} className="shrink-0" aria-hidden="true" /><span className="whitespace-nowrap">{label}</span></button>
         ))}
       </div>
       <div role="tabpanel" id={`${id}-panel`} aria-labelledby={`${id}-${activeTab}`} className="flex min-h-0 flex-1 flex-col">
-        <div className={`min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden bg-[#fbfcfc] ${compact ? 'p-2' : 'p-4'}`}>
+        <div className={`min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden bg-surface-muted ${compact ? 'p-2' : 'p-4'}`}>
           <div className={`flex flex-col ${compact ? 'gap-2' : 'gap-3'}`}>
-            {visibleRemark && <section aria-label="生产单业务备注" className={`rounded-md border border-[#ead9a0] bg-[#fffaf0] ${compact ? 'px-2 py-2' : 'px-3 py-3'}`}>
+            {visibleRemark && <section aria-label="生产单业务备注" className={`rounded-md border border-[#ead9a0] bg-warning-surface ${compact ? 'px-2 py-2' : 'px-3 py-3'}`}>
               <h3 className="text-xs font-semibold text-[#80651f]">生产单业务备注</h3>
               <p className="mt-1 whitespace-pre-wrap break-words text-sm leading-6 text-[#5d5130]">{visibleRemark}</p>
             </section>}
-            {loading && <p className={`${compact ? 'py-5' : 'py-8'} text-center text-sm text-[#607078]`}><LoadingStatus>{showComments ? '正在加载评论...' : '正在加载系统通知...'}</LoadingStatus></p>}
-            {!loading && !visibleComments.length && !visibleRemark && !loadFailed && <div className={`rounded-md border border-dashed border-[#dce5e6] bg-[#f8fafb] ${compact ? 'px-3 py-5' : 'px-4 py-8'} text-center text-sm text-[#607078]`}>{showComments ? '暂无评论' : '暂无系统通知'}</div>}
+            {loading && <p className={`${compact ? 'py-5' : 'py-8'} text-center text-sm text-muted`}><LoadingStatus>{showComments ? '正在加载评论...' : '正在加载系统通知...'}</LoadingStatus></p>}
+            {!loading && !visibleComments.length && !visibleRemark && !loadFailed && <div className={`rounded-md border border-dashed border-border bg-surface-muted ${compact ? 'px-3 py-5' : 'px-4 py-8'} text-center text-sm text-muted`}>{showComments ? '暂无评论' : '暂无系统通知'}</div>}
             {visibleComments.map((comment) => <CommentMessage key={comment.id} comment={comment} viewerUnionId={viewerUnionId} canEdit={canEdit} canPrivatize={canPrivatizeComment(comment, viewerUnionId, canEdit)} updating={updatingCommentId === comment.id} onEdit={onEdit} onWithdraw={onWithdraw} onPrivatize={onPrivatize} />)}
             {(showComments || loadFailed) && feedback}
           </div>

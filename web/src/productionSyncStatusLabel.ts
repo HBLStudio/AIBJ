@@ -7,7 +7,7 @@ export function productionSyncStatusLabel(status: string | null | undefined) {
 }
 
 export function productionSyncStatusTone(status: string | null | undefined) {
-  if (status === 'synced' || status === 'local_only') return 'text-[#52645c]'
+  if (status === 'synced' || status === 'local_only') return 'text-text'
   if (status === 'failed') return 'text-danger'
   return 'text-[#8b6b22]'
 }

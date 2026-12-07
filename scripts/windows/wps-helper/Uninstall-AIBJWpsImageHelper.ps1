@@ -19,7 +19,7 @@ try {
     Add-Type -AssemblyName System.Windows.Forms
     $answer = [Windows.Forms.MessageBox]::Show(
       '卸载将移除当前用户的登录计划任务和旧启动项、助手开始菜单入口、已保存网站信任及启动设置，并删除助手安装文件。卸载程序会自动结束图片助手；不会删除网页中已保存的业务图片。是否继续？',
-      '卸载 AIBJ图片助手', 'OKCancel', 'Question')
+      '卸载尚达 PCM 图片助手', 'OKCancel', 'Question')
     if ($answer -ne [Windows.Forms.DialogResult]::OK) { Write-Output '已取消卸载。'; exit 0 }
   }
   if (-not (Wait-HelperStopped $context -NonInteractive:$NonInteractive)) { Write-Output '已取消卸载。'; exit 0 }
@@ -59,7 +59,7 @@ try {
   }
   $menu = Get-HelperMenuDirectory $context
   $shortcuts = @()
-  foreach ($name in @('AIBJ图片助手.lnk', '卸载AIBJ图片助手.lnk')) {
+  foreach ($name in @('尚达 PCM 图片助手.lnk', '卸载尚达 PCM 图片助手.lnk', 'AIBJ图片助手.lnk', '卸载AIBJ图片助手.lnk')) {
     $link = Get-HelperFullPath (Join-Path $menu $name)
     if (Test-Path -LiteralPath $link) {
       $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut($link)

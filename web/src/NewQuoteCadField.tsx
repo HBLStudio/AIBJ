@@ -33,11 +33,11 @@ export function NewQuoteCadField({ images, onChange }: { images: DraftImage[]; o
   }} onDragOver={(event) => event.preventDefault()} onDrop={(event) => {
     event.preventDefault(); event.stopPropagation(); void add(Array.from(event.dataTransfer.files))
   }}>
-    <p className="mb-1.5 text-xs font-semibold text-[#52645c]">CAD图 <span className="font-normal text-muted">选填</span></p>
-    <div tabIndex={0} aria-label="CAD图，选填，可粘贴图片" className="flex min-h-14 flex-wrap items-center gap-2 rounded-md border border-dashed border-[#9bcfc0] p-2 outline-none focus:ring-2 focus:ring-brand/20">
+    <p className="mb-1.5 text-xs font-semibold text-text">CAD图 <span className="font-normal text-muted">选填</span></p>
+    <div tabIndex={0} aria-label="CAD图，选填，可粘贴图片" className="flex min-h-14 flex-wrap items-center gap-2 rounded-md border border-dashed border-brand-soft p-2 outline-none focus:ring-2 focus:ring-brand/20">
       {images.map((image, index) => <div key={image.id} className="relative size-12">
         <button type="button" aria-label={`查看CAD图 ${image.name}`} onClick={() => preview.open(images, index)} {...bindImageHover(preview, image)} className="size-full overflow-hidden rounded border border-border"><img src={image.url} alt={image.name} className="size-full object-contain" /></button>
-        <button type="button" aria-label={`删除CAD图 ${image.name}`} onClick={() => { releaseDraftImage(image); onChange(images.filter((item) => item.id !== image.id)) }} className="absolute -right-1 -top-1 grid size-4 place-items-center rounded bg-[#1f3038]/90 text-white"><X size={10} /></button>
+        <button type="button" aria-label={`删除CAD图 ${image.name}`} onClick={() => { releaseDraftImage(image); onChange(images.filter((item) => item.id !== image.id)) }} className="absolute -right-1 -top-1 grid size-4 place-items-center rounded bg-ink-strong/90 text-white"><X size={10} /></button>
       </div>)}
       <button type="button" aria-label="添加CAD图" onClick={() => input.current?.click()} className="grid size-12 place-items-center rounded border border-dashed border-border-strong text-brand"><Plus size={18} /></button>
       <input ref={input} type="file" aria-label="选择CAD图" accept="image/*" multiple className="hidden" onChange={(event) => { void add(Array.from(event.currentTarget.files ?? [])); event.currentTarget.value = '' }} />

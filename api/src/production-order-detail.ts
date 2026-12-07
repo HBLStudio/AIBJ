@@ -1,14 +1,6 @@
 import { normalizeProductionStatus } from '../../shared/production-workspace-views.js'
-import { productionFollowerContractEditAllowed } from '../../shared/production-field-editing.js'
+import { productionFollowerFieldsEditableBeforeLabor } from '../../shared/production-field-editing.js'
 import { productionPayloadObject, textField } from './production-order-fields.js'
-
-const followerLockedStatuses = new Set(['', '待指派跟单员', '待确认作废', '结单待审核', '已完成', '已结单', '已作废', '退货'])
-
-export function productionFollowerInProgressStatus(status: string | null | undefined, voided = false, complete = false) {
-  if (voided || complete) return false
-  const normalized = normalizeProductionStatus(status ?? '')
-  return !followerLockedStatuses.has(normalized)
-}
 
 export function productionDetailPayloadForRole(value: unknown, canSeeSupplier: boolean, canSeeFollowerSku = canSeeSupplier, canSeeConfirmedLaborFee = canSeeSupplier) {
   const payload = value && typeof value === 'object' && !Array.isArray(value)
@@ -64,24 +56,12 @@ export function productionDetailFieldPermissions(input: {
   isAssignedFollower: boolean
   sameOwnerFollower?: boolean
   workspaceEditor?: boolean
-  voided?: boolean
-  complete?: boolean
   workflowStatus: string | null
 }) {
   const sameOwnerFollower = input.sameOwnerFollower ?? (input.isSalesOwner && input.isAssignedFollower)
-  const followerInProgress = productionFollowerInProgressStatus(input.workflowStatus, input.voided, input.complete)
-  const followerContractEdit = productionFollowerContractEditAllowed({
-    followerPolicy: input.followerPolicy,
-    isSuperAdmin: input.isSuperAdmin,
-    isAssignedFollower: input.isAssignedFollower,
-    workspaceEditor: input.workspaceEditor,
-    voided: !followerInProgress && !sameOwnerFollower,
-    complete: false,
-  })
   return {
     canEditSalesFields: input.salesPolicy && (input.workspaceEditor || (input.isSuperAdmin || input.isSalesOwner) && (sameOwnerFollower || input.workflowStatus === '待指派跟单员')),
-    canEditFollowerFields: input.followerPolicy && (input.workspaceEditor || (input.isSuperAdmin || input.isAssignedFollower) && (sameOwnerFollower || followerInProgress)),
-    canEditFollowerContractFields: followerContractEdit || (input.followerPolicy && (input.isSuperAdmin || input.isAssignedFollower) && sameOwnerFollower),
+    canEditFollowerFields: input.followerPolicy && (input.workspaceEditor || (input.isSuperAdmin || input.isAssignedFollower) && (sameOwnerFollower || productionFollowerFieldsEditableBeforeLabor(input.workflowStatus))),
   }
 }
 
@@ -89,15 +69,11 @@ export function assertProductionFieldsEditable(
   permissions: ReturnType<typeof productionDetailFieldPermissions>,
   hasSalesFields: boolean,
   hasFollowerFields: boolean,
-  hasFollowerContractFields = false,
 ) {
   if (hasSalesFields && !permissions.canEditSalesFields) {
     throw Object.assign(new Error('production_order_sales_fields_locked'), { statusCode: 409 })
   }
   if (hasFollowerFields && !permissions.canEditFollowerFields) {
-    throw Object.assign(new Error('production_order_follower_fields_locked'), { statusCode: 409 })
-  }
-  if (hasFollowerContractFields && !permissions.canEditSalesFields && !permissions.canEditFollowerContractFields) {
     throw Object.assign(new Error('production_order_follower_fields_locked'), { statusCode: 409 })
   }
 }
@@ -123,19 +99,16 @@ export function assertProductionAttachmentsEditable(input: {
   isAssignedFollower: boolean
   sameOwnerFollower?: boolean
   workspaceEditor?: boolean
-  voided?: boolean
-  complete?: boolean
   workflowStatus: string | null
 }, slots: Iterable<ProductionAttachmentSlot>) {
   const status = normalizeProductionStatus(input.workflowStatus ?? '')
   const sameOwnerFollower = input.sameOwnerFollower ?? Boolean(input.isSalesOwner && input.isAssignedFollower)
   const canFollowerUpload = input.followerPolicy && (input.isSuperAdmin || input.isAssignedFollower)
   const canSalesUpload = input.salesPolicy && (input.isSuperAdmin || input.isSalesOwner)
-  const followerInProgress = productionFollowerInProgressStatus(status, input.voided, input.complete)
   const allowed = new Set<ProductionAttachmentSlot>()
   if (input.workspaceEditor) {
     if (input.salesPolicy) for (const slot of ['productImages', 'customerLogos', 'dxfFiles'] as const) allowed.add(slot)
-    if (input.followerPolicy) for (const slot of ['productImages', 'cadImages', 'finalConfirmationImages'] as const) allowed.add(slot)
+    if (input.followerPolicy) for (const slot of ['cadImages', 'finalConfirmationImages'] as const) allowed.add(slot)
   }
   if (canFollowerUpload) allowed.add('finalConfirmationImages')
   if ((sameOwnerFollower || status === '待指派跟单员') && canSalesUpload) {
@@ -143,10 +116,7 @@ export function assertProductionAttachmentsEditable(input: {
     allowed.add('customerLogos')
     allowed.add('dxfFiles')
   }
-  if ((sameOwnerFollower || followerInProgress) && canFollowerUpload) {
-    allowed.add('productImages')
-    allowed.add('cadImages')
-  }
+  if ((sameOwnerFollower || productionFollowerFieldsEditableBeforeLabor(status)) && canFollowerUpload) allowed.add('cadImages')
   if (status === '待提交样品图' && canFollowerUpload) allowed.add('sampleImages')
   if (status === '待提交模具影像' && canFollowerUpload) allowed.add('moldImages')
   for (const slot of slots) {

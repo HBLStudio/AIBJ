@@ -390,7 +390,7 @@ export function OperationsWorkspace() {
       onRefresh={() => void load()}
       badges={{ tasks: deadLetterTotal, people: pendingRequestCount }}
     />
-    {error && ((tab === 'tasks' && tasksSubTab === 'queue') || tab === 'people') && <div role="alert" className="flex items-center justify-between gap-3 rounded-md border border-[#f4c8be] bg-[#fff7f5] px-3 py-2 text-sm text-[#a94a36]"><span>{error}</span><button type="button" onClick={() => void load()} title="重试加载" aria-label="重试加载" className="grid size-8 shrink-0 place-items-center rounded-md border border-[#e6aa9c] bg-white hover:bg-[#fff7f5]"><RotateCcw size={14} /></button></div>}
+    {error && ((tab === 'tasks' && tasksSubTab === 'queue') || tab === 'people') && <div role="alert" className="flex items-center justify-between gap-3 rounded-md border border-danger-border bg-danger-surface px-3 py-2 text-sm text-danger"><span>{error}</span><button type="button" onClick={() => void load()} title="重试加载" aria-label="重试加载" className="grid size-8 shrink-0 place-items-center rounded-md border border-[#e6aa9c] bg-white hover:bg-danger-surface"><RotateCcw size={14} /></button></div>}
     <div role="tabpanel" id="operations-panel-monitor" aria-labelledby="operations-tab-monitor" hidden={tab !== 'monitor'}>
       {(visited.has('monitor') || tab === 'monitor') && <OperationsMonitoringTab active={tab === 'monitor'} onOpenTasks={() => selectTab('tasks', 'queue')} />}
     </div>

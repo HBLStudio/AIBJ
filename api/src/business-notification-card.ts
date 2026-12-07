@@ -70,7 +70,7 @@ export function buildBusinessNotificationCard(input: {
     config: { update_multi: true, width_mode: 'default' },
     header: {
       title: { tag: 'plain_text', content: input.title },
-      subtitle: { tag: 'plain_text', content: `AIBJ · ${input.scope}` },
+      subtitle: { tag: 'plain_text', content: `尚达 PCM · ${input.scope}` },
       template: colors[input.tone ?? 'info'],
     },
     body: { direction: 'vertical', padding: '12px 12px 20px 12px', vertical_spacing: 'medium', elements },

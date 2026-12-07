@@ -95,26 +95,26 @@ export function ProductionConfirmSupplierDialog({
       {children}
       <ProductionDetailSection title="订单信息">
         <div className="grid gap-x-4 gap-y-3 md:grid-cols-2 xl:grid-cols-[repeat(3,minmax(0,1fr))]">
-          <label className="block min-w-0 text-sm text-[#52645c]">供应商
+          <label className="block min-w-0 text-sm text-text">供应商
             <SupplierPicker options={suppliers} value={supplier} onChange={setSupplier} disabled={busy || !suppliers.length} size="detail" />
           </label>
-          <div className="min-w-0 text-sm text-[#52645c]"><span className="block">采购员</span>
-            <div className="mt-2 flex h-11 min-w-0 items-center rounded-lg border border-[#cbdad5] bg-[#f1faf6] px-3">
+          <div className="min-w-0 text-sm text-text"><span className="block">采购员</span>
+            <div className="mt-2 flex h-11 min-w-0 items-center rounded-lg border border-border-strong bg-brand-surface px-3">
               {purchaser ? <PersonBadge person={purchaser} /> : <span className="truncate text-muted">选择供应商后自动带出</span>}
             </div>
           </div>
-          <label className="block min-w-0 text-sm text-[#52645c]">报价员
+          <label className="block min-w-0 text-sm text-text">报价员
             <div className="mt-2"><PersonPicker options={quoters} value={quoterUnionId} onChange={setQuoterUnionId} ariaLabel="报价员" emptyLabel="请选择报价员" size="detail" zIndex={200} /></div>
           </label>
-          {allowQuantity && <label className="block text-sm text-[#52645c]">下单数量
-            <input inputMode="numeric" value={orderQuantity} onChange={(event) => setOrderQuantity(event.target.value)} className="mt-2 h-11 w-full rounded-lg border border-[#cbdad5] px-3" />
+          {allowQuantity && <label className="block text-sm text-text">下单数量
+            <input inputMode="numeric" value={orderQuantity} onChange={(event) => setOrderQuantity(event.target.value)} className="mt-2 h-11 w-full rounded-lg border border-border-strong px-3" />
           </label>}
         </div>
       </ProductionDetailSection>
       <ProductionFinalConfirmationFields {...finalImages} busy={busy} />
       <ProductionDetailSection title="流程与费用">
         <fieldset disabled={busy} className="m-0 min-w-0 border-0 p-0">
-          <legend className="mb-3 text-sm font-medium text-[#30434a]">需要工费审核 <span aria-hidden="true" className="text-danger">*</span></legend>
+          <legend className="mb-3 text-sm font-medium text-ink">需要工费审核 <span aria-hidden="true" className="text-danger">*</span></legend>
           <div role="radiogroup" aria-label="需要工费审核" aria-required="true" className="grid max-w-2xl grid-cols-[repeat(auto-fit,minmax(min(100%,13rem),1fr))] gap-3">
             {([
               { value: true, label: '是', description: '工费审核通过后进入合同下单' },

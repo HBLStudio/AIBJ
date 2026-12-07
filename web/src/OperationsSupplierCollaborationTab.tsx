@@ -71,9 +71,9 @@ const OUTBOX_STATUS_FILTERS = [
 
 const OUTBOX_STATUS_META: Record<string, { label: string; cls: string }> = {
   pending: { label: '待发送', cls: 'bg-[#fff6e8] text-[#9a6700]' },
-  failed: { label: '失败重试中', cls: 'bg-[#fff7f5] text-[#a94a36]' },
-  dead: { label: '死信', cls: 'bg-[#fdeceb] text-[#a94a36]' },
-  sent: { label: '已送达', cls: 'bg-[#eef8f5] text-[#0f5c4c]' },
+  failed: { label: '失败重试中', cls: 'bg-danger-surface text-danger' },
+  dead: { label: '死信', cls: 'bg-[#fdeceb] text-danger' },
+  sent: { label: '已送达', cls: 'bg-brand-surface text-brand-hover' },
 }
 
 export function OperationsSupplierCollaborationTab({ refreshSeq = 0 }: { refreshSeq?: number }) {
@@ -268,17 +268,17 @@ export function OperationsSupplierCollaborationTab({ refreshSeq = 0 }: { refresh
   }
 
   return <div className="space-y-4">
-    {error && <div role="alert" className="flex items-center justify-between gap-3 rounded-md border border-[#f4c8be] bg-[#fff7f5] px-3 py-2 text-sm text-[#a94a36]"><span>{error}</span><button type="button" onClick={() => void loadCollaboration()} title="重试加载" aria-label="重试加载" className="grid size-8 shrink-0 place-items-center rounded-md border border-[#e6aa9c] bg-white hover:bg-[#fff7f5]"><RotateCcw size={14} /></button></div>}
+    {error && <div role="alert" className="flex items-center justify-between gap-3 rounded-md border border-danger-border bg-danger-surface px-3 py-2 text-sm text-danger"><span>{error}</span><button type="button" onClick={() => void loadCollaboration()} title="重试加载" aria-label="重试加载" className="grid size-8 shrink-0 place-items-center rounded-md border border-[#e6aa9c] bg-white hover:bg-danger-surface"><RotateCcw size={14} /></button></div>}
 
-    <section className="rounded-lg border border-[#dce5e6] bg-white p-4 sm:p-5">
+    <section className="rounded-lg border border-border bg-white p-4 sm:p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <Users size={18} className="text-[#087f68]" aria-hidden="true" />
-            <h2 className="text-base font-semibold text-[#263c43]">SRM 协作通道与人员名单</h2>
-            {summary && <span className={`rounded-full border px-2 py-0.5 text-xs font-medium ${summary.configured ? 'border-[#b9d8cf] bg-[#eef8f5] text-[#0f5c4c]' : 'border-[#dce5e6] bg-[#f8fafb] text-[#607078]'}`}>{summary.configured ? `已接入 · ${summary.env ?? '—'} / ${summary.dataScope ?? '—'}` : '未配置目标地址'}</span>}
+            <Users size={18} className="text-brand" aria-hidden="true" />
+            <h2 className="text-base font-semibold text-ink">SRM 协作通道与人员名单</h2>
+            {summary && <span className={`rounded-full border px-2 py-0.5 text-xs font-medium ${summary.configured ? 'border-border-strong bg-brand-surface text-brand-hover' : 'border-border bg-surface-muted text-muted'}`}>{summary.configured ? `已接入 · ${summary.env ?? '—'} / ${summary.dataScope ?? '—'}` : '未配置目标地址'}</span>}
           </div>
-          <p className="mt-1 text-xs leading-5 text-[#607078]">
+          <p className="mt-1 text-xs leading-5 text-muted">
             采购员与跟单员统一在本系统维护，系统会定时将当前有效飞书身份名单推送至 SRM。
             {summary ? ` 当前有效采购员 ${summary.purchasers} 人、跟单员 ${summary.followers} 人（去重共 ${summary.total} 人）。` : ''}
           </p>
@@ -287,20 +287,20 @@ export function OperationsSupplierCollaborationTab({ refreshSeq = 0 }: { refresh
           type="button"
           onClick={() => void syncPersonnel()}
           disabled={syncingPersonnel || !summary?.configured}
-          className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-md border border-[#dce5e6] bg-white px-3 text-xs font-semibold text-[#087f68] hover:border-[#8fbcb0] disabled:cursor-not-allowed disabled:opacity-50"
+          className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-md border border-border bg-white px-3 text-xs font-semibold text-brand hover:border-focus disabled:cursor-not-allowed disabled:opacity-50"
         >
           <RefreshCw size={14} className={syncingPersonnel ? 'animate-spin' : ''} />
           {syncingPersonnel ? '推送中…' : '立即同步岗位名单'}
         </button>
       </div>
-      {personnelMessage && <p role="status" className="mt-3 rounded-md border border-[#b9d8cf] bg-[#eef8f5] px-3 py-2 text-xs text-[#0f5c4c]">{personnelMessage}</p>}
+      {personnelMessage && <p role="status" className="mt-3 rounded-md border border-border-strong bg-brand-surface px-3 py-2 text-xs text-brand-hover">{personnelMessage}</p>}
     </section>
 
-    <section className="rounded-lg border border-[#dce5e6] bg-white shadow-[0_1px_2px_rgba(15,23,42,0.035)]">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#edf1f2] px-4 py-3">
+    <section className="rounded-lg border border-border bg-white shadow-[0_1px_2px_rgba(15,23,42,0.035)]">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border-subtle px-4 py-3">
         <div>
-          <h2 className="text-sm font-semibold text-[#2a3c45]">外发队列与回执</h2>
-          <p className="mt-0.5 text-xs text-[#607078]">查看合同协同事件的发送状态、回执编号及失败重发（最多展示最近 50 条）。</p>
+          <h2 className="text-sm font-semibold text-ink">外发队列与回执</h2>
+          <p className="mt-0.5 text-xs text-muted">查看合同协同事件的发送状态、回执编号及失败重发（最多展示最近 50 条）。</p>
         </div>
         <div className="flex flex-wrap gap-1" role="tablist" aria-label="外发状态筛选">
           {OUTBOX_STATUS_FILTERS.map((item) => (
@@ -310,7 +310,7 @@ export function OperationsSupplierCollaborationTab({ refreshSeq = 0 }: { refresh
               role="tab"
               aria-selected={outboxStatus === item.id}
               onClick={() => setOutboxStatus(item.id)}
-              className={`h-8 rounded-md px-2.5 text-xs font-semibold ${outboxStatus === item.id ? 'bg-[#087f68] text-white' : 'border border-[#dce5e6] bg-white text-[#607078] hover:border-[#8fbcb0] hover:text-[#087f68]'}`}
+              className={`h-8 rounded-md px-2.5 text-xs font-semibold ${outboxStatus === item.id ? 'bg-brand text-white' : 'border border-border bg-white text-muted hover:border-focus hover:text-brand'}`}
             >
               {item.label}
             </button>
@@ -318,10 +318,10 @@ export function OperationsSupplierCollaborationTab({ refreshSeq = 0 }: { refresh
         </div>
       </div>
       {loading && outboxItems.length === 0
-        ? <div className="px-4 py-10 text-center text-sm text-[#607078]"><LoadingStatus>正在加载外发记录...</LoadingStatus></div>
+        ? <div className="px-4 py-10 text-center text-sm text-muted"><LoadingStatus>正在加载外发记录...</LoadingStatus></div>
         : outboxItems.length === 0
-          ? <div className="px-4 py-10 text-center text-sm text-[#607078]"><CheckCircle2 size={20} className="mx-auto mb-2 text-[#087f68]" />当前筛选条件下暂无外发事件</div>
-          : <div className="overflow-x-auto"><table className="w-full min-w-[920px] text-left text-sm"><thead className="bg-[#f8fafb] text-xs text-[#607078]"><tr>
+          ? <div className="px-4 py-10 text-center text-sm text-muted"><CheckCircle2 size={20} className="mx-auto mb-2 text-brand" />当前筛选条件下暂无外发事件</div>
+          : <div className="overflow-x-auto"><table className="w-full min-w-[920px] text-left text-sm"><thead className="bg-surface-muted text-xs text-muted"><tr>
             <th className="px-4 py-3 font-medium">时间</th>
             <th className="px-4 py-3 font-medium">合同 / 供应商</th>
             <th className="px-4 py-3 font-medium">事件与版本</th>
@@ -329,89 +329,89 @@ export function OperationsSupplierCollaborationTab({ refreshSeq = 0 }: { refresh
             <th className="px-4 py-3 font-medium">回执 / 异常</th>
             <th className="px-4 py-3 text-right font-medium">操作</th>
           </tr></thead><tbody>{outboxItems.map((item) => {
-            const meta = OUTBOX_STATUS_META[item.status] ?? { label: item.status, cls: 'bg-[#f2f5f6] text-[#607078]' }
+            const meta = OUTBOX_STATUS_META[item.status] ?? { label: item.status, cls: 'bg-[#f2f5f6] text-muted' }
             const canResend = item.status === 'failed' || item.status === 'dead'
-            return <tr key={item.event_id} className="border-t border-[#edf1f2] align-top">
-              <td className="whitespace-nowrap px-4 py-3 text-xs text-[#607078]">{formatDateTime(item.sent_at ?? item.created_at)}</td>
+            return <tr key={item.event_id} className="border-t border-border-subtle align-top">
+              <td className="whitespace-nowrap px-4 py-3 text-xs text-muted">{formatDateTime(item.sent_at ?? item.created_at)}</td>
               <td className="px-4 py-3">
-                <p className="font-mono text-xs font-semibold text-[#263c43]">{item.contract_business_id || item.contract_id.slice(0, 8)}</p>
-                <p className="mt-0.5 text-xs text-[#607078]">{item.supplier_name || '—'} · {item.data_scope}</p>
+                <p className="font-mono text-xs font-semibold text-ink">{item.contract_business_id || item.contract_id.slice(0, 8)}</p>
+                <p className="mt-0.5 text-xs text-muted">{item.supplier_name || '—'} · {item.data_scope}</p>
               </td>
-              <td className="px-4 py-3 text-xs text-[#40525b]">
+              <td className="px-4 py-3 text-xs text-text">
                 <p className="font-medium">{item.event_type}</p>
-                <p className="mt-0.5 text-[#607078]">第 {item.sync_seq} 版 · 已尝试 {item.attempts} 次</p>
+                <p className="mt-0.5 text-muted">第 {item.sync_seq} 版 · 已尝试 {item.attempts} 次</p>
               </td>
               <td className="px-4 py-3"><span className={`inline-block rounded px-2 py-0.5 text-xs font-medium ${meta.cls}`}>{meta.label}</span></td>
-              <td className="max-w-[300px] px-4 py-3 text-xs text-[#607078]">
-                {item.receipt_id && <p className="truncate font-mono text-[#0f5c4c]" title={item.receipt_id}>回执：{item.receipt_id}</p>}
+              <td className="max-w-[300px] px-4 py-3 text-xs text-muted">
+                {item.receipt_id && <p className="truncate font-mono text-brand-hover" title={item.receipt_id}>回执：{item.receipt_id}</p>}
                 {item.business_status && <p className="mt-0.5">{item.business_status}</p>}
-                {item.last_error && <p className="mt-0.5 flex items-start gap-1 break-words text-[#a94a36]"><AlertTriangle size={12} className="mt-0.5 shrink-0" /><span>{item.last_error}</span></p>}
+                {item.last_error && <p className="mt-0.5 flex items-start gap-1 break-words text-danger"><AlertTriangle size={12} className="mt-0.5 shrink-0" /><span>{item.last_error}</span></p>}
                 {!item.receipt_id && !item.business_status && !item.last_error && '—'}
               </td>
               <td className="px-4 py-3 text-right">
                 {canResend
-                  ? <button type="button" onClick={() => setResendTarget(item)} className="inline-flex h-8 items-center gap-1 rounded-md border border-[#b9d8cf] bg-white px-2.5 text-xs font-semibold text-[#087f68] hover:bg-[#eef8f5]"><RotateCcw size={12} />重发</button>
-                  : <span className="text-xs text-[#9aa7a8]">—</span>}
+                  ? <button type="button" onClick={() => setResendTarget(item)} className="inline-flex h-8 items-center gap-1 rounded-md border border-border-strong bg-white px-2.5 text-xs font-semibold text-brand hover:bg-brand-surface"><RotateCcw size={12} />重发</button>
+                  : <span className="text-xs text-subtle">—</span>}
               </td>
             </tr>
           })}</tbody></table></div>}
     </section>
 
-    <section className="space-y-4 rounded-lg border border-[#dce5e6] bg-white p-4 sm:p-5">
+    <section className="space-y-4 rounded-lg border border-border bg-white p-4 sm:p-5">
       <div>
         <div className="flex items-center gap-2">
-          <Send size={17} className="text-[#087f68]" aria-hidden="true" />
-          <h2 className="text-base font-semibold text-[#263c43]">受控合同核对与补推</h2>
+          <Send size={17} className="text-brand" aria-hidden="true" />
+          <h2 className="text-base font-semibold text-ink">受控合同核对与补推</h2>
         </div>
-        <p className="mt-1 text-xs leading-5 text-[#607078]">按合同编号精确核对已下发合同的当前协同版本、供应商唯一编号及候选图片，填写依据后受控生成新版协同事件；不改合同正文与归档 Excel。</p>
+        <p className="mt-1 text-xs leading-5 text-muted">按合同编号精确核对已下发合同的当前协同版本、供应商唯一编号及候选图片，填写依据后受控生成新版协同事件；不改合同正文与归档 Excel。</p>
       </div>
 
       <form className="flex flex-col gap-2 sm:flex-row" onSubmit={(event) => { event.preventDefault(); void searchContract() }}>
         <label className="sr-only" htmlFor="collaboration-contract-number">合同编号</label>
-        <input id="collaboration-contract-number" value={contractNumber} onChange={(event) => setContractNumber(event.target.value)} placeholder="输入完整合同编号（如 HT202612050001）" className="h-10 min-w-0 flex-1 rounded-md border border-[#cfdcdf] px-3 text-sm outline-none focus:border-[#087f68]" />
+        <input id="collaboration-contract-number" value={contractNumber} onChange={(event) => setContractNumber(event.target.value)} placeholder="输入完整合同编号（如 HT202612050001）" className="h-10 min-w-0 flex-1 rounded-md border border-border px-3 text-sm outline-none focus:border-brand" />
         <UiButton type="submit" disabled={searching} variant="primary" size="lg"><Search size={15} />{searching ? '核对中…' : '核对合同'}</UiButton>
       </form>
 
-      {backfillError && <p role="alert" className="rounded-md border border-[#f4c8be] bg-[#fff7f5] px-3 py-2 text-sm text-[#a94a36]">{backfillError}</p>}
+      {backfillError && <p role="alert" className="rounded-md border border-danger-border bg-danger-surface px-3 py-2 text-sm text-danger">{backfillError}</p>}
       {backfillMessage && <p role="status" className="rounded-md border border-[#b7dfd3] bg-[#f1faf7] px-3 py-2 text-sm text-[#176b58]">{backfillMessage}</p>}
 
       {contract && <div className="space-y-4 rounded-md border border-[#e4ebec] p-4">
         <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2 lg:grid-cols-3">
-          <div><dt className="text-xs text-[#718188]">合同编号 / SKU</dt><dd className="mt-0.5 font-medium text-[#263c43]">{contract.businessId} / {contract.sku || '未填写'}</dd></div>
-          <div><dt className="text-xs text-[#718188]">已保存订单类型</dt><dd className="mt-0.5 font-medium text-[#263c43]">{contract.orderType || '未填写'}</dd></div>
-          <div><dt className="text-xs text-[#718188]">供应商 / 唯一编号</dt><dd className="mt-0.5 font-medium text-[#263c43]">{contract.supplierName || '未填写'} / {contract.supplierCode || '未核定'}</dd></div>
-          <div><dt className="text-xs text-[#718188]">采购员 / 合同状态</dt><dd className="mt-0.5 font-medium text-[#263c43]">{contract.purchaser?.name || '未填写'} / {contract.contractStatus}</dd></div>
-          <div><dt className="text-xs text-[#718188]">当前协作版本</dt><dd className="mt-0.5 font-medium text-[#263c43]">第 {review?.expectedSequence ?? '—'} 版</dd></div>
-          <div><dt className="text-xs text-[#718188]">数据范围</dt><dd className="mt-0.5 font-medium text-[#263c43]">{contract.recordScope === 'test' ? '隔离测试' : '正式业务'}</dd></div>
+          <div><dt className="text-xs text-muted">合同编号 / SKU</dt><dd className="mt-0.5 font-medium text-ink">{contract.businessId} / {contract.sku || '未填写'}</dd></div>
+          <div><dt className="text-xs text-muted">已保存订单类型</dt><dd className="mt-0.5 font-medium text-ink">{contract.orderType || '未填写'}</dd></div>
+          <div><dt className="text-xs text-muted">供应商 / 唯一编号</dt><dd className="mt-0.5 font-medium text-ink">{contract.supplierName || '未填写'} / {contract.supplierCode || '未核定'}</dd></div>
+          <div><dt className="text-xs text-muted">采购员 / 合同状态</dt><dd className="mt-0.5 font-medium text-ink">{contract.purchaser?.name || '未填写'} / {contract.contractStatus}</dd></div>
+          <div><dt className="text-xs text-muted">当前协作版本</dt><dd className="mt-0.5 font-medium text-ink">第 {review?.expectedSequence ?? '—'} 版</dd></div>
+          <div><dt className="text-xs text-muted">数据范围</dt><dd className="mt-0.5 font-medium text-ink">{contract.recordScope === 'test' ? '隔离测试' : '正式业务'}</dd></div>
         </dl>
 
-        {review && <div className="space-y-3 rounded-md bg-[#f7f9f9] p-3 text-xs text-[#40525b]">
+        {review && <div className="space-y-3 rounded-md bg-[#f7f9f9] p-3 text-xs text-text">
           <div className="flex flex-wrap items-center gap-4">
-            <span className="font-semibold text-[#263c43]">图片外发策略：</span>
-            <label className="inline-flex items-center gap-1.5"><input type="radio" name="collab-image-mode" checked={imageMode === 'pending'} onChange={() => setImageMode('pending')} className="accent-[#087f68]" />暂不外发图片（保持待补）</label>
-            <label className="inline-flex items-center gap-1.5"><input type="radio" name="collab-image-mode" checked={imageMode === 'approved'} onChange={() => setImageMode('approved')} className="accent-[#087f68]" />按勾选核准候选图片（{review.attachments.length} 项）</label>
+            <span className="font-semibold text-ink">图片外发策略：</span>
+            <label className="inline-flex items-center gap-1.5"><input type="radio" name="collab-image-mode" checked={imageMode === 'pending'} onChange={() => setImageMode('pending')} className="accent-brand" />暂不外发图片（保持待补）</label>
+            <label className="inline-flex items-center gap-1.5"><input type="radio" name="collab-image-mode" checked={imageMode === 'approved'} onChange={() => setImageMode('approved')} className="accent-brand" />按勾选核准候选图片（{review.attachments.length} 项）</label>
           </div>
           {imageMode === 'approved' && (review.attachments.length === 0
-            ? <p className="text-[#607078]">当前合同暂无可核准的候选图片。</p>
+            ? <p className="text-muted">当前合同暂无可核准的候选图片。</p>
             : <ul className="space-y-1.5 border-t border-[#e5ecee] pt-2">{review.attachments.map((item) => (
               <li key={item.attachmentId} className="flex items-center justify-between gap-2">
                 <label className="inline-flex items-center gap-2">
-                  <input type="checkbox" checked={selectedImageIds.includes(item.attachmentId)} disabled={!item.sourceDigest} onChange={() => toggleImage(item.attachmentId)} className="size-4 accent-[#087f68]" />
+                  <input type="checkbox" checked={selectedImageIds.includes(item.attachmentId)} disabled={!item.sourceDigest} onChange={() => toggleImage(item.attachmentId)} className="size-4 accent-brand" />
                   <span className="font-medium">{item.category}</span>
-                  <span className="font-mono text-[11px] text-[#607078]">{item.attachmentId.slice(0, 12)}</span>
+                  <span className="font-mono text-[11px] text-muted">{item.attachmentId.slice(0, 12)}</span>
                 </label>
-                <span className="text-[11px] text-[#607078]">{item.sourceDigest ? '原件可读' : '原件不可读'}</span>
+                <span className="text-[11px] text-muted">{item.sourceDigest ? '原件可读' : '原件不可读'}</span>
               </li>
             ))}</ul>)}
         </div>}
 
         <div>
-          <label htmlFor="collaboration-backfill-reason" className="block text-xs font-medium text-[#40525b]">补推依据（必填，将记入合同保存履历）</label>
-          <input id="collaboration-backfill-reason" value={backfillReason} onChange={(event) => setBackfillReason(event.target.value)} placeholder="说明本次核对与补推的原因" className="mt-1.5 h-10 w-full rounded-md border border-[#cfdcdf] px-3 text-sm outline-none focus:border-[#087f68]" />
+          <label htmlFor="collaboration-backfill-reason" className="block text-xs font-medium text-text">补推依据（必填，将记入合同保存履历）</label>
+          <input id="collaboration-backfill-reason" value={backfillReason} onChange={(event) => setBackfillReason(event.target.value)} placeholder="说明本次核对与补推的原因" className="mt-1.5 h-10 w-full rounded-md border border-border px-3 text-sm outline-none focus:border-brand" />
         </div>
 
-        {!contract.supplierCode && <p className="text-xs text-[#a94a36]">该合同尚未核定供应商唯一编号，无法提交补推。</p>}
-        {!isCollaborationActiveContractStatus(contract.contractStatus) && <p className="text-xs text-[#a94a36]">仅允许对已下发、变更待下发或变更已重发的合同执行补推。</p>}
+        {!contract.supplierCode && <p className="text-xs text-danger">该合同尚未核定供应商唯一编号，无法提交补推。</p>}
+        {!isCollaborationActiveContractStatus(contract.contractStatus) && <p className="text-xs text-danger">仅允许对已下发、变更待下发或变更已重发的合同执行补推。</p>}
 
         <UiButton type="button" disabled={!eligible || submitting} onClick={() => setConfirmBackfillOpen(true)} variant="primary" size="md">
           {submitting ? '提交中…' : '提交受控补推'}

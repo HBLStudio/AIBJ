@@ -62,7 +62,7 @@ export function buildAccessRequestCard(input: AccessRequestCardInput) {
     schema: '2.0',
     config: { update_multi: true, width_mode: 'default' },
     header: {
-      title: { tag: 'plain_text', content: 'AIBJ 权限申请' },
+      title: { tag: 'plain_text', content: '尚达 PCM 权限申请' },
       subtitle: { tag: 'plain_text', content: `${input.applicantName} 申请开通「${input.roleName}」` },
       template: 'orange',
     },
@@ -73,7 +73,7 @@ export function buildAccessRequestCard(input: AccessRequestCardInput) {
       elements: [
         {
           tag: 'markdown',
-          content: '有同事登录了 AIBJ，但还没有工作台权限。请确认是否开通。',
+          content: '有同事登录了尚达 PCM，但还没有工作台权限。请确认是否开通。',
         },
         {
           tag: 'div',

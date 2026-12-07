@@ -138,9 +138,12 @@ export function applyWorkspaceHeaderFilter(
 }
 
 export function applyWorkspaceHeaderSort(
-  _sorts: readonly WorkspaceSortRule[],
+  sorts: readonly WorkspaceSortRule[],
   field: string,
   direction: 'asc' | 'desc' | null,
 ) {
-  return direction ? [{ field, direction }] : []
+  if (!direction) return sorts.filter((rule) => rule.field !== field)
+  const currentIndex = sorts.findIndex((rule) => rule.field === field)
+  if (currentIndex >= 0) return sorts.map((rule, index) => index === currentIndex ? { field, direction } : rule)
+  return [{ field, direction }, ...sorts.filter((rule) => rule.field !== field).slice(0, 2)]
 }

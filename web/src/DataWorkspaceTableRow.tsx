@@ -103,7 +103,7 @@ export function DataWorkspaceTableRow({
   }
 
   return (
-    <tr className={`group h-10 ${isDraftDataRecord(record) ? 'bg-[#f7fbf8]' : ''} ${saving ? 'opacity-70' : ''} ${rowActive ? 'relative z-[2]' : ''}`}>
+    <tr className={`group h-10 ${isDraftDataRecord(record) ? 'bg-surface-muted' : ''} ${saving ? 'opacity-70' : ''} ${rowActive ? 'relative z-[2]' : ''}`}>
       {columns.map((column, columnIndex) => {
         const label = referenceColumnDisplayLabel(category, column)
         const sticky = column === idField
@@ -148,7 +148,7 @@ export function DataWorkspaceTableRow({
               if (cellPointerIgnored(event.target)) return
               onCellPointerDown(record, column, event)
             }}
-            className={`relative min-w-0 border-b border-r border-[#e6ecec] px-0 py-0 ${sticky ? `sticky left-0 z-[1] font-medium text-[#2a3c45] ${tinted ? 'bg-[#e8f6f1]' : 'bg-white group-hover:bg-[#f7fbf8]'}` : ''} ${writable && kind === 'select' ? 'cursor-pointer' : ''} ${writable && kind !== 'image' && kind !== 'select' ? 'cursor-text' : ''} ${!sticky && tinted ? 'bg-[#e8f6f1]' : ''} ${isOrigin ? 'z-[2]' : ''} ${showHandle ? 'z-[3]' : ''}`}
+            className={`relative min-w-0 border-b border-r border-border-subtle px-0 py-0 ${sticky ? `sticky left-0 z-[1] font-medium text-ink ${tinted ? 'bg-[#e8f6f1]' : 'bg-white group-hover:bg-surface-muted'}` : ''} ${writable && kind === 'select' ? 'cursor-pointer' : ''} ${writable && kind !== 'image' && kind !== 'select' ? 'cursor-text' : ''} ${!sticky && tinted ? 'bg-[#e8f6f1]' : ''} ${isOrigin ? 'z-[2]' : ''} ${showHandle ? 'z-[3]' : ''}`}
           >
             {kind === 'image' ? (
               <DataWorkspaceImageCell
@@ -208,7 +208,7 @@ export function DataWorkspaceTableRow({
                   }
                 }}
                 placeholder={placeholder}
-                className={`h-10 w-full min-w-0 bg-white px-2.5 text-sm text-[#2a3c45] outline-none ring-2 ring-inset ring-[#087f68] ${kind === 'number' ? 'text-right' : ''}`}
+                className={`h-10 w-full min-w-0 bg-white px-2.5 text-sm text-ink outline-none ring-2 ring-inset ring-brand ${kind === 'number' ? 'text-right' : ''}`}
               />
             ) : (
               <div
@@ -220,14 +220,14 @@ export function DataWorkspaceTableRow({
                   event.preventDefault()
                   onStartEdit(record, column)
                 }}
-                className={`flex min-h-10 min-w-0 items-center px-2.5 py-1 ${column === idField && isDraftDataRecord(record) ? 'font-normal text-[#607078]' : ''} ${kind === 'number' ? 'justify-end text-right' : ''} ${isDataWorkspaceDuplicateColumn(column) ? 'justify-center' : ''} ${writable ? 'outline-none hover:bg-[#eef8f5] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#087f68]' : ''} ${isOrigin ? 'ring-2 ring-inset ring-[#087f68]' : ''}`}
+                className={`flex min-h-10 min-w-0 items-center px-2.5 py-1 ${column === idField && isDraftDataRecord(record) ? 'font-normal text-muted' : ''} ${kind === 'number' ? 'justify-end text-right' : ''} ${isDataWorkspaceDuplicateColumn(column) ? 'justify-center' : ''} ${writable ? 'outline-none hover:bg-brand-surface focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand' : ''} ${isOrigin ? 'ring-2 ring-inset ring-brand' : ''}`}
               >
                 {kind === 'person' && selectValue
                   ? <PersonBadge person={{ unionId: selectValue, name: purchaserLabel(people, purchaserLabels, selectValue) || selectValue }} size="xs" highlightField={column} />
                   : kind === 'select' && selectValue
                   ? <DataWorkspaceSelectTag value={selectValue} highlightField={column} />
                   : kind === 'select' && placeholder
-                    ? <span className="truncate text-[#607078]">{placeholder}</span>
+                    ? <span className="truncate text-muted">{placeholder}</span>
                     : duplicateMarked
                       ? <span className="font-semibold text-[#c2410c]">{DATA_WORKSPACE_DUPLICATE_MARK}</span>
                       : isDraftDataRecord(record) && column === idField
@@ -245,15 +245,15 @@ export function DataWorkspaceTableRow({
           </td>
         )
       })}
-      {category !== SUPPLIER_ROSTER_TABLE && <td className="whitespace-nowrap border-b border-r border-[#e6ecec] px-2.5 py-1 text-xs" title={record.lastSyncError ?? undefined}>
+      {category !== SUPPLIER_ROSTER_TABLE && <td className="whitespace-nowrap border-b border-r border-border-subtle px-2.5 py-1 text-xs" title={record.lastSyncError ?? undefined}>
         {isDraftDataRecord(record)
-          ? <span className="text-[#607078]">未保存</span>
-          : status ? <span className={record.lastSyncError ? 'text-[#a94a36]' : 'text-[#825e2d]'}>{status}</span> : <span className="text-[#607078]">已同步</span>}
+          ? <span className="text-muted">未保存</span>
+          : status ? <span className={record.lastSyncError ? 'text-danger' : 'text-warning'}>{status}</span> : <span className="text-muted">已同步</span>}
       </td>}
-      <td className="sticky right-0 z-[1] whitespace-nowrap border-b border-[#e6ecec] bg-white px-2 py-1 group-hover:bg-[#f7fbf8]">
+      <td className="sticky right-0 z-[1] whitespace-nowrap border-b border-border-subtle bg-white px-2 py-1 group-hover:bg-surface-muted">
         <div className="flex items-center justify-end gap-1">
           {!readOnly && category === SUPPLIER_ROSTER_TABLE && (
-            <button type="button" aria-label={`修改供应商 ${record.values[SUPPLIER_ROSTER_NAME_FIELD] || ''}`} title="修改供应商（也可直接点击名称或采购员）" disabled={saving} className="grid size-7 place-items-center text-[#087f68] disabled:opacity-50" onClick={() => onStartEdit(record, SUPPLIER_ROSTER_NAME_FIELD)}>
+            <button type="button" aria-label={`修改供应商 ${record.values[SUPPLIER_ROSTER_NAME_FIELD] || ''}`} title="修改供应商（也可直接点击名称或采购员）" disabled={saving} className="grid size-7 place-items-center text-brand disabled:opacity-50" onClick={() => onStartEdit(record, SUPPLIER_ROSTER_NAME_FIELD)}>
               <Pencil size={14} />
             </button>
           )}
@@ -262,13 +262,13 @@ export function DataWorkspaceTableRow({
               type="button"
               aria-label={`查看 ${record.values[idField] || record.businessId || '参考记录'} 的修改日志`}
               title="修改日志"
-              className="grid size-7 place-items-center text-[#61727b] hover:text-[#087f68]"
+              className="grid size-7 place-items-center text-muted hover:text-brand"
               onClick={() => onViewHistory(record)}
             >
               <History size={14} />
             </button>
           )}
-          {!readOnly && category !== EXCHANGE_RATE_CATEGORY && <button type="button" aria-label={`删除 ${record.values[idField] || record.businessId || '参考记录'}`} className="grid size-7 place-items-center text-[#a94a36] hover:text-[#8b3d29]" onClick={() => onDelete(record)}>
+          {!readOnly && category !== EXCHANGE_RATE_CATEGORY && <button type="button" aria-label={`删除 ${record.values[idField] || record.businessId || '参考记录'}`} className="grid size-7 place-items-center text-danger hover:text-[#8b3d29]" onClick={() => onDelete(record)}>
             <Trash2 size={14} />
           </button>}
         </div>

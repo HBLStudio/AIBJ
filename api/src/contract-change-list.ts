@@ -1,7 +1,7 @@
 import type { Pool } from 'pg'
 import type { AppConfig } from '../../shared/config.js'
 import { formatNotificationTime } from './business-notification-card.js'
-import { contractIssueStatusLabel } from './contract-change-notifications.js'
+import { contractIssueStatusLabel, isContractInPurchaserScope } from './contract-change-notifications.js'
 import { contractEntityUrl } from './contract-notifications.js'
 import { enqueueJob } from './job-enqueue.js'
 import { laborEntityUrl, loadActiveBossUnionIds } from './labor-notifications.js'
@@ -336,7 +336,7 @@ async function dispatchCardNotification(
   input: {
     recipientUnionId: string
     actorUnionId?: string | null
-    notificationType: 'production.contract_changed' | 'labor.contract_changed'
+    notificationType: 'production.contract_changed' | 'labor.contract_changed' | 'contract.status_changed'
     title: string
     body: string
     entityType: 'production_order' | 'labor_fee_confirmation' | 'supplier_contract'
@@ -376,6 +376,29 @@ async function dispatchCardNotification(
     ...(outbox.rows[0]?.id ? { outboxId: outbox.rows[0].id } : {}),
   })
   return notificationId
+}
+
+async function resolveSupplierContractRouteId(
+  client: QueryClient,
+  input: { contractId?: string | null; productionQuoteId: string; fallback?: string | null },
+) {
+  const explicit = input.contractId?.trim()
+  if (explicit) return explicit
+  try {
+    const result = await client.query<{ id: string }>(
+      `SELECT id::text AS id
+         FROM supplier_contracts
+        WHERE production_quote_id = $1 AND deleted_at IS NULL
+        ORDER BY created_at DESC, id DESC
+        LIMIT 1`,
+      [input.productionQuoteId],
+    )
+    const found = result.rows[0]?.id?.trim()
+    if (found) return found
+  } catch {
+    // Fall back to the existing route key when the optional lookup is unavailable.
+  }
+  return input.fallback?.trim() || input.productionQuoteId
 }
 
 export async function enqueueProductionContractChangeNotifications(
@@ -499,6 +522,7 @@ export async function enqueueLaborContractChangeNotifications(
     eventKey: string
     quoterUnionId?: string | null
     followerUnionId?: string | null
+    laborStatus?: string | null
     purchaserUnionIds?: Array<string | null | undefined>
     supplierNames?: Array<string | null | undefined>
     beforeContractStatus?: string | null
@@ -523,15 +547,17 @@ export async function enqueueLaborContractChangeNotifications(
     }
   }
   const laborSideSet = new Set(cleanUnionIds([input.quoterUnionId, ...bossUnionIds, input.operatorUnionId]))
-  const purchaserSet = new Set(cleanUnionIds([...(input.purchaserUnionIds ?? []), ...extraCc]))
+  const purchaserVisible = isContractInPurchaserScope(input.laborStatus, input.afterContractStatus ?? input.beforeContractStatus)
+  const purchaserSet = new Set(purchaserVisible
+    ? cleanUnionIds([...(input.purchaserUnionIds ?? []), ...extraCc])
+    : [])
   const followerId = input.followerUnionId?.trim() || null
   // Never include pure salesperson; include quoter, boss, follower, purchaser, and operator self.
   const allRecipients = cleanUnionIds([
     input.quoterUnionId,
     ...bossUnionIds,
     followerId,
-    ...(input.purchaserUnionIds ?? []),
-    ...extraCc,
+    ...purchaserSet,
     input.operatorUnionId,
   ])
   if (!allRecipients.length) return []
@@ -551,28 +577,57 @@ export async function enqueueLaborContractChangeNotifications(
   })
   const laborRouteId = input.feishuRecordId?.trim() || input.laborId
   const laborUrl = laborEntityUrl(config, laborRouteId)
-  const contractUrl = contractEntityUrl(config, input.feishuRecordId?.trim() || input.contractId || input.productionQuoteId)
+  const contractRouteId = purchaserSet.size
+    ? await resolveSupplierContractRouteId(client, {
+      contractId: input.contractId,
+      productionQuoteId: input.productionQuoteId,
+      fallback: input.feishuRecordId,
+    })
+    : null
+  const contractUrl = contractRouteId ? contractEntityUrl(config, contractRouteId) : null
   const productionUrl = input.productionOrderId ? productionEntityUrl(config, input.productionOrderId) : laborUrl
 
   const notificationIds: string[] = []
   for (const unionId of allRecipients) {
-    const actionUrl = laborSideSet.has(unionId)
-      ? laborUrl
+    if (unionId === followerId && !input.productionOrderId) continue
+    const route = laborSideSet.has(unionId)
+      ? 'labor'
       : purchaserSet.has(unionId)
-        ? contractUrl
+        ? 'contract'
         : unionId === followerId
-          ? productionUrl
-          : laborUrl
+          ? 'production'
+          : 'labor'
+    if (route === 'contract' && !contractUrl) continue
+    const actionUrl = route === 'contract'
+      ? contractUrl!
+      : route === 'production'
+        ? productionUrl
+        : laborUrl
+    const notificationType = route === 'contract'
+      ? 'contract.status_changed'
+      : route === 'production'
+        ? 'production.contract_changed'
+        : 'labor.contract_changed'
+    const entityType = route === 'contract'
+      ? 'supplier_contract'
+      : route === 'production'
+        ? 'production_order'
+        : 'labor_fee_confirmation'
+    const entityId = route === 'contract'
+      ? contractRouteId!
+      : route === 'production'
+        ? input.productionOrderId!
+        : input.laborId
     const id = await dispatchCardNotification(client, {
       recipientUnionId: unionId,
       actorUnionId: input.operatorUnionId,
-      notificationType: 'labor.contract_changed',
+      notificationType,
       title,
       body,
-      entityType: 'labor_fee_confirmation',
-      entityId: input.laborId,
+      entityType,
+      entityId,
       actionUrl,
-      dedupeKey: `labor.contract_changed:${input.laborId}:${input.eventKey}:${unionId}`,
+      dedupeKey: `${notificationType}:${input.laborId}:${input.eventKey}:${unionId}`,
     })
     if (id) notificationIds.push(id)
   }

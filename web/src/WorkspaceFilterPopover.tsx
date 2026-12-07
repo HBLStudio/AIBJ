@@ -146,7 +146,7 @@ export function WorkspaceFilterPopover({
       data-workspace-sort-panel={kind === 'sort' ? '' : undefined}
       style={{ ...style, visibility: style ? undefined : 'hidden' }}
       onPointerDown={(event) => event.stopPropagation()} onKeyDown={navigate}
-      className={`fixed ${role === 'dialog' ? 'z-[70]' : 'z-[100]'} flex min-h-0 flex-col overflow-hidden rounded-lg border border-[#d4e0df] bg-white text-left text-[#2a3c45] shadow-xl shadow-[#17352b]/15 outline-none ${className}`}>
+      className={`fixed ${role === 'dialog' ? 'z-[70]' : 'z-[100]'} flex min-h-0 flex-col overflow-hidden rounded-lg border border-[#d4e0df] bg-white text-left text-ink shadow-xl shadow-brand-ink/15 outline-none ${className}`}>
       {children}
     </div>,
     document.body,
@@ -162,9 +162,9 @@ export function WorkspaceFilterPanel({ mode, anchorRef, width, onClear, children
 }) {
   const label = mode === 'filter' ? '设置筛选条件' : '设置排序条件'
   return <WorkspaceFilterPopover anchorRef={anchorRef} label={label} role="dialog" width={width} maxHeight={mode === 'filter' ? 402 : 342} placement="below" kind={mode}>
-    <header className="flex shrink-0 items-center justify-between gap-3 border-b border-[#edf1f2] px-3 py-2.5">
-      <h2 className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#2a3c45]">{label} <CircleHelp size={14} className="text-[#8a989d]" aria-label={mode === 'filter' ? '筛选条件会应用到当前视图' : '越靠前的排序条件优先级越高'} /></h2>
-      {onClear && <button type="button" onClick={onClear} className="rounded px-1.5 py-1 text-xs text-[#a94a36] hover:bg-[#fff7f5]">清除</button>}
+    <header className="flex shrink-0 items-center justify-between gap-3 border-b border-border-subtle px-3 py-2.5">
+      <h2 className="inline-flex items-center gap-1.5 text-sm font-semibold text-ink">{label} <CircleHelp size={14} className="text-subtle" aria-label={mode === 'filter' ? '筛选条件会应用到当前视图' : '越靠前的排序条件优先级越高'} /></h2>
+      {onClear && <button type="button" onClick={onClear} className="rounded px-1.5 py-1 text-xs text-danger hover:bg-danger-surface">清除</button>}
     </header>
     <div data-workspace-filter-panel-scroll className="min-h-0 overflow-y-auto overscroll-contain px-3 py-2.5">{children}</div>
   </WorkspaceFilterPopover>

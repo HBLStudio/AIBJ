@@ -105,7 +105,7 @@ export function AdminUserSwitcher({ currentUser, previewUser, onSelect }: {
 
   return <div ref={rootRef} className="relative min-w-0">
     <button type="button" onClick={() => setOpen((value) => !value)} aria-label={switcherLabel} title={switcherLabel} aria-haspopup="dialog" aria-expanded={open}
-      className={`inline-flex size-10 items-center justify-center gap-2 rounded-md border text-sm font-medium transition sm:h-9 sm:w-auto sm:max-w-48 sm:px-3 ${previewUser ? 'border-[#d59b58] bg-[#fff8ed] text-[#975a16]' : 'border-[#dce5e6] bg-white text-[#40525b] hover:border-[#8fbcb0]'}`}>
+      className={`inline-flex size-10 items-center justify-center gap-2 rounded-md border text-sm font-medium transition sm:h-9 sm:w-auto sm:max-w-48 sm:px-3 ${previewUser ? 'border-[#d59b58] bg-[#fff8ed] text-[#975a16]' : 'border-border bg-white text-text hover:border-focus'}`}>
       <Eye size={15} aria-hidden="true" /><span className="hidden min-w-0 truncate sm:inline">{switcherLabel}</span>
     </button>
     {open && <IdentitySwitcherPanel

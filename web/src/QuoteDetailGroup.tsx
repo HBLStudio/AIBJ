@@ -69,16 +69,16 @@ export function QuoteDetailGroup({ groupKey, groupRows, material, setRows, setDi
     setDirty(true);
   };
 
-  return <section id={`quote-detail-group-${encodeURIComponent(groupKey)}`} data-detail-group={groupKey} style={{ scrollMarginTop: "88px" }} className="min-w-0 overflow-hidden border-t border-[#edf1f2] first:border-t-0">
-    <div className="flex min-w-0 items-center justify-between gap-3 bg-[#fbfcfc] px-4 py-3">
+  return <section id={`quote-detail-group-${encodeURIComponent(groupKey)}`} data-detail-group={groupKey} style={{ scrollMarginTop: "88px" }} className="min-w-0 overflow-hidden border-t border-border-subtle first:border-t-0">
+    <div className="flex min-w-0 items-center justify-between gap-3 bg-surface-muted px-4 py-3">
       <div className="flex min-w-0 items-center gap-2">
-        <span className={hideTitle ? "sr-only" : "min-w-0 truncate text-sm font-semibold text-[#40525b]"}>{title}</span>
+        <span className={hideTitle ? "sr-only" : "min-w-0 truncate text-sm font-semibold text-text"}>{title}</span>
         {hasActions && <>
-          {(viewable || canAddCasting) && <button type="button" aria-label={canAddCasting ? `添加${title}` : `从参考表添加${title}`} title={canAddCasting ? `添加${title}` : "从参考表添加"} onClick={addReferenceRow} className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-[#b9d8cf] px-2.5 text-xs font-medium text-[#087f68] hover:bg-[#eef8f5]"><Plus size={16} />{groupKey === "石头明细" ? "选石头" : canAddCasting ? `添加${title}` : "从参考表添加"}</button>}
-          {canAddCustom && <button type="button" aria-label={`添加${title}其他项`} title="添加其他明细" onClick={addCustomRow} className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-[#dce5e6] px-2.5 text-xs text-[#607078] hover:bg-white"><PenLine size={15} />添加自定义</button>}
+          {(viewable || canAddCasting) && <button type="button" aria-label={canAddCasting ? `添加${title}` : `从参考表添加${title}`} title={canAddCasting ? `添加${title}` : "从参考表添加"} onClick={addReferenceRow} className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-border-strong px-2.5 text-xs font-medium text-brand hover:bg-brand-surface"><Plus size={16} />{groupKey === "石头明细" ? "选石头" : canAddCasting ? `添加${title}` : "从参考表添加"}</button>}
+          {canAddCustom && <button type="button" aria-label={`添加${title}其他项`} title="添加其他明细" onClick={addCustomRow} className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-border px-2.5 text-xs text-muted hover:bg-white"><PenLine size={15} />添加自定义</button>}
         </>}
       </div>
-      <span className="shrink-0 text-xs text-[#607078]">{groupRows.length} 项</span>
+      <span className="shrink-0 text-xs text-muted">{groupRows.length} 项</span>
     </div>
     <QuoteDetailGroupTable groupKey={groupKey} groupRows={groupRows} material={material} columns={columns} title={title} editable={editable} isSalesView={isSalesView} showAuxiliary={showAuxiliary} hasImage={hasImage} hasActions={hasActions} canReplace={canReplace} auxiliaryClass={auxiliaryClass} imageClass={imageClass} columnWidths={columnWidths} tableWidth={tableWidth} subtotalIndex={subtotalIndex} subtotalBefore={subtotalBefore} subtotalAfter={subtotalAfter} total={groupSubtotal(groupRows, material)} setRows={setRows} setDirty={setDirty} setPicker={setPicker} onDeleteRow={onDeleteRow} />
   </section>;

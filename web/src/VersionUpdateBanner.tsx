@@ -44,7 +44,7 @@ export function VersionUpdateBanner() {
     <div
       role="status"
       data-version-update-banner
-      className="mb-2 flex shrink-0 items-center justify-between gap-3 rounded-md border border-[#f1d8a8] bg-[#fffaf0] px-3 py-2 text-sm text-[#8a5b13]"
+      className="mb-2 flex shrink-0 items-center justify-between gap-3 rounded-md border border-warning-border bg-warning-surface px-3 py-2 text-sm text-[#8a5b13]"
     >
       <span>系统已更新，刷新浏览器即可使用新版本。</span>
       <button

@@ -39,6 +39,33 @@ test('purchaser visibility is scoped to purchaser_union_id; super admin is not',
   assert.deepEqual(adminValues, [])
 })
 
+test('order follower visibility is limited to contracts of their own production orders', () => {
+  const values: Array<string | number | string[]> = []
+  const conditions: string[] = []
+  applyContractVisibility(conditions, values, new Set(['order_follower']), 'on-follower')
+  assert.deepEqual(values, ['on-follower'])
+  const sql = conditions.join(' ')
+  assert.match(sql, /owned_po\.handler_union_id/)
+  assert.match(sql, /owned_po\.payload->>'handlerId'/)
+  assert.match(sql, /owned_po\.id = pq\.production_order_id/)
+  assert.match(sql, /owned_po\.feishu_record_id = pq\.production_record_id/)
+  assert.match(sql, /NOT \(NULLIF\(BTRIM\(pq\.purchaser_union_id\)/)
+  assert.match(sql, /testRecordOwnerUnionId/)
+})
+
+test('purchaser and order follower scopes are combined with OR', () => {
+  const values: Array<string | number | string[]> = []
+  const conditions: string[] = []
+  applyContractVisibility(conditions, values, new Set(['purchaser', 'order_follower']), 'on-buy')
+  const sql = conditions.join(' ')
+  assert.match(sql, /pq\.purchaser_union_id = \$1/)
+  assert.match(sql, /OR EXISTS \(/)
+  assert.match(sql, /owned_po\.handler_union_id/)
+  assert.match(sql, /\) = \$1/)
+  assert.match(sql, /owned_po\.feishu_record_id = pq\.production_record_id/)
+  assert.deepEqual(values, ['on-buy', ['广州番禺玉锦福', '向先生'], '黄亚晓'])
+})
+
 test('unresolved selected ids fail closed without leaking existence', () => {
   const rows = [row('a'), row('b')]
   assert.equal(resolveContractRowsByRequestIds(rows, ['a', 'missing']), null)

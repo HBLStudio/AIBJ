@@ -46,7 +46,7 @@ export function DataWorkspaceNav({
         aria-label="展开参考表列表"
         title="展开参考表列表"
         onClick={() => onToggle(false)}
-        className="flex h-full w-10 shrink-0 items-start justify-center rounded-lg border border-[#dce5e6] bg-white pt-2 text-[#61727b] hover:text-[#087f68]"
+        className="flex h-full w-10 shrink-0 items-start justify-center rounded-lg border border-border bg-white pt-2 text-muted hover:text-brand"
       >
         <ChevronRight size={16} />
       </button>
@@ -54,7 +54,7 @@ export function DataWorkspaceNav({
   }
 
   return (
-    <nav aria-label="参考表" className="flex w-56 shrink-0 flex-col rounded-lg border border-[#dce5e6] bg-white p-2">
+    <nav aria-label="参考表" className="flex w-56 shrink-0 flex-col rounded-lg border border-border bg-white p-2">
       <div className="mb-2 flex items-center gap-1">
         <label className="relative min-w-0 flex-1">
           <Search size={14} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted" />
@@ -63,15 +63,15 @@ export function DataWorkspaceNav({
             onChange={(event) => onQueryChange(event.target.value)}
             placeholder="筛选表名"
             aria-label="筛选参考表"
-            className="h-8 w-full rounded-md border border-[#dce5e6] bg-[#f8fafb] pl-8 pr-2 text-xs outline-none focus:border-[#6fb9aa]"
+            className="h-8 w-full rounded-md border border-border bg-surface-muted pl-8 pr-2 text-xs outline-none focus:border-brand-soft"
           />
         </label>
-        <button type="button" aria-label="收起参考表列表" title="收起参考表列表" onClick={() => onToggle(true)} className="grid size-8 shrink-0 place-items-center rounded-md text-[#61727b] hover:bg-[#f4f7f6] hover:text-[#087f68]">
+        <button type="button" aria-label="收起参考表列表" title="收起参考表列表" onClick={() => onToggle(true)} className="grid size-8 shrink-0 place-items-center rounded-md text-muted hover:bg-surface-muted hover:text-brand">
           <ChevronLeft size={16} />
         </button>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto">
-        {tables.length === 0 && <p className="px-2 py-6 text-center text-xs text-[#607078]">没有匹配的参考表</p>}
+        {tables.length === 0 && <p className="px-2 py-6 text-center text-xs text-muted">没有匹配的参考表</p>}
         {groupDataWorkspaceTables(tables).map((group) => group.tables.length > 0 && (
           <section key={group.name} aria-label={group.name} className="mb-3 last:mb-0">
             <h2 className="px-2 pb-1 pt-2 text-[11px] font-semibold text-muted">{group.name}</h2>
@@ -96,7 +96,7 @@ export function DataWorkspaceNav({
               }}
               className={`relative mb-0.5 flex w-full items-center rounded-md ${active ? 'bg-brand-surface font-semibold text-brand' : 'text-text hover:bg-surface-muted'}`}
             >
-              {target && <span className={`pointer-events-none absolute ${dropTarget?.after ? '-bottom-px' : '-top-px'} left-2 right-2 z-10 h-0.5 rounded bg-[#087f68]`} />}
+              {target && <span className={`pointer-events-none absolute ${dropTarget?.after ? '-bottom-px' : '-top-px'} left-2 right-2 z-10 h-0.5 rounded bg-brand`} />}
               {canReorder && (
                 <button
                   type="button"
@@ -113,7 +113,7 @@ export function DataWorkspaceNav({
                     setDragged(null)
                     setDropTarget(null)
                   }}
-                  className="grid size-7 shrink-0 cursor-grab place-items-center rounded text-[#8aa19a] hover:bg-[#eaf5f1] active:cursor-grabbing"
+                  className="grid size-7 shrink-0 cursor-grab place-items-center rounded text-subtle hover:bg-brand-surface active:cursor-grabbing"
                 >
                   <GripVertical size={14} />
                 </button>

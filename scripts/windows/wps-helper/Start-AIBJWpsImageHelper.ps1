@@ -29,7 +29,7 @@ try {
   # Login remains silent on failure. No watchdog or relaunch loop.
   if (-not $Background) {
     Add-Type -AssemblyName System.Windows.Forms
-    [void][Windows.Forms.MessageBox]::Show(('图片助手未能启动：' + $_.Exception.Message), 'AIBJ图片助手')
+    [void][Windows.Forms.MessageBox]::Show(('图片助手未能启动：' + $_.Exception.Message), '尚达 PCM 图片助手')
   }
   exit 1
 }

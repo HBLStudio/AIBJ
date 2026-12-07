@@ -2,7 +2,7 @@ import crypto from 'node:crypto'
 import type { FastifyInstance } from 'fastify'
 import type { Pool } from 'pg'
 import type { AppConfig } from '../../shared/config.js'
-import { canBatchUpdateLaborFinalResults, contractStatusAfterFinalAmountChange, laborEditAllowed, laborWithinJobScope } from '../../shared/labor-actions.js'
+import { canBatchUpdateLaborFinalResults, contractStatusAfterFinalAmountChange, laborWithinJobScope } from '../../shared/labor-actions.js'
 import { diffLaborFinalAmountChanges, enqueueLaborContractChangeNotifications } from './contract-change-list.js'
 import { notifyContractFieldsChanged, type ContractFieldChangeSummary } from './contract-change-notifications.js'
 import { laborFollowerUnionId } from './labor-notifications.js'
@@ -199,8 +199,7 @@ export async function applyLaborBatchFinalResult(
       return receipt
     }
     if (!canBatchUpdateLaborFinalResults(roles, current.labor_status)) throw new Error('labor_edit_forbidden')
-    if (change.supplier !== undefined && (current.labor_type?.trim() === '涨价工费'
-      || !laborEditAllowed(roles, current.labor_status, { actorUnionId: session.unionId, assignedQuoterUnionId: current.quoter_union_id }))) {
+    if (change.supplier !== undefined && current.labor_type?.trim() === '涨价工费') {
       throw new Error('labor_batch_supplier_forbidden')
     }
     const supplierBefore = current.supplier_name?.trim() || null
@@ -416,6 +415,7 @@ export async function registerLaborBatchFinalResultsRoutes(app: FastifyInstance,
                 laborId: row.id,
                 productionQuoteId: contractChange.productionQuoteId,
                 feishuRecordId: contractChange.feishuRecordId ?? row.feishu_record_id,
+                productionOrderId: row.production_record_id ?? null,
                 sourceLabel: '老板已批量修改最终价格/最终版费',
                 changes: finalChanges,
                 operatorUnionId: session.unionId,
@@ -424,6 +424,7 @@ export async function registerLaborBatchFinalResultsRoutes(app: FastifyInstance,
                 eventKey: `batch-final:${contractChange.auditId ?? row.id}`,
                 quoterUnionId: row.quoter_union_id,
                 followerUnionId,
+                laborStatus: row.labor_status,
                 purchaserUnionIds: [contractChange.afterPurchaserUnionId, contractChange.beforePurchaserUnionId],
                 supplierNames: [contractChange.afterSupplierName, contractChange.beforeSupplierName],
                 beforeContractStatus: contractChange.beforeContractStatus,

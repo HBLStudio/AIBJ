@@ -28,7 +28,7 @@ test('quote review cards show product fields, full ID, Beijing time and detail b
   })
   assert.equal(card.schema, '2.0')
   assert.equal(card.header.title.content, '报价待审核')
-  assert.equal(card.header.subtitle.content, 'AIBJ · 珠宝报价')
+  assert.equal(card.header.subtitle.content, '尚达 PCM · 珠宝报价')
   assert.equal(card.body.elements[0]?.img_key, 'img_v3_product')
   const fields = card.body.elements.find((item) => item.element_id === 'business_fields')?.fields as Array<{ text: { tag: string; content: string } }>
   assert.equal(fields[0]?.text.content, '材质\nS925')

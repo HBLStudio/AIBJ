@@ -8,7 +8,7 @@ $apiPort = if ($env:API_PORT) { [int]$env:API_PORT } else { 8791 }
 try {
   $ready = Invoke-WebRequest -UseBasicParsing -Uri "http://127.0.0.1:$apiPort/readyz" -TimeoutSec 2
   if ($ready.StatusCode -eq 200) {
-    Write-Output "AIBJ API already ready on 127.0.0.1:$apiPort"
+    Write-Output "尚达 PCM API already ready on 127.0.0.1:$apiPort"
     exit 0
   }
 } catch {
@@ -23,7 +23,7 @@ do {
   try {
     $response = Invoke-WebRequest -UseBasicParsing -Uri "http://127.0.0.1:$apiPort/readyz" -TimeoutSec 2
     if ($response.StatusCode -eq 200) {
-      Write-Output "AIBJ API ready on 127.0.0.1:$apiPort (PID $($process.Id))"
+      Write-Output "尚达 PCM API ready on 127.0.0.1:$apiPort (PID $($process.Id))"
       exit 0
     }
   } catch {

@@ -24,8 +24,7 @@ const shortMeanings: Record<string, string> = {
 }
 const allStages = ['全部状态（含结束）']
 const stageLabels = (values: string[]) => values.map((status) => productionStatusDisplayLabel(status))
-const dualOwnerFields = new Set(['image', 'mabangOrder', 'orderType', 'orderQuantity', 'style', 'material', 'salePrice', 'saleCurrency', 'customerVersionFee', 'gramWeight', 'castingWeight', 'remark'])
-const followerInProgressFields = new Set(['followerSku', 'followerRequirements', 'cadImages'])
+const followerBeforeLaborStages = ['提交工费审核前']
 
 /** Only the three facts needed in the header card; editability stays in the existing field policy. */
 export function productionColumnHelpSummary(field: string, workspaceEditor = false): ProductionHelpSummary | null {
@@ -38,11 +37,10 @@ export function productionColumnHelpSummary(field: string, workspaceEditor = fal
     stages: [{ states: ['所有状态均只读'] }],
   }
   const sales = owner === 'sales'
-  const dualOwner = dualOwnerFields.has(field)
   const summary: ProductionHelpSummary = {
     meaning, owner,
-    editors: workspaceEditor ? ['可编辑'] : dualOwner ? ['本单业务负责人', '本单跟单员', '超级管理员'] : [sales ? '本单业务负责人' : '本单跟单员', '超级管理员'],
-    permission: workspaceEditor ? '已配置生产数据编辑范围' : dualOwner ? '需业务或跟单资料编辑权限及对应办理权限' : sales ? '需业务资料编辑权限' : '需跟单资料编辑权限',
+    editors: workspaceEditor ? ['可编辑'] : [sales ? '本单业务负责人' : '本单跟单员', '超级管理员'],
+    permission: workspaceEditor ? '已配置生产数据编辑范围' : sales ? '需业务资料编辑权限' : '需跟单资料编辑权限',
     conditions: [],
     stages: [],
   }
@@ -53,10 +51,9 @@ export function productionColumnHelpSummary(field: string, workspaceEditor = fal
   }
   const assignment = productionAssignmentEditableFields.has(field) || field === 'handler'
   const supplier = ['supplier', 'quoter', 'laborFlow'].includes(field)
-  const broadInProgress = dualOwner || followerInProgressFields.has(field) || field === 'supplier'
-  const normalStates = dualOwner ? [...stageLabels(['待指派跟单员']), '进行中（除结束）'] : field === 'supplier' ? ['进行中（除结束）'] : supplier ? ['待确认供应商'] : followerInProgressFields.has(field) ? ['进行中（除结束）'] : ['待指派跟单员']
-  summary.stages = [{ states: workspaceEditor ? allStages : broadInProgress ? normalStates : stageLabels(normalStates) }]
-  if (assignment && !workspaceEditor && !dualOwner) summary.permission = '需业务资料编辑及指派权限'
+  const normalStates = sales ? ['待指派跟单员'] : supplier ? ['待确认供应商'] : followerBeforeLaborStages
+  summary.stages = [{ states: workspaceEditor ? allStages : stageLabels(normalStates) }]
+  if (assignment && !workspaceEditor) summary.permission = '需业务资料编辑及指派权限'
   if (supplier) {
     if (!workspaceEditor) summary.permission = '需跟单资料编辑及确认供应商权限'
     summary.conditions = ['无关联合同', '关联工费无冲突']

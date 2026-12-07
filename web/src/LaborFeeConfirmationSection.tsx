@@ -4,11 +4,11 @@ import { LaborFeeTotalTrigger } from './LaborFeeTotalTrigger'
 import type { LaborDetail } from './laborTypes'
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
-  return <label className="block"><span className="mb-1.5 block text-sm font-medium text-[#40525b]">{label}</span>{children}</label>
+  return <label className="block"><span className="mb-1.5 block text-sm font-medium text-text">{label}</span>{children}</label>
 }
 
 function ReadValue({ value }: { value: string | null | undefined }) {
-  return <div className="flex min-h-10 items-center rounded-md border border-[#dce5e6] bg-[#f8fafb] px-3 text-sm text-[#2a3c45]">{value?.trim() ? value : '—'}</div>
+  return <div className="flex min-h-10 items-center rounded-md border border-border bg-surface-muted px-3 text-sm text-ink">{value?.trim() ? value : '—'}</div>
 }
 
 function numericInputValue(value: string) {
@@ -24,7 +24,7 @@ function EditValue({ value, onChange }: { value: string; onChange: (value: strin
       inputMode="decimal"
       value={value}
       onChange={(event) => onChange(numericInputValue(event.target.value))}
-      className="min-h-10 w-full rounded-md border border-[#dce5e6] bg-white px-3 text-sm tabular-nums text-[#2a3c45] outline-none focus:border-[#6fb9aa] [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+      className="min-h-10 w-full rounded-md border border-border bg-white px-3 text-sm tabular-nums text-ink outline-none focus:border-brand-soft [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
     />
   )
 }
@@ -46,18 +46,18 @@ export function LaborFeeConfirmationSection({
 }) {
   const quotePriceDetails = detail.quoteInfo?.trim() ?? ''
   return (
-    <section className="rounded-lg border border-[#dce5e6] bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.035)]" aria-labelledby="labor-fee-confirmation-title">
-      <div className="mb-3 flex items-center justify-between gap-3 border-b border-[#edf1f2] pb-3">
-        <h2 id="labor-fee-confirmation-title" className="text-sm font-semibold text-[#2a3c45]">工费管理</h2>
+    <section className="rounded-lg border border-border bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.035)]" aria-labelledby="labor-fee-confirmation-title">
+      <div className="mb-3 flex items-center justify-between gap-3 border-b border-border-subtle pb-3">
+        <h2 id="labor-fee-confirmation-title" className="text-sm font-semibold text-ink">工费管理</h2>
         {showLaborFeeTotal ? <LaborFeeTotalTrigger calculation={calculation} /> : null}
       </div>
       <div className="grid gap-4 lg:grid-cols-2 lg:items-start">
         <div>
-          <h3 id="labor-quote-price-details-title" className="mb-1.5 text-sm font-medium text-[#40525b]">报价明细</h3>
+          <h3 id="labor-quote-price-details-title" className="mb-1.5 text-sm font-medium text-text">报价明细</h3>
           <div
             role="region"
             aria-labelledby="labor-quote-price-details-title"
-            className="min-h-10 whitespace-pre-wrap rounded-md border border-[#dce5e6] bg-[#f8fafb] px-3 py-2 text-sm leading-6 text-[#2a3c45]"
+            className="min-h-10 whitespace-pre-wrap rounded-md border border-border bg-surface-muted px-3 py-2 text-sm leading-6 text-ink"
           >
             {quotePriceDetails || '—'}
           </div>

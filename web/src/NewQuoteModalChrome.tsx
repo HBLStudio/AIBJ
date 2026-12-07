@@ -38,19 +38,19 @@ export function NewQuoteModalChrome({
   }
   return (
     <>
-      <header className="flex items-center justify-between border-b border-[#e5ebec] px-6 py-4">
-        <h2 id="new-quote-title" className="text-xl font-semibold text-[#1f3038]">新建报价</h2>
+      <header className="flex items-center justify-between border-b border-border-subtle px-6 py-4">
+        <h2 id="new-quote-title" className="text-xl font-semibold text-ink-strong">新建报价</h2>
         <button
           type="button"
           aria-label="关闭弹窗"
           onClick={onClose}
           disabled={busy}
-          className="grid size-9 place-items-center rounded-md border border-[#dce5e6] text-[#607078] hover:bg-[#f4f7f6] disabled:opacity-50"
+          className="grid size-9 place-items-center rounded-md border border-border text-muted hover:bg-surface-muted disabled:opacity-50"
         >
           <X size={17} />
         </button>
       </header>
-      <div className="flex border-b border-[#e5ebec] px-6">
+      <div className="flex border-b border-border-subtle px-6">
         <div role="tablist" aria-label="新建报价方式" className="flex min-w-0">
         <button
           type="button"
@@ -63,7 +63,7 @@ export function NewQuoteModalChrome({
           disabled={busy}
           onClick={() => onTabChange('single')}
           onKeyDown={handleTabKeyDown}
-          className={`border-b-2 px-4 py-3 text-sm font-semibold ${tab === 'single' ? 'border-[#087f68] text-[#087f68]' : 'border-transparent text-[#607078]'}`}
+          className={`border-b-2 px-4 py-3 text-sm font-semibold ${tab === 'single' ? 'border-brand text-brand' : 'border-transparent text-muted'}`}
         >
           <ImagePlus size={16} className="mr-2 inline" />
           单图上传
@@ -79,7 +79,7 @@ export function NewQuoteModalChrome({
           disabled={busy}
           onClick={() => onTabChange('multiple')}
           onKeyDown={handleTabKeyDown}
-          className={`border-b-2 px-4 py-3 text-sm font-semibold ${tab === 'multiple' ? 'border-[#087f68] text-[#087f68]' : 'border-transparent text-[#607078]'}`}
+          className={`border-b-2 px-4 py-3 text-sm font-semibold ${tab === 'multiple' ? 'border-brand text-brand' : 'border-transparent text-muted'}`}
         >
           <ImagePlus size={16} className="mr-2 inline" />
           多图上传
@@ -95,7 +95,7 @@ export function NewQuoteModalChrome({
           disabled={busy}
           onClick={() => onTabChange('excel')}
           onKeyDown={handleTabKeyDown}
-          className={`border-b-2 px-4 py-3 text-sm font-semibold ${tab === 'excel' ? 'border-[#087f68] text-[#087f68]' : 'border-transparent text-[#607078]'}`}
+          className={`border-b-2 px-4 py-3 text-sm font-semibold ${tab === 'excel' ? 'border-brand text-brand' : 'border-transparent text-muted'}`}
         >
           <FileSpreadsheet size={16} className="mr-2 inline" />
           Excel 导入

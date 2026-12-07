@@ -30,6 +30,7 @@ const edges: DocumentRelationshipGraph['edges'] = [
 const relationshipKey = (record: DocumentNode) => `${record.kind}/${record.id}`
 const nodeSelector = (record: DocumentNode) => `[data-relationship-node="${relationshipKey(record)}"]`
 const edgeSelector = (from: DocumentNode, to: DocumentNode) => `[data-relationship-edge="${relationshipKey(from)}>${relationshipKey(to)}"]`
+const labelSelector = (from: DocumentNode, to: DocumentNode) => `[data-relationship-label="${relationshipKey(from)}>${relationshipKey(to)}"]`
 
 async function installRelationships(page: Page) {
   const requests: string[] = []
@@ -142,6 +143,19 @@ test('the empty table opens list operations with a right-click', async ({ page }
   await expect(menu).toHaveCount(0)
 })
 
+test('the contract list menu explains when no list operations are available', async ({ page }) => {
+  const workspace = uiWorkspaces.find((entry) => entry.id === contract.businessId)!
+  await mockUiWorkspaces(page, workspace.api)
+  await page.addInitScript(() => localStorage.setItem('aibj.operation-settings.v1', JSON.stringify({ workspaceActionMode: 'context-menu' })))
+  await page.goto(workspace.path)
+  await expect(page.locator('[data-workspace-row-menu]').first()).toBeVisible({ timeout: 25_000 })
+  await page.getByRole('button', { name: '菜单', exact: true }).click()
+  const menu = page.getByRole('menu', { name: '列表操作', exact: true })
+  await expect(menu.getByText('当前没有可用的列表操作', { exact: true })).toBeVisible()
+  await expect(menu.locator('[data-workspace-selection-summary]')).toHaveCount(0)
+  await expect(menu.getByRole('menuitem', { name: '下发供应商（导出文件）', exact: true })).toHaveCount(0)
+})
+
 for (const record of [quote, production, labor, contract]) {
   test(`opens and switches history and relationships from ${record.kind}`, async ({ page }, info) => {
     const workspace = uiWorkspaces.find((entry) => entry.id === record.businessId)!
@@ -186,6 +200,21 @@ for (const record of [quote, production, labor, contract]) {
       await expect(canvas.locator(nodeSelector(contract))).toHaveAttribute('data-relationship-level', '3')
       await expect(canvas.locator(nodeSelector(quote))).toHaveAttribute('data-relationship-center', 'true')
       await expect(canvas.locator(nodeSelector(quote))).toContainText('当前中心')
+      const fanOutLabels = await Promise.all([production, otherOrder, extraOrder].map(async (target) => {
+        const [label, source, destination] = await Promise.all([
+          canvas.locator(labelSelector(quote, target)).evaluate((element) => ({ x: (element as HTMLElement).offsetLeft, y: (element as HTMLElement).offsetTop })),
+          canvas.locator(nodeSelector(quote)).evaluate((element) => ({ right: (element as HTMLElement).offsetLeft + (element as HTMLElement).offsetWidth, y: (element as HTMLElement).offsetTop + (element as HTMLElement).offsetHeight / 2 })),
+          canvas.locator(nodeSelector(target)).evaluate((element) => ({ left: (element as HTMLElement).offsetLeft, y: (element as HTMLElement).offsetTop + (element as HTMLElement).offsetHeight / 2 })),
+        ])
+        expect(label.x).toBeGreaterThan(source.right)
+        expect(label.x).toBeLessThan(destination.left)
+        expect(Math.abs(label.y - (source.y + destination.y) / 2)).toBeLessThanOrEqual(56)
+        return label
+      }))
+      const orderedLabelYs = fanOutLabels.map(({ y }) => y).sort((left, right) => left - right)
+      for (let index = 1; index < orderedLabelYs.length; index += 1) {
+        expect(orderedLabelYs[index]! - orderedLabelYs[index - 1]!).toBeGreaterThanOrEqual(28)
+      }
       await expect(canvas.locator(nodeSelector(quote)).locator('[data-relationship-sku]')).toHaveText('UI-RING-001')
       await expect(canvas.locator(nodeSelector(production)).locator('[data-relationship-sku]')).toHaveText('SC-RING-001')
       await expect(canvas.locator(nodeSelector(labor)).locator('[data-relationship-sku]')).toHaveText('GF-RING-001')

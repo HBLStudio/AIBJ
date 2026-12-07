@@ -7,7 +7,7 @@ test('quote business statuses use distinct badge colors', () => {
   assert.equal(new Set(tones).size, 4)
   assert.match(statusBadgeTone('业务确认').wrap, /#2d6a7e/)
   assert.match(statusBadgeTone('报价审核').wrap, /#8a5b13/)
-  assert.match(statusBadgeTone('审核通过').wrap, /#087f68/)
+  assert.match(statusBadgeTone('审核通过').wrap, /(^|\s)text-brand(\s|$)/)
   assert.match(statusBadgeTone('退回业务').wrap, /warning-surface/)
 })
 
@@ -33,7 +33,7 @@ test('contract statuses use distinct badge colors', () => {
   const tones = ['未下发', '已下发', '已变更', '已撤回'].map((status) => statusBadgeTone(status).wrap)
   assert.equal(new Set(tones).size, 4)
   assert.match(statusBadgeTone('未下发').wrap, /#8a5b13/)
-  assert.match(statusBadgeTone('已下发').wrap, /#087f68/)
+  assert.match(statusBadgeTone('已下发').wrap, /(^|\s)text-brand(\s|$)/)
   assert.match(statusBadgeTone('已变更').wrap, /#2d6a7e/)
   assert.match(statusBadgeTone('已撤回').wrap, /warning-surface/)
 })

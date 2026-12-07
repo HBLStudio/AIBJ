@@ -39,7 +39,6 @@ test('personal views live beside public filters and restore layout without busin
   expect(saved.state.widths.sku).toBeGreaterThan(160)
   expect(saved.state.query).toBe('MY-SAVED-QUERY')
   await page.getByRole('link', { name: '操作设置', exact: true }).click()
-  await page.getByRole('radio', { name: '表头筛选排序', exact: true }).check()
   await page.goBack()
   await expect(personalViews(page).getByRole('button', { name: '我的业务视图', exact: true })).toHaveAttribute('aria-pressed', 'true')
   await expect(search(page)).toHaveValue('MY-SAVED-QUERY')

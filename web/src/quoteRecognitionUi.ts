@@ -33,7 +33,7 @@ export function quoteListReturnPath(state: unknown): string {
 
 export function quoteListRowTone(input: { recognizing: boolean; unreadRecognition: boolean; selected: boolean; urgent?: boolean }): { row: string; action: string } {
   if (input.recognizing) {
-    return { row: 'bg-[#fff8e8] hover:bg-[#fff1d6]', action: 'bg-[#fff8e8] group-hover:bg-[#fff1d6]' }
+    return { row: 'bg-warning-surface hover:bg-[#fff1d6]', action: 'bg-warning-surface group-hover:bg-[#fff1d6]' }
   }
   const urgentTone = urgentListRowTone({ urgent: Boolean(input.urgent), selected: input.selected })
   if (urgentTone) return urgentTone
@@ -41,7 +41,7 @@ export function quoteListRowTone(input: { recognizing: boolean; unreadRecognitio
     return { row: 'bg-[#ecf8f2] hover:bg-[#e2f5eb]', action: 'bg-[#ecf8f2] group-hover:bg-[#e2f5eb]' }
   }
   if (input.selected) {
-    return { row: 'bg-[#f0faf6] hover:bg-[#e8f6f0]', action: 'bg-[#f0faf6] group-hover:bg-[#e8f6f0]' }
+    return { row: 'bg-brand-surface hover:bg-brand-surface-hover/60', action: 'bg-brand-surface group-hover:bg-brand-surface-hover/60' }
   }
-  return { row: 'hover:bg-[#f8fbfa]', action: 'bg-white group-hover:bg-[#f8fbfa]' }
+  return { row: 'hover:bg-surface-muted', action: 'bg-white group-hover:bg-surface-muted' }
 }

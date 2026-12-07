@@ -4,7 +4,7 @@ import { setupDataRecovery } from './ui-data-fixtures'
 import { expectUnclipped } from './workspace-filter-popover-assertions'
 
 for (const workspace of [...uiWorkspaces, { path: '/data', api: '' }]) {
-  test(`${workspace.path}: centralizes filters and sorting outside the table header`, async ({ page }) => {
+  test(`${workspace.path}: keeps filter and sort controls in the toolbar`, async ({ page }) => {
     if (workspace.path === '/data') await setupDataRecovery(page)
     else {
       await mockUiWorkspaces(page, workspace.api)
@@ -12,7 +12,7 @@ for (const workspace of [...uiWorkspaces, { path: '/data', api: '' }]) {
     }
 
     await expect(page.locator('thead [data-workspace-header-filter-trigger]')).toHaveCount(0)
-    await expect(page.locator('[data-workspace-filter-interaction-mode]')).toHaveAttribute('data-workspace-filter-interaction-mode', 'multidimensional')
+    await expect(page.locator('[data-workspace-filter-trigger]')).toBeVisible({ timeout: 15_000 })
     await expect(page.getByRole('button', { name: '筛选', exact: true })).toBeVisible({ timeout: 15_000 })
     await expect(page.getByRole('button', { name: '排序', exact: true })).toBeVisible()
 

@@ -37,10 +37,10 @@ export function WorkspaceDisplayControls({ showRowHeight = true }: { showRowHeig
   }, [open])
 
   return <div ref={rootRef} className="relative shrink-0">
-    <button ref={triggerRef} type="button" aria-haspopup="dialog" aria-expanded={open} aria-controls={panelId} onClick={() => setOpen((value) => !value)} className={`inline-flex h-9 items-center gap-1.5 rounded-md border bg-white px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${open ? 'border-brand text-brand' : 'border-border text-muted hover:border-border-strong hover:text-brand'}`}>
+    <button ref={triggerRef} type="button" title="显示设置" aria-haspopup="dialog" aria-expanded={open} aria-controls={panelId} onClick={() => setOpen((value) => !value)} className={`inline-flex h-9 items-center gap-1.5 rounded-md border bg-white px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${open ? 'border-brand text-brand' : 'border-border text-muted hover:border-border-strong hover:text-brand'}`}>
       <SlidersHorizontal size={15} />显示设置
     </button>
-    {open && <section id={panelId} role="dialog" aria-label="列表显示设置" className="ui-menu absolute left-0 top-[calc(100%+8px)] z-30 w-72 max-w-[calc(100vw-56px)] space-y-4 overflow-y-auto overscroll-contain rounded-lg border border-border bg-white p-4 shadow-xl shadow-[#17352b]/10 md:left-auto md:right-0" style={{ maxHeight: `max(100px, calc(100dvh - ${(triggerRef.current?.getBoundingClientRect().bottom ?? 0) + 20}px))` }}>
+    {open && <section id={panelId} role="dialog" aria-label="列表显示设置" className="ui-menu absolute left-0 top-[calc(100%+8px)] z-30 w-72 max-w-[calc(100vw-56px)] space-y-4 overflow-y-auto overscroll-contain rounded-lg border border-border bg-white p-4 shadow-xl shadow-brand-ink/10 md:left-auto md:right-0" style={{ maxHeight: `max(100px, calc(100dvh - ${(triggerRef.current?.getBoundingClientRect().bottom ?? 0) + 20}px))` }}>
       {showRowHeight && <fieldset><legend className="mb-2 text-xs font-medium text-muted">行高</legend><div className="grid grid-cols-3 gap-1.5">
         {heights.map(({ value, label }) => <DisplayOption key={value} name={`${panelId}-height`} label={label} checked={settings.listDensity === value} onChange={() => setListDensity(value)} />)}
       </div></fieldset>}

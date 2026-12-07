@@ -20,8 +20,8 @@ export function isWithdrawnContract(status: string | null | undefined) {
 export function withdrawnListRowTone(input: { withdrawn: boolean; selected: boolean }) {
   if (input.selected) {
     return {
-      row: 'bg-[#f0faf6] hover:bg-[#e8f6f0]',
-      action: 'bg-[#f0faf6] group-hover:bg-[#e8f6f0]',
+      row: 'bg-brand-surface hover:bg-brand-surface-hover/60',
+      action: 'bg-brand-surface group-hover:bg-brand-surface-hover/60',
     }
   }
   if (input.withdrawn) {
@@ -31,8 +31,8 @@ export function withdrawnListRowTone(input: { withdrawn: boolean; selected: bool
     }
   }
   return {
-    row: 'hover:bg-[#f8fbfa]',
-    action: 'bg-white group-hover:bg-[#f8fbfa]',
+    row: 'hover:bg-surface-muted',
+    action: 'bg-white group-hover:bg-surface-muted',
   }
 }
 

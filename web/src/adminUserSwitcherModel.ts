@@ -29,7 +29,7 @@ export const roleWorkspaces: Record<string, string[]> = {
   design_dev: ['labor'],
   boss: ['labor', 'overview'],
   purchaser: ['contract'],
-  order_follower: ['production'],
+  order_follower: ['production', 'contract'],
   production_closer: ['production'],
   labor_fee_reader: ['labor'],
   production_reader: ['production'],

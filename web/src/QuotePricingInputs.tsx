@@ -174,15 +174,15 @@ export function QuotePricingInputs({ quoteId, refreshKey = 0, isSalesView, previ
     inputsControllerRef.current?.abort()
   }, [])
 
-  if (loading && !data) return <div className="text-xs text-[#8a979d]"><LoadingStatus>正在加载报价输入...</LoadingStatus></div>
-  if (!data) return <div className="flex items-center gap-2 text-xs text-[#a94a36]"><button type="button" onClick={() => void loadInputs()} title="重试加载报价输入" aria-label="重试加载报价输入" className="inline-grid size-7 place-items-center rounded border border-[#e6aa9c] bg-white hover:bg-[#fff7f5]"><RotateCcw size={13} /></button></div>
+  if (loading && !data) return <div className="text-xs text-subtle"><LoadingStatus>正在加载报价输入...</LoadingStatus></div>
+  if (!data) return <div className="flex items-center gap-2 text-xs text-danger"><button type="button" onClick={() => void loadInputs()} title="重试加载报价输入" aria-label="重试加载报价输入" className="inline-grid size-7 place-items-center rounded border border-[#e6aa9c] bg-white hover:bg-danger-surface"><RotateCcw size={13} /></button></div>
   const inputClass = pricingInputClass(data.canEdit)
 
   return <>
     {(data.showSemiFinishedWeight || data.showSilverPrice || data.showGoldPrice) && <div className="grid gap-3 md:grid-cols-2">
       {data.showSemiFinishedWeight && <label className="block" title={SEMI_FINISHED_WEIGHT_HINT}>
-        <span className="mb-1.5 flex items-center gap-1.5 text-sm font-medium text-[#40525b]">半成品重量 <span title={SEMI_FINISHED_WEIGHT_HINT}><Info size={14} aria-label="半成品重量说明" className="text-[#087f68]" /></span></span>
-        <input type="number" aria-label="半成品重量" value={displayedSemiFinishedWeight(derivedSemiFinishedWeight, data.semiFinishedWeight)} readOnly title={SEMI_FINISHED_WEIGHT_HINT} className="h-10 w-full cursor-default rounded-md border border-[#dce5e6] bg-[#f8fafb] px-3 text-sm text-[#2a3c45] outline-none" />
+        <span className="mb-1.5 flex items-center gap-1.5 text-sm font-medium text-text">半成品重量 <span title={SEMI_FINISHED_WEIGHT_HINT}><Info size={14} aria-label="半成品重量说明" className="text-brand" /></span></span>
+        <input type="number" aria-label="半成品重量" value={displayedSemiFinishedWeight(derivedSemiFinishedWeight, data.semiFinishedWeight)} readOnly title={SEMI_FINISHED_WEIGHT_HINT} className="h-10 w-full cursor-default rounded-md border border-border bg-surface-muted px-3 text-sm text-ink outline-none" />
       </label>}
       {data.showSilverPrice && <QuoteSilverPriceField
         value={data.silverPrice}
@@ -196,13 +196,13 @@ export function QuotePricingInputs({ quoteId, refreshKey = 0, isSalesView, previ
         onActivePriceChange={(price) => setData((current) => current ? { ...current, activeSilverPrice: current.activeSilverPrice ? { ...current.activeSilverPrice, price } : { id: 'active', price, effective_at: '', ended_at: null } } : current)}
       />}
       {data.showGoldPrice && <label className="block">
-        <span className="mb-1.5 block text-sm font-medium text-[#40525b]">足金金价</span>
-        <input type="number" min="0" step="any" value={data.goldPrice} readOnly={!data.canEditGoldPrice} onChange={(event) => setData({ ...data, goldPrice: event.target.value })} className={data.canEditGoldPrice ? inputClass : 'h-10 w-full cursor-default rounded-md border border-[#dce5e6] bg-[#f8fafb] px-3 text-sm text-[#2a3c45] outline-none'} />
+        <span className="mb-1.5 block text-sm font-medium text-text">足金金价</span>
+        <input type="number" min="0" step="any" value={data.goldPrice} readOnly={!data.canEditGoldPrice} onChange={(event) => setData({ ...data, goldPrice: event.target.value })} className={data.canEditGoldPrice ? inputClass : 'h-10 w-full cursor-default rounded-md border border-border bg-surface-muted px-3 text-sm text-ink outline-none'} />
       </label>}
     </div>}
     <div className="grid gap-3 md:grid-cols-2">
       <label className="block">
-        <span className="mb-1.5 block text-sm font-medium text-[#40525b]">报价数量</span>
+        <span className="mb-1.5 block text-sm font-medium text-text">报价数量</span>
         <input type="number" min="0" step="1" aria-label="报价数量" value={data.quoteQuantity} readOnly={!data.canEdit} onChange={(event) => setData({ ...data, quoteQuantity: event.target.value })} className={inputClass} />
       </label>
       {data.showLinks && !isSalesView && <QuoteLinkField links={data.links} canEdit={data.canEditLinks} inputClass={inputClass} disabled={saving} onChange={(links) => setData({ ...data, links })} />}

@@ -47,7 +47,7 @@ export function QuoteDetailGroupTable({ groupKey, groupRows, material, columns, 
       {hasActions && <col style={{ width: DETAIL_DELETE_COLUMN_WIDTH }} />}
       <col />
     </colgroup>
-    <thead className="bg-[#f8fafb] text-xs font-semibold text-[#607078]"><tr>
+    <thead className="bg-surface-muted text-xs font-semibold text-muted"><tr>
       <th className="px-4 py-3">#</th>
       {showAuxiliary && <th className={`${auxiliaryClass} whitespace-nowrap px-4 py-3`}>{auxiliaryHeader}</th>}
       {canReplace && <th className="px-1 py-3" aria-label="修改明细" />}
@@ -58,7 +58,7 @@ export function QuoteDetailGroupTable({ groupKey, groupRows, material, columns, 
     </tr></thead>
     <tbody>
       {groupRows.map((row, index) => <QuoteDetailGroupRow key={row.id} groupKey={groupKey} row={row} index={index} material={material} columns={columns} title={title} editable={editable} isSalesView={isSalesView} showAuxiliary={showAuxiliary} hasImage={hasImage} hasActions={hasActions} canReplace={canReplace} auxiliaryClass={auxiliaryClass} imageClass={imageClass} setRows={setRows} setDirty={setDirty} setPicker={setPicker} onDeleteRow={onDeleteRow} />)}
-      {groupRows.length > 0 && subtotalIndex >= 0 && <tr className="border-t border-[#dce5e6] bg-[#fbfcfc] text-[#40525b]"><td colSpan={subtotalBefore} className="px-4 py-3 text-right font-semibold">合计</td><td className="px-4 py-3 font-semibold">{total || "—"}</td>{subtotalAfter > 0 && <td colSpan={subtotalAfter} />}{hasActions && <td />}<td aria-hidden="true" /></tr>}
+      {groupRows.length > 0 && subtotalIndex >= 0 && <tr className="border-t border-border bg-surface-muted text-text"><td colSpan={subtotalBefore} className="px-4 py-3 text-right font-semibold">合计</td><td className="px-4 py-3 font-semibold">{total || "—"}</td>{subtotalAfter > 0 && <td colSpan={subtotalAfter} />}{hasActions && <td />}<td aria-hidden="true" /></tr>}
     </tbody>
   </table></div>;
 }

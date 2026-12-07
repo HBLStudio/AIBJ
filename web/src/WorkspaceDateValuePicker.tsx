@@ -101,8 +101,8 @@ export function WorkspaceDateValuePicker({
     const value = values[index] ?? ''
     const label = between ? index === 0 ? '选择开始日期' : '选择结束日期' : '选择日期'
     const ref = index === 0 ? startRef : endRef
-    return <button key={label} ref={ref} type="button" aria-label={label} title={value || '选择日期'} data-date-value={value} onClick={() => openCalendar(index)} className="flex h-8 min-w-0 flex-1 items-center justify-between gap-1 rounded-md border border-[#dce5e6] bg-white px-1.5 text-[11px] text-[#2a3c45] outline-none hover:border-[#9acabc] focus:border-[#6fb9aa] focus:ring-2 focus:ring-[#d9f3eb]">
-      <span className={value ? 'truncate' : 'truncate text-[#8a989d]'}>{displayDate(value, between)}</span><CalendarDays size={13} className="shrink-0 text-[#71828a]" aria-hidden="true" />
+    return <button key={label} ref={ref} type="button" aria-label={label} title={value || '选择日期'} data-date-value={value} onClick={() => openCalendar(index)} className="flex h-8 min-w-0 flex-1 items-center justify-between gap-1 rounded-md border border-border bg-white px-1.5 text-[11px] text-ink outline-none hover:border-brand-soft focus:border-brand-soft focus:ring-2 focus:ring-brand-surface-hover">
+      <span className={value ? 'truncate' : 'truncate text-subtle'}>{displayDate(value, between)}</span><CalendarDays size={13} className="shrink-0 text-[#71828a]" aria-hidden="true" />
     </button>
   }
 
@@ -120,7 +120,7 @@ export function WorkspaceDateValuePicker({
 
   return <div className="flex min-w-0 items-center gap-1">
     {dateButton(0)}
-    {between && <><span className="shrink-0 text-[11px] text-[#8a989d]">至</span>{dateButton(1)}</>}
+    {between && <><span className="shrink-0 text-[11px] text-subtle">至</span>{dateButton(1)}</>}
     <button ref={presetRef} type="button" aria-haspopup="listbox" aria-expanded={presetsOpen} aria-label="快捷日期" title={between ? '选择快捷日期' : undefined} onClick={() => setPresetsOpen((open) => !open)} className={`flex h-8 shrink-0 items-center gap-0.5 rounded-md border bg-surface px-1.5 text-[11px] text-text transition-colors ${presetsOpen ? 'border-brand ring-2 ring-brand-surface-hover text-brand' : 'border-border hover:border-border-strong hover:text-brand'}`}>
       {between ? <CalendarDays size={14} aria-hidden="true" /> : <>{activePresetLabel}<ChevronDown size={12} className={`text-subtle transition-transform ${presetsOpen ? 'rotate-180' : ''}`} aria-hidden="true" /></>}
     </button>

@@ -27,7 +27,7 @@ test('报价筛选候选使用业务名称并折叠重复材质款式字段', as
   })
 
   await page.goto('/quotes')
-  await expect(page.locator('[data-workspace-filter-interaction-mode]')).toBeVisible()
+  await expect(page.locator('[data-workspace-filter-sort-control]')).toBeVisible()
   await page.getByRole('button', { name: '筛选', exact: true }).click()
   const panel = page.getByRole('dialog', { name: '设置筛选条件', exact: true })
   await panel.getByRole('button', { name: '添加条件', exact: true }).click()

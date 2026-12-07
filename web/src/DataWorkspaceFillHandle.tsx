@@ -25,7 +25,7 @@ export function DataWorkspaceFillHandle({
         if (disabled || event.button !== 0) return
         onPointerDown(event)
       }}
-      className="absolute bottom-0 right-0 z-[2] size-2.5 translate-x-1/2 translate-y-1/2 cursor-ns-resize rounded-[1px] border border-white bg-[#087f68] p-0 disabled:opacity-50"
+      className="absolute bottom-0 right-0 z-[2] size-2.5 translate-x-1/2 translate-y-1/2 cursor-ns-resize rounded-[1px] border border-white bg-brand p-0 disabled:opacity-50"
     />
   )
 }

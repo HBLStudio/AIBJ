@@ -32,7 +32,7 @@ const quickstart: ProductionOnboardingModule = {
     { id: 'status', title: '先选工作范围', description: '顶部状态、流程状态和个人视图用于切换要处理的生产单范围。', action: '点击对应状态或视图即可切换列表。', target: '[data-production-onboarding="status"]' },
     { id: 'search', title: '快速搜索', description: '搜索 SKU、记录编号、业务生产要求或跟单生产要求，多个关键词用空格分隔。', action: '输入关键词后回车或离开输入框。', target: '[data-production-onboarding="search"]' },
     { id: 'fields', title: '配置字段', description: '字段配置可以隐藏字段、调整顺序、冻结列，并直接定位到某一列。', action: '打开“字段配置”查看列设置。', target: '[data-production-onboarding="fields"]' },
-    { id: 'filter', title: '筛选和排序', description: '可以组合多条筛选条件，并设置排序优先级。', action: '点击工具栏左侧的「筛选」或「排序」。', target: '[data-workspace-filter-interaction-mode]' },
+    { id: 'filter', title: '筛选和排序', description: '可以组合多条筛选条件，并设置排序优先级。', action: '点击工具栏左侧的「筛选」或「排序」，也可在字段表头上右键。', target: '[data-workspace-filter-sort-control]' },
     { id: 'select', title: '选择记录', description: '可勾选单行、多选记录，表头复选框用于选择当前页。', action: '点击表头复选框选择或取消当前页。', target: '[data-workspace-select-all="production"]' },
     { id: 'edit', title: '编辑和批量处理', description: '允许编辑的单元格支持双击、Enter 或 F2；选区可复制、粘贴、清空和向下填充。', action: '先选中单元格，再按快捷键或直接编辑。', target: 'td[data-production-field]' },
     { id: 'batch', title: '保存并协作', description: '修改先保存在草稿中，点击保存后才写入。自定义导出和模板导出可在列表操作区找到。', action: '修改后先检查保存状态，再进行批量操作。', target: '[data-workspace-batch-bar]:not(:empty), [data-workspace-list-menu]' },

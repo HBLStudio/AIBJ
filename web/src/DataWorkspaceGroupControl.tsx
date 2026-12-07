@@ -106,35 +106,35 @@ export function DataWorkspaceGroupControl({
       role="dialog"
       aria-label="选择分组字段"
       style={menuStyle}
-      className="ui-menu flex flex-col overflow-hidden rounded-lg border border-[#d7e0df] bg-white py-3 shadow-xl shadow-[#17352b]/10"
+      className="ui-menu flex flex-col overflow-hidden rounded-lg border border-border bg-white py-3 shadow-xl shadow-brand-ink/10"
     >
       {locked ? (
-        <div className="px-3 text-sm leading-6 text-[#40525b]">
+        <div className="px-3 text-sm leading-6 text-text">
           <p>当前按「重复判断」已选的列自动分组，这里不能另选。</p>
-          <p className="mt-2 truncate text-xs text-[#087f68]" title={lockedFields.join('、')}>当前：{lockedFields.join('、')}</p>
+          <p className="mt-2 truncate text-xs text-brand" title={lockedFields.join('、')}>当前：{lockedFields.join('、')}</p>
         </div>
       ) : (
         <>
-          <label className="mx-3 flex h-9 shrink-0 items-center gap-2 rounded-md border border-[#dce5e6] px-2 text-[#607078] focus-within:border-[#6fb9aa] focus-within:ring-2 focus-within:ring-[#d9f3eb]">
+          <label className="mx-3 flex h-9 shrink-0 items-center gap-2 rounded-md border border-border px-2 text-muted focus-within:border-brand-soft focus-within:ring-2 focus-within:ring-brand-surface-hover">
             <Search size={15} />
             <input
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               placeholder="搜索字段"
               aria-label="搜索分组字段"
-              className="min-w-0 flex-1 bg-transparent text-sm text-[#2a3c45] outline-none"
+              className="min-w-0 flex-1 bg-transparent text-sm text-ink outline-none"
             />
           </label>
           <div className="mt-2 min-h-0 flex-1 overflow-y-auto px-2">
             {filtered.length === 0 ? (
-              <p className="px-2 py-6 text-center text-sm text-[#607078]">没有可分组的字段</p>
+              <p className="px-2 py-6 text-center text-sm text-muted">没有可分组的字段</p>
             ) : filtered.map((column) => (
               <button
                 key={column}
                 type="button"
                 aria-pressed={groupField === column}
                 onClick={() => pick(column)}
-                className={`flex h-9 w-full items-center rounded-md px-2 text-left text-sm ${groupField === column ? 'bg-[#eef8f5] font-medium text-[#087f68]' : 'text-[#40525b] hover:bg-[#f5f9f7]'}`}
+                className={`flex h-9 w-full items-center rounded-md px-2 text-left text-sm ${groupField === column ? 'bg-brand-surface font-medium text-brand' : 'text-text hover:bg-surface-muted'}`}
               >
                 {referenceColumnDisplayLabel(category, column)}
               </button>
@@ -144,7 +144,7 @@ export function DataWorkspaceGroupControl({
             type="button"
             disabled={!groupField}
             onClick={() => pick('')}
-            className="mx-3 mt-2 inline-flex h-8 shrink-0 items-center gap-1 rounded px-1 text-sm font-medium text-[#087f68] hover:bg-[#eef8f5] disabled:text-[#607078] disabled:hover:bg-transparent"
+            className="mx-3 mt-2 inline-flex h-8 shrink-0 items-center gap-1 rounded px-1 text-sm font-medium text-brand hover:bg-brand-surface disabled:text-muted disabled:hover:bg-transparent"
           >
             <RotateCcw size={14} />取消分组
           </button>
@@ -162,7 +162,7 @@ export function DataWorkspaceGroupControl({
         aria-expanded={open}
         aria-pressed={active}
         onClick={() => setOpen((value) => !value)}
-        className={`inline-flex h-9 items-center gap-1.5 rounded-md border bg-white px-3 text-sm ${open || active ? 'border-[#6fb9aa] text-[#087f68]' : 'border-[#dce5e6] text-[#52645c]'}`}
+        className={`inline-flex h-9 items-center gap-1.5 rounded-md border bg-white px-3 text-sm ${open || active ? 'border-brand-soft text-brand' : 'border-border text-text'}`}
       >
         <Layers size={15} />
         {label}

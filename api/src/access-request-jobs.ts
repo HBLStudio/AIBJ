@@ -60,7 +60,7 @@ export async function grantAccessRequestAndNotify(pool: Pool, config: AppConfig,
   await sendTextMessage(
     config,
     request.applicant_union_id,
-    `你申请的 AIBJ「${request.role_name}」权限已开通，请刷新网页后进入工作台。`,
+    `你申请的尚达 PCM「${request.role_name}」权限已开通，请刷新网页后进入工作台。`,
     `aibj-ar-d-${request.id}`,
   )
 }
@@ -72,7 +72,7 @@ export async function notifyAccessRequestDecision(pool: Pool, config: AppConfig,
   await sendTextMessage(
     config,
     request.applicant_union_id,
-    `你申请的 AIBJ「${request.role_name}」权限未通过。${contactHint()}`,
+    `你申请的尚达 PCM「${request.role_name}」权限未通过。${contactHint()}`,
     `aibj-ar-d-${request.id}`,
   )
 }

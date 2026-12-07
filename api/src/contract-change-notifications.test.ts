@@ -12,6 +12,7 @@ import { businessNotificationCopy } from './business-notification-copy.js'
 import {
   CONTRACT_CHANGE_JOB_TYPE,
   contractIssueStatusLabel,
+  isContractInPurchaserScope,
   notifyContractFieldsChanged,
   notifyLaborContractStatusChange,
   notifyProductionOrderContractVoided,
@@ -67,6 +68,15 @@ test('contract issue status labels and metadata registrations match project conv
   assert.equal(businessNotificationCopy('contract.voided', '供应商合同已作废', '内容').tone, 'danger')
 })
 
+test('purchaser contract notifications follow contract workspace visibility', () => {
+  assert.equal(isContractInPurchaserScope('审核通过', '已下发'), true)
+  assert.equal(isContractInPurchaserScope('审核通过', '已撤回'), true)
+  assert.equal(isContractInPurchaserScope('老板审核', '已撤回'), true)
+  assert.equal(isContractInPurchaserScope('报价处理', '已撤回'), true)
+  assert.equal(isContractInPurchaserScope('报价处理', '未下发'), false)
+  assert.equal(isContractInPurchaserScope('老板审核', '已变更'), false)
+})
+
 test('withdraw_approval notifies purchaser with before/after issue status, operator, time, reason and extra CC', async () => {
   const pool = mockNotifyPool({ contractId: 'contract-1', extraNotifyUsers: ['on-huang'] })
   const handled = await enqueueLaborSuccessFeishu(pool, {
@@ -95,7 +105,7 @@ test('withdraw_approval notifies purchaser with before/after issue status, opera
   assert.equal(first.values?.[2], '已下发合同的工费审核已撤回')
   assert.equal(first.values?.[4], 'supplier_contract')
   assert.equal(first.values?.[5], 'contract-1')
-  assert.equal(first.values?.[6], 'https://aibj.example/supplier-contracts/rec-1')
+  assert.equal(first.values?.[6], 'https://aibj.example/supplier-contracts/contract-1')
   assert.equal(first.values?.[8], 'on-boss')
   const parsed = parseContractChangeBody(String(first.values?.[3]))
   assert.equal(parsed.beforeStatus, '已下发供应商')
@@ -327,7 +337,7 @@ test('sendContractChangeNotification renders Feishu Card 2.0 with all fields, re
     body: { elements: Array<Record<string, unknown>> }
   }
   assert.equal(card.header.title.content, '已下发供应商合同已作废')
-  assert.equal(card.header.subtitle.content, 'AIBJ · 合同下单')
+  assert.equal(card.header.subtitle.content, '尚达 PCM · 合同下单')
   assert.equal(card.header.template, 'red')
   const serialized = JSON.stringify(card)
   assert.match(serialized, /GHF774-18K-B/)
@@ -384,7 +394,7 @@ test('notifyLaborContractStatusChange falls back to labor entity if no contract 
   const inserted = pool.calls.find((call) => call.sql.includes('INSERT INTO notifications'))
   assert.equal(inserted?.values?.[4], 'labor_fee_confirmation')
   assert.equal(inserted?.values?.[5], 'labor-legacy')
-  assert.equal(inserted?.values?.[6], 'https://aibj.example/supplier-contracts/pq-legacy')
+  assert.equal(inserted?.values?.[6], 'https://aibj.example/labor-fee/labor-legacy')
 })
 
 test('HTTP routes enqueue purchaser Feishu notifications on withdraw_approval, update_labor and confirm_void (and skip void request)', async (t) => {

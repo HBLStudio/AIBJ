@@ -135,7 +135,7 @@ test('hides batch submit review from quoters', async ({ page }) => {
   await expect(page.getByRole('button', { name: '批量处理' })).toBeVisible()
   await expect(page.getByRole('button', { name: '同步报价' })).toBeVisible()
   await expect(page.getByLabel('批量报价操作').getByRole('button')).toHaveText(['导出Excel', '批量处理', '同步报价'])
-  await expect(page.getByLabel('批量报价操作').getByRole('button').first()).toHaveClass(/border-\[#b9d8cf\]/)
+  await expect(page.getByLabel('批量报价操作').getByRole('button').first()).toHaveClass(/border-border-strong/)
   await expect(page.getByRole('button', { name: '新建报价' })).toHaveCount(0)
   await expect(page.getByRole('columnheader', { name: '操作' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: /复制 e2e-quote-001/ })).toHaveCount(0)
@@ -238,8 +238,8 @@ test('hides batch review from sales', async ({ page }) => {
   await expect(page.getByRole('button', { name: '复制报价' })).toBeVisible()
   await expect(page.getByRole('button', { name: '删除报价' })).toBeVisible()
   await expect(page.getByLabel('批量报价操作').getByRole('button')).toHaveText(['导出Excel', '批量下单', '提交审核', '加急提交', '加急', '复制报价', '删除报价'])
-  await expect(page.getByLabel('批量报价操作').getByRole('button', { name: '删除报价' })).toHaveCSS('color', 'rgb(96, 112, 120)')
-  await expect(page.getByRole('button', { name: '新建报价' })).toHaveCSS('background-color', 'rgb(8, 127, 104)')
+  await expect(page.getByLabel('批量报价操作').getByRole('button', { name: '删除报价' })).toHaveCSS('color', 'rgb(92, 104, 98)')
+  await expect(page.getByRole('button', { name: '新建报价' })).toHaveCSS('background-color', 'rgb(29, 107, 88)')
 })
 
 test('lets a salesperson export selected quotes as excel', async ({ page }) => {
@@ -457,7 +457,7 @@ test('moves keyboard focus between quote rows with arrow keys', async ({ page })
 
 test('distinguishes quote business statuses with different badge colors', async ({ page }) => {
   const statuses = ['业务确认', '报价审核', '审核通过', '退回业务'] as const
-  const colorByStatus = { 业务确认: /#2d6a7e/, 报价审核: /#8a5b13/, 审核通过: /#087f68/, 退回业务: /text-warning/ }
+  const colorByStatus = { 业务确认: /#2d6a7e/, 报价审核: /#8a5b13/, 审核通过: /(^|\s)text-brand(\s|$)/, 退回业务: /text-warning/ }
   await mockAuthenticatedList(page, async (route) => route.fulfill({
     status: 200,
     contentType: 'application/json',
@@ -1283,11 +1283,11 @@ test('sample hides mold confirmation while bulk requires an explicit choice', as
   await expect(normalDelivery).toHaveAttribute('aria-checked', 'false')
   await urgent.click()
   await expect(urgent).toHaveAttribute('aria-checked', 'true')
-  await expect(urgent).toHaveClass(/bg-\[#eef8f5\]/)
+  await expect(urgent).toHaveClass(/bg-brand-surface(\s|$)/)
   await normalDelivery.click()
   await expect(urgent).toHaveAttribute('aria-checked', 'false')
   await expect(normalDelivery).toHaveAttribute('aria-checked', 'true')
-  await expect(normalDelivery).toHaveClass(/bg-\[#eef8f5\]/)
+  await expect(normalDelivery).toHaveClass(/bg-brand-surface(\s|$)/)
 
   await page.screenshot({ path: testInfo.outputPath('mold-confirmation-unselected.png'), fullPage: true })
   await needsMold.click()

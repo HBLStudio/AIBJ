@@ -445,19 +445,17 @@ test('batch final results can set an amount to zero without clearing the other f
   assert.deepEqual(update?.params, ['labor-1', false, null, true, 0])
 })
 
-test('batch final results allows boss to update 审核通过 and rejects 报价处理', async () => {
-  const approved = mockPool({ labor_status: '审核通过', contract_status: '已下发', final_price: '10', final_plate_fee: null })
-  await applyLaborBatchFinalResult(approved.pool, laborRow({ labor_status: '审核通过', contract_status: '已下发' }), { userId: 'user-boss' }, { finalPrice: 12 })
-  assert.equal(approved.queries.some(({ sql }) => sql.includes('UPDATE labor_fee_confirmations')), true)
-  assert.equal(approved.queries.some(({ sql }) => sql.includes("contract_status = '已变更'")), true)
-
-  const { pool, queries } = mockPool({ labor_status: '报价处理', final_price: null, final_plate_fee: null })
-  await assert.rejects(
-    () => applyLaborBatchFinalResult(pool, laborRow({ labor_status: '报价处理' }), { userId: 'user-boss' }, { finalPrice: 1 }),
-    /labor_edit_forbidden/,
-  )
-  assert.equal(queries.some(({ sql }) => sql.includes('UPDATE labor_fee_confirmations')), false)
-  assert.equal(queries.some(({ sql }) => sql.includes('INSERT INTO audit_logs')), false)
+test('batch final results rejects boss outside 老板审核', async () => {
+  for (const status of ['审核通过', '报价处理']) {
+    const { pool, queries } = mockPool({ labor_status: status, final_price: '10', final_plate_fee: null })
+    await assert.rejects(
+      () => applyLaborBatchFinalResult(pool, laborRow({ labor_status: status }), { userId: 'user-boss' }, { finalPrice: 12 }),
+      /labor_edit_forbidden/,
+      status,
+    )
+    assert.equal(queries.some(({ sql }) => sql.includes('UPDATE labor_fee_confirmations')), false, status)
+    assert.equal(queries.some(({ sql }) => sql.includes('INSERT INTO audit_logs')), false, status)
+  }
 })
 
 test('quoter batch final results updates 报价处理 records', async () => {

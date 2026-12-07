@@ -31,7 +31,7 @@ const SALES_METRICS: MetricColumn[] = [
 ]
 
 function MetricCell({ value }: { value: number }) {
-  return <td className={`px-1.5 py-1.5 text-right text-sm tabular-nums ${value === 0 ? 'text-[#c5d0d3]' : 'font-semibold text-[#263c43]'}`}>{value}</td>
+  return <td className={`px-1.5 py-1.5 text-right text-sm tabular-nums ${value === 0 ? 'text-[#c5d0d3]' : 'font-semibold text-ink'}`}>{value}</td>
 }
 
 function MetricHeading({ label }: { label: string }) {
@@ -104,17 +104,17 @@ function MonthlySkuTable({
     </colgroup>
     <thead>
       <tr>
-        <th scope="col" className="sticky left-0 z-20 border-b border-[#edf1f2] bg-white px-2 py-2 text-xs font-medium text-[#607078]" />
+        <th scope="col" className="sticky left-0 z-20 border-b border-border-subtle bg-white px-2 py-2 text-xs font-medium text-muted" />
         {periods.map(({ period }) => (
-          <th key={period} scope="col" colSpan={metrics.length} role="columnheader" data-sku-day={period} className={`border-b border-[#edf1f2] px-2 py-2 text-center text-xs font-semibold tabular-nums text-[#40525b] ${periodTone(period)}`}>
+          <th key={period} scope="col" colSpan={metrics.length} role="columnheader" data-sku-day={period} className={`border-b border-border-subtle px-2 py-2 text-center text-xs font-semibold tabular-nums text-text ${periodTone(period)}`}>
             {skuPeriodLabel(period, '', today)}
           </th>
         ))}
       </tr>
       <tr>
-        <th scope="col" className="sticky left-0 z-20 border-b border-[#edf1f2] bg-white px-2 py-1.5 text-xs font-medium text-[#607078]" />
+        <th scope="col" className="sticky left-0 z-20 border-b border-border-subtle bg-white px-2 py-1.5 text-xs font-medium text-muted" />
         {periods.map(({ period }) => metrics.map((metric) => (
-          <th key={`${period}:${metric.key}`} scope="col" aria-label={metric.label} title={metric.hint} className={`border-b border-[#edf1f2] px-1.5 py-1.5 text-right text-[11px] font-medium text-[#607078] ${periodTone(period)}`}><MetricHeading label={metric.label} /></th>
+          <th key={`${period}:${metric.key}`} scope="col" aria-label={metric.label} title={metric.hint} className={`border-b border-border-subtle px-1.5 py-1.5 text-right text-[11px] font-medium text-muted ${periodTone(period)}`}><MetricHeading label={metric.label} /></th>
         )))}
       </tr>
     </thead>
@@ -154,15 +154,15 @@ function MonthlySkuCard({
   return <section aria-label={title} className="min-w-0 overflow-hidden rounded-card border border-border bg-surface p-4 shadow-card">
     <div className="mb-2 flex flex-wrap items-center gap-2">
       <h2 className="text-sm font-semibold text-ink">{title}</h2>
-      {visiblePeople.length > 0 ? <span className="text-xs tabular-nums text-[#607078]">{visiblePeople.length}</span> : null}
-      {showSearch ? <label className="flex h-8 min-w-[12rem] max-w-[20rem] flex-1 items-center gap-2 rounded-md border border-[#dce5e6] bg-[#fbfcfc] px-2.5 focus-within:border-[#6fb9aa]">
-        <Search size={14} className="shrink-0 text-[#607078]" />
+      {visiblePeople.length > 0 ? <span className="text-xs tabular-nums text-muted">{visiblePeople.length}</span> : null}
+      {showSearch ? <label className="flex h-8 min-w-[12rem] max-w-[20rem] flex-1 items-center gap-2 rounded-md border border-border bg-surface-muted px-2.5 focus-within:border-brand-soft">
+        <Search size={14} className="shrink-0 text-muted" />
         <input
           value={query}
           onChange={(event) => setQuery(event.target.value)}
           aria-label={`${title}筛选`}
           placeholder="筛选名称"
-          className="min-w-0 flex-1 bg-transparent text-sm text-[#263c43] outline-none"
+          className="min-w-0 flex-1 bg-transparent text-sm text-ink outline-none"
         />
       </label> : null}
       <div className="ml-auto">
@@ -179,7 +179,7 @@ function MonthlySkuCard({
         />
       </div>
     </div>
-    {filteredPeople.length === 0 && query.trim() ? <p className="py-8 text-sm text-[#607078]">没有匹配</p> : <div ref={scrollRef} onScroll={onScroll} className="min-w-0 isolate overflow-x-auto overscroll-x-contain" data-sku-h-scroll>
+    {filteredPeople.length === 0 && query.trim() ? <p className="py-8 text-sm text-muted">没有匹配</p> : <div ref={scrollRef} onScroll={onScroll} className="min-w-0 isolate overflow-x-auto overscroll-x-contain" data-sku-h-scroll>
       <MonthlySkuTable metrics={metrics} periods={visiblePeriods} today={today} people={filteredPeople} />
     </div>}
   </section>

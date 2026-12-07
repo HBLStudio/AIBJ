@@ -18,7 +18,7 @@ export function displayedSilverPrice(value: string, source: 'auto' | 'manual', a
 }
 
 export function pricingInputClass(canEdit: boolean) {
-  return `h-10 w-full rounded-md border border-[#dce5e6] px-3 text-sm text-[#2a3c45] outline-none ${canEdit ? 'bg-white focus:border-[#79b8a7] focus:ring-2 focus:ring-[#d9f1e8]' : 'cursor-default bg-[#f8fafb]'}`
+  return `h-10 w-full rounded-md border border-border px-3 text-sm text-ink outline-none ${canEdit ? 'bg-white focus:border-brand-soft focus:ring-2 focus:ring-brand-surface-hover' : 'cursor-default bg-surface-muted'}`
 }
 
 export function parseQuoteLinks(value: string | null | undefined): string[] {

@@ -9,7 +9,7 @@ async function expectControlsBeforeSearch(page: Page) {
   }
 }
 
-test('筛选排序在窄窗口不覆盖搜索框且模式切换放在设置内', async ({ page }) => {
+test('筛选排序在窄窗口不覆盖搜索框且不再提供筛选模式切换', async ({ page }) => {
   await page.setViewportSize({ width: 900, height: 800 })
   await fixture(page)
   const table = page.locator('.production-workspace-table thead')
@@ -27,11 +27,11 @@ test('筛选排序在窄窗口不覆盖搜索框且模式切换放在设置内',
   await expectControlsBeforeSearch(page)
   expect((await table.boundingBox())!.y).toBe(tableTop)
   await expect(page.getByRole('button', { name: '切换筛选和排序方式', exact: true })).toHaveCount(0)
-  await page.getByRole('link', { name: '操作设置', exact: true }).click()
+  await page.getByRole('link', { name: '个人设置', exact: true }).click()
   const settings = page.locator('.operation-settings-page')
-  await expect(settings.getByRole('radio', { name: '多维表格筛选排序', exact: true })).toBeChecked()
-  await settings.getByRole('radio', { name: '表头筛选排序', exact: true }).check()
+  await expect(settings.getByRole('heading', { name: '列表筛选与排序', exact: true })).toHaveCount(0)
+  await expect(settings.getByRole('radio', { name: /筛选排序/ })).toHaveCount(0)
   await page.goBack()
-  await expect(page.locator('[data-workspace-filter-interaction-mode]')).toHaveAttribute('data-workspace-filter-interaction-mode', 'header')
+  await expect(page.locator('[data-workspace-filter-sort-control]')).toBeVisible()
   expect((await table.boundingBox())!.y).toBe(tableTop)
 })

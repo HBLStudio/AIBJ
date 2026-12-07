@@ -64,7 +64,6 @@ import { ProductionListCommentDrawer, PRODUCTION_LIST_COMMENT_WIDTH } from './Pr
 import { ProductionFilterSortControl } from './ProductionFilterSortControl'
 import { WorkspaceStatusFilterMenu } from './WorkspaceStatusFilterMenu'
 import { applyWorkspaceHeaderFilter, applyWorkspaceHeaderSort } from './workspaceFilterSort'
-import { useWorkspaceFilterInteractionMode } from './workspaceFilterMode'
 import { isProductionView, productionStatusDisplayLabel } from '../../shared/production-order-workflow'
 import { isProductionCategory } from '../../shared/production-workspace-views'
 import {
@@ -151,7 +150,6 @@ function DesktopProductionWorkspace({
   const [storedFilters, setFilters] = useState<WorkspaceColumnFilter[]>(initialListView.filters)
   const [storedFilterLogic, setFilterLogic] = useState<WorkspaceFilterLogic>(initialListView.filterLogic ?? 'and')
   const [storedSorts, setSorts] = useState<WorkspaceSortRule[]>(() => initialListView.sorts ?? (initialListView.sort ? [initialListView.sort] : []))
-  const [filterInteractionMode] = useWorkspaceFilterInteractionMode()
   const listQuery = useProductionListQuery((previous) => {
     const conditions = productionListConditions(storedFilters, storedFilterLogic, storedSorts, previous?.permissions, roleCodes)
     const canSearchSupplier = previous ? (previous.permissions?.canSeeSupplier === true || previous.permissions?.canUseSameOwnerFields === true) : !roleCodes.includes('sales') || roleCodes.includes('super_admin')
@@ -262,7 +260,6 @@ function DesktopProductionWorkspace({
     [availableFields],
   )
   const renderProductionHeaderFilter = (field: typeof visibleColumns[number]): WorkspaceHeaderFilterConfig | undefined => {
-    if (filterInteractionMode !== 'header') return undefined
     const selectedFilter = filters.find((item) => item.field === field.id)
     const statusSort = field.id === 'status'
       ? sorts.find((rule) => rule.field === 'status' || rule.field === 'orderStatus')
@@ -327,18 +324,17 @@ function DesktopProductionWorkspace({
               sorts={sorts}
               filterMeta={filterMetaById}
               onApply={(nextFilters, nextLogic, nextSorts) => { setFilters(nextFilters); setFilterLogic(nextLogic); setSorts(nextSorts) }}
-              interactionMode={filterInteractionMode}
             />}
             action={<div data-production-onboarding="fields" className="production-field-controls flex items-center gap-2"><WorkspaceFieldControls lockedFieldIds={['status']} fieldClassName={productionColumnHeaderClassName} fields={availableFields} columnOrder={availableColumnOrder} visibleFieldIds={visibleFieldIds} frozenFieldIds={frozenFieldIds} onToggle={toggleColumn} onToggleFrozen={toggleFrozenField} onLocate={locateColumn} onReorder={reorder} onReset={() => { setColumnOrder(defaultProductionColumnOrder); setVisibleFieldIds(defaultProductionVisibleFields); setFrozenFieldIds([...defaultProductionFrozenFieldIds]); columnWidths.reset() }} /></div>}
             help={<><ProductionProcessGuide /><ProductionOnboarding unionId={currentUnionId} ready={Boolean(data) && !loading} /></>}
           />
-          <WorkspaceBatchBar label="批量生产单操作" persistent={<ProductionDraftBar editing={editing} />} end={showManualCreate && <div className={contextMenu ? 'border-t border-border pt-1' : 'flex shrink-0 items-center gap-2 self-end md:self-auto'}><WorkspaceActionButton variant="primary" icon={Plus} className="shrink-0" onClick={() => setCreateOpen(true)}>新建生产单</WorkspaceActionButton></div>}>
+          <WorkspaceBatchBar label="批量生产单操作" persistent={<ProductionDraftBar editing={editing} />} selection={<WorkspaceSelectionStatus snapshot={headerSelection.snapshot} onClear={headerSelection.clear} />} end={showManualCreate && <div className={contextMenu ? 'border-t border-border pt-1' : 'flex shrink-0 items-center gap-2 self-end md:self-auto'}><WorkspaceActionButton variant="primary" icon={Plus} className="shrink-0" onClick={() => setCreateOpen(true)}>新建生产单</WorkspaceActionButton></div>}>
             <ProductionToolbarActions selectedCount={selectedIds.size}>
             {canUseProductionCustomExport(roleCodes) && <div data-production-onboarding="custom-export"><ProductionCustomExportButton ready={Boolean(data)} selectedIds={selectedIds} visibleFieldIds={visibleColumns.map((field) => field.id)} canSeeSupplier={canSeeSupplier} canSeeConfirmedLaborFee={canSeeConfirmedLaborFee} listOrder={{ sorts, personalView: activePersonalViewId !== null }} /></div>}
             {canSeeSupplier && canExportProductionInventory(roleCodes) && <ProductionInventoryExportButton selectedIds={selectedIds} listOrder={{ sorts, personalView: activePersonalViewId !== null }} />}
             <ProductionBatchSubmitButton selectedIds={selectedIds} disabled={loading || editing.batchSaving || editing.saving > 0} onRequestOpen={run => transition.request(run, 'action')} onSaved={async () => { setCommentsRefreshKey(value => value + 1); await reload() }} />
             <ProductionBatchVoidButton selectedIds={selectedIds} disabled={loading || editing.batchSaving || editing.saving > 0} onRequestOpen={run => transition.request(run, 'action')} onSaved={async () => { setCommentsRefreshKey(value => value + 1); await reload() }} />
-            <WorkspaceSelectionStatus snapshot={headerSelection.snapshot} onClear={headerSelection.clear} />
+
             </ProductionToolbarActions>
           </WorkspaceBatchBar>
           <ProductionTableSaveStatus editing={editing} fill={fill} onLocate={issueNavigation.locate} />

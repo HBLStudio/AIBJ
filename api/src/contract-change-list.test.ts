@@ -3,9 +3,7 @@ import test from 'node:test'
 import { loadConfig } from '../../shared/config.js'
 import {
   canBatchUpdateLaborFinalResults,
-  laborDetailRowsEditAllowed,
   laborFieldsSaveAllowed,
-  laborFinalAmountsEditAllowed,
   laborRequirementsEditAllowed,
 } from '../../shared/labor-actions.js'
 import {
@@ -185,30 +183,33 @@ test('enqueueProductionContractChangeNotifications skips salesperson completely 
   assert.deepEqual(recipients.sort(), ['u-follower', 'u-p1', 'u-p2', 'u-quoter'])
 })
 
-test('labor workspace permission split: quoter edits detail rows anytime, boss edits final amounts anytime, approved requirements remain locked', () => {
+test('labor workspace permissions stay within each role stage and approved requirements remain locked', () => {
   const assignedQuoter = { actorUnionId: 'u-q', assignedQuoterUnionId: 'u-q' }
   const otherQuoter = { actorUnionId: 'u-other', assignedQuoterUnionId: 'u-q' }
 
-  // Quoter can edit detail rows even after 审核通过 or 老板审核, ONLY for own assigned order.
-  for (const status of ['报价处理', '退回报价', '老板审核', '审核通过', '退回跟单']) {
-    assert.equal(laborDetailRowsEditAllowed(['quoter'], status, assignedQuoter), true, `quoter detail ${status}`)
-    assert.equal(laborDetailRowsEditAllowed(['quoter'], status, otherQuoter), false, `other quoter detail ${status}`)
+  // Quoter can edit while quoting or returned, only for the own assigned order.
+  for (const status of ['报价处理', '退回报价']) {
+    assert.equal(laborFieldsSaveAllowed(['quoter'], status, ['工费'], assignedQuoter), true, `quoter detail ${status}`)
+    assert.equal(laborFieldsSaveAllowed(['quoter'], status, ['工费'], otherQuoter), false, `other quoter detail ${status}`)
+  }
+  for (const status of ['老板审核', '审核通过', '退回跟单']) {
+    assert.equal(laborFieldsSaveAllowed(['quoter'], status, ['工费'], assignedQuoter), false, `quoter locked ${status}`)
   }
   // Quoter CANNOT edit final price / final plate fee or requirements after 审核通过.
-  assert.equal(laborFinalAmountsEditAllowed(['quoter'], '审核通过', assignedQuoter), false)
   assert.equal(laborFieldsSaveAllowed(['quoter'], '审核通过', ['最终价格'], assignedQuoter), false)
   assert.equal(laborFieldsSaveAllowed(['quoter'], '审核通过', ['最终版费'], assignedQuoter), false)
   assert.equal(laborRequirementsEditAllowed(['quoter'], '审核通过', assignedQuoter), false)
   assert.equal(canBatchUpdateLaborFinalResults(['quoter'], '审核通过'), false)
 
-  // Boss can edit final price and final plate fee anytime across boss-visible statuses (including 审核通过).
-  for (const status of ['老板审核', '审核通过', '退回报价', '退回跟单']) {
-    assert.equal(laborFinalAmountsEditAllowed(['boss'], status), true, `boss final ${status}`)
-    assert.equal(laborFieldsSaveAllowed(['boss'], status, ['最终价格', '最终版费']), true, `boss fields ${status}`)
-    assert.equal(canBatchUpdateLaborFinalResults(['boss'], status), true, `boss batch ${status}`)
+  // Boss can edit final price and final plate fee only during 老板审核.
+  assert.equal(laborFieldsSaveAllowed(['boss'], '老板审核', ['最终价格', '最终版费']), true)
+  assert.equal(canBatchUpdateLaborFinalResults(['boss'], '老板审核'), true)
+  for (const status of ['审核通过', '退回报价', '退回跟单']) {
+    assert.equal(laborFieldsSaveAllowed(['boss'], status, ['最终价格', '最终版费']), false, `boss locked ${status}`)
+    assert.equal(canBatchUpdateLaborFinalResults(['boss'], status), false, `boss batch locked ${status}`)
   }
   // Boss CANNOT edit detail rows or requirements after 审核通过.
-  assert.equal(laborDetailRowsEditAllowed(['boss'], '审核通过'), false)
+  assert.equal(laborFieldsSaveAllowed(['boss'], '审核通过', ['工费']), false)
   assert.equal(laborRequirementsEditAllowed(['boss'], '审核通过'), false)
   assert.equal(laborFieldsSaveAllowed(['boss'], '审核通过', ['生产要求']), false)
   assert.equal(laborFieldsSaveAllowed(['boss'], '审核通过', ['最终价格', '生产要求']), false)
@@ -216,15 +217,19 @@ test('labor workspace permission split: quoter edits detail rows anytime, boss e
 })
 
 test('enqueueLaborContractChangeNotifications notifies quoter, boss, follower, purchaser and operator self, excluding salesperson', async () => {
-  const inserted: Array<{ recipient: string; body: string; actionUrl: string }> = []
+  const inserted: Array<{ recipient: string; type: string; body: string; actionUrl: string }> = []
   let seq = 0
   const client = {
     query: async (sql: string, params?: unknown[]) => {
       if (sql.includes("r.code = 'boss'")) return { rows: [{ feishu_union_id: 'u-boss' }] }
+      if (sql.includes('FROM supplier_contracts') && sql.includes('WHERE production_quote_id = $1')) {
+        return { rows: [{ id: 'contract-1' }] }
+      }
       if (sql.includes('INSERT INTO notifications')) {
         seq += 1
         inserted.push({
           recipient: String(params?.[0] ?? ''),
+          type: String(params?.[1] ?? ''),
           body: String(params?.[3] ?? ''),
           actionUrl: String(params?.[6] ?? ''),
         })
@@ -262,6 +267,7 @@ test('enqueueLaborContractChangeNotifications notifies quoter, boss, follower, p
     eventKey: 'evt-labor-1',
     quoterUnionId: 'u-quoter',
     followerUnionId: 'u-follower',
+    laborStatus: '审核通过',
     purchaserUnionIds: ['u-purchaser'],
     supplierNames: ['甲厂'],
     beforeContractStatus: '已下发',
@@ -275,9 +281,61 @@ test('enqueueLaborContractChangeNotifications notifies quoter, boss, follower, p
     assert.match(item.body, /最终版费：¥100 → ¥150/)
     assert.match(item.body, /合同状态：已下发供应商 → 合同已变更（待重新下发）/)
   }
-  assert.match(inserted.find((item) => item.recipient === 'u-purchaser')!.actionUrl, /supplier-contracts/)
-  assert.match(inserted.find((item) => item.recipient === 'u-follower')!.actionUrl, /production-orders/)
-  assert.match(inserted.find((item) => item.recipient === 'u-quoter')!.actionUrl, /labor-fee/)
+  assert.equal(inserted.find((item) => item.recipient === 'u-purchaser')!.type, 'contract.status_changed')
+  assert.match(inserted.find((item) => item.recipient === 'u-purchaser')!.actionUrl, /supplier-contracts\/contract-1$/)
+  assert.equal(inserted.find((item) => item.recipient === 'u-follower')!.type, 'production.contract_changed')
+  assert.match(inserted.find((item) => item.recipient === 'u-follower')!.actionUrl, /production-orders\/po-1$/)
+  assert.equal(inserted.find((item) => item.recipient === 'u-quoter')!.type, 'labor.contract_changed')
+  assert.match(inserted.find((item) => item.recipient === 'u-quoter')!.actionUrl, /labor-fee\/labor-1$/)
+})
+
+test('withdrawn contracts stay openable for purchasers while labor is being revised', async () => {
+  const inserted: Array<{ recipient: string; type: string; actionUrl: string }> = []
+  let seq = 0
+  const client = {
+    query: async (sql: string, params?: unknown[]) => {
+      if (sql.includes("r.code = 'boss'")) return { rows: [{ feishu_union_id: 'u-boss' }] }
+      if (sql.includes('FROM supplier_contracts') && sql.includes('WHERE production_quote_id = $1')) {
+        return { rows: [{ id: 'contract-pending' }] }
+      }
+      if (sql.includes('INSERT INTO notifications')) {
+        seq += 1
+        inserted.push({
+          recipient: String(params?.[0] ?? ''),
+          type: String(params?.[1] ?? ''),
+          actionUrl: String(params?.[6] ?? ''),
+        })
+        return { rows: [{ id: `labor-notif-${seq}` }] }
+      }
+      if (sql.includes('INSERT INTO outbox_messages')) return { rows: [{ id: `labor-outbox-${seq}` }] }
+      return { rows: [] }
+    },
+  }
+
+  await enqueueLaborContractChangeNotifications(client, config, {
+    laborId: 'labor-pending',
+    productionQuoteId: 'pq-pending',
+    productionOrderId: 'po-pending',
+    sourceLabel: '报价员已修改工费明细',
+    changes: diffLaborFinalAmountChanges(
+      { finalPrice: '37.7', finalPlateFee: '' },
+      { finalPrice: '38.7', finalPlateFee: '' },
+    ),
+    operatorUnionId: 'u-quoter',
+    operatorName: '黄晴晴',
+    eventKey: 'detail:pending',
+    quoterUnionId: 'u-quoter',
+    followerUnionId: 'u-follower',
+    laborStatus: '报价处理',
+    purchaserUnionIds: ['u-purchaser'],
+    supplierNames: ['骏诚'],
+    beforeContractStatus: '已撤回',
+    afterContractStatus: '已撤回',
+  })
+
+  assert.deepEqual(inserted.map((item) => item.recipient).sort(), ['u-boss', 'u-follower', 'u-purchaser', 'u-quoter'])
+  assert.equal(inserted.find((item) => item.recipient === 'u-purchaser')!.type, 'contract.status_changed')
+  assert.match(inserted.find((item) => item.recipient === 'u-purchaser')!.actionUrl, /supplier-contracts\/contract-pending$/)
 })
 
 test('syncProductionContractChangesToLinkedChain keeps labor_status unchanged and flips issued contract to 已变更', async () => {

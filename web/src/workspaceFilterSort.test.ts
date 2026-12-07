@@ -82,12 +82,14 @@ test('keeps the filter and sort panels compact like a multidimensional table', (
   assert.deepEqual(workspaceFilterPanelGeometry('sort'), { width: 400, rowHeight: 32 })
 })
 
-test('keeps header mode compatible with one filter per field and one active sort', () => {
+test('keeps header filtering scoped to its field and preserves other sort levels', () => {
   assert.deepEqual(
     applyWorkspaceHeaderFilter([{ field: '材质', values: ['S925'] }, { field: 'SKU', values: ['A'] }], '材质', { values: ['K金'] }),
     [{ field: 'SKU', values: ['A'] }, { field: '材质', values: ['K金'] }],
   )
   assert.deepEqual(applyWorkspaceHeaderFilter([{ field: '材质', values: ['S925'] }], '材质', { values: [] }), [])
-  assert.deepEqual(applyWorkspaceHeaderSort([{ field: 'SKU', direction: 'asc' }], '创建时间', 'desc'), [{ field: '创建时间', direction: 'desc' }])
-  assert.deepEqual(applyWorkspaceHeaderSort([{ field: '创建时间', direction: 'desc' }], '创建时间', null), [])
+  assert.deepEqual(applyWorkspaceHeaderSort([{ field: 'SKU', direction: 'asc' }], '创建时间', 'desc'), [{ field: '创建时间', direction: 'desc' }, { field: 'SKU', direction: 'asc' }])
+  assert.deepEqual(applyWorkspaceHeaderSort([{ field: '创建时间', direction: 'desc' }, { field: 'SKU', direction: 'asc' }], '创建时间', 'asc'), [{ field: '创建时间', direction: 'asc' }, { field: 'SKU', direction: 'asc' }])
+  assert.deepEqual(applyWorkspaceHeaderSort([{ field: '创建时间', direction: 'desc' }, { field: 'SKU', direction: 'asc' }], '创建时间', null), [{ field: 'SKU', direction: 'asc' }])
+  assert.deepEqual(applyWorkspaceHeaderSort([{ field: 'A', direction: 'asc' }, { field: 'B', direction: 'asc' }, { field: 'C', direction: 'asc' }], 'D', 'desc'), [{ field: 'D', direction: 'desc' }, { field: 'A', direction: 'asc' }, { field: 'B', direction: 'asc' }])
 })

@@ -48,7 +48,6 @@ import {
 import type { WorkspaceFilterLogic, WorkspaceSortRule } from './workspaceListModel'
 import { WorkspaceFilterSortControl } from './WorkspaceFilterSortControl'
 import { applyWorkspaceHeaderFilter, applyWorkspaceHeaderSort } from './workspaceFilterSort'
-import { useWorkspaceFilterInteractionMode } from './workspaceFilterMode'
 import { WorkspaceTableScroller } from './WorkspaceTableScroller'
 import { pinWorkspaceFrozenColumns, workspaceFrozenColumnLefts } from './workspaceStickyColumns'
 import {
@@ -63,6 +62,7 @@ import { normalizeWorkspaceSearchScope, workspaceSearchScopeOptions } from '../.
 
 type QueueResponse = {
   canIssueContracts?: boolean
+  canReturnContracts?: boolean
   canViewUnassignedPurchaser?: boolean
   testTotal?: number
   records: ContractListRecord[]
@@ -87,6 +87,7 @@ type ContractIssueImageReview = {
 }
 export function ContractWorkspace({ canViewUnassignedPurchaser: initialCanViewUnassigned = false, canViewTestRecords = false }: { canViewUnassignedPurchaser?: boolean; canViewTestRecords?: boolean }) {
   const [canIssueContracts, setCanIssueContracts] = useState(false)
+  const [canReturnContracts, setCanReturnContracts] = useState(false)
   const [canViewUnassignedPurchaser, setCanViewUnassignedPurchaser] = useState(initialCanViewUnassigned)
   const location = useLocation()
   const navigate = useNavigate()
@@ -121,7 +122,6 @@ export function ContractWorkspace({ canViewUnassignedPurchaser: initialCanViewUn
     : filter))
   const [filterLogic, setFilterLogic] = useState<WorkspaceFilterLogic>(initialListView.filterLogic ?? 'and')
   const [sorts, setSorts] = useState<WorkspaceSortRule[]>(() => initialListView.sorts ?? (initialListView.sort ? [initialListView.sort] : []))
-  const [filterInteractionMode] = useWorkspaceFilterInteractionMode()
   const [listReloadKey, setListReloadKey] = useState(0)
   const [historyTarget, setHistoryTarget] = useState<{ record: ContractListRecord; relationships: boolean } | null>(null)
   const historyRecord = historyTarget?.record
@@ -160,9 +160,11 @@ export function ContractWorkspace({ canViewUnassignedPurchaser: initialCanViewUn
       setSelectedIds(new Set())
       setTestTotal(undefined)
       setCanIssueContracts(false)
+      setCanReturnContracts(false)
     },
     onData(next) {
       setCanIssueContracts(next.canIssueContracts === true)
+      setCanReturnContracts(next.canReturnContracts === true)
       setCanViewUnassignedPurchaser(next.canViewUnassignedPurchaser ?? initialCanViewUnassigned)
       setRecords(next.records)
       setResultUrl(listUrl)
@@ -182,7 +184,6 @@ export function ContractWorkspace({ canViewUnassignedPurchaser: initialCanViewUn
   const availableColumnOrder = pinWorkspaceFrozenColumns(columnOrder, frozenFieldIds)
   const visibleColumns = availableColumnOrder.filter((id) => visibleFieldIds.includes(id)).map((id) => contractFieldById.get(id)!).filter(Boolean)
   const renderContractHeaderFilter = (field: typeof visibleColumns[number]): WorkspaceHeaderFilterConfig | undefined => {
-    if (filterInteractionMode !== 'header') return undefined
     const selectedSort = sorts.find((rule) => rule.field === field.id)
     return {
       meta: filterMetaById.get(field.id),
@@ -207,6 +208,9 @@ export function ContractWorkspace({ canViewUnassignedPurchaser: initialCanViewUn
   const [issueImageConfirmed, setIssueImageConfirmed] = useState(false)
   const [issueImageError, setIssueImageError] = useState<string | null>(null)
   const [issueImageBusy, setIssueImageBusy] = useState(false)
+  const [returnConfirmOpen, setReturnConfirmOpen] = useState(false)
+  const [returnBusy, setReturnBusy] = useState(false)
+  const [returnError, setReturnError] = useState<string | null>(null)
   const exportTooMany = selectedIds.size > MAX_CONTRACT_EXPORT_RECORDS
   const selectedRecords = records.filter((record) => selectedIds.has(record.id))
   const disabledReason = (operation: ContractFileOperation) => {
@@ -317,6 +321,38 @@ export function ContractWorkspace({ canViewUnassignedPurchaser: initialCanViewUn
   const issueImageApprovalBlocked = Boolean(
     issueImageReview && (issueImageReview.totalUnavailable > 0 || !issueImageConfirmed),
   )
+  const runReturnModification = () => {
+    if (!canReturnContracts || !selectedIds.size || returnBusy) return
+    const ids = [...selectedIds]
+    setReturnError(null)
+    setReturnBusy(true)
+    startOperation({
+      label: `退回修改（${ids.length} 条）`,
+      recordIds: ids,
+      entityPath: 'supplier-contracts',
+      successDetail: '合同已退回修改，采购员和报价员已收到通知。',
+      execute: async ({ setStage }) => {
+        try {
+          setStage('process')
+          await requestJson('/api/supplier-contracts/return-modification', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ recordIds: ids }),
+          })
+          setStage('finish')
+          setSelectedIds(new Set())
+          setListReloadKey((value) => value + 1)
+          setReturnConfirmOpen(false)
+          return ids[0]
+        } catch (reason) {
+          setReturnError(readableApiError(reason, '退回修改失败，请稍后重试。'))
+          throw reason
+        } finally {
+          setReturnBusy(false)
+        }
+      },
+    })
+  }
 
   return <WorkspaceActionMenu>
     <div className={listLayout.root}>
@@ -361,15 +397,15 @@ export function ContractWorkspace({ canViewUnassignedPurchaser: initialCanViewUn
           sorts={sorts}
           filterMeta={filterMetaById}
           onApply={(nextFilters, nextLogic, nextSorts) => { setFilters(nextFilters); setFilterLogic(nextLogic); setSorts(nextSorts) }}
-          interactionMode={filterInteractionMode}
         />}
       />
-      <WorkspaceBatchBar label="批量供应商合同操作">
+      <WorkspaceBatchBar label="批量供应商合同操作" selection={<WorkspaceSelectionStatus snapshot={headerSelection.snapshot} extra={exportTooMany ? `，一次最多 ${MAX_CONTRACT_EXPORT_RECORDS} 条` : undefined} onClear={headerSelection.clear} />}>
+        {canReturnContracts && <UiButton icon={Undo2} disabled={!selectedIds.size || returnBusy} onClick={() => { setReturnError(null); setReturnConfirmOpen(true) }}>退回修改</UiButton>}
         {canIssueContracts && <>
           <UiButton variant="primary" disabled={!canGenerateFile || Boolean(issueDisabledReason)} title={issueDisabledReason} icon={Send} onClick={() => runFileOperation('issue')}>下发供应商（导出文件）</UiButton>
           <UiButton disabled={!canGenerateFile || Boolean(exportDisabledReason)} title={exportDisabledReason} icon={FileOutput} onClick={() => runFileOperation('export')}>导出合同（不变更状态）</UiButton>
         </>}
-        <WorkspaceSelectionStatus snapshot={headerSelection.snapshot} extra={exportTooMany ? `，一次最多 ${MAX_CONTRACT_EXPORT_RECORDS} 条` : undefined} onClear={headerSelection.clear} />
+
       </WorkspaceBatchBar>
       {issueImageBusy && <p role="status" className="mt-3 rounded-md border border-[#cfe0dc] bg-[#f4faf8] px-3 py-2 text-sm text-[#3d5c54]">正在核对本次下发涉及的图片…</p>}
       {issueImageError && !issueImageReview && <p role="alert" className="mt-3 rounded-md border border-[#f4c8be] bg-[#fff7f5] px-3 py-2 text-sm text-[#a94a36]">{issueImageError}</p>}
@@ -415,6 +451,17 @@ export function ContractWorkspace({ canViewUnassignedPurchaser: initialCanViewUn
         </label>
       </div>
     </ConfirmDialog>}
+    {returnConfirmOpen && <ConfirmDialog
+      title="退回修改"
+      message={`将所选 ${selectedIds.size} 份合同退回修改。\n合同将变为「${CONTRACT_PENDING_CHANGE_LABEL}」，生产流程回到「跟单提交供应商」。工费、合同资料、附件和历史记录都会保留，并通知采购员和报价员。`}
+      detailsLabel="本次退回后"
+      details={['合同状态：待提交变更', '生产流程：跟单提交供应商', '采购员、报价员收到飞书通知', '跟单修改后重新提交，需重新走工费审核和合同流程']}
+      confirmLabel="确认退回修改"
+      busy={returnBusy}
+      error={returnError}
+      onConfirm={runReturnModification}
+      onCancel={() => { if (!returnBusy) { setReturnConfirmOpen(false); setReturnError(null) } }}
+    />}
   </WorkspaceActionMenu>
 }
 

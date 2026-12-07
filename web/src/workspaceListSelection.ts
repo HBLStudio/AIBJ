@@ -68,8 +68,8 @@ export function workspaceHeaderCheckboxName(
 export function workspaceHeaderCheckboxClass(state: WorkspaceHeaderSelectState) {
   const tone = state === 'none'
     ? 'border-[#8aa0a6] bg-white'
-    : 'border-[#087f68] bg-white'
-  return `inline-flex size-4 items-center justify-center rounded-[3px] border outline-none focus-visible:ring-2 focus-visible:ring-[#087f68] focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50 ${tone}`
+    : 'border-brand bg-white'
+  return `inline-flex size-4 items-center justify-center rounded-[3px] border outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50 ${tone}`
 }
 
 export function workspaceSelectionCountText(

@@ -82,7 +82,7 @@ export function MonthField({ label, value, onChange, disabled = false, autoFocus
   return <div ref={wrapperRef} className="relative min-w-0">
     <button ref={triggerRef} type="button" aria-label={label} aria-haspopup="dialog" aria-expanded={open && !disabled} aria-controls={open && !disabled ? popupId : undefined} autoFocus={autoFocus} disabled={disabled}
       onClick={() => { setFocusedMonth(selected ? value : today); setOpen((current) => !current) }}
-      className="flex h-9 w-full items-center gap-2.5 rounded-md border border-[#dce5e6] bg-white px-3 text-sm text-[#2a3c45] outline-none transition hover:border-[#8fbcb0] focus-visible:border-[#79b8a7] focus-visible:ring-2 focus-visible:ring-[#d9f1e8] disabled:cursor-not-allowed disabled:opacity-50">
+      className="flex h-9 w-full items-center gap-2.5 rounded-md border border-border bg-white px-3 text-sm text-ink outline-none transition hover:border-focus focus-visible:border-brand-soft focus-visible:ring-2 focus-visible:ring-brand-surface-hover disabled:cursor-not-allowed disabled:opacity-50">
       <Calendar size={16} className="shrink-0 text-[#84978f]" aria-hidden="true" />
       <span className={`flex-1 text-left ${selected ? 'tabular-nums' : 'text-[#8a999f]'}`}>{selected ? `${selected.year}年${selected.month}月` : '请选择月份'}</span>
       <ChevronDown size={15} className={`shrink-0 text-[#84978f] transition ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
@@ -93,11 +93,11 @@ export function MonthField({ label, value, onChange, disabled = false, autoFocus
         const buttons = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('button')).filter((button) => !button.disabled && button.tabIndex >= 0)
         if (event.target === (event.shiftKey ? buttons[0] : buttons.at(-1))) { setOpen(false); triggerRef.current?.focus() }
       }}
-      className="rounded-xl border border-[#dce5e6] bg-white p-3 shadow-xl shadow-[#17352b]/15">
+      className="rounded-xl border border-border bg-white p-3 shadow-xl shadow-brand-ink/15">
       <div className="mb-3 flex items-center justify-between">
-        <button type="button" aria-label="上一年" title="上一年" disabled={viewYear === 1} onClick={() => setFocusedMonth(shiftMonthValue(focusedMonth, -12))} className="grid size-8 place-items-center rounded-md text-[#607078] outline-none hover:bg-[#eef8f5] hover:text-[#087f68] focus-visible:ring-2 focus-visible:ring-[#79b8a7] disabled:opacity-30"><ChevronLeft size={17} /></button>
-        <strong aria-live="polite" className="text-sm font-semibold tabular-nums text-[#2a3c45]">{viewYear}年</strong>
-        <button type="button" aria-label="下一年" title="下一年" disabled={viewYear === 9999} onClick={() => setFocusedMonth(shiftMonthValue(focusedMonth, 12))} className="grid size-8 place-items-center rounded-md text-[#607078] outline-none hover:bg-[#eef8f5] hover:text-[#087f68] focus-visible:ring-2 focus-visible:ring-[#79b8a7] disabled:opacity-30"><ChevronRight size={17} /></button>
+        <button type="button" aria-label="上一年" title="上一年" disabled={viewYear === 1} onClick={() => setFocusedMonth(shiftMonthValue(focusedMonth, -12))} className="grid size-8 place-items-center rounded-md text-muted outline-none hover:bg-brand-surface hover:text-brand focus-visible:ring-2 focus-visible:ring-brand-soft disabled:opacity-30"><ChevronLeft size={17} /></button>
+        <strong aria-live="polite" className="text-sm font-semibold tabular-nums text-ink">{viewYear}年</strong>
+        <button type="button" aria-label="下一年" title="下一年" disabled={viewYear === 9999} onClick={() => setFocusedMonth(shiftMonthValue(focusedMonth, 12))} className="grid size-8 place-items-center rounded-md text-muted outline-none hover:bg-brand-surface hover:text-brand focus-visible:ring-2 focus-visible:ring-brand-soft disabled:opacity-30"><ChevronRight size={17} /></button>
       </div>
       <div role="grid" aria-label={`${viewYear}年月份`} className="space-y-2">
         {[0, 4, 8].map((start) => <div role="row" key={start} className="grid grid-cols-4 gap-2">{Array.from({ length: 4 }, (_, index) => start + index + 1).map((month) => {
@@ -105,12 +105,12 @@ export function MonthField({ label, value, onChange, disabled = false, autoFocus
           const active = monthValue === value
           return <button key={month} ref={(node) => { if (node) monthRefs.current.set(monthValue, node); else monthRefs.current.delete(monthValue) }} type="button" role="gridcell" aria-label={`${viewYear}年${month}月`} aria-selected={active} aria-current={monthValue === today ? 'date' : undefined} tabIndex={monthValue === focusedMonth ? 0 : -1}
             onClick={() => choose(monthValue)} onKeyDown={(event) => navigate(event, month)}
-            className={`h-10 rounded-lg text-sm outline-none transition focus-visible:ring-2 focus-visible:ring-[#79b8a7] focus-visible:ring-offset-2 ${active ? 'bg-[#087f68] font-semibold text-white hover:bg-[#066b58]' : 'text-[#40525b] hover:bg-[#edf6ef] hover:text-[#087f68]'} ${monthValue === today && !active ? 'ring-1 ring-inset ring-[#8fbcb0]' : ''}`}>{month}月</button>
+            className={`h-10 rounded-lg text-sm outline-none transition focus-visible:ring-2 focus-visible:ring-brand-soft focus-visible:ring-offset-2 ${active ? 'bg-brand font-semibold text-white hover:bg-brand-hover' : 'text-text hover:bg-brand-surface hover:text-brand'} ${monthValue === today && !active ? 'ring-1 ring-inset ring-focus' : ''}`}>{month}月</button>
         })}</div>)}
       </div>
-      <footer className="mt-3 flex items-center justify-between border-t border-[#edf1f2] pt-2 text-xs">
-        <button type="button" disabled={!value} onClick={() => choose('')} className="rounded-md px-2 py-1.5 text-[#607078] outline-none hover:bg-[#f4f7f6] hover:text-[#a94a36] focus-visible:ring-2 focus-visible:ring-[#79b8a7] disabled:opacity-40">清除</button>
-        <button type="button" onClick={() => choose(today)} className="rounded-md px-2 py-1.5 font-medium text-[#087f68] outline-none hover:bg-[#eef8f5] focus-visible:ring-2 focus-visible:ring-[#79b8a7]">本月</button>
+      <footer className="mt-3 flex items-center justify-between border-t border-border-subtle pt-2 text-xs">
+        <button type="button" disabled={!value} onClick={() => choose('')} className="rounded-md px-2 py-1.5 text-muted outline-none hover:bg-surface-muted hover:text-danger focus-visible:ring-2 focus-visible:ring-brand-soft disabled:opacity-40">清除</button>
+        <button type="button" onClick={() => choose(today)} className="rounded-md px-2 py-1.5 font-medium text-brand outline-none hover:bg-brand-surface focus-visible:ring-2 focus-visible:ring-brand-soft">本月</button>
       </footer>
     </div>, document.body)}
   </div>

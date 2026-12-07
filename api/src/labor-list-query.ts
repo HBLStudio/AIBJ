@@ -398,6 +398,8 @@ export function contractSearchCondition(term: string, addValue: (value: string) 
     const idMatches = [...internalRecordIdMatches('contract', term, like)]
     const businessId = businessRecordIdPrefixSql('contract', 'c.id', term, addValue, { allowAnyTerm: true })
     if (businessId) idMatches.push(businessId)
+    const linkedBusinessId = linkedContractRecordIdSql(term, addValue)
+    if (linkedBusinessId) idMatches.push(linkedBusinessId)
     return idMatches.length ? `(${idMatches.join(' OR ')})` : 'FALSE'
   }
   const matches = [
@@ -406,7 +408,21 @@ export function contractSearchCondition(term: string, addValue: (value: string) 
   ]
   const businessId = businessRecordIdPrefixSql('contract', 'c.id', term, addValue)
   if (businessId) matches.push(businessId)
+  const linkedBusinessId = linkedContractRecordIdSql(term, addValue)
+  if (linkedBusinessId) matches.push(linkedBusinessId)
   return `(${matches.join(' OR ')})`
+}
+
+// A purchaser often searches with the labor or production number shown in a
+// notification. Match those linked business numbers as well so the related
+// contract can still be found without knowing its HT number in advance.
+function linkedContractRecordIdSql(term: string, addValue: (value: string) => string) {
+  const clauses: string[] = []
+  const laborId = businessRecordIdPrefixSql('labor', 'l.id', term, addValue)
+  if (laborId) clauses.push(laborId)
+  const productionId = businessRecordIdPrefixSql('production', 'production_order.production_order_id', term, addValue)
+  if (productionId) clauses.push(productionId)
+  return clauses.length ? `(${clauses.join(' OR ')})` : null
 }
 
 export function laborSearchRankSql(terms: readonly string[], addValue: (value: string) => string, searchScope = 'all') {

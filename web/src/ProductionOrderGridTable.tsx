@@ -115,8 +115,8 @@ export function ProductionOrderGridTable({ creationRole = 'sales', columnOrder, 
       }
     },
     style: pinned ? { position: 'sticky' as const, left: pinnedColumns[0]!.left } : undefined,
-    className: `relative scroll-mt-9 border-b border-r border-[#e6ecec] p-0 align-middle outline-none ${pinned ? `z-10 ${rows[row].ok ? 'bg-[#f1faf6]' : 'bg-white'}` : ''} ${
-      invalid ? 'bg-danger-surface ring-2 ring-inset ring-danger' : preview && preview.column === column && row >= preview.row && row <= preview.endRow ? 'bg-[#e8f8f1] ring-1 ring-inset ring-brand' :
+    className: `relative scroll-mt-9 border-b border-r border-border-subtle p-0 align-middle outline-none ${pinned ? `z-10 ${rows[row].ok ? 'bg-brand-surface' : 'bg-white'}` : ''} ${
+      invalid ? 'bg-danger-surface ring-2 ring-inset ring-danger' : preview && preview.column === column && row >= preview.row && row <= preview.endRow ? 'bg-brand-surface ring-1 ring-inset ring-brand' :
       selected.row === row && selected.column === column ? 'ring-1 ring-inset ring-brand' : ''}`,
   })
   const handle = (row: number, column: number, label: string) => selected.row === row && selected.column === column && !busy && !rows[row].ok && (
@@ -130,25 +130,25 @@ export function ProductionOrderGridTable({ creationRole = 'sales', columnOrder, 
   )
 
   return <div className="workspace-table-body-scroll-y max-h-[50vh] overflow-auto rounded-lg border border-border" aria-label={ariaLabel}>
-    <table ref={table} className="w-full min-w-[1790px] table-fixed border-separate border-spacing-0 text-left text-[12px] text-[#40525b]">
+    <table ref={table} className="w-full min-w-[1790px] table-fixed border-separate border-spacing-0 text-left text-[12px] text-text">
       <colgroup><col style={{ width: 44 }} />{columns.map((col) => <col key={gridColumnId(col)} style={{ width: 'key' in col ? fieldWidths[col.key] : 160 }} />)}<col style={{ width: 48 }} /></colgroup>
-      <thead className="sticky top-0 z-20 bg-[#f5f8f8] text-[#52645c]"><tr>
-        <th scope="col" className="sticky left-0 z-20 border-b border-r border-[#dce5e5] bg-[#f4f7f7] px-2 py-2">行号</th>
+      <thead className="sticky top-0 z-20 bg-surface-muted text-text"><tr>
+        <th scope="col" className="sticky left-0 z-20 border-b border-r border-[#dce5e5] bg-surface-muted px-2 py-2">行号</th>
         {columns.map((col, index) => {
           const required = 'key' in col ? requiredFields.has(col.key) : requireProductImage && col.slot === 'productImages'
           const pinned = index === 0 && 'key' in col && col.key === 'sku'
           return <th scope="col" key={gridColumnId(col)} aria-label={`${col.label}${required ? ' *' : ''}`}
             style={pinned ? { position: 'sticky', left: pinnedColumns[0]!.left } : undefined}
-            className={`${pinned ? 'z-20' : 'z-10'} ${required ? 'text-danger' : ''} border-b border-r border-[#dce5e5] bg-[#f4f7f7] px-2 py-2 font-semibold`}>
+            className={`${pinned ? 'z-20' : 'z-10'} ${required ? 'text-danger' : ''} border-b border-r border-[#dce5e5] bg-surface-muted px-2 py-2 font-semibold`}>
             {col.label}{required ? ' *' : ''}
           </th>
         })}
-        <th scope="col" className="sticky right-0 z-30 border-b border-[#dce5e5] bg-[#f4f7f7] px-2 py-2 shadow-[-1px_0_0_#dce5e6]">操作</th>
+        <th scope="col" className="sticky right-0 z-30 border-b border-[#dce5e5] bg-surface-muted px-2 py-2 shadow-[-1px_0_0_var(--color-border)]">操作</th>
       </tr></thead>
       <tbody>{rows.map((row, index) => {
         const rowHeight = defaultRowHeight
-        return <tr key={row.rowId} style={{ height: rowHeight }} className={row.ok ? 'bg-[#f1faf6]' : ''}>
-        <td className={`sticky left-0 z-10 border-b border-r border-[#e6ecec] px-3 text-[#607078] ${row.ok ? 'bg-[#f1faf6]' : 'bg-white'}`}>
+        return <tr key={row.rowId} style={{ height: rowHeight }} className={row.ok ? 'bg-brand-surface' : ''}>
+        <td className={`sticky left-0 z-10 border-b border-r border-border-subtle px-3 text-muted ${row.ok ? 'bg-brand-surface' : 'bg-white'}`}>
           {index + 1}
         </td>
         {columns.map((col, column) => {
@@ -190,11 +190,11 @@ export function ProductionOrderGridTable({ creationRole = 'sales', columnOrder, 
               if (numeric && !numericDraftPattern.test(next)) return
               onUpdate(row.rowId, col.key, next)
             },
-            className: `block w-full min-w-0 bg-transparent px-2.5 text-[13px] text-[#2a3c45] outline-none placeholder:text-[#9aa7a8] disabled:text-[#607078] ${col.multiline ? 'resize-none overflow-auto py-2 leading-6 focus:bg-white focus:ring-2 focus:ring-inset focus:ring-[#087f68]' : 'focus:bg-[#f7fbf8]'} ${['orderQuantity', 'expectedQuantity', 'salePrice', 'customerVersionFee', 'supplierUnitPrice', 'confirmedLaborFee', 'gramWeight', 'castingWeight'].includes(col.key) ? 'text-right' : ''}`,
+            className: `block w-full min-w-0 bg-transparent px-2.5 text-[13px] text-ink outline-none placeholder:text-subtle disabled:text-muted ${col.multiline ? 'resize-none overflow-auto py-2 leading-6 focus:bg-white focus:ring-2 focus:ring-inset focus:ring-brand' : 'focus:bg-surface-muted'} ${['orderQuantity', 'expectedQuantity', 'salePrice', 'customerVersionFee', 'supplierUnitPrice', 'confirmedLaborFee', 'gramWeight', 'castingWeight'].includes(col.key) ? 'text-right' : ''}`,
           }
           const beadWorkflow = row.orderType[0] === '串珠款' && (col.key === 'needsCadConfirmation' || col.key === 'needsProductImages')
           return <td key={col.key} {...props} style={{ ...props.style, width: fieldWidths[col.key] }}>
-            {col.key === 'needsMold' && row.orderType[0] !== '大货' ? <div aria-label={`第${index + 1}行需要确认版种`} aria-disabled="true" className="flex h-full items-center px-2.5 text-[#9aa7a8]">—</div> : col.options ? <div className="flex h-full items-center px-1">
+            {col.key === 'needsMold' && row.orderType[0] !== '大货' ? <div aria-label={`第${index + 1}行需要确认版种`} aria-disabled="true" className="flex h-full items-center px-2.5 text-subtle">—</div> : col.options ? <div className="flex h-full items-center px-1">
               <FieldSelect ariaLabel={`第${index + 1}行${col.key === 'sku' ? ' ' : ''}${col.label}`} value={value} options={col.options}
                 includeEmpty emptyLabel="请选择" searchable={col.key === 'style' || col.key === 'material'} clipboard
                 disabled={busy || Boolean(row.ok) || beadWorkflow} invalid={invalid} size="sm" renderValue={(option) => beadWorkflow ? '不适用' : option.value ? <DataWorkspaceSelectTag value={option.value} /> : option.label}
@@ -205,7 +205,7 @@ export function ProductionOrderGridTable({ creationRole = 'sales', columnOrder, 
             {handle(index, column, col.label)}
           </td>
         })}
-        <td className={`sticky right-0 z-[1] h-10 border-b border-[#e6ecec] text-center shadow-[-1px_0_0_#dce5e6] ${row.ok ? 'bg-[#f1faf6]' : 'bg-white'}`}>
+        <td className={`sticky right-0 z-[1] h-10 border-b border-border-subtle text-center shadow-[-1px_0_0_var(--color-border)] ${row.ok ? 'bg-brand-surface' : 'bg-white'}`}>
           <button type="button" aria-label={`删除第${index + 1}行`} disabled={busy || row.ok || rows.length <= 1} onClick={() => onDelete(row.rowId)} className="grid size-8 place-items-center text-danger hover:bg-danger-surface disabled:opacity-40"><Trash2 size={14} /></button>
           {row.result && <p title={row.result} className={`absolute right-0 z-20 max-w-48 truncate rounded bg-white px-1 text-left text-[11px] shadow ${row.ok ? 'text-brand' : 'text-danger'}`}>{row.result}</p>}
         </td>

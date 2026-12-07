@@ -98,5 +98,5 @@ test('contract select coalesces blank status to 未下发 and blank labor type t
   assert.equal(contractStatuses.has('已撤回'), true)
   assert.match(CONTRACT_WORKSPACE_VISIBLE_SQL, /审核通过/)
   assert.match(CONTRACT_WORKSPACE_VISIBLE_SQL, /已撤回/)
-  assert.match(CONTRACT_WORKSPACE_VISIBLE_SQL, /老板审核/)
+  assert.doesNotMatch(CONTRACT_WORKSPACE_VISIBLE_SQL, /老板审核/)
 })

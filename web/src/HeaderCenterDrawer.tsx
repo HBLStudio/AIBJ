@@ -67,11 +67,11 @@ export function HeaderCenterDrawer({
         <header className="flex items-start justify-between gap-3 border-b border-[#e7ece8] px-5 py-4">
           <div className="min-w-0">
             <p className="text-[12px] text-[#849087]">{title}</p>
-            {subtitle && <h2 className="mt-1 text-lg font-semibold leading-snug text-[#2a3c45]">{subtitle}</h2>}
+            {subtitle && <h2 className="mt-1 text-lg font-semibold leading-snug text-ink">{subtitle}</h2>}
           </div>
           <div className="flex shrink-0 items-center gap-1.5">
             {headerRight}
-            <button ref={closeButtonRef} type="button" aria-label={`关闭${title}`} title={`关闭${title}`} onClick={onClose} className="grid size-9 place-items-center rounded-md border border-[#d7ddd5] bg-white text-[#52605a] hover:border-[#8fbcb0] hover:text-[#087f68]"><PanelRightClose size={18} /></button>
+            <button ref={closeButtonRef} type="button" aria-label={`关闭${title}`} title={`关闭${title}`} onClick={onClose} className="grid size-9 place-items-center rounded-md border border-[#d7ddd5] bg-white text-[#52605a] hover:border-focus hover:text-brand"><PanelRightClose size={18} /></button>
           </div>
         </header>
         {children}

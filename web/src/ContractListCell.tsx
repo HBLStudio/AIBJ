@@ -12,10 +12,10 @@ import { HighlightedText } from './SearchHighlight'
 
 function ContractListThumb({ record }: { record: ContractListRecord }) {
   const preview = useImagePreview()
-  if (!record.image) return <div className="mx-auto grid size-14 place-items-center overflow-hidden rounded-md bg-[#eaf8f3] text-[#087f68]"><Gem size={24} /></div>
+  if (!record.image) return <div className="mx-auto grid size-14 place-items-center overflow-hidden rounded-md bg-brand-surface text-brand"><Gem size={24} /></div>
   const name = `${record.sku || '合同记录'} 产品图`
   const image = { url: record.image, name }
-  return <div className="mx-auto grid size-14 place-items-center overflow-hidden rounded-md bg-[#eaf8f3] text-[#087f68]"><button type="button" aria-label={`放大查看 ${record.sku || record.businessId || record.feishuRecordId} 产品图`} onClick={(event) => { event.stopPropagation(); preview.open(image) }} {...bindImageHover(preview, image)} className="size-full cursor-zoom-in"><DisplayImage src={record.image} size="thumb" alt={name} loading="lazy" decoding="async" className="size-full object-cover" /></button></div>
+  return <div className="mx-auto grid size-14 place-items-center overflow-hidden rounded-md bg-brand-surface text-brand"><button type="button" aria-label={`放大查看 ${record.sku || record.businessId || record.feishuRecordId} 产品图`} onClick={(event) => { event.stopPropagation(); preview.open(image) }} {...bindImageHover(preview, image)} className="size-full cursor-zoom-in"><DisplayImage src={record.image} size="thumb" alt={name} loading="lazy" decoding="async" className="size-full object-cover" /></button></div>
 }
 
 export function contractCell(field: string, record: ContractListRecord) {
@@ -27,8 +27,8 @@ export function contractCell(field: string, record: ContractListRecord) {
     return <p className="whitespace-pre-wrap break-words leading-5" title={record.productionRequirements ?? undefined}>{record.productionRequirements ? <HighlightedText text={record.productionRequirements} field="productionRequirements" snippet /> : '未填写'}</p>
   }
   if (field === 'supplier') return record.supplierName ? <HighlightedText text={record.supplierName} field="supplier" /> : '未填写'
-  if (field === 'quoter') return record.quoter ? <PersonBadge person={{ name: record.quoter.name, unionId: record.quoter.unionId }} highlightField="quoter" /> : <span className="text-[#607078]">未分配</span>
-  if (field === 'purchaser') return record.purchaser ? <PersonBadge person={{ name: record.purchaser.name, unionId: record.purchaser.unionId }} highlightField="purchaser" /> : <span className="text-[#607078]">未分配</span>
+  if (field === 'quoter') return record.quoter ? <PersonBadge person={{ name: record.quoter.name, unionId: record.quoter.unionId }} highlightField="quoter" /> : <span className="text-muted">未分配</span>
+  if (field === 'purchaser') return record.purchaser ? <PersonBadge person={{ name: record.purchaser.name, unionId: record.purchaser.unionId }} highlightField="purchaser" /> : <span className="text-muted">未分配</span>
   if (field === 'laborType') {
     const laborType = displayContractLaborType(record.laborType)
     return laborType ? <DataWorkspaceSelectTag value={laborType} /> : '—'

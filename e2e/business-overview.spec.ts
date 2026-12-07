@@ -219,7 +219,7 @@ test('opens the business overview from the workspace menu and switches the range
   await menu.getByRole('menuitem', { name: '仪表盘', exact: true }).click()
 
   await expect(page).toHaveURL(/\/overview$/)
-  await expect(page).toHaveTitle('AIBJ2.0 | 仪表盘')
+  await expect(page).toHaveTitle('尚达 PCM | 仪表盘')
   await expect(page.getByRole('tab', { name: '近 7 天' })).toHaveAttribute('aria-selected', 'true')
 
   const quotes = page.getByRole('region', { name: '珠宝报价', exact: true })
@@ -463,7 +463,7 @@ test('opens the business overview from the workspace menu and switches the range
   await expect(orders.getByRole('img', { name: '贺俊俊头像' })).toBeVisible()
   await expect(orders.locator('[data-unassigned="true"]')).toContainText('未分配')
   await expect(orders.locator('[data-unassigned="true"]')).toContainText('1')
-  await expect(orders.locator('[data-unassigned="true"]').getByText('未分配', { exact: true })).toHaveCSS('color', 'rgb(96, 112, 120)')
+  await expect(orders.locator('[data-unassigned="true"]').getByText('未分配', { exact: true })).toHaveCSS('color', 'rgb(92, 104, 98)')
   await expect(orders.getByRole('img', { name: /未分配/ })).toHaveCount(0)
   await page.getByRole('button', { name: '查看全部业务员下单' }).click()
   const ordersDialog = page.getByRole('dialog', { name: '业务员下单' })
@@ -522,7 +522,7 @@ test('shows the business overview to the boss and keeps it off the sales menu', 
   role = { code: 'sales', name: '业务员' }
   await page.goto('/overview')
   await expect(page).toHaveURL(/\/quotes$/)
-  await expect(page).toHaveTitle('AIBJ2.0 | 珠宝报价')
+  await expect(page).toHaveTitle('尚达 PCM | 珠宝报价')
   await expect(page.getByRole('tab', { name: '近 7 天' })).toHaveCount(0)
 })
 

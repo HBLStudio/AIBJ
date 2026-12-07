@@ -226,9 +226,10 @@ function mockPool(row: LaborQueryRow, options?: {
         else if (params?.[2] === 'clear') urgentAt = null
         return { rows: [{ urgent_at: urgentAt }], rowCount: 1 }
       }
+      if (sql.includes('AS exported')) return { rows: [{ exported: options?.previouslyIssued === true }], rowCount: 1 }
       if (sql.includes('SELECT EXISTS')) return { rows: [{ saved: options?.bossSaved === true }], rowCount: 1 }
       if (sql.includes('FROM labor_fee_confirmations l') && sql.includes('LIMIT 1')) return { rows: [row] }
-      if (sql.includes("action IN ('labor.withdraw_approval', 'labor.update_labor')")) {
+      if (sql.includes("action IN ('labor.withdraw_approval', 'labor.update_labor'")) {
         const contractStatus = options?.withdrawnFrom ?? (options?.previouslyIssued ? '已下发' : null)
         return { rows: contractStatus ? [{ contract_status: contractStatus }] : [], rowCount: contractStatus ? 1 : 0 }
       }
@@ -362,7 +363,7 @@ test('approve after update_labor of an issued contract marks it 已变更', asyn
   )
   assert.equal(result.contractStatus, '已变更')
   assert.equal(
-    queries.some(({ sql }) => sql.includes("action IN ('labor.withdraw_approval', 'labor.update_labor')")),
+    queries.some(({ sql }) => sql.includes("action IN ('labor.withdraw_approval', 'labor.update_labor'")),
     true,
   )
 })

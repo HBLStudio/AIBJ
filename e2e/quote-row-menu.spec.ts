@@ -88,10 +88,19 @@ test('unchecked quotes support submit, urgent submit, and urgent for the current
 
   await checkbox(page, 1).click({ button: 'right' })
   const current = currentQuoteMenu(page)
+  const list = page.getByRole('group', { name: '列表操作' })
+  await expect(list.locator('[data-workspace-selection-summary]')).toContainText('未勾选批量记录')
+  const [summaryBox, createBox, exportBox] = await Promise.all([
+    list.locator('[data-workspace-selection-summary]').boundingBox(),
+    list.getByRole('menuitem', { name: '新建报价', exact: true }).boundingBox(),
+    list.getByRole('menuitem', { name: '导出Excel', exact: true }).boundingBox(),
+  ])
+  expect(summaryBox!.y).toBeLessThan(createBox!.y)
+  expect(createBox!.y).toBeLessThan(exportBox!.y)
   const submit = current.getByRole('menuitem', { name: '提交审核', exact: true })
   await expect(submit).toBeFocused()
   await expect(current.getByRole('menuitem', { name: '加急', exact: true })).toHaveCount(0)
-  await expect(page.getByRole('group', { name: '列表操作' }).getByRole('menuitem', { name: '提交审核', exact: true })).toBeDisabled()
+  await expect(list.getByRole('menuitem', { name: '提交审核', exact: true })).toBeDisabled()
   await submit.press('Enter')
   const submitDialog = page.getByRole('dialog', { name: '确认提交审核' })
   await expect(submitDialog).toContainText(records[0].item)
@@ -126,6 +135,15 @@ test('copy and Excel download target the current row while batch export keeps cr
   await checkbox(page, 1).check()
 
   await checkbox(page, 2).click({ button: 'right' })
+  const list = page.getByRole('group', { name: '列表操作' })
+  await expect(list.locator('[data-workspace-selection-summary]')).toContainText('已选择 2 条（含其他页）')
+  const [summaryBox, createBox, exportBox] = await Promise.all([
+    list.locator('[data-workspace-selection-summary]').boundingBox(),
+    list.getByRole('menuitem', { name: '新建报价', exact: true }).boundingBox(),
+    list.getByRole('menuitem', { name: '导出Excel', exact: true }).boundingBox(),
+  ])
+  expect(summaryBox!.y).toBeLessThan(createBox!.y)
+  expect(createBox!.y).toBeLessThan(exportBox!.y)
   await currentQuoteMenu(page).getByRole('menuitem', { name: '复制本单' }).click()
   const dialog = page.getByRole('dialog', { name: '请确认操作' })
   await expect(dialog).toContainText('确认复制这条报价吗？')
@@ -144,7 +162,7 @@ test('copy and Excel download target the current row while batch export keeps cr
   expect(sheet.getCell('F2').value).toBe(records[1].item)
 
   await rowTrigger(page, 2).click()
-  await Promise.all([page.waitForEvent('download'), page.getByRole('group', { name: '列表操作' }).getByRole('menuitem', { name: '导出Excel', exact: true }).click()])
+  await Promise.all([page.waitForEvent('download'), list.getByRole('menuitem', { name: '导出Excel', exact: true }).click()])
   expect(exports).toEqual([['row-quote-2'], ['row-quote-11', 'row-quote-1']])
   await expect(checkbox(page, 1)).toBeChecked()
   await expect(checkbox(page, 2)).not.toBeChecked()

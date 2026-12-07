@@ -208,12 +208,12 @@ export function QuoteDetailContent({
   return (
     <>
       {showQuoterFormula && <QuoterCostFormula calculation={calculation} rows={rows} material={material} editableGroups={formulaEditableGroups} requiredCostItems={formulaCostItems} onEditGroup={loaded && !loadError ? openEditor : undefined} />}
-      {loadError && (!showDetailSection || (catalogQuote && !isSalesView)) && <button type="button" onClick={onRetryLoad} className="rounded border border-[#dce5e6] bg-white px-3 py-2 text-sm text-[#087f68]">重试加载</button>}
-      <div className={showDetailSection && (!catalogQuote || isSalesView) ? "min-w-0 overflow-hidden rounded-lg border border-[#dce5e6] bg-white" : "hidden"}>
-        <div className="flex items-center justify-between border-b border-[#edf1f2] px-4 py-3">
-          <h3 className="text-sm font-semibold text-[#2a3c45]">{sectionTitle}</h3>
-          <div className="relative flex items-center gap-3 text-xs text-[#607078]">
-            <span className={loadError ? "text-[#a94a36]" : undefined}>
+      {loadError && (!showDetailSection || (catalogQuote && !isSalesView)) && <button type="button" onClick={onRetryLoad} className="rounded border border-border bg-white px-3 py-2 text-sm text-brand">重试加载</button>}
+      <div className={showDetailSection && (!catalogQuote || isSalesView) ? "min-w-0 overflow-hidden rounded-lg border border-border bg-white" : "hidden"}>
+        <div className="flex items-center justify-between border-b border-border-subtle px-4 py-3">
+          <h3 className="text-sm font-semibold text-ink">{sectionTitle}</h3>
+          <div className="relative flex items-center gap-3 text-xs text-muted">
+            <span className={loadError ? "text-danger" : undefined}>
               {loadError
                 ? notificationErrors ? null : loadError
                 : loaded
@@ -224,20 +224,20 @@ export function QuoteDetailContent({
                       : (message ?? "已加载")
                   : <LoadingStatus>正在加载明细...</LoadingStatus>}
             </span>
-            {loadError && <button type="button" onClick={onRetryLoad} className="h-8 rounded border border-[#e6aa9c] bg-white px-2 text-[11px] font-semibold text-[#a94a36] hover:bg-[#fff7f5]">重试加载</button>}
+            {loadError && <button type="button" onClick={onRetryLoad} className="h-8 rounded border border-[#e6aa9c] bg-white px-2 text-[11px] font-semibold text-danger hover:bg-danger-surface">重试加载</button>}
             {groupFilter && (
-              <button type="button" disabled={!canEditRows || !loaded || !dirty || saving} onClick={() => void onSave()} className="inline-flex h-9 items-center rounded-md border border-[#b9d8cf] px-3 text-sm font-semibold text-[#087f68] disabled:cursor-not-allowed disabled:opacity-50">
+              <button type="button" disabled={!canEditRows || !loaded || !dirty || saving} onClick={() => void onSave()} className="inline-flex h-9 items-center rounded-md border border-border-strong px-3 text-sm font-semibold text-brand disabled:cursor-not-allowed disabled:opacity-50">
                 {saving ? "保存中..." : "保存"}
               </button>
             )}
-            {!catalogQuote && <button ref={detailMenuButtonRef} type="button" disabled={!canEditRows || !loaded || allowedGroups.every((groupKey) => groups.has(groupKey))} onClick={() => setDetailMenuOpen((open) => !open)} className="inline-flex h-9 items-center gap-2 rounded-md border border-[#b9d8cf] px-3 text-sm font-semibold text-[#087f68] disabled:cursor-not-allowed disabled:opacity-50">
+            {!catalogQuote && <button ref={detailMenuButtonRef} type="button" disabled={!canEditRows || !loaded || allowedGroups.every((groupKey) => groups.has(groupKey))} onClick={() => setDetailMenuOpen((open) => !open)} className="inline-flex h-9 items-center gap-2 rounded-md border border-border-strong px-3 text-sm font-semibold text-brand disabled:cursor-not-allowed disabled:opacity-50">
               <Plus size={15} />
               {groupFilter?.length === 1 ? `添加${groupLabel(groupFilter[0]!)}` : "添加明细"}
             </button>}
             {!catalogQuote && detailMenuOpen && (
-              <div className="absolute right-0 top-11 z-20 min-w-44 rounded-md border border-[#dce5e6] bg-white p-1 shadow-lg">
+              <div className="absolute right-0 top-11 z-20 min-w-44 rounded-md border border-border bg-white p-1 shadow-lg">
                 {allowedGroups.filter((groupKey) => !groups.has(groupKey)).map((groupKey) => (
-                  <button key={groupKey} type="button" onClick={() => isSalesView ? openReferencePicker(groupKey) : addCustomRow(groupKey)} className="block w-full rounded px-3 py-2 text-left text-sm text-[#40525b] hover:bg-[#eef8f5]">
+                  <button key={groupKey} type="button" onClick={() => isSalesView ? openReferencePicker(groupKey) : addCustomRow(groupKey)} className="block w-full rounded px-3 py-2 text-left text-sm text-text hover:bg-brand-surface">
                     {groupLabel(groupKey)}
                   </button>
                 ))}
@@ -246,14 +246,14 @@ export function QuoteDetailContent({
           </div>
         </div>
         {isSalesView && (
-          <div className="space-y-3 border-b border-[#edf1f2] px-4 py-3">
+          <div className="space-y-3 border-b border-border-subtle px-4 py-3">
             <QuoterCostFormula calculation={calculation} rows={rows} material={material} editableGroups={formulaEditableGroups} requiredCostItems={formulaCostItems} onEditGroup={loaded && !loadError ? openEditor : undefined} embedded />
           </div>
         )}
         {!catalogQuote && !isSalesView && shown.length > 0 && (
-          <div className="flex gap-1 overflow-x-auto border-b border-[#edf1f2] bg-[#fbfcfc] px-4 py-2" role="tablist" aria-label="报价员明细分组">
+          <div className="flex gap-1 overflow-x-auto border-b border-border-subtle bg-surface-muted px-4 py-2" role="tablist" aria-label="报价员明细分组">
             {shown.map((groupKey) => (
-              <button key={groupKey} type="button" role="tab" aria-selected={activeQuoterGroup === groupKey} onClick={() => setActiveQuoterGroup(groupKey)} className={`shrink-0 rounded-md px-3 py-2 text-xs font-semibold transition ${activeQuoterGroup === groupKey ? "bg-[#eaf8f3] text-[#087f68]" : "text-[#607078] hover:bg-white hover:text-[#40525b]"}`}>
+              <button key={groupKey} type="button" role="tab" aria-selected={activeQuoterGroup === groupKey} onClick={() => setActiveQuoterGroup(groupKey)} className={`shrink-0 rounded-md px-3 py-2 text-xs font-semibold transition ${activeQuoterGroup === groupKey ? "bg-brand-surface text-brand" : "text-muted hover:bg-white hover:text-text"}`}>
                 {groupLabel(groupKey)}
               </button>
             ))}

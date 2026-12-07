@@ -122,27 +122,27 @@ export function CommentMessage({
       onContextMenu={openMenu}
       className={`group/comment ${commentCardClassName(comment)}`}
     >
-      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#8a979d]">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-subtle">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           {isHistoricalLaborNote
             ? <span>历史工费单报价员备注</span>
             : <PersonBadge person={{ name: comment.authorName, unionId: comment.authorUnionId, avatarUrl: comment.authorAvatarUrl }} size="xs" />}
-          {comment.source === 'quote' && <span className="inline-flex shrink-0 items-center rounded border border-[#d7e0df] bg-[#f4f7f8] px-1.5 py-0.5 text-[11px] font-semibold text-[#5b6f78]">关联报价</span>}
-          {comment.approvalLabel && <span className={`inline-flex shrink-0 items-center gap-1 rounded border px-1.5 py-0.5 text-[11px] font-semibold ${commentApprovalTone(comment) === 'danger' ? 'border-danger/30 bg-danger-surface text-danger' : commentApprovalTone(comment) === 'warning' ? 'border-warning-border bg-warning-surface text-warning' : 'border-[#9bd1c1] bg-[#edf8f3] text-[#087f68]'}`}><BadgeCheck size={12} aria-hidden="true" />{comment.approvalLabel}</span>}
+          {comment.source === 'quote' && <span className="inline-flex shrink-0 items-center rounded border border-border bg-[#f4f7f8] px-1.5 py-0.5 text-[11px] font-semibold text-[#5b6f78]">关联报价</span>}
+          {comment.approvalLabel && <span className={`inline-flex shrink-0 items-center gap-1 rounded border px-1.5 py-0.5 text-[11px] font-semibold ${commentApprovalTone(comment) === 'danger' ? 'border-danger/30 bg-danger-surface text-danger' : commentApprovalTone(comment) === 'warning' ? 'border-warning-border bg-warning-surface text-warning' : 'border-[#9bd1c1] bg-[#edf8f3] text-brand'}`}><BadgeCheck size={12} aria-hidden="true" />{comment.approvalLabel}</span>}
           <CommentTypeTag commentType={comment.commentType} sourceKey={comment.sourceKey} />
           {comment.withdrawnAt && <span className="inline-flex shrink-0 items-center rounded border border-warning-border bg-warning-surface px-1.5 py-0.5 text-[11px] font-semibold text-warning">已撤回</span>}
-          {!comment.withdrawnAt && comment.editedAt && <span className="inline-flex shrink-0 items-center rounded border border-[#ead9a0] bg-[#fff8e8] px-1.5 py-0.5 text-[11px] font-semibold text-[#8a6a1f]">修改于 {formatBeijingDateTime(comment.editedAt)}</span>}
+          {!comment.withdrawnAt && comment.editedAt && <span className="inline-flex shrink-0 items-center rounded border border-[#ead9a0] bg-warning-surface px-1.5 py-0.5 text-[11px] font-semibold text-[#8a6a1f]">修改于 {formatBeijingDateTime(comment.editedAt)}</span>}
         </div>
         <div className="flex shrink-0 items-center gap-1">
           {isHistoricalLaborNote && !comment.createdAt
             ? <span>原填写时间未记录</span>
             : <time>{formatBeijingDateTime(comment.createdAt)}</time>}
-          {canPrivatize && <button type="button" aria-label="设为仅自己可见" title="设为仅自己可见" disabled={updating} onClick={() => onPrivatize(comment)} className="grid size-6 place-items-center rounded text-[#8a979d] hover:bg-[#f4f6f7] hover:text-[#5b6f78] disabled:opacity-50"><Lock size={13} /></button>}
-          {canMutate && <button type="button" aria-label="更多评论操作" title="编辑或撤回评论（也可右键点击）" aria-haspopup="menu" aria-expanded={Boolean(menu)} disabled={updating} onClick={openMenuFromButton} className="grid size-6 place-items-center rounded text-[#8a979d] opacity-80 transition hover:bg-brand-surface hover:text-brand focus-visible:opacity-100 group-hover/comment:opacity-100 disabled:opacity-50"><MoreHorizontal size={14} aria-hidden="true" /></button>}
+          {canPrivatize && <button type="button" aria-label="设为仅自己可见" title="设为仅自己可见" disabled={updating} onClick={() => onPrivatize(comment)} className="grid size-6 place-items-center rounded text-subtle hover:bg-[#f4f6f7] hover:text-[#5b6f78] disabled:opacity-50"><Lock size={13} /></button>}
+          {canMutate && <button type="button" aria-label="更多评论操作" title="编辑或撤回评论（也可右键点击）" aria-haspopup="menu" aria-expanded={Boolean(menu)} disabled={updating} onClick={openMenuFromButton} className="grid size-6 place-items-center rounded text-subtle opacity-80 transition hover:bg-brand-surface hover:text-brand focus-visible:opacity-100 group-hover/comment:opacity-100 disabled:opacity-50"><MoreHorizontal size={14} aria-hidden="true" /></button>}
         </div>
       </div>
       {comment.withdrawnAt && <p className="mt-1 text-xs text-[#8a650b]">撤回时间：<time dateTime={comment.withdrawnAt}>{formatBeijingDateTime(comment.withdrawnAt)}</time></p>}
-      {comment.body && <p data-comment-body className="mt-2 min-w-0 overflow-hidden whitespace-pre-wrap break-all text-sm leading-6 text-[#40525b]">{renderCommentBody(comment)}</p>}
+      {comment.body && <p data-comment-body className="mt-2 min-w-0 overflow-hidden whitespace-pre-wrap break-all text-sm leading-6 text-text">{renderCommentBody(comment)}</p>}
       {comment.attachments.length > 0 && (
         <div className="mt-2 grid grid-cols-3 gap-2">
           {comment.attachments.map((attachment, attachmentIndex) => (
@@ -153,7 +153,7 @@ export function CommentMessage({
               title="查看图片"
               onClick={() => preview.open(comment.attachments.map((item) => ({ url: item.url, name: item.name })), attachmentIndex)}
               {...bindImageHover(preview, attachment)}
-              className="aspect-square cursor-zoom-in overflow-hidden rounded-md border border-[#dce5e6] bg-[#f8fafb] text-left focus:outline-none focus:ring-2 focus:ring-[#79b8a7]"
+              className="aspect-square cursor-zoom-in overflow-hidden rounded-md border border-border bg-surface-muted text-left focus:outline-none focus:ring-2 focus:ring-brand-soft"
             >
               <img src={attachment.url} alt={attachment.name} loading="lazy" decoding="async" className="size-full object-cover" />
             </button>

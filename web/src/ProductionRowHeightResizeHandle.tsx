@@ -72,7 +72,7 @@ export function ProductionRowHeightResizeHandle(props: Props) {
       const next = event.key === 'Home' ? PRODUCTION_MIN_ROW_HEIGHT : event.key === 'End' ? PRODUCTION_MAX_ROW_HEIGHT : productionRowHeight(props.height + (event.key === 'ArrowDown' ? 1 : -1) * (event.shiftKey ? 32 : 8))
       if (next !== props.height) props.onCommit(next)
     }}
-    className={'group/row-height absolute inset-x-0 bottom-0 z-20 flex h-2 cursor-row-resize touch-none items-end outline-none focus-visible:bg-[#d9f3eb] ' + (dragging ? 'bg-[#d9f3eb]' : 'hover:bg-[#d9f3eb]')}>
-    <span aria-hidden="true" className={'h-px w-full ' + (dragging ? 'bg-[#087f68]' : 'bg-[#dce5e6] group-hover/row-height:bg-[#087f68] group-focus-visible/row-height:bg-[#087f68]')} />
+    className={'group/row-height absolute inset-x-0 bottom-0 z-20 flex h-2 cursor-row-resize touch-none items-end outline-none focus-visible:bg-brand-surface-hover ' + (dragging ? 'bg-brand-surface-hover' : 'hover:bg-brand-surface-hover')}>
+    <span aria-hidden="true" className={'h-px w-full ' + (dragging ? 'bg-brand' : 'bg-border group-hover/row-height:bg-brand group-focus-visible/row-height:bg-brand')} />
   </div>
 }

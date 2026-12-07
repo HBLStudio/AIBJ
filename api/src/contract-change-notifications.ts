@@ -55,9 +55,9 @@ export function isContractAlreadyIssuedStatus(status: string | null | undefined)
 }
 
 export function isContractInPurchaserScope(laborStatus: string | null | undefined, contractStatus: string | null | undefined): boolean {
-  if (laborStatus?.trim() === '审核通过') return true
-  const normalized = contractStatus?.trim() ?? ''
-  return normalized === '已下发' || normalized === '已变更' || normalized === '已撤回'
+  const labor = laborStatus?.trim() ?? ''
+  if (labor === '审核通过') return true
+  return contractStatus?.trim() === '已撤回'
 }
 
 function formatMoneyDisplay(value: string | null | undefined): string {
@@ -105,6 +105,11 @@ export function formatContractChangeBody(input: {
     `下一步：${input.nextStep.trim()}`,
   ]
   return lines.join('\n')
+}
+
+function laborDetailUrl(config: Pick<AppConfig, 'PUBLIC_BASE_URL' | 'WEB_BASE_URL'>, id: string) {
+  const base = (config.PUBLIC_BASE_URL ?? config.WEB_BASE_URL).replace(/\/$/, '')
+  return `${base}/labor-fee/${encodeURIComponent(id)}`
 }
 
 export function parseContractChangeBody(body: string | null | undefined): {
@@ -259,8 +264,13 @@ export async function enqueueContractChangeNotifications(
     operationContent: input.operationContent,
     nextStep: input.nextStep,
   })
-  const routeKey = input.feishuRecordId?.trim() || entity.contractId || input.productionQuoteId?.trim() || entity.entityId
-  const actionUrl = contractEntityUrl(config, routeKey)
+  // Prefer the resolved contract record. A notification's source Feishu record
+  // can point at the production quote or another linked record, which the
+  // contract detail route cannot always open after the contract has changed.
+  const routeKey = entity.contractId || input.feishuRecordId?.trim() || input.productionQuoteId?.trim() || entity.entityId
+  const actionUrl = entity.entityType === 'supplier_contract'
+    ? contractEntityUrl(config, routeKey)
+    : laborDetailUrl(config, input.laborId?.trim() || entity.entityId)
   const notificationIds: string[] = []
   for (const unionId of recipients) {
     const dedupeKey = `${input.notificationType}:${entity.entityId}:${input.eventKey}:${unionId}`

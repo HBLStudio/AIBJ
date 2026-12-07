@@ -64,7 +64,6 @@ export function ProductionDetailStatusProductInfo({
   canFollowAct = canFollowAct && !detail.designSourceSync
   const locked = busy || (detail.voided && !detail.canEditAcrossWorkflow)
   const editBusiness = detail.canEditAcrossWorkflow && canSalesAct && businessDraft
-  const editFollowerContract = !editBusiness && Boolean(detail.canEditFollowerContractFields) && canFollowAct && Boolean(businessDraft)
   const supplier = productionPayloadText(detail.payload, 'supplier')
   const followerFieldsRequired = detail.status === '待确认供应商' && canFollowAct
   return <section id="production-product-info" aria-label="生产资料" className="pt-2" style={{ scrollMarginTop: '88px' }}>
@@ -90,11 +89,7 @@ export function ProductionDetailStatusProductInfo({
           </ComparisonField>
         </div>
       </section>
-      {editBusiness
-        ? <ProductionDetailBusinessFields detail={detail} draft={businessDraft} busy={busy} />
-        : editFollowerContract && businessDraft
-          ? <ProductionDetailBusinessFields detail={detail} draft={businessDraft} busy={busy} followerOnly />
-          : (!canSalesAct || detail.status !== '待指派跟单员') && <ProductionDetailSection title="业务补充资料">
+      {editBusiness ? <ProductionDetailBusinessFields detail={detail} draft={businessDraft} busy={busy} /> : (!canSalesAct || detail.status !== '待指派跟单员') && <ProductionDetailSection title="业务补充资料">
         <div className="grid gap-3 md:grid-cols-2">
           <ProductionMabangNumber key={detail.id} detail={detail} busy={busy} />
           <label className="block min-w-0 text-sm text-[#52645c]">预计大货数量<ReadValue value={productionPayloadText(detail.payload, 'expectedQuantity')} /></label>

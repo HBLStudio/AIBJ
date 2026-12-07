@@ -2,6 +2,20 @@ import { expect, test } from '@playwright/test'
 import { mockUiWorkspaces, uiWorkspaces } from './ui-workspace-fixtures'
 import { setupDataRecovery } from './ui-data-fixtures'
 
+async function rightClickHeader(page: import('@playwright/test').Page, header: import('@playwright/test').Locator) {
+  await header.scrollIntoViewIfNeeded()
+  await header.evaluate((element) => {
+    const rect = element.getBoundingClientRect()
+    element.dispatchEvent(new MouseEvent('contextmenu', {
+      bubbles: true,
+      cancelable: true,
+      button: 2,
+      clientX: rect.left + 8,
+      clientY: rect.top + 8,
+    }))
+  })
+}
+
 for (const workspace of [...uiWorkspaces, { path: '/data', api: '' }]) {
   test(`${workspace.path}: 表头条件可在筛选排序组件查看修改和清除`, async ({ page }, info) => {
     test.setTimeout(60_000)
@@ -9,12 +23,6 @@ for (const workspace of [...uiWorkspaces, { path: '/data', api: '' }]) {
     const state = workspace.path === '/data' ? await setupDataRecovery(page) : await mockUiWorkspaces(page, workspace.api)
     if (workspace.path !== '/data') await page.goto(workspace.path)
     const loadedRecord = page.locator('tbody').getByText(workspace.path === '/data' ? 'ZZF-0001' : 'UI-RING-001', { exact: true }).first()
-    await expect(loadedRecord).toBeVisible({ timeout: 30_000 })
-    await page.getByRole('link', { name: '操作设置', exact: true }).click()
-    await page.getByRole('radio', { name: '表头筛选排序', exact: true }).check()
-    await page.goBack()
-    const mode = page.locator('[data-workspace-filter-interaction-mode]')
-    await expect(mode).toHaveAttribute('data-workspace-filter-interaction-mode', 'header')
     await expect(loadedRecord).toBeVisible({ timeout: 30_000 })
     await page.evaluate(() => Promise.all(document.getAnimations().filter(animation => animation.effect?.getComputedTiming().iterations !== Infinity).map(animation => animation.finished.catch(() => {}))))
 
@@ -27,14 +35,16 @@ for (const workspace of [...uiWorkspaces, { path: '/data', api: '' }]) {
     const before = (await toolbar.boundingBox())!
     const tableTop = (await page.locator('thead').boundingBox())!.y
     const field = workspace.path === '/data' ? '商品名' : 'sku'
-    const fieldLabel = workspace.path === '/data' ? '商品名' : 'SKU'
+    const fieldLabel = workspace.path === '/data' ? '商品名' : workspace.path === '/production-orders' ? '当前SKU' : 'SKU'
     const value = '较长的表头筛选内容'.repeat(20)
-    const header = page.getByRole('button', { name: `打开${field}表头筛选和排序`, exact: true })
-    await header.click()
+    const header = page.locator(`th[data-workspace-column="${field}"]`)
+    await expect(header).toBeVisible()
+    await expect(page.locator('thead [data-workspace-header-filter-trigger]')).toHaveCount(0)
+    await rightClickHeader(page, header)
     const columnPanel = page.getByRole('dialog', { name: '列筛选', exact: true })
     await columnPanel.getByPlaceholder('输入要查找的内容').fill(value)
     await columnPanel.getByRole('button', { name: '应用', exact: true }).click()
-    await header.click()
+    await rightClickHeader(page, header)
     await columnPanel.getByRole('button', { name: '降序', exact: true }).click()
     await expect.poll(() => queries.at(-1)?.searchParams.get('sortRules')).toBe(JSON.stringify([{ field, direction: 'desc' }]))
     const appliedQuery = queries.at(-1)!.search

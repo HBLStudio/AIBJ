@@ -12,6 +12,73 @@ import { productionSupplierDetailsMissing } from '../../shared/production-suppli
 type Client = Pick<PoolClient, 'query'>
 type SubmissionOrder = OrderRow & { contract_previously_issued?: boolean }
 
+async function reopenReturnedContractForFeishu(
+  client: Client,
+  row: OrderRow,
+  input: { needLaborConfirmation: boolean; contractStatus: '已撤回' | '已变更' | '未下发' },
+) {
+  const recordId = row.feishu_record_id?.trim()
+  if (!recordId) return
+  const laborStatus = input.needLaborConfirmation ? '报价处理' : '审核通过'
+  const statusFields = JSON.stringify({
+    确认工费状态: laborStatus,
+    合同状态: input.contractStatus,
+    合同导出时间: null,
+  })
+  await client.query(
+    `UPDATE production_quotes
+        SET labor_status = $2,
+            status = $2,
+            contract_status = $3,
+            payload = jsonb_set(
+              COALESCE(payload, '{}'::jsonb),
+              '{fields}',
+              COALESCE(payload->'fields', '{}'::jsonb) || $4::jsonb,
+              true
+            ),
+            sync_status = 'pending'
+      WHERE production_record_id = $1 AND deleted_at IS NULL`,
+    [recordId, laborStatus, input.contractStatus, statusFields],
+  )
+  await client.query(
+    `UPDATE labor_fee_confirmations
+        SET status = $2,
+            version = version + 1,
+            urgent_at = NULL,
+            snapshot = jsonb_set(
+              COALESCE(snapshot, '{}'::jsonb),
+              '{fields}',
+              COALESCE(snapshot->'fields', '{}'::jsonb) || $3::jsonb,
+              true
+            ),
+            sync_status = 'pending'
+      WHERE production_quote_id IN (
+              SELECT id FROM production_quotes
+               WHERE production_record_id = $1 AND deleted_at IS NULL
+            )
+        AND deleted_at IS NULL`,
+    [recordId, laborStatus, statusFields],
+  )
+  await client.query(
+    `UPDATE supplier_contracts
+        SET status = $3,
+            version = version + 1,
+            payload = jsonb_set(
+              COALESCE(payload, '{}'::jsonb),
+              '{fields}',
+              COALESCE(payload->'fields', '{}'::jsonb) || $2::jsonb,
+              true
+            ),
+            sync_status = 'pending'
+      WHERE production_quote_id IN (
+              SELECT id FROM production_quotes
+               WHERE production_record_id = $1 AND deleted_at IS NULL
+            )
+        AND deleted_at IS NULL`,
+    [recordId, JSON.stringify({ 合同状态: input.contractStatus, 合同导出时间: null }), input.contractStatus],
+  )
+}
+
 export async function confirmProductionSupplier(
   client: Client, row: OrderRow, payload: Record<string, unknown>,
   input: { supplier?: string; quoterUnionId?: string; needLaborConfirmation?: boolean; orderQuantity?: number | null },
@@ -19,6 +86,8 @@ export async function confirmProductionSupplier(
   finalFromCad = false,
 ) {
   const patch: Record<string, unknown> = {}
+  const contractReturnPending = payload.contractReturnPending === true
+  const contractReturnPreviouslyIssued = payload.contractReturnPreviouslyIssued === true
   if (productionSameOwnerSupplierStep(row.workflow_status, row.salesperson_union_id, row.handler_union_id || (typeof payload.handlerId === 'string' ? payload.handlerId : null))
     && productionSupplierDetailsMissing(row.order_type, payload)) {
     throw Object.assign(new Error('production_order_supplier_details_required'), { statusCode: 400 })
@@ -48,6 +117,11 @@ export async function confirmProductionSupplier(
   if (typeof input.needLaborConfirmation !== 'boolean') {
     throw Object.assign(new Error('production_order_labor_confirmation_required'), { statusCode: 400 })
   }
+  const returnContractStatus = contractReturnPending
+    ? (input.needLaborConfirmation
+        ? '已撤回'
+        : (contractReturnPreviouslyIssued ? '已变更' : '未下发'))
+    : undefined
   if (!input.needLaborConfirmation) {
     assertSkipLaborConfirmationAllowed({ material: row.material || (typeof payload.material === 'string' ? payload.material : null), supplier: roster.name })
   }
@@ -63,6 +137,12 @@ export async function confirmProductionSupplier(
     orderQuantity: input.orderQuantity ?? null,
   }))
   if (row.feishu_record_id) {
+    if (contractReturnPending) {
+      await reopenReturnedContractForFeishu(client, row, {
+        needLaborConfirmation: input.needLaborConfirmation,
+        contractStatus: returnContractStatus ?? '未下发',
+      })
+    }
     await client.query(
       `UPDATE production_quotes
           SET purchaser_union_id = $2,
@@ -93,8 +173,16 @@ export async function confirmProductionSupplier(
       // saved labor/contract fields. The initial confirmation has no existing
       // local chain, so applying this flag there is harmless.
       preserveSavedDrafts: payload.withdrawalPending === true || row.workflow_status === '待确认供应商',
+      preserveLaborOnSkip: contractReturnPending,
+      returnContractStatus,
     })
     delete payload.withdrawalPending
+  }
+  if (contractReturnPending) {
+    delete payload.contractReturnPending
+    delete payload.contractReturnedAt
+    delete payload.contractReturnedBy
+    delete payload.contractReturnPreviouslyIssued
   }
   return patch
 }

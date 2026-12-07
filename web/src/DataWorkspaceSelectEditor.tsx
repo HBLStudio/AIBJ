@@ -70,7 +70,7 @@ export function DataWorkspaceSelectEditor({
     <>
       <div
         ref={cellRef}
-        className="flex h-10 min-w-0 items-center gap-1 overflow-hidden px-2.5 ring-2 ring-inset ring-[#087f68]"
+        className="flex h-10 min-w-0 items-center gap-1 overflow-hidden px-2.5 ring-2 ring-inset ring-brand"
       >
         {value ? (
           <>
@@ -81,18 +81,18 @@ export function DataWorkspaceSelectEditor({
               disabled={disabled}
               onMouseDown={(event) => event.preventDefault()}
               onClick={() => pick('')}
-              className="grid size-4 shrink-0 place-items-center rounded text-[#607078] hover:bg-[#eef1f2] hover:text-[#40525b]"
+              className="grid size-4 shrink-0 place-items-center rounded text-muted hover:bg-[#eef1f2] hover:text-text"
             >
               <X size={12} />
             </button>
           </>
         ) : placeholder ? (
-          <span className="truncate text-[#607078]">{placeholder}</span>
+          <span className="truncate text-muted">{placeholder}</span>
         ) : null}
       </div>
       {style && createPortal(
         <div
-          className="fixed z-40 flex flex-col overflow-hidden rounded-md border border-[#dce5e6] bg-white shadow-lg"
+          className="fixed z-40 flex flex-col overflow-hidden rounded-md border border-border bg-white shadow-lg"
           style={{
             left: style.left,
             width: menuWidth,
@@ -100,7 +100,7 @@ export function DataWorkspaceSelectEditor({
             ...(style.placement === 'below' ? { top: style.top } : { bottom: style.bottom }),
           }}
         >
-          <div className="shrink-0 border-b border-[#edf1f2] px-2 py-1.5">
+          <div className="shrink-0 border-b border-border-subtle px-2 py-1.5">
             <input
               ref={(node) => { inputRef.current = node }}
               aria-expanded="true"
@@ -145,7 +145,7 @@ export function DataWorkspaceSelectEditor({
                   onTab(event.shiftKey, selected ? dataWorkspaceSelectItemValue(selected, query) : value)
                 }
               }}
-              className="h-8 w-full rounded border border-[#dce5e6] bg-white px-2 text-sm text-[#2a3c45] outline-none focus:border-[#087f68]"
+              className="h-8 w-full rounded border border-border bg-white px-2 text-sm text-ink outline-none focus:border-brand"
             />
           </div>
           <div
@@ -155,7 +155,7 @@ export function DataWorkspaceSelectEditor({
             className="min-h-0 flex-1 overflow-auto py-1"
           >
             {items.length === 0 ? (
-              <div className="px-3 py-2 text-xs text-[#607078]">{trimmed ? '没有匹配的候选项' : '没有候选项'}</div>
+              <div className="px-3 py-2 text-xs text-muted">{trimmed ? '没有匹配的候选项' : '没有候选项'}</div>
             ) : items.map((item, index) => {
               const adding = isDataWorkspaceSelectAddItem(item)
               const label = dataWorkspaceSelectItemLabel(item, query)
@@ -170,14 +170,14 @@ export function DataWorkspaceSelectEditor({
                   onMouseDown={(event) => event.preventDefault()}
                   onMouseEnter={() => setHighlight(index)}
                   onClick={() => pick(optionValue)}
-                  className={`flex w-full min-w-0 items-center justify-between gap-2 px-2.5 py-1.5 text-left text-sm ${index === highlight ? 'bg-[#eef8f5]' : 'bg-white'}`}
+                  className={`flex w-full min-w-0 items-center justify-between gap-2 px-2.5 py-1.5 text-left text-sm ${index === highlight ? 'bg-brand-surface' : 'bg-white'}`}
                 >
                   {adding ? (
-                    <span className="truncate text-[#087f68]">{label}</span>
+                    <span className="truncate text-brand">{label}</span>
                   ) : (
                     <DataWorkspaceSelectTag value={optionValue} />
                   )}
-                  {current ? <Check size={14} className="shrink-0 text-[#087f68]" aria-hidden="true" /> : null}
+                  {current ? <Check size={14} className="shrink-0 text-brand" aria-hidden="true" /> : null}
                 </button>
               )
             })}

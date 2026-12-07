@@ -300,15 +300,15 @@ export function FieldSelect({
             onMouseEnter={() => setHighlighted(index)}
             onClick={() => choose(item.value)}
             className={`flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-sm leading-5 ${
-              active ? 'bg-[#eef8f5] text-[#1f5f46]' : checked ? (searchScope ? 'bg-brand-surface text-brand' : 'text-[#1f5f46]') : 'text-[#40525b] hover:bg-[#f2f8f5]'
+              active ? 'bg-brand-surface text-brand-ink' : checked ? (searchScope ? 'bg-brand-surface text-brand' : 'text-brand-ink') : 'text-text hover:bg-brand-surface'
             }`}
           >
             <span className={`min-w-0 flex-1 ${searchScope ? 'break-words' : 'whitespace-nowrap'}`}>{renderOption ? renderOption(item) : item.label}</span>
-            {checked && <Check size={14} className="shrink-0 text-[#087f68]" />}
+            {checked && <Check size={14} className="shrink-0 text-brand" />}
           </button>
         )
       })}
-      {searchable && displayed.length === 0 && <div className="px-2.5 py-2 text-sm text-[#607078]">无匹配项</div>}
+      {searchable && displayed.length === 0 && <div className="px-2.5 py-2 text-sm text-muted">无匹配项</div>}
     </>
   )
 
@@ -317,7 +317,7 @@ export function FieldSelect({
       ref={menuRef}
       data-field-select-menu="true"
       style={menuStyle}
-      className={`ui-menu rounded-md border border-[#d7e0df] bg-white shadow-xl shadow-[#17352b]/10 ${searchable ? 'flex flex-col p-1' : 'overflow-y-auto p-1'}`}
+      className={`ui-menu rounded-md border border-border bg-white shadow-xl shadow-brand-ink/10 ${searchable ? 'flex flex-col p-1' : 'overflow-y-auto p-1'}`}
     >
       {searchable ? (
         <>
@@ -343,7 +343,7 @@ export function FieldSelect({
                 }
                 onListKeyDown(event)
               }}
-              className="h-8 w-full rounded-md border border-[#dce5e6] px-2 text-sm text-[#2a3c45] outline-none placeholder:text-[#607078] focus:border-[#79b8a7] focus:ring-2 focus:ring-[#d9f1e8]"
+              className="h-8 w-full rounded-md border border-border px-2 text-sm text-ink outline-none placeholder:text-muted focus:border-brand-soft focus:ring-2 focus:ring-brand-surface-hover"
             />
           </div>
           <div id={listId} role="listbox" aria-label={ariaLabel} className="min-h-0 flex-1 overflow-y-auto">
@@ -376,14 +376,14 @@ export function FieldSelect({
         onKeyDown={onKeyDown}
         className={searchScope ? `flex h-7 max-w-[108px] cursor-pointer items-center gap-1 rounded-[5px] border px-2 text-left text-xs font-medium outline-none transition focus-visible:ring-2 focus-visible:ring-focus ${
           open ? 'border-focus bg-brand-surface-hover text-brand' : selected.label === '全部' ? 'border-transparent bg-surface-muted text-text hover:bg-brand-surface hover:text-brand' : 'border-brand/30 bg-brand-surface text-brand'
-        }` : `flex ${size === 'sm' ? 'h-9' : 'h-10'} w-full items-center gap-2 rounded-md border px-3 text-left text-sm text-[#2a3c45] outline-none transition disabled:cursor-default disabled:opacity-100 ${
+        }` : `flex ${size === 'sm' ? 'h-9' : 'h-10'} w-full items-center gap-2 rounded-md border px-3 text-left text-sm text-ink outline-none transition disabled:cursor-default disabled:opacity-100 ${
           invalid
             ? 'border-[#d96953] bg-[#fffaf8] hover:border-[#d96953] focus-visible:border-[#d96953] focus-visible:ring-2 focus-visible:ring-[#f8d4cc] disabled:bg-[#fffaf8] disabled:hover:border-[#d96953]'
-            : 'border-[#dce5e6] bg-white hover:border-[#8bc7b7] focus-visible:border-[#79b8a7] focus-visible:ring-2 focus-visible:ring-[#d9f1e8] disabled:bg-[#f8fafb] disabled:hover:border-[#dce5e6]'
+            : 'border-border bg-white hover:border-[#8bc7b7] focus-visible:border-brand-soft focus-visible:ring-2 focus-visible:ring-brand-surface-hover disabled:bg-surface-muted disabled:hover:border-border'
         }`}
       >
-        <span className={`min-w-0 flex-1 truncate ${searchScope ? '' : selected.value ? 'text-[#2a3c45]' : 'text-[#607078]'}`}>{renderValue ? renderValue(selected) : selected.label}</span>
-        <ChevronDown size={searchScope ? 13 : 14} className={`shrink-0 transition-transform duration-200 ${searchScope ? '' : 'text-[#607078]'} ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
+        <span className={`min-w-0 flex-1 truncate ${searchScope ? '' : selected.value ? 'text-ink' : 'text-muted'}`}>{renderValue ? renderValue(selected) : selected.label}</span>
+        <ChevronDown size={searchScope ? 13 : 14} className={`shrink-0 transition-transform duration-200 ${searchScope ? '' : 'text-muted'} ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
       </button>
       {menu}
     </div>

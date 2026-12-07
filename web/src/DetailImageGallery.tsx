@@ -51,7 +51,7 @@ export function DetailImageGallery({
       aria-label={`${listLabel}预览`}
       tabIndex={active && count ? 0 : -1}
       onKeyDown={handleKeyDown}
-      className={`group relative h-full w-full overflow-hidden rounded-md border border-[#edf1f2] bg-[#eaf8f3] text-[#087f68] outline-none focus-visible:ring-2 focus-visible:ring-[#087f68] ${compactEmpty ? 'min-h-[220px]' : 'min-h-[280px]'}`}
+      className={`group relative h-full w-full overflow-hidden rounded-md border border-border-subtle bg-brand-surface text-brand outline-none focus-visible:ring-2 focus-visible:ring-brand ${compactEmpty ? 'min-h-[220px]' : 'min-h-[280px]'}`}
     >
       {loadedIndices.map((imageIndex) => {
         const image = images[imageIndex]
@@ -79,7 +79,7 @@ export function DetailImageGallery({
                 className="size-full object-contain"
               />
               {active && selected && (
-                <span className="absolute inset-0 grid place-items-center bg-[#1f3038]/0 text-white opacity-0 transition group-hover:bg-[#1f3038]/25 group-hover:opacity-100">
+                <span className="absolute inset-0 grid place-items-center bg-ink-strong/0 text-white opacity-0 transition group-hover:bg-ink-strong/25 group-hover:opacity-100">
                   <Eye size={28} />
                 </span>
               )}
@@ -104,7 +104,7 @@ export function DetailImageGallery({
               event.stopPropagation()
               step(-1)
             }}
-            className="absolute left-2 top-1/2 z-[2] grid size-9 -translate-y-1/2 place-items-center rounded-md bg-[#1f3038]/70 text-white hover:bg-[#1f3038]"
+            className="absolute left-2 top-1/2 z-[2] grid size-9 -translate-y-1/2 place-items-center rounded-md bg-ink-strong/70 text-white hover:bg-ink-strong"
           >
             <ChevronLeft size={20} />
           </button>
@@ -117,14 +117,14 @@ export function DetailImageGallery({
               event.stopPropagation()
               step(1)
             }}
-            className="absolute right-2 top-1/2 z-[2] grid size-9 -translate-y-1/2 place-items-center rounded-md bg-[#1f3038]/70 text-white hover:bg-[#1f3038]"
+            className="absolute right-2 top-1/2 z-[2] grid size-9 -translate-y-1/2 place-items-center rounded-md bg-ink-strong/70 text-white hover:bg-ink-strong"
           >
             <ChevronRight size={20} />
           </button>
           <span
             aria-live="polite"
             aria-label={`${listLabel} ${imageCountLabel(currentIndex, count)}`}
-            className="pointer-events-none absolute right-2 top-2 z-[2] rounded-md bg-[#1f3038]/70 px-2 py-0.5 text-xs font-medium tabular-nums text-white"
+            className="pointer-events-none absolute right-2 top-2 z-[2] rounded-md bg-ink-strong/70 px-2 py-0.5 text-xs font-medium tabular-nums text-white"
           >
             {imageCountLabel(currentIndex, count)}
           </span>

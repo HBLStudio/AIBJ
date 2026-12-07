@@ -266,7 +266,7 @@ test('keeps labor status card totals after selecting a status', async ({ page })
   await expect(page.getByRole('link', { name: 'SKU-APPROVED' })).toHaveCount(0)
   const table = page.locator('table')
   await expect(table.getByText('报价处理', { exact: true })).toHaveClass(/#2d6a7e/)
-  await expect(table.getByText('审核通过', { exact: true })).toHaveClass(/#087f68/)
+  await expect(table.getByText('审核通过', { exact: true })).toHaveClass(/(^|\s)text-brand(\s|$)/)
 
   await stats.getByRole('button', { name: /审核通过/ }).click()
   await expect(page.getByText('SKU-APPROVED')).toBeVisible()
@@ -358,8 +358,8 @@ test('hides labor row actions from boss', async ({ page }) => {
   await expect(withdrawApproval).toBeDisabled()
   await expect(page.getByLabel('批量工费操作').getByRole('button', { name: '批量导出' })).toHaveCount(0)
   await expect(page.getByLabel('批量工费操作').getByRole('button')).toHaveText(['批量修改', '审核通过', '退回报价', '撤回审核'])
-  await expect(page.getByLabel('批量工费操作').getByRole('button', { name: '审核通过' })).toHaveClass(/border-\[#b9d8cf\]/)
-  await expect(page.getByLabel('批量工费操作').getByRole('button', { name: '退回报价' })).toHaveCSS('color', 'rgb(96, 112, 120)')
+  await expect(page.getByLabel('批量工费操作').getByRole('button', { name: '审核通过' })).toHaveClass(/border-border-strong/)
+  await expect(page.getByLabel('批量工费操作').getByRole('button', { name: '退回报价' })).toHaveCSS('color', 'rgb(92, 104, 98)')
 })
 
 test('hides labor row actions from labor fee readers', async ({ page }) => {

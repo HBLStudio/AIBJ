@@ -35,7 +35,6 @@ import type { ReferenceColumnFilter } from './quote-detail-model'
 import type { ReferenceTableFilterField } from './ReferenceTableFilters'
 import { WorkspaceFilterSortControl } from './WorkspaceFilterSortControl'
 import { applyWorkspaceHeaderFilter, applyWorkspaceHeaderSort } from './workspaceFilterSort'
-import { useWorkspaceFilterInteractionMode } from './workspaceFilterMode'
 import { handleSearchInputEscape, useFocusSearchOnFind } from './focusSearchShortcut'
 import { referenceColumnFilterType } from '../../shared/reference-field-types'
 import type { WorkspaceColumnFilter, WorkspaceColumnFilterMeta } from './workspaceListModel'
@@ -63,7 +62,6 @@ export function DataWorkspace() {
   const searchRef = useRef<HTMLInputElement>(null)
   useFocusSearchOnFind(searchRef)
   const [viewState, setViewState] = useState<DataWorkspaceViewState>(emptyDataWorkspaceViewState)
-  const [filterInteractionMode] = useWorkspaceFilterInteractionMode()
   const [loading, setLoading] = useState(true)
   const [loadingMore, setLoadingMore] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -220,7 +218,6 @@ export function DataWorkspace() {
     }]
   })), [fieldControls, filterFields])
   const renderDataHeaderFilter = (field: string): WorkspaceHeaderFilterConfig | undefined => {
-    if (filterInteractionMode !== 'header') return undefined
     const selectedSort = viewState.sorts.find((rule) => rule.field === field)
     return {
       meta: dataFilterMeta.get(field),
@@ -301,7 +298,7 @@ export function DataWorkspace() {
             <DataWorkspaceControls category={category} allColumns={allColumns} viewState={viewState} setViewState={setViewState} changeLogCollapsed={changeLogCollapsed} changeLog={changeLog} setChangeLog={setChangeLog} toggleChangeLog={toggleChangeLog} fieldControls={fieldControls} orderedColumns={orderedColumns} visibleFieldIds={visibleFieldIds} />
           </div>
         </div>
-        <div data-workspace-condition-toolbar className="mb-2 grid shrink-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 md:grid-cols-[auto_minmax(180px,1fr)_auto] xl:grid-cols-[minmax(208px,1fr)_minmax(220px,640px)_minmax(208px,1fr)]">
+        <div data-workspace-condition-toolbar data-data-workspace-toolbar className="mb-2 grid shrink-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 md:grid-cols-[auto_minmax(180px,1fr)_auto] xl:grid-cols-[minmax(208px,1fr)_minmax(220px,640px)_minmax(208px,1fr)]">
           <div className="col-span-2 flex min-w-0 items-center gap-2 md:col-span-1">
             <WorkspaceFilterSortControl
               compact
@@ -318,10 +315,9 @@ export function DataWorkspace() {
                 sortField: nextSorts[0]?.field ?? '',
                 sortDirection: nextSorts[0]?.direction ?? 'asc',
               }))}
-              interactionMode={filterInteractionMode}
             />
           </div>
-          <div className="flex h-9 min-w-0 items-center gap-1.5 rounded-control border border-border bg-surface pr-2.5 pl-1 text-muted transition-colors focus-within:border-brand focus-within:ring-2 focus-within:ring-brand-surface-hover">
+          <div data-workspace-search-group className="flex h-9 min-w-0 items-center gap-1.5 rounded-control border border-border bg-surface pr-2.5 pl-1 text-muted transition-colors focus-within:border-brand focus-within:ring-2 focus-within:ring-brand-surface-hover">
             <FieldSelect
               ariaLabel="搜索范围"
               variant="search-scope"

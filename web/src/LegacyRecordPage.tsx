@@ -5,8 +5,8 @@ import { LegacyRecordImage } from './LegacyRecordImage'
 
 function Values({ fields }: { fields: LegacyValue[] }) {
   return <dl className="grid grid-cols-1 gap-3 md:grid-cols-2">
-    {fields.map((field, index) => <div key={`${field.label}-${index}`} className={`${field.children || (field.value?.length ?? 0) > 100 ? 'md:col-span-2 ' : ''}min-w-0 rounded-md border border-[#dce5e6] bg-white p-4`}>
-      <dt className="mb-2 text-sm font-medium text-[#607078]">{field.label}</dt>
+    {fields.map((field, index) => <div key={`${field.label}-${index}`} className={`${field.children || (field.value?.length ?? 0) > 100 ? 'md:col-span-2 ' : ''}min-w-0 rounded-md border border-border bg-white p-4`}>
+      <dt className="mb-2 text-sm font-medium text-muted">{field.label}</dt>
       <dd className="whitespace-pre-wrap break-words text-sm leading-6 text-[#243b42]">
         {field.children ? <Values fields={field.children} /> : field.value?.trim() ? field.value : '—'}
       </dd>
@@ -71,15 +71,15 @@ export default function LegacyRecordPage() {
   return <main className="min-h-screen bg-[#f7f9f8] p-4 text-[#243b42] sm:p-6">
     <header className="mb-5 flex flex-wrap items-start justify-between gap-3">
       <div><h1 className="text-lg font-semibold">{kind === 'labor' ? '历史工费资料' : '历史报价资料'}</h1>
-        <p className="mt-1 break-all text-sm text-[#607078]">{recordId ?? '地址无效'} · 只读查看</p></div>
+        <p className="mt-1 break-all text-sm text-muted">{recordId ?? '地址无效'} · 只读查看</p></div>
       <button type="button" className="rounded-md border border-[#b6c7c7] bg-white px-4 py-2 text-sm disabled:opacity-50" disabled={loading} onClick={() => setAttempt((value) => value + 1)}>重新读取</button>
     </header>
     {loading && !data && <p role="status" className="py-8 text-sm">正在读取旧系统资料…</p>}
     {error && <div role="alert" className="mb-4 rounded-md border border-[#e7bcb5] bg-[#fff5f2] p-4 text-sm leading-6">{error}</div>}
     {data && <>
-      <p className="mb-4 text-sm leading-6 text-[#607078]">以下资料来自旧系统，沿用当前账号的查看权限。</p>
+      <p className="mb-4 text-sm leading-6 text-muted">以下资料来自旧系统，沿用当前账号的查看权限。</p>
       {data.images.length > 0 && <section aria-label="历史图片" className="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
-        {data.images.map((image, index) => <figure key={`${image.label}-${image.fileToken}-${index}`} className="min-w-0 rounded-md border border-[#dce5e6] bg-white p-3">
+        {data.images.map((image, index) => <figure key={`${image.label}-${image.fileToken}-${index}`} className="min-w-0 rounded-md border border-border bg-white p-3">
           <LegacyRecordImage src={imageUrl(image.fileToken)} name={image.name} className="h-40 w-full object-contain" open={() => setPreview(image)} label={`查看${image.label}：${image.name}`} />
           <figcaption className="mt-2 break-words text-sm">{image.label}</figcaption>
         </figure>)}

@@ -110,7 +110,7 @@ export function MixTrend({
   if (points.length === 0 || series.length === 0) return null
 
   return <div>
-    <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1 text-xs text-[#607078]">
+    <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1 text-xs text-muted">
       {series.map((item) => {
         const other = item.key === MIX_OTHER_NAME
         const isolated = focusKey === item.key
@@ -123,7 +123,7 @@ export function MixTrend({
           aria-haspopup={other ? 'dialog' : undefined}
           title={other ? `查看全部${title}` : isolated ? '再点显示全部趋势' : `只看${item.label}趋势`}
           onClick={() => onToggleFocus?.(item.key)}
-          className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-md px-1 py-0.5 ${isolated ? 'bg-[#eef8f5] text-[#087f68]' : 'hover:bg-[#f7fafa]'} ${dimmed ? 'opacity-45' : ''}`}
+          className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-md px-1 py-0.5 ${isolated ? 'bg-brand-surface text-brand' : 'hover:bg-[#f7fafa]'} ${dimmed ? 'opacity-45' : ''}`}
         >
           <i className="size-2 shrink-0 rounded-full" style={{ background: item.color }} />
           {item.label}
@@ -138,7 +138,7 @@ export function MixTrend({
       role="img"
       aria-label={`${title}${grain === 'month' ? '每月' : '每天'}数量`}
       data-selected-date={current?.date}
-      className="mt-1 w-full touch-none outline-none focus-visible:ring-2 focus-visible:ring-[#087f68]"
+      className="mt-1 w-full touch-none outline-none focus-visible:ring-2 focus-visible:ring-brand"
       tabIndex={0}
       onMouseMove={ready ? pick : undefined}
       onClick={ready ? pick : undefined}

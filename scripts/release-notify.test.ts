@@ -37,7 +37,7 @@ test('release notify card includes version, notes, hard-refresh, and optional op
     notes: '同步报价支持K金组。',
     publicBaseUrl: 'https://mongo.u622068.nyat.app:19092/',
   })
-  assert.equal(card.header.title.content, 'AIBJ 已更新发布')
+  assert.equal(card.header.title.content, '尚达 PCM 已更新发布')
   assert.equal(card.header.subtitle.content, '版本 20260921-113100017')
   assert.equal(card.header.template, 'green')
   const markdown = card.body.elements.filter((item) => item.tag === 'markdown')

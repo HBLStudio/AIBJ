@@ -17,7 +17,7 @@ export function NewQuoteModalFooter({
   onSubmit: () => void
 }) {
   return (
-    <footer className="flex flex-wrap items-center justify-end gap-2 border-t border-[#e5ebec] bg-[#fbfdfc] px-6 py-4">
+    <footer className="flex flex-wrap items-center justify-end gap-2 border-t border-border-subtle bg-surface-muted px-6 py-4">
       {submitBlockedReason ? <p className="mr-auto text-xs text-[#8a5b13]">{submitBlockedReason}</p> : null}
       <UiButton
         type="button"

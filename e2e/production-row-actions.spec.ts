@@ -40,7 +40,7 @@ test('fixed submit and void controls show green, red and disabled gray at both s
       await expect(button.locator('svg')).toBeVisible()
     }
     await expect(cells.nth(index).getByRole('button', { name: /^历史 / })).toBeEnabled()
-    for (const [label, enabled, color] of [['提交', [0, 1].includes(index), 'rgb(8, 127, 104)'], ['退回或撤回', [3].includes(index), 'rgb(183, 121, 31)'], ['作废', index < 4, 'rgb(196, 56, 56)']] as const) {
+    for (const [label, enabled, color] of [['提交', [0, 1].includes(index), 'rgb(29, 107, 88)'], ['退回或撤回', [3].includes(index), 'rgb(183, 121, 31)'], ['作废', index < 4, 'rgb(196, 56, 56)']] as const) {
       const button = cells.nth(index).getByRole('button', { name: new RegExp('^' + label + ' ') })
       if (enabled) await expect(button).toBeEnabled(); else await expect(button).toBeDisabled()
       await expect(button).toHaveCSS('color', enabled ? color : 'rgb(156, 167, 173)')

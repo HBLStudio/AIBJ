@@ -60,7 +60,7 @@ export function DataWorkspaceChangeLogPanel({
         aria-label="展开修改日志"
         title="展开修改日志"
         onClick={() => onToggle(false)}
-        className="flex h-full w-10 shrink-0 items-start justify-center rounded-lg border border-[#dce5e6] bg-white pt-2 text-[#61727b] hover:text-[#087f68]"
+        className="flex h-full w-10 shrink-0 items-start justify-center rounded-lg border border-border bg-white pt-2 text-muted hover:text-brand"
       >
         <History size={16} />
       </button>
@@ -172,11 +172,11 @@ function DataWorkspaceChangeLogBody({
   return (
     <aside
       aria-labelledby="data-change-log-title"
-      className="flex h-full max-h-full min-h-0 min-w-0 w-[min(22.5rem,32vw)] shrink-0 flex-col overflow-hidden rounded-lg border border-[#dce5e6] bg-white"
+      className="flex h-full max-h-full min-h-0 min-w-0 w-[min(22.5rem,32vw)] shrink-0 flex-col overflow-hidden rounded-lg border border-border bg-white"
     >
-      <header className="flex shrink-0 items-center gap-2 border-b border-[#edf1f2] px-3 py-2.5">
-        <h2 id="data-change-log-title" className="flex min-w-0 flex-1 items-center gap-2 text-sm font-semibold text-[#2a3c45]">
-          <History size={16} aria-hidden="true" className="shrink-0 text-[#087f68]" />
+      <header className="flex shrink-0 items-center gap-2 border-b border-border-subtle px-3 py-2.5">
+        <h2 id="data-change-log-title" className="flex min-w-0 flex-1 items-center gap-2 text-sm font-semibold text-ink">
+          <History size={16} aria-hidden="true" className="shrink-0 text-brand" />
           <span className="min-w-0 truncate">{title}</span>
         </h2>
         <button
@@ -184,16 +184,16 @@ function DataWorkspaceChangeLogBody({
           aria-label="收起修改日志"
           title="收起"
           onClick={onCollapse}
-          className="grid size-8 shrink-0 place-items-center rounded-md text-[#61727b] hover:bg-[#f4f7f6] hover:text-[#087f68]"
+          className="grid size-8 shrink-0 place-items-center rounded-md text-muted hover:bg-surface-muted hover:text-brand"
         >
           <ChevronRight size={16} />
         </button>
       </header>
-      <div className="flex shrink-0 items-center gap-2 border-b border-[#edf1f2] px-3 py-2">
+      <div className="flex shrink-0 items-center gap-2 border-b border-border-subtle px-3 py-2">
         {scoped ? (
           <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
-            <span className="inline-flex h-8 min-w-0 items-center truncate rounded-md border border-[#dce5e6] bg-[#f7faf9] px-2.5 text-xs text-[#2a3c45]">仅看 {businessId || idField}</span>
-            <button type="button" onClick={() => { setRecordId(''); setBusinessId(''); setSearchInput(''); setSearch('') }} className="shrink-0 text-xs font-medium text-[#087f68] hover:text-[#056a57]">查看整表</button>
+            <span className="inline-flex h-8 min-w-0 items-center truncate rounded-md border border-border bg-[#f7faf9] px-2.5 text-xs text-ink">仅看 {businessId || idField}</span>
+            <button type="button" onClick={() => { setRecordId(''); setBusinessId(''); setSearchInput(''); setSearch('') }} className="shrink-0 text-xs font-medium text-brand hover:text-[#056a57]">查看整表</button>
           </div>
         ) : (
           <label className="relative min-w-0 flex-1">
@@ -207,26 +207,26 @@ function DataWorkspaceChangeLogBody({
               })}
               placeholder={`按${idField}查找`}
               aria-label={`按${idField}查找修改日志`}
-              className="h-8 w-full rounded-md border border-[#dce5e6] bg-white pl-8 pr-2 text-xs outline-none focus:border-[#6fb9aa]"
+              className="h-8 w-full rounded-md border border-border bg-white pl-8 pr-2 text-xs outline-none focus:border-brand-soft"
             />
           </label>
         )}
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-3 py-3">
-        {loading && !records.length && <p className="py-10 text-center text-sm text-[#607078]"><LoadingStatus>正在加载修改日志...</LoadingStatus></p>}
+        {loading && !records.length && <p className="py-10 text-center text-sm text-muted"><LoadingStatus>正在加载修改日志...</LoadingStatus></p>}
         {!loading && error && !records.length && (
-          <div role="alert" className="flex items-start justify-between gap-2 rounded-md border border-[#f0c5bb] bg-[#fff7f5] px-3 py-3 text-sm text-[#a94a36]">
+          <div role="alert" className="flex items-start justify-between gap-2 rounded-md border border-danger-border bg-danger-surface px-3 py-3 text-sm text-danger">
             <span>{error}</span>
-            <button type="button" onClick={() => setRetryKey((value) => value + 1)} title="重新加载修改日志" aria-label="重新加载修改日志" className="inline-grid size-8 shrink-0 place-items-center rounded border border-[#f0c5bb] bg-white hover:bg-[#fff7f5]"><RotateCcw size={14} /></button>
+            <button type="button" onClick={() => setRetryKey((value) => value + 1)} title="重新加载修改日志" aria-label="重新加载修改日志" className="inline-grid size-8 shrink-0 place-items-center rounded border border-danger-border bg-white hover:bg-danger-surface"><RotateCcw size={14} /></button>
           </div>
         )}
         {!loading && !error && !records.length && (
-          <p className="py-10 text-center text-sm text-[#607078]">{search || scoped ? '没有匹配的修改记录。' : '还没有修改记录。'}</p>
+          <p className="py-10 text-center text-sm text-muted">{search || scoped ? '没有匹配的修改记录。' : '还没有修改记录。'}</p>
         )}
         {records.length > 0 && (
           <ol className="grid gap-3">
             {records.map((record) => (
-              <li key={record.id} className="rounded-lg border border-[#edf1f2] bg-[#fbfcfc] px-3 py-2.5">
+              <li key={record.id} className="rounded-lg border border-border-subtle bg-surface-muted px-3 py-2.5">
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
@@ -235,49 +235,49 @@ function DataWorkspaceChangeLogBody({
                         <button
                           type="button"
                           onClick={() => { setRecordId(record.recordId); setBusinessId(record.businessId); setSearchInput(''); setSearch('') }}
-                          className="truncate text-sm font-medium text-[#2a3c45] hover:text-[#087f68]"
+                          className="truncate text-sm font-medium text-ink hover:text-brand"
                           title={`只看 ${record.businessId}`}
                         >
                           {record.businessId}
                         </button>
                       )}
-                      {record.recordDeleted && <span className="text-xs text-[#a94a36]">已删除</span>}
+                      {record.recordDeleted && <span className="text-xs text-danger">已删除</span>}
                     </div>
-                    <div className="mt-2 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[#607078]">
+                    <div className="mt-2 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
                       <PersonBadge person={{ name: record.actorName, unionId: record.actorUnionId }} size="xs" />
                     </div>
                   </div>
-                  <time className="shrink-0 text-[11px] tabular-nums text-[#607078]">{formatBeijingDateTime(record.createdAt)}</time>
+                  <time className="shrink-0 text-[11px] tabular-nums text-muted">{formatBeijingDateTime(record.createdAt)}</time>
                 </div>
                 {record.changes.length > 0 && (
-                  <ul className="mt-2.5 grid gap-1.5 text-xs text-[#40525b]">
+                  <ul className="mt-2.5 grid gap-1.5 text-xs text-text">
                     {record.changes.map((change) => (
                       <li key={`${record.id}:${change.field}`} className="min-w-0 break-words">
-                        <span className="font-medium text-[#2a3c45]">{referenceColumnDisplayLabel(category, change.field)}</span>
-                        <span className="mx-1.5 text-[#607078]">{emptyText(change.before)}</span>
-                        <span className="text-[#607078]">→</span>
+                        <span className="font-medium text-ink">{referenceColumnDisplayLabel(category, change.field)}</span>
+                        <span className="mx-1.5 text-muted">{emptyText(change.before)}</span>
+                        <span className="text-muted">→</span>
                         <span className="ml-1.5">{emptyText(change.after)}</span>
                       </li>
                     ))}
                   </ul>
                 )}
-                {record.action === 'reference.delete' && <p className="mt-2.5 text-xs text-[#52645c]">删除了这条记录。</p>}
+                {record.action === 'reference.delete' && <p className="mt-2.5 text-xs text-text">删除了这条记录。</p>}
                 {record.action !== 'reference.delete' && record.changes.length === 0 && (
-                  <p className="mt-2.5 text-xs text-[#607078]">没有可展示的字段变化。</p>
+                  <p className="mt-2.5 text-xs text-muted">没有可展示的字段变化。</p>
                 )}
               </li>
             ))}
           </ol>
         )}
         {error && records.length > 0 && (
-          <div role="alert" className="mt-3 flex items-center justify-between gap-3 text-sm text-[#a94a36]">
+          <div role="alert" className="mt-3 flex items-center justify-between gap-3 text-sm text-danger">
             <span>{error}</span>
-            <button type="button" onClick={() => { void loadMore() }} className="font-medium text-[#087f68]">重试</button>
+            <button type="button" onClick={() => { void loadMore() }} className="font-medium text-brand">重试</button>
           </div>
         )}
         {nextCursor && (
           <div className="mt-3 flex justify-center">
-            <button type="button" disabled={loadingMore} onClick={() => { void loadMore() }} className="inline-flex h-8 items-center rounded-md border border-[#dce5e6] bg-white px-3 text-xs text-[#087f68] hover:border-[#8fbcb0] disabled:cursor-wait disabled:opacity-50">
+            <button type="button" disabled={loadingMore} onClick={() => { void loadMore() }} className="inline-flex h-8 items-center rounded-md border border-border bg-white px-3 text-xs text-brand hover:border-focus disabled:cursor-wait disabled:opacity-50">
               {loadingMore ? <LoadingStatus>正在加载...</LoadingStatus> : '加载更多'}
             </button>
           </div>

@@ -42,7 +42,7 @@ const confirmCopy: Partial<Record<LaborWorkspaceAction, { title: string; message
   increase_labor: { title: '涨价工费', message: '将复制当前工费记录并新建涨价工费，原记录和合同状态不变。', confirmLabel: '涨价工费' },
 }
 
-const iconButtonClass = 'grid size-8 place-items-center rounded-md text-[#087f68] hover:bg-[#eaf8f3] disabled:cursor-not-allowed disabled:opacity-50'
+const iconButtonClass = 'grid size-8 place-items-center rounded-md text-brand hover:bg-brand-surface disabled:cursor-not-allowed disabled:opacity-50'
 
 export function LaborWorkflowActions({
   roleCodes,
@@ -147,7 +147,7 @@ export function LaborWorkflowActions({
           ><Icon size={15} /></WorkspaceIconAction>
         )
       })}
-      {variant === 'toolbar' && statusMessage && <span role="status" className="text-sm text-[#087f68]">{statusMessage}</span>}
+      {variant === 'toolbar' && statusMessage && <span role="status" className="text-sm text-brand">{statusMessage}</span>}
       {pending && confirm && (
         <ConfirmDialog
           title={confirm.title}
