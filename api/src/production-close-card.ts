@@ -92,7 +92,7 @@ export function buildProductionCloseRequestCard(input: {
           name: 'reason',
           input_type: 'multiline_text',
           rows: 3,
-          max_length: 4000,
+          max_length: 1000,
           placeholder: { tag: 'plain_text', content: '填写审核说明或拒绝原因' },
         },
         {

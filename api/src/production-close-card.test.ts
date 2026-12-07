@@ -28,6 +28,7 @@ test('close request card carries approve and reject callbacks with the reason fo
   assert.match(serialized, /"kind":"production_close_review"/)
   assert.match(serialized, /SC202612070001/)
   assert.match(serialized, /黄彬琳/)
+  assert.match(serialized, /"max_length":1000/)
 })
 
 test('result card removes the review buttons and shows the decision', () => {
