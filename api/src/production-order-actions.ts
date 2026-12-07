@@ -82,6 +82,7 @@ export async function applyProductionAction(
   testOnly = false,
   notificationConfig?: Pick<AppConfig, 'PUBLIC_BASE_URL' | 'WEB_BASE_URL'>,
 ) {
+  const closeAction = action === 'request_close' || action === 'approve_close' || action === 'reject_close'
   let roles: Set<string> = await getProductionWorkspaceRoles(pool, session)
   if (!hasProductionWorkspaceAccess(roles)) throw Object.assign(new Error('production_workspace_forbidden'), { statusCode: 403 })
   if (!canActOnProductionOrder(roles)) throw Object.assign(new Error('production_order_action_forbidden'), { statusCode: 403 })
@@ -99,7 +100,9 @@ export async function applyProductionAction(
     const locked = await client.query<OrderRow & { contract_previously_issued?: boolean; design_salesperson?: boolean }>(
       `SELECT po.id, po.feishu_record_id, po.quote_id, po.quote_version, po.created_by, po.create_method, po.order_type, po.void_status, po.cad_result,
               po.sample_result, po.remake_result, po.shipped, po.handler_union_id, po.salesperson_union_id, po.payload,
-              po.workflow_status, ${productionFinalFromCadSql()} AS final_confirmation_from_cad,
+              po.workflow_status, po.close_status, po.close_requested_by_union_id, po.close_requested_at,
+              po.close_request_note, po.close_reviewed_by_union_id, po.close_reviewed_at, po.close_review_note,
+              ${productionFinalFromCadSql()} AS final_confirmation_from_cad,
               ${productionDesignSalespersonSql()} AS design_salesperson,
               ${action === 'withdraw_submission' ? `current_pq.labor_status, ${productionLaborReviewSubmittedSql} AS labor_review_submitted, COALESCE(current_pq.ambiguous, false) AS related_quote_ambiguous` : `NULL::text AS labor_status, false AS labor_review_submitted, false AS related_quote_ambiguous`},
               ${action === 'return_to_step' ? productionWorkflowEventsSql('po') : 'NULL'} AS workflow_events,
@@ -154,7 +157,7 @@ export async function applyProductionAction(
         throw Object.assign(new Error('production_order_action_forbidden'), { statusCode: 403 })
       }
     }
-    if (!roles.has('super_admin')) {
+    if (!closeAction && !roles.has('super_admin')) {
       const handlerId = row.handler_union_id || (payloadRecord(row.payload).handlerId as string | undefined)
       const isSales = hasProductionOwnerRole(roles) && row.salesperson_union_id === session.unionId
       const isFollower = hasProductionFollowerRole(roles) && handlerId === session.unionId && productionAssignmentSubmitted(row.workflow_status, row.salesperson_union_id, handlerId)
@@ -165,7 +168,7 @@ export async function applyProductionAction(
       }
     }
     const payload = payloadRecord(row.payload)
-    if (roles.has('design_dev') && !roles.has('super_admin')) {
+    if (!closeAction && roles.has('design_dev') && !roles.has('super_admin')) {
       const isFollower = hasProductionFollowerRole(roles) && (row.handler_union_id || payload.handlerId) === session.unionId && productionAssignmentSubmitted(row.workflow_status, row.salesperson_union_id, session.unionId)
       const isOwner = hasProductionOwnerRole(roles) && row.salesperson_union_id === session.unionId
       if (!(FOLLOWER_PRODUCTION_ACTIONS.has(action) && isFollower) && !(SALES_PRODUCTION_ACTIONS.has(action) && isOwner)) {
@@ -178,7 +181,7 @@ export async function applyProductionAction(
         : hasProductionOwnerRole(roles) && row.salesperson_union_id === session.unionId
       if (!allowedActor) throw Object.assign(new Error('production_order_action_forbidden'), { statusCode: 403 })
     }
-    const historyBefore = structuredClone({ ...payload, handler_union_id: row.handler_union_id || payload.handlerId || null, cadResult: row.cad_result, sampleResult: row.sample_result, voidStatus: row.void_status, orderType: row.order_type, status: row.workflow_status, remakeResult: row.remake_result, shipped: row.shipped })
+    const historyBefore = structuredClone({ ...payload, handler_union_id: row.handler_union_id || payload.handlerId || null, cadResult: row.cad_result, sampleResult: row.sample_result, voidStatus: row.void_status, orderType: row.order_type, status: row.workflow_status, remakeResult: row.remake_result, shipped: row.shipped, closeStatus: row.close_status, closeRequestedBy: row.close_requested_by_union_id, closeRequestedAt: row.close_requested_at, closeRequestNote: row.close_request_note, closeReviewedBy: row.close_reviewed_by_union_id, closeReviewedAt: row.close_reviewed_at, closeReviewNote: row.close_review_note })
     const state = {
       designSalesperson: row.design_salesperson === true,
       createMethod: row.create_method,
@@ -193,6 +196,7 @@ export async function applyProductionAction(
       salespersonUnionId: row.salesperson_union_id,
       orderQuantity: null,
       workflowStatus: row.workflow_status,
+      closeStatus: row.close_status,
       laborStatus: row.labor_status ?? null,
       laborReviewSubmitted: row.labor_review_submitted === true,
       relatedQuoteAmbiguous: row.related_quote_ambiguous === true,
@@ -224,6 +228,16 @@ export async function applyProductionAction(
             : action === 'return_to_step'
               ? input.returnToStatus
               : undefined
+    if (action === 'request_close' && !roles.has('super_admin')) {
+      const handlerId = row.handler_union_id || (payloadRecord(row.payload).handlerId as string | undefined)
+      if (!hasProductionFollowerRole(roles) || handlerId !== session.unionId
+        || !productionAssignmentSubmitted(row.workflow_status, row.salesperson_union_id, handlerId)) {
+        throw Object.assign(new Error('production_order_action_forbidden'), { statusCode: 403 })
+      }
+    }
+    if ((action === 'approve_close' || action === 'reject_close') && !roles.has('production_closer')) {
+      throw Object.assign(new Error('production_order_action_forbidden'), { statusCode: 403 })
+    }
     if (!productionActionAllowed(state, action)) throw Object.assign(new Error(action === 'withdraw_submission' ? 'production_order_withdrawal_not_allowed' : 'production_order_action_forbidden'), { statusCode: 409 })
     if (action === 'return_to_step') assertProductionReturnTarget(row, input.returnToStatus)
     assertProductionVoidMode(state, action, input, typeof payload.handlerId === 'string' ? payload.handlerId : undefined)
@@ -312,6 +326,40 @@ export async function applyProductionAction(
     } else if (action === 'return_to_step') {
       Object.assign(column, { workflow_status: '待指派跟单员', cad_result: null, cad_confirmed_at: null })
       Object.assign(patch, clearProductionCadForReassignment(payload))
+    } else if (action === 'request_close') {
+      const reviewers = await client.query(
+        `SELECT 1
+           FROM users u
+           JOIN role_assignments ra ON ra.user_id = u.id AND ra.is_active = true
+           JOIN roles r ON r.id = ra.role_id AND r.code = 'production_closer'
+          WHERE u.is_active = true AND u.feishu_union_id IS NOT NULL AND u.feishu_union_id NOT LIKE 'ou_%'
+          LIMIT 1`,
+      )
+      if (!reviewers.rowCount) throw Object.assign(new Error('production_close_reviewer_missing'), { statusCode: 409 })
+      Object.assign(column, {
+        close_status: '待审核',
+        close_requested_by_union_id: session.unionId,
+        close_requested_at: now,
+        close_request_note: input.reason?.trim() || null,
+        close_reviewed_by_union_id: null,
+        close_reviewed_at: null,
+        close_review_note: null,
+      })
+    } else if (action === 'approve_close') {
+      Object.assign(column, {
+        close_status: '已通过',
+        close_reviewed_by_union_id: session.unionId,
+        close_reviewed_at: now,
+        close_review_note: input.reason?.trim() || null,
+        workflow_status: '已结单',
+      })
+    } else if (action === 'reject_close') {
+      Object.assign(column, {
+        close_status: '已拒绝',
+        close_reviewed_by_union_id: session.unionId,
+        close_reviewed_at: now,
+        close_review_note: input.reason?.trim() || null,
+      })
     } else {
       throw Object.assign(new Error('production_order_action_invalid'), { statusCode: 400 })
     }
@@ -340,6 +388,13 @@ export async function applyProductionAction(
     if ('sample_returned_at' in column) add('sample_returned_at', column.sample_returned_at)
     if ('void_confirmed_at' in column) add('void_confirmed_at', column.void_confirmed_at)
     if ('workflow_status' in column) add('workflow_status', column.workflow_status)
+    if ('close_status' in column) add('close_status', column.close_status)
+    if ('close_requested_by_union_id' in column) add('close_requested_by_union_id', column.close_requested_by_union_id)
+    if ('close_requested_at' in column) add('close_requested_at', column.close_requested_at)
+    if ('close_request_note' in column) add('close_request_note', column.close_request_note)
+    if ('close_reviewed_by_union_id' in column) add('close_reviewed_by_union_id', column.close_reviewed_by_union_id)
+    if ('close_reviewed_at' in column) add('close_reviewed_at', column.close_reviewed_at)
+    if ('close_review_note' in column) add('close_review_note', column.close_review_note)
     await client.query(`UPDATE production_orders SET ${assignments.join(', ')} WHERE id = $1`, values)
     const reason = input.reason?.trim() || null
     if (reason) {

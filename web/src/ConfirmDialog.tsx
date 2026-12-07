@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent } from 'react'
+import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { AlertTriangle, X } from 'lucide-react'
 import { uiButtonClass } from './UiButton'
@@ -23,6 +23,9 @@ export function ConfirmDialog({
   extraAction,
   detailsLabel = '离开后以下内容不会保存',
   detailsAriaLabel = '未保存内容',
+  children,
+  secondaryAction,
+  confirmDisabled: confirmDisabledProp = false,
 }: {
   title?: string
   message: string
@@ -39,6 +42,9 @@ export function ConfirmDialog({
   extraAction?: { label: string; onClick: () => void }
   detailsLabel?: string
   detailsAriaLabel?: string
+  children?: ReactNode
+  secondaryAction?: { label: string; onClick: () => void }
+  confirmDisabled?: boolean
 }) {
   const titleId = useId()
   const cancelRef = useRef<HTMLButtonElement>(null)
@@ -70,7 +76,7 @@ export function ConfirmDialog({
       })
     }
   }, [])
-  const confirmDisabled = busy || (reasonRequired && !reason.trim())
+  const confirmDisabled = busy || confirmDisabledProp || (reasonRequired && !reason.trim())
   const confirmClass = uiButtonClass(variant)
   const dismiss = (event: MouseEvent) => {
     event.stopPropagation()
@@ -110,6 +116,7 @@ export function ConfirmDialog({
         </header>
         <div className="space-y-4 px-5 py-5 text-sm leading-6 text-text">
           <p>{message}</p>
+          {children}
           {details && details.length > 0 && <div className="rounded-lg border border-warning-border bg-warning-surface p-3.5" aria-label={detailsAriaLabel}>
             <div className="mb-2 flex items-center justify-between gap-3">
               <span className="text-xs font-semibold text-warning">{detailsLabel}</span>
@@ -124,6 +131,7 @@ export function ConfirmDialog({
         </div>
         <footer className="flex flex-wrap justify-end gap-2 border-t border-border bg-surface-muted px-5 py-3">
           <button ref={cancelRef} type="button" disabled={busy} onClick={dismiss} className={uiButtonClass('secondary')}>{cancelLabel}</button>
+          {secondaryAction && <button type="button" disabled={busy} onClick={(event) => { event.stopPropagation(); secondaryAction.onClick() }} className={uiButtonClass('secondary')}>{secondaryAction.label}</button>}
           {extraAction && <button type="button" disabled={busy} onClick={(event) => { event.stopPropagation(); extraAction.onClick() }} className={uiButtonClass('danger')}>{extraAction.label}</button>}
           <button type="button" disabled={confirmDisabled} onClick={accept} className={confirmClass}>{busy ? '处理中...' : confirmLabel}</button>
         </footer>

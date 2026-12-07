@@ -19,6 +19,13 @@ export type OrderRow = {
   final_confirmation_from_cad?: boolean
   contract_exported_at: Date | string | null
   workflow_status: string | null
+  close_status?: string | null
+  close_requested_by_union_id?: string | null
+  close_requested_at?: Date | string | null
+  close_request_note?: string | null
+  close_reviewed_by_union_id?: string | null
+  close_reviewed_at?: Date | string | null
+  close_review_note?: string | null
   labor_status?: string | null
   labor_review_submitted?: boolean
   related_quote_ambiguous?: boolean

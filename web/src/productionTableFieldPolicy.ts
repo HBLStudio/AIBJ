@@ -4,7 +4,7 @@ import { productionSalesUploadFields } from './productionColumnOwnership'
 import { productionRecordAccess } from './productionRecordAccess'
 import { productionDesignSyncedFields } from '../../shared/production-design-sync'
 
-const followerLockedUploadStatuses = new Set(['', '待指派跟单员', '待确认作废', '已完成', '已作废', '退货'])
+const followerLockedUploadStatuses = new Set(['', '待指派跟单员', '待确认作废', '结单待审核', '已完成', '已结单', '已作废', '退货'])
 
 export const productionTableAttachmentSlots = { image: 'productImages', customerLogos: 'customerLogos', dxfFiles: 'dxfFiles', packagingImages: 'packagingImages', cadImages: 'cadImages', finalConfirmationImages: 'finalConfirmationImages' } as const
 export function productionTableUploadSlot(field: string, record: ProductionListRecord, access: ProductionTableAccess) {

@@ -14,7 +14,7 @@ import { useListPageVerticalScroll, useOpenRecordsInNewTab, useSelectOnlyFromChe
 import { WorkspaceActionMenu, WorkspaceRowActionMenu, WorkspaceRowMenuTrigger } from './WorkspaceActionMenu'
 import { WorkspaceIconAction } from './WorkspaceActionButton'
 import { workspaceListRowHeight, workspaceListRowHeightClass } from './workspaceListDensity'
-import { CheckCircle2, CircleAlert, Clock3, Eye, FileText, Undo2 } from 'lucide-react'
+import { CheckCircle2, CircleAlert, Clock3, Eye, FileText, PackageCheck, Undo2 } from 'lucide-react'
 import { urgentListAccentClass, urgentListRowTone } from './workspaceUrgentRow'
 import { ConfirmDialog } from './ConfirmDialog'
 import { LaborBatchFinalResultsDialog } from './LaborBatchFinalResultsDialog'
@@ -358,6 +358,7 @@ export function LaborWorkspace({ roleCodes = [], currentUnionId = null, canViewT
         { value: 'category:bulk', label: '大货', count: summary.byCategory?.bulk ?? 0 },
         { value: 'category:sample', label: '样品', count: summary.byCategory?.sample ?? 0 },
         { value: 'category:legacy', label: '历史导入', count: summary.byCategory?.legacy ?? 0 },
+        { value: 'category:closed', label: '结单', count: summary.byCategory?.closed ?? 0, icon: PackageCheck },
       ]}
       secondary={[
         { value: '报价处理', label: '工费核算中', count: summary.byStatus.报价处理 ?? 0, icon: Clock3 },

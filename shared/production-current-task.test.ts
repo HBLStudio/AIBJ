@@ -55,3 +55,12 @@ test('completed and labor-in-progress have no production-workspace action', () =
   assert.equal(productionCurrentTask({ status: '工费确认中', canSales: true, canFollow: true }).primaryAction, null)
   assert.equal(productionCurrentTask({ status: '已完成', canSales: true, canFollow: true }).waiting, true)
 })
+
+test('close review and closed orders wait for the review result instead of showing a workflow action', () => {
+  const pending = productionCurrentTask({ status: '结单待审核', canSales: true, canFollow: true })
+  assert.equal(pending.primaryAction, null)
+  assert.equal(pending.waiting, true)
+  const closed = productionCurrentTask({ status: '已结单', canSales: true, canFollow: true })
+  assert.equal(closed.primaryAction, null)
+  assert.equal(closed.waiting, true)
+})

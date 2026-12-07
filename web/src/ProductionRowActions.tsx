@@ -1,4 +1,4 @@
-import { Ban, Copy, RotateCw, Send } from 'lucide-react'
+import { Ban, Copy, FileCheck2, RotateCw, Send } from 'lucide-react'
 import { workspaceStickyFill } from './workspaceStickyColumns'
 import { productionRowActions, type ProductionRowTask } from './productionRowAction'
 import type { ProductionListRecord } from './productionWorkspaceTypes'
@@ -8,7 +8,7 @@ import { WorkspaceRowActionMenu } from './WorkspaceActionMenu'
 import { WorkspaceIconAction } from './WorkspaceActionButton'
 import { useWorkspaceActionMenu } from './workspaceActionMenuContext'
 
-export const PRODUCTION_ACTION_COLUMN_WIDTH = 196
+export const PRODUCTION_ACTION_COLUMN_WIDTH = 228
 
 export function ProductionRowActions({ record, selected, rowHeight, expanded = true, blockedReason, saveBeforeAction, onCopy, onAction }: { record: ProductionListRecord; selected: boolean; rowHeight: number; expanded?: boolean; blockedReason?: string; saveBeforeAction?: boolean; onCopy?: () => void; onAction: (task: ProductionRowTask) => void }) {
   const tasks = productionRowActions(record)
@@ -19,6 +19,7 @@ export function ProductionRowActions({ record, selected, rowHeight, expanded = t
       {(expanded || menu) && <>
       <ProductionReturnActions recordLabel={recordLabel} returnTask={tasks.return} withdrawalTask={tasks.withdraw} blockedReason={blockedReason} onAction={onAction} />
       {(!menu || tasks.void) && <WorkspaceIconAction menuLabel={tasks.void?.label ?? '作废'} danger={tasks.void?.action !== 'resubmit'} aria-label={(tasks.void?.action === 'resubmit' ? '再次提交 ' : '作废 ') + recordLabel} title={blockedReason || (saveBeforeAction && tasks.void ? '保存后继续办理：' + tasks.void.label : '') || tasks.void?.label || '当前环节无可执行的作废操作'} disabled={Boolean(blockedReason) || !tasks.void} onClick={(event) => { event.stopPropagation(); if (tasks.void) onAction(tasks.void) }} onDoubleClick={(event) => event.stopPropagation()} className="grid size-8 shrink-0 place-items-center rounded text-[#c43838] enabled:hover:bg-[#fff0f0] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c43838] disabled:cursor-not-allowed disabled:text-[#9ca7ad]">{tasks.void?.action === 'resubmit' ? <RotateCw size={16} aria-hidden="true" /> : <Ban size={16} aria-hidden="true" />}</WorkspaceIconAction>}
+      {(!menu || tasks.close) && <WorkspaceIconAction menuLabel={tasks.close?.label ?? '申请结单'} aria-label={(tasks.close?.label ?? '申请结单') + ' ' + recordLabel} title={blockedReason || tasks.close?.label || '当前环节无可执行的结单操作'} disabled={Boolean(blockedReason) || !tasks.close} onClick={(event) => { event.stopPropagation(); if (tasks.close) onAction(tasks.close) }} onDoubleClick={(event) => event.stopPropagation()} className="grid size-8 shrink-0 place-items-center rounded text-[#087f68] enabled:hover:bg-[#e8f5ef] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#087f68] disabled:cursor-not-allowed disabled:text-[#9ca7ad]"><FileCheck2 size={16} aria-hidden="true" /></WorkspaceIconAction>}
       {(!menu || onCopy) && <WorkspaceIconAction menuLabel="复制为新生产单" aria-label={'复制 ' + recordLabel} title={blockedReason || (!onCopy ? '仅业务员可以复制本人归属的生产单' : '复制为新生产单')} disabled={Boolean(blockedReason) || !onCopy} onClick={(event) => { event.stopPropagation(); onCopy?.() }} className="grid size-8 place-items-center rounded text-[#087f68] enabled:hover:bg-[#e8f5ef] disabled:cursor-not-allowed disabled:text-[#9ca7ad]"><Copy size={16} /></WorkspaceIconAction>}
       </>}
       <ProductionHistoryButton record={record} />

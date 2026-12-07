@@ -1,10 +1,10 @@
 import { PRODUCTION_IMAGE_MAX_BYTES } from '../../shared/production-image-limits'
-import { WPS_HELPER_VERSION } from '../../shared/wps-image-helper-version'
+import { isWpsHelperVersionSupported, WPS_HELPER_MINIMUM_VERSION, WPS_HELPER_SETUP_NAME, WPS_HELPER_VERSION } from '../../shared/wps-image-helper-version'
 import { readWpsImageStream } from './productionWpsImageStream'
-export { WPS_HELPER_VERSION }
+export { WPS_HELPER_MINIMUM_VERSION, WPS_HELPER_VERSION }
 export const WPS_HELPER_URL = 'http://127.0.0.1:8794'
 export const WPS_HELPER_TOKEN_KEY = 'aibj-wps-original-images'
-export const WPS_HELPER_DOWNLOAD = '/downloads/AIBJ-WPS-Image-Helper-Setup.exe'
+export const WPS_HELPER_DOWNLOAD = '/downloads/' + WPS_HELPER_SETUP_NAME
 export const isWpsOriginalReference = (source: string) => /^file:\/\/\/.*[\\/]ksohtml[\\/]clip_cell_image\d+\.png$/i.test(source)
 
 export class WpsHelperError extends Error {
@@ -64,7 +64,7 @@ export async function checkWpsImageHelper(signal?: AbortSignal) {
   })
   const data = await response.json().catch(() => null)
   if (!response.ok || data?.app !== 'aibj-wps-images') throw new WpsHelperError('未连接到图片助手，请检查后重试。')
-  if (data.version !== WPS_HELPER_VERSION) {
+  if (!isWpsHelperVersionSupported(data.version)) {
     const version = typeof data.version === 'string' && /^\d+\.\d+\.\d+$/.test(data.version) ? data.version : '未知'
     throw new WpsHelperUpdateRequiredError(version)
   }

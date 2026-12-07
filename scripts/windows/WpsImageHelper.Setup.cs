@@ -43,7 +43,7 @@ internal static class HelperSetup
             var start = new ProcessStartInfo
             {
                 FileName = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), @"WindowsPowerShell\v1.0\powershell.exe"),
-                Arguments = "-NoProfile -STA -WindowStyle Hidden -ExecutionPolicy Bypass -File \"" + Path.Combine(temporary, "Install-AIBJWpsImageHelper.ps1") + "\"",
+                Arguments = "-NoProfile -STA -WindowStyle Hidden -ExecutionPolicy Bypass -File \"" + Path.Combine(temporary, "Install-AIBJWpsImageHelper.ps1") + "\" -QuickInstall",
                 WorkingDirectory = temporary,
                 UseShellExecute = false,
                 CreateNoWindow = true,

@@ -39,12 +39,36 @@ export function ProductionListActionFields({ detail, action, busy, files, onFile
   const [quantity, setQuantity] = useState('')
   const [needsMold, setNeedsMold] = useState<boolean | null>(null)
   const [needsProductImages, setNeedsProductImages] = useState<boolean | null>(null)
+  const [closeNote, setCloseNote] = useState('')
   const payload = detail.payload && typeof detail.payload === 'object' && !Array.isArray(detail.payload) ? detail.payload as Record<string, unknown> : {}
   if (action === 'resubmit') return <div className="space-y-4 text-sm leading-6">
     <p>将保留原单的全部业务资料和附件，创建一条新生产单。原作废单及历史记录保留。</p>
     <p>{detail.designSalesperson ? '新单由设计开发本人跟单，从「跟单确认供应商」重新办理。' : '新单从「业务指派跟单」重新办理。'}工费审核、合同下单及后续流程均须重新办理。</p>
     <div className="flex justify-end gap-2"><UiButton disabled={busy} onClick={onCancel}>取消</UiButton><UiButton variant="primary" disabled={busy} onClick={() => onPrepare({ action })}>{busy ? '正在再次提交…' : '再次提交'}</UiButton></div>
   </div>
+  if (action === 'request_close') return <div className="space-y-4 text-sm leading-6">
+    <p>提交后将通知生产结单审核人。审核通过前，生产流程保持当前环节不变；关联工费和合同资料不受影响。</p>
+    {detail.closeStatus === '已拒绝' && <p className="rounded-control bg-warning-surface p-3 text-warning">上次结单申请已被拒绝{detail.closeReviewNote ? `：${detail.closeReviewNote}` : '。'}本次可重新提交。</p>}
+    <label className="block space-y-2 text-sm"><span className="font-medium text-ink">申请说明（选填）</span><textarea aria-label="结单申请说明" maxLength={4000} value={closeNote} onChange={(event) => setCloseNote(event.target.value)} placeholder="可说明结单原因或需核对的资料。" className="block min-h-28 w-full resize-y rounded-control border border-border bg-surface p-3 leading-6 outline-none transition placeholder:text-muted focus:border-brand focus:ring-2 focus:ring-brand/15" /><span className="block text-xs text-muted">最多 4,000 字。</span></label>
+    <div className="sticky bottom-0 -mx-4 flex justify-end border-t border-border bg-surface px-4 py-4 sm:-mx-5 sm:px-5"><UiButton disabled={busy} variant="primary" onClick={() => onPrepare({ action, ...(closeNote.trim() ? { reason: closeNote.trim() } : {}) })}>提交结单申请</UiButton></div>
+  </div>
+  if (action === 'approve_close' || action === 'reject_close') {
+    const canApproveClose = Boolean(detail.actions?.includes('approve_close'))
+    const canRejectClose = Boolean(detail.actions?.includes('reject_close'))
+    return <div className="space-y-4 text-sm leading-6">
+    <section aria-label="结单申请信息" className="space-y-1 rounded-control border border-border bg-surface-muted p-3">
+      <p><span className="text-muted">申请人：</span>{detail.closeRequestedBy?.name || detail.closeRequestedBy?.unionId || '未记录'}</p>
+      <p><span className="text-muted">当前流程：</span>{detail.closeStatus === '待审核' ? '结单待审核' : detail.status}{detail.orderType ? ` · ${detail.orderType}` : ''}</p>
+      {detail.closeRequestNote && <p className="whitespace-pre-wrap"><span className="text-muted">申请说明：</span>{detail.closeRequestNote}</p>}
+    </section>
+    <p className="rounded-control bg-warning-surface p-3 text-warning">通过后，不论当前单据处于何种状态，生产流程都会立即结束并归入结单视图；已产生的工费和合同也会归入各自工作台的结单视图。拒绝后保留原流程，可重新申请。</p>
+    <label className="block space-y-2 text-sm"><span className="font-medium text-ink">{canRejectClose ? '审核意见（拒绝时必填）' : '审核意见（选填）'}</span><textarea aria-label="结单审核意见" maxLength={4000} value={closeNote} onChange={(event) => setCloseNote(event.target.value)} placeholder={canRejectClose ? '通过时可填写审核说明；拒绝时请说明原因。' : '可填写审核说明。'} className="block min-h-28 w-full resize-y rounded-control border border-border bg-surface p-3 leading-6 outline-none transition placeholder:text-muted focus:border-brand focus:ring-2 focus:ring-brand/15" /></label>
+    <div className="sticky bottom-0 -mx-4 flex flex-wrap justify-end gap-2 border-t border-border bg-surface px-4 py-4 sm:-mx-5 sm:px-5">
+      {canRejectClose && <UiButton disabled={busy || !closeNote.trim()} variant="danger" onClick={() => onPrepare({ action: 'reject_close', reason: closeNote.trim() })}>拒绝申请</UiButton>}
+      {canApproveClose && <UiButton disabled={busy} variant="primary" onClick={() => onPrepare({ action: 'approve_close', ...(closeNote.trim() ? { reason: closeNote.trim() } : {}) })}>通过结单</UiButton>}
+    </div>
+  </div>
+  }
   if (action === 'void' && detail.status === '待指派跟单员' && !detail.designSalesperson) return <ProductionDirectVoidNotice busy={busy} onCancel={onCancel} onSubmit={() => onPrepare({ action })} />
   if (action === 'confirm_order') return <ProductionConfirmOrderDialog count={1} busy={busy}
     deferredWorkflowChoices={payload.workflowChoicesDeferred === true}

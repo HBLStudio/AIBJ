@@ -65,6 +65,20 @@ test('production step progress distinguishes a current sample upload from comple
   assert.match(productionStepDescription('待提交样品图'), /手机.*照片.*视频可选/)
 })
 
+test('close review marks the final step as current and approved close completes every step', () => {
+  const pending = productionWorkflowSteps('结单待审核', '样品')
+  const complete = pending.find((step) => step.key === 'complete')
+  assert.equal(complete?.label, '结单待审核')
+  assert.equal(complete?.state, 'current')
+  assert.equal(pending.filter((step) => step.state === 'upcoming').length, 0)
+  assert.match(productionStepDescription('结单待审核'), /结单审核/)
+
+  const closed = productionWorkflowSteps('已结单', '样品')
+  assert.equal(closed.find((step) => step.key === 'complete')?.label, '已结单')
+  assert.equal(closed.every((step) => step.state === 'done'), true)
+  assert.match(productionStepDescription('已结单'), /结单申请结束流程/)
+})
+
 test('assigned orders without CAD still show the required CAD steps', () => {
   const direct = productionWorkflowSteps('待确认供应商', '样品', { hasCadImages: false })
   assert.deepEqual(direct.map((step) => step.key), ['handler-assign', 'cad-submit', 'cad-review', 'supplier', 'labor', 'contract', 'sample-media', 'sample-review', 'complete'])

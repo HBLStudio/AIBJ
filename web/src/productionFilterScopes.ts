@@ -10,7 +10,7 @@ export const productionViewScopeLabels: Record<ProductionView, string> = {
   all: '全部', todo: '我的待办', assign: '业务指派跟单', cad_submit: '跟单提交CAD图', cad: '业务确认CAD图',
   supplier: '跟单确认供应商', sample: '业务确认产品', follow: '核费与下发中',
   product_media: '跟单提交产品影像', mold_media: '跟单提交版种影像', mold_confirm: '业务确认版种影像',
-  remake: '跟单确认是否重做', done: '全部已完成', inbound: '已入库发货', returned: '已退货', void: '已作废',
+  remake: '跟单确认是否重做', done: '全部已完成', inbound: '已入库发货', closed: '结单', close_pending: '结单待审核', returned: '已退货', void: '已作废',
 }
 export const productionCategoryScopeLabels: Record<ProductionCategory, string> = {
   bulk: '大货', sample_order: '样品', bead: '串珠款', manual: '手动新建', system: '关联生成',

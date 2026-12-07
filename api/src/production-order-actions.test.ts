@@ -18,6 +18,211 @@ test('clearing a sample rework starts a fresh media round and clears the Feishu 
   assert.deepEqual(patch, { 样品实物图: [] })
 })
 
+function closeActionPool(order: Record<string, unknown>) {
+  const queries: Array<{ sql: string; params?: unknown[] }> = []
+  const closeClient = {
+    query: async (sql: string, params?: unknown[]) => {
+      queries.push({ sql, params })
+      if (sql.includes('SELECT DISTINCT r.code')) {
+        return params?.[2] === 'production.approve_close' || params?.[2] === 'production.reject_close' || params?.[2] === 'workspace.access'
+          ? { rows: [{ code: 'production_closer', workspace: 'production' }] }
+          : { rows: [] }
+      }
+      if (sql.includes('SELECT po.id, po.feishu_record_id')) return { rows: [order] }
+      if (sql.includes('INSERT INTO audit_logs')) return { rows: [{ id: 'audit-close' }] }
+      return { rows: [] }
+    },
+    release: () => undefined,
+  }
+  const pool = {
+    query: async (sql: string, params?: unknown[]) => {
+      queries.push({ sql, params })
+      if (sql.includes('SELECT DISTINCT r.code')) {
+        return params?.[2] === 'workspace.access' || params?.[2] === 'production.approve_close' || params?.[2] === 'production.reject_close'
+          ? { rows: [{ code: 'production_closer', workspace: 'production' }] }
+          : { rows: [] }
+      }
+      return { rows: [] }
+    },
+    connect: async () => closeClient,
+  } as never
+  return { pool, queries }
+}
+
+const closeOrder = {
+  id: '33333333-3333-4333-8333-333333333333',
+  feishu_record_id: null,
+  create_method: 'manual',
+  order_type: '样品',
+  void_status: null,
+  cad_result: null,
+  sample_result: null,
+  remake_result: null,
+  shipped: null,
+  handler_union_id: 'on-follow',
+  salesperson_union_id: 'on-sales',
+  payload: { origin: 'test' },
+  contract_exported_at: null,
+  workflow_status: '工费确认中',
+  close_status: '待审核',
+  close_requested_by_union_id: 'on-follow',
+  close_requested_at: '2026-12-07T01:00:00.000Z',
+  close_request_note: '客户取消剩余数量',
+  close_reviewed_by_union_id: null,
+  close_reviewed_at: null,
+  close_review_note: null,
+}
+
+test('approving a close request ends the workflow regardless of the original step', async () => {
+  const { pool, queries } = closeActionPool(closeOrder)
+  await applyProductionAction(
+    pool,
+    closeOrder.id,
+    { userId: 'user-closer', unionId: 'on-closer', name: '曾小芳' },
+    'approve_close',
+    { reason: '资料已核对' },
+  )
+  const update = queries.find((item) => item.sql.includes('UPDATE production_orders SET'))
+  assert.ok(update?.sql.includes('workflow_status = '))
+  assert.ok(update?.params?.includes('已结单'))
+  assert.ok(update?.params?.includes('已通过'))
+  assert.ok(update?.params?.includes('资料已核对'))
+})
+
+test('rejecting a close request keeps the original workflow and records the review', async () => {
+  const { pool, queries } = closeActionPool(closeOrder)
+  await applyProductionAction(
+    pool,
+    closeOrder.id,
+    { userId: 'user-closer', unionId: 'on-closer', name: '曾小芳' },
+    'reject_close',
+    { reason: '尾数未完成' },
+  )
+  const update = queries.find((item) => item.sql.includes('UPDATE production_orders SET'))
+  assert.ok(update?.sql.includes('close_status = '))
+  assert.equal(update?.sql.includes('workflow_status = '), false)
+  assert.ok(update?.params?.includes('已拒绝'))
+  assert.ok(update?.params?.includes('尾数未完成'))
+})
+
+function closeWorkflowPool(input: { order: Record<string, unknown>; reviewerAvailable?: boolean; role?: string }) {
+  const queries: Array<{ sql: string; params?: unknown[] }> = []
+  const query = async (sql: string, params?: unknown[]) => {
+    queries.push({ sql, params })
+    if (sql.includes('SELECT DISTINCT r.code')) {
+      const actionKey = params?.[2]
+      const role = actionKey === 'production.approve_close' || actionKey === 'production.reject_close'
+        ? 'production_closer'
+        : input.role ?? 'order_follower'
+      return { rows: [{ code: role, workspace: 'production' }] }
+    }
+    if (sql.includes('SELECT po.id, po.feishu_record_id')) return { rows: [input.order] }
+    if (sql.includes('SELECT 1') && sql.includes("r.code = 'production_closer'")) {
+      return input.reviewerAvailable === false
+        ? { rows: [], rowCount: 0 }
+        : { rows: [{ ok: 1 }], rowCount: 1 }
+    }
+    if (sql.includes('INSERT INTO audit_logs')) return { rows: [{ id: 'audit-close-workflow' }] }
+    return { rows: [] }
+  }
+  const client = { query, release: () => undefined }
+  const pool = { query, connect: async () => client } as never
+  return { pool, queries }
+}
+
+function closeRequestOrder(overrides: Record<string, unknown> = {}) {
+  return {
+    ...closeOrder,
+    workflow_status: '工费确认中',
+    close_status: null,
+    close_requested_by_union_id: null,
+    close_requested_at: null,
+    close_request_note: null,
+    close_reviewed_by_union_id: null,
+    close_reviewed_at: null,
+    close_review_note: null,
+    ...overrides,
+  }
+}
+
+test('assigned follower can request closure from an in-progress or completed order without changing its workflow', async () => {
+  for (const workflowStatus of ['工费确认中', '已完成']) {
+    const { pool, queries } = closeWorkflowPool({ order: closeRequestOrder({ workflow_status: workflowStatus }) })
+    await applyProductionAction(
+      pool,
+      closeOrder.id,
+      { userId: 'user-follow', unionId: 'on-follow', name: '跟单甲' },
+      'request_close',
+      { reason: '客户取消剩余数量' },
+    )
+    const update = queries.find((item) => item.sql.includes('UPDATE production_orders SET'))
+    assert.ok(update, workflowStatus)
+    assert.ok(update.params?.includes('待审核'))
+    assert.ok(update.params?.includes('on-follow'))
+    assert.ok(update.params?.includes('客户取消剩余数量'))
+    assert.equal(update.sql.includes('workflow_status'), false, workflowStatus)
+  }
+})
+
+test('non-assigned or non-follower identities cannot request closure', async () => {
+  for (const input of [
+    { order: closeRequestOrder({ handler_union_id: 'on-other' }), role: 'order_follower' },
+    { order: closeRequestOrder(), role: 'sales' },
+  ]) {
+    const { pool, queries } = closeWorkflowPool(input)
+    await assert.rejects(
+      applyProductionAction(pool, closeOrder.id, { userId: 'user-follow', unionId: 'on-follow' }, 'request_close', { reason: '申请结单' }),
+      (error: unknown) => (error as { statusCode?: number }).statusCode === 403,
+    )
+    assert.equal(queries.some((item) => item.sql.includes('UPDATE production_orders SET')), false)
+  }
+})
+
+test('a close request fails without an active reviewer and cannot repeat while pending or after closure', async () => {
+  const missingReviewer = closeWorkflowPool({ order: closeRequestOrder(), reviewerAvailable: false })
+  await assert.rejects(
+    applyProductionAction(missingReviewer.pool, closeOrder.id, { userId: 'user-follow', unionId: 'on-follow' }, 'request_close', { reason: '申请结单' }),
+    (error: unknown) => (error as { statusCode?: number }).statusCode === 409
+      && (error as Error).message === 'production_close_reviewer_missing',
+  )
+  assert.equal(missingReviewer.queries.some((item) => item.sql.includes('UPDATE production_orders SET')), false)
+
+  for (const order of [
+    closeRequestOrder({ close_status: '待审核' }),
+    closeRequestOrder({ workflow_status: '已结单', close_status: '已通过' }),
+    closeRequestOrder({ workflow_status: '已作废' }),
+    closeRequestOrder({ workflow_status: '待确认作废' }),
+  ]) {
+    const { pool, queries } = closeWorkflowPool({ order })
+    await assert.rejects(
+      applyProductionAction(pool, closeOrder.id, { userId: 'user-follow', unionId: 'on-follow' }, 'request_close', { reason: '再次申请' }),
+      (error: unknown) => (error as { statusCode?: number }).statusCode === 409,
+    )
+    assert.equal(queries.some((item) => item.sql.includes('UPDATE production_orders SET')), false)
+  }
+})
+
+test('a pending close approval ends a completed order and a repeated review is rejected', async () => {
+  const { pool, queries } = closeWorkflowPool({
+    order: closeRequestOrder({ workflow_status: '已完成', close_status: '待审核', close_requested_by_union_id: 'on-follow' }),
+    role: 'production_closer',
+  })
+  await applyProductionAction(pool, closeOrder.id, { userId: 'user-closer', unionId: 'on-closer' }, 'approve_close', {})
+  const update = queries.find((item) => item.sql.includes('UPDATE production_orders SET'))
+  assert.ok(update?.params?.includes('已结单'))
+  assert.ok(update?.params?.includes('已通过'))
+
+  const repeated = closeWorkflowPool({
+    order: closeRequestOrder({ workflow_status: '已结单', close_status: '已通过' }),
+    role: 'production_closer',
+  })
+  await assert.rejects(
+    applyProductionAction(repeated.pool, closeOrder.id, { userId: 'user-closer', unionId: 'on-closer' }, 'approve_close', {}),
+    (error: unknown) => (error as { statusCode?: number }).statusCode === 409,
+  )
+  assert.equal(repeated.queries.some((item) => item.sql.includes('UPDATE production_orders SET')), false)
+})
+
 test('production workflow action requires an enabled action policy before locking the record', async () => {
   let connectCalls = 0
   const pool = {

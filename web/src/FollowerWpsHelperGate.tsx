@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Download, ExternalLink, Image, Loader2 } from 'lucide-react'
+import { Download, Image, Loader2 } from 'lucide-react'
 import { signOut } from './authSignOut'
-import { checkWpsImageHelper, WPS_HELPER_DOWNLOAD, WPS_HELPER_URL, WPS_HELPER_VERSION, WpsHelperUpdateRequiredError } from './productionWpsOriginalImages'
+import { checkWpsImageHelper, WPS_HELPER_DOWNLOAD, WPS_HELPER_VERSION, WpsHelperUpdateRequiredError } from './productionWpsOriginalImages'
 import { UiButton, uiButtonClass } from './UiButton'
 
 type CheckResult = { status: 'checking' | 'ready' } | { status: 'unavailable' } | { status: 'update'; version: string }
@@ -58,15 +58,15 @@ export function FollowerWpsHelperGate({ children }: { children: ReactNode }) {
       <header className="flex shrink-0 items-start gap-3 border-b border-border p-5">
         <span className="grid size-10 shrink-0 place-items-center rounded-card bg-brand-surface text-brand"><Image size={21} aria-hidden="true" /></span>
         <div>
-          <h1 id="follower-helper-title" ref={heading} tabIndex={-1} className="text-base font-semibold text-ink">{updating ? '更新图片助手后进入系统' : '图片助手安装检查'}</h1>
-          <p className="mt-1 leading-5 text-muted">跟单员须安装并运行最新版图片助手，才能进入系统。</p>
+          <h1 id="follower-helper-title" ref={heading} tabIndex={-1} className="text-base font-semibold text-ink">{updating ? '更新图片助手后进入系统' : '安装图片助手后进入系统'}</h1>
+          <p className="mt-1 leading-5 text-muted">安装图片助手后，才能进入系统。</p>
         </div>
       </header>
       <div className="min-h-0 space-y-4 overflow-y-auto p-5 leading-6">
         <div role="status" className="rounded-card border border-border bg-surface-muted p-4">
-          {checking || waiting ? <p className="flex items-center gap-2"><Loader2 size={17} aria-hidden="true" className="shrink-0 animate-spin" />{checking ? '正在检查本机图片助手…' : '正在等待安装完成，检测通过后自动进入系统。'}</p>
-            : updating ? <p>检测到版本 {result.version}，需要更新至 {WPS_HELPER_VERSION}。</p>
-            : <p>未检测到正在运行的图片助手。已安装时请从开始菜单打开助手，并允许浏览器访问本机网络后重新检查。</p>}
+          {checking || waiting ? <p className="flex items-center gap-2"><Loader2 size={17} aria-hidden="true" className="shrink-0 animate-spin" />{checking ? '正在检查本机图片助手…' : '正在等待安装完成，安装好后会自动进入系统。'}</p>
+            : updating ? <p>当前版本 {result.version}，需要更新到 {WPS_HELPER_VERSION}。</p>
+            : <p>图片助手没有运行。下载后双击安装文件，安装好会自动进入系统。</p>}
         </div>
         {canDownload && <div className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-border p-4">
@@ -74,10 +74,9 @@ export function FollowerWpsHelperGate({ children }: { children: ReactNode }) {
             <a href={WPS_HELPER_DOWNLOAD} download className={uiButtonClass('primary')} onClick={() => {
               setWaiting(true)
               setAttempt({ waitForInstaller: true })
-            }}><Download size={16} aria-hidden="true" />{updating ? '下载更新' : '安装图片助手'}</a>
+            }}><Download size={16} aria-hidden="true" />{updating ? '下载更新' : '下载并安装'}</a>
           </div>
-          <p className="text-muted">请打开下载的安装文件，按窗口提示完成安装。</p>
-          {updating && <a href={WPS_HELPER_URL} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 text-brand underline underline-offset-4">打开旧版助手管理<ExternalLink size={14} aria-hidden="true" /></a>}
+          <p className="text-muted">下载后双击打开，无需其他操作。第一次安装时，浏览器询问本机网络权限请选择允许。</p>
         </div>}
         {signOutFailed && <p role="alert" className="text-danger">退出登录失败，请重试。</p>}
       </div>

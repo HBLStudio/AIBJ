@@ -127,7 +127,7 @@ test('labor total and category facets ignore selected category and status while 
     assert.equal(response.statusCode, 200, response.body)
     const summary = response.json().summary
     assert.equal(summary.total, 10)
-    assert.deepEqual(summary.byCategory, { bulk: 2, sample: 3, legacy: 4 })
+    assert.deepEqual(summary.byCategory, { bulk: 2, sample: 3, legacy: 4, closed: 0 })
 
     const counts = captured.find(({ sql }) => sql.includes('WITH list_facets AS MATERIALIZED'))
     assert.ok(counts)

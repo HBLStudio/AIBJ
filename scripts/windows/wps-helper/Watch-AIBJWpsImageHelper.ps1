@@ -1,5 +1,10 @@
 [CmdletBinding()]
-param([switch]$OpenManagement, [string]$InstallRoot = $PSScriptRoot)
+param(
+  [switch]$OpenManagement,
+  [string]$InstallRoot = $PSScriptRoot,
+  [string]$MutexName = 'Local\AIBJWpsImageHelperSupervisor',
+  [int]$Port = 8794
+)
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'WpsImageHelper.Common.ps1')
 
@@ -8,9 +13,10 @@ Assert-HelperOwnedRoot $context
 $stopFile = Get-HelperChild $context.Root 'stop-this-session.json'
 $logDirectory = Get-HelperChild $context.Root 'logs'
 $logFile = Get-HelperChild $logDirectory 'supervisor.log'
-$mutex = New-Object Threading.Mutex($false, 'Local\AIBJWpsImageHelperSupervisor')
+$mutex = New-Object Threading.Mutex($false, $MutexName)
 $ownsMutex = $false
 $restartTimes = New-Object 'System.Collections.Generic.Queue[datetime]'
+$healthUrl = 'http://127.0.0.1:' + $Port + '/health'
 
 function Write-SupervisorLog([string]$Message) {
   try {
@@ -28,8 +34,8 @@ try {
     if ($OpenManagement) {
       for ($attempt = 0; $attempt -lt 20; $attempt++) {
         try {
-          $health = Invoke-RestMethod -Uri 'http://127.0.0.1:8794/health' -TimeoutSec 2
-          if ($health.app -eq 'aibj-wps-images') { Start-Process -FilePath 'http://127.0.0.1:8794/'; break }
+          $health = Invoke-RestMethod -Uri $healthUrl -TimeoutSec 2
+          if ($health.app -eq 'aibj-wps-images') { Start-Process -FilePath ('http://127.0.0.1:' + $Port + '/'); break }
         } catch {}
         Start-Sleep -Seconds 1
       }
@@ -53,7 +59,7 @@ try {
       break
     }
     $health = $null
-    try { $health = Invoke-RestMethod -Uri 'http://127.0.0.1:8794/health' -TimeoutSec 3 } catch {}
+    try { $health = Invoke-RestMethod -Uri $healthUrl -TimeoutSec 3 } catch {}
     if ($health -and $health.app -eq 'aibj-wps-images' -and $health.version -eq $manifest.version) {
       $restartTimes.Clear()
       $retryDelay = 15
@@ -70,19 +76,19 @@ try {
       continue
     }
     if ($health -and $health.app -ne 'aibj-wps-images') {
-      Write-SupervisorLog '本机端口8794由其他程序占用，暂停自动重启。'
+      Write-SupervisorLog ('本机端口' + $Port + '由其他程序占用，暂停自动重启。')
       Start-Sleep -Seconds 60
       continue
     }
     $client = New-Object Net.Sockets.TcpClient
     try {
-      $connect = $client.BeginConnect('127.0.0.1', 8794, $null, $null)
+      $connect = $client.BeginConnect('127.0.0.1', $Port, $null, $null)
       if ($connect.AsyncWaitHandle.WaitOne(500)) {
         try { $client.EndConnect($connect); $portOccupied = $true } catch { $portOccupied = $false }
       } else { $portOccupied = $false }
     } finally { $client.Close() }
     if ($portOccupied) {
-      Write-SupervisorLog '本机端口8794有程序监听但未响应助手健康检查，暂停自动重启。'
+      Write-SupervisorLog ('本机端口' + $Port + '有程序监听但未响应助手健康检查，暂停自动重启。')
       Start-Sleep -Seconds 60
       continue
     }

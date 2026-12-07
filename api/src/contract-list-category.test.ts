@@ -4,6 +4,12 @@ import Fastify from 'fastify'
 import cookie from '@fastify/cookie'
 import { loadConfig } from '../../shared/config.js'
 import { registerLaborListRoutes } from './labor-list-routes.js'
+import { contractClosedSql } from './contract-list-category.js'
+
+test('contract closed category follows the related production order close result', () => {
+  assert.match(contractClosedSql, /production_order_workflow_status/)
+  assert.match(contractClosedSql, /已结单/)
+})
 
 async function requestContracts(query: string, role = 'super_admin') {
   const captured: Array<{ sql: string; params: unknown[] }> = []
@@ -50,7 +56,7 @@ test('contract change category counts only the two current change statuses', asy
       ? { 已变更已下发: 2, 已变更: 1 }
       : { 未下发: 2, 已下发: 3, 已变更已下发: 2, 已变更: 1, 已撤回: 1 }
     assert.deepEqual(response.json().summary, {
-      total: 9, byStatus: expectedByStatus, byCategory: { changed: 3, unassignedPurchaser: 3, voided: 0 },
+      total: 9, byStatus: expectedByStatus, byCategory: { changed: 3, unassignedPurchaser: 3, voided: 0, closed: 0 },
     })
     const counts = captured.find(({ sql }) => sql.includes('WITH list_facets AS MATERIALIZED'))
     assert.ok(counts)

@@ -32,7 +32,7 @@ test('same person stage exception retains field policies, roles, actor ownership
   const row = { ...record, status: '工费确认中' }
   assert.equal(productionCellEditor('remark', row, { ...access, unionId: 'other' }), null)
   assert.equal(productionCellEditor('remark', row, { ...access, roleCodes: ['production_reader'] }), null)
-  assert.equal(productionCellEditor('remark', row, { ...access, permissions: { ...access.permissions!, editSalesFields: false } }), null)
+  assert.equal(productionCellEditor('businessSku', row, { ...access, permissions: { ...access.permissions!, editSalesFields: false } }), null)
   assert.equal(productionTableUploadSlot('cadImages', row, { ...access, permissions: { ...access.permissions!, editFollowerFields: false } }), null)
   assert.equal(productionCellEditor('remark', { ...row, handler: { unionId: 'other', name: '另一人' } }, access), null)
   for (const guard of [{ relatedQuoteAmbiguous: true }, { orderStatus: '已下发' }]) {
@@ -41,7 +41,7 @@ test('same person stage exception retains field policies, roles, actor ownership
   const followerAccess = { ...access, roleCodes: ['order_follower'], permissions: { ...access.permissions!, editSalesFields: false } }
   assert.ok(productionCellEditor('followerRequirements', row, followerAccess))
   assert.ok(productionTableUploadSlot('cadImages', row, followerAccess))
-  assert.equal(productionCellEditor('remark', row, followerAccess), null)
+  assert.equal(productionCellEditor('businessSku', row, followerAccess), null)
 })
 
 for (const role of ['sales', 'order_follower']) {

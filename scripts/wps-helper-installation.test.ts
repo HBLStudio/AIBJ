@@ -82,8 +82,8 @@ test('denied task registration uses the current-user startup entry, launches sil
   const f = await fixture()
   const probe = path.join(f.sandbox, 'startup-fallback.ps1')
   const root = f.source.replaceAll("'", "''")
-  await writeFile(path.join(f.source, 'Watch-AIBJWpsImageHelper.ps1'), `
-param([switch]$OpenManagement)
+  await writeFile(path.join(f.source, 'Tray-AIBJWpsImageHelper.ps1'), `
+param([switch]$OpenManagement, [switch]$Background, [switch]$Installed)
 if ($OpenManagement) { exit 7 }
 [IO.File]::WriteAllText((Join-Path $PSScriptRoot 'startup-probe.txt'), 'started silently')
 `)
@@ -142,6 +142,48 @@ test('cancel creates no installation, settings, registry or menu', { skip: !wind
   await assert.rejects(access(f.registry))
 })
 
+test('quick install needs no confirmation and trusts the official site on first install', { skip: !windows }, async () => {
+  const f = await fixture()
+  await install(f, ['-QuickInstall'])
+  assert.deepEqual(await json(settings(f)), { version: 1, trustedOrigins: [official], startAtLogin: true })
+  assert.ok((await json(f.registry)).AIBJWpsImageHelperTask)
+})
+
+test('install path requests a normal helper shutdown without opening the management page', { skip: !windows }, async () => {
+  const f = await fixture()
+  await mkdir(f.installed)
+  const probe = path.join(f.sandbox, 'stop-probe.ps1')
+  const common = path.join(f.source, 'WpsImageHelper.Common.ps1').replaceAll("'", "''")
+  await writeFile(probe, `\uFEFF
+$ErrorActionPreference = 'Stop'
+. '${common}'
+$global:healthCalls = 0
+$global:quitPosted = $false
+function Get-HelperHealth {
+  $global:healthCalls++
+  if ($global:healthCalls -le 2) { return [pscustomobject]@{ app = 'aibj-wps-images'; version = '1.2.2' } }
+  return $null
+}
+function Test-HelperSupervisorRunning { return $false }
+function Test-HelperTrayRunning { return $false }
+function Invoke-WebRequest {
+  param($Uri, $Method, $Headers, $ContentType, $Body, [switch]$UseBasicParsing, $TimeoutSec)
+  if ($Method -eq 'Post') {
+    if ($Uri -ne 'http://127.0.0.1:8794/quit' -or $Headers['Origin'] -ne 'http://127.0.0.1:8794') { throw 'quit origin invalid' }
+    if (($Body | ConvertFrom-Json).nonce -ne ('a' * 64)) { throw 'quit nonce invalid' }
+    $global:quitPosted = $true
+    return [pscustomobject]@{ StatusCode = 200 }
+  }
+  return [pscustomobject]@{ Content = '<main data-nonce="' + ('a' * 64) + '">' }
+}
+Stop-HelperForInstall @{ Root = '${f.installed.replaceAll("'", "''")}'; TestMode = $false }
+if (-not $global:quitPosted) { throw 'helper was not asked to quit' }
+if (-not (Test-Path -LiteralPath (Join-Path '${f.installed.replaceAll("'", "''")}' 'stop-this-session.json'))) { throw 'stop signal missing' }
+'automatic stop passed'
+`)
+  assert.match((await run(probe)).stdout, /automatic stop passed/)
+})
+
 test('installer logs the denied startup step and the rollback error separately', { skip: !windows }, async () => {
   const original = await fixture('1.2.2')
   const upgrade = await fixture('1.2.2')
@@ -187,8 +229,9 @@ test('confirmed install requires startup and upgrades legacy disabled settings w
   assert.deepEqual(await json(settings(f)), { version: 1, trustedOrigins: [official], startAtLogin: true })
   const startup = await json(f.registry)
   assert.equal(startup.AIBJWpsImageHelper, undefined, 'legacy logon launcher is removed')
-  assert.match(startup.AIBJWpsImageHelperTask, /Watch-AIBJWpsImageHelper\.ps1/)
-  assert.match(await readFile(path.join(f.installed, 'Launch-AIBJWpsImageHelper.vbs'), 'utf8'), /Watch-AIBJWpsImageHelper\.ps1/)
+  assert.match(startup.AIBJWpsImageHelperTask, /Launch-AIBJWpsImageHelper\.vbs/)
+  assert.match(await readFile(path.join(f.installed, 'Launch-AIBJWpsImageHelper.vbs'), 'utf8'), /Tray-AIBJWpsImageHelper\.ps1/)
+  assert.ok((await readdir(f.installed)).includes('Tray-AIBJWpsImageHelper.ps1'))
   assert.ok((await readdir(f.installed)).includes('Watch-AIBJWpsImageHelper.ps1'))
   await assert.rejects(run(path.join(f.installed, 'Set-AIBJWpsImageHelperStartup.ps1'), [
     '-Disabled', '-InstallRoot', f.installed, '-TestMode', '-TestRegistryFile', f.registry,
@@ -305,9 +348,11 @@ try {
 test('graphical update preserves displayed choices and running-helper prompt supports retry or cancel', { skip: !windows }, async () => {
   const f = await fixture()
   const probe = path.join(f.sandbox, 'graphical-probe.ps1')
+  const common = path.join(f.source, 'WpsImageHelper.Common.ps1').replaceAll("'", "''")
   const dialog = path.join(f.source, 'WpsImageHelper.InstallDialog.ps1').replaceAll("'", "''")
   const screenshots = path.resolve('output/wps-helper-setup-dialog-review').replaceAll("'", "''")
   await writeFile(probe, `\uFEFF
+. '${common}'
 . '${dialog}'
 $script:HelperOfficialOrigin = '${official}'
 $output = '${screenshots}'
@@ -342,7 +387,8 @@ try {
 } finally { $first.Dispose(); $update.Dispose(); $running.Dispose(); $failure.Dispose() }
 $global:checks = 0
 $global:dialogs = 0
-function Assert-HelperStopped { $global:checks++; if ($global:checks -eq 1) { throw 'running' } }
+function Stop-HelperForInstall { $global:checks++; if ($global:checks -eq 1) { throw 'running' } }
+function Assert-HelperStopped {}
 function New-HelperRunningDialog {
   $global:dialogs++
   $fake = New-Object PSObject
@@ -351,7 +397,7 @@ function New-HelperRunningDialog {
   return $fake
 }
 if (-not (Wait-HelperStopped @{}) -or $global:checks -ne 2 -or $global:dialogs -ne 1) { throw 'retry failed' }
-function Assert-HelperStopped { throw 'running' }
+function Stop-HelperForInstall { throw 'running' }
 function New-HelperRunningDialog {
   $fake = New-Object PSObject
   $fake | Add-Member ScriptMethod ShowDialog { return [Windows.Forms.DialogResult]::Cancel }
@@ -419,6 +465,16 @@ if ($global:wpsProbeCalls.Count -ne 1 -or $global:wpsProbeCalls[0].file -ne 'htt
   assert.match((await run(harness)).stdout, /behavior passed/)
 })
 
+test('tray builds its status menu and icons without changing the isolated install', { skip: !windows }, async () => {
+  const f = await fixture()
+  await install(f, ['-QuickInstall'])
+  const result = await run(path.join(f.installed, 'Tray-AIBJWpsImageHelper.ps1'), [
+    '-InstallRoot', f.installed, '-TestMode', '-TestRegistryFile', f.registry, '-SmokeTest',
+  ])
+  assert.match(result.stdout, /AIBJ_TRAY_OK/)
+  assert.equal((await json(settings(f))).startAtLogin, true)
+})
+
 test('watcher restarts an unexpected helper exit but honors an explicit stop request', { skip: !windows }, async () => {
   const f = await fixture()
   await install(f, ['-ConfirmInstall', '-StartupChoice', 'Enabled'])
@@ -437,7 +493,7 @@ function Invoke-RestMethod {
 }
 function Start-Process { param($FilePath, $ArgumentList, $WindowStyle) if ($FilePath -like '*powershell.exe') { $global:starts++ } }
 function Start-Sleep { param($Seconds, $Milliseconds) $global:sleeps++; if ($global:sleeps -eq 4) { [IO.File]::WriteAllText('${installed}\\stop-this-session.json', '{}') } }
-& '${watcher}' -InstallRoot '${installed}'
+& '${watcher}' -InstallRoot '${installed}' -MutexName ('Local\\AIBJ-Watcher-Test-' + [guid]::NewGuid().ToString('N')) -Port 38941
 if ($global:starts -ne 2) { throw "expected two launches, got $global:starts" }
 if ($global:healthCalls -ne 4) { throw "expected watcher to stop after explicit stop, got $global:healthCalls probes" }
 if (-not (Get-Content '${installed}\\logs\\supervisor.log' -Raw).Contains('用户主动退出')) { throw 'stop reason not logged' }
@@ -465,13 +521,13 @@ try {
   $task = Get-ScheduledTask -TaskName '${taskName}' -ErrorAction Stop
   if ($task.Actions[0].Arguments -notmatch 'Launch-AIBJWpsImageHelper.vbs.*-Background -Wait') { throw 'waiting watcher launcher is not scheduled' }
   $launcher = Get-Content '${installRoot}\\Launch-AIBJWpsImageHelper.vbs' -Raw
-  if ($launcher -notmatch 'Watch-AIBJWpsImageHelper.ps1' -or $launcher -notmatch 'waitForExit') { throw 'launcher does not return the watcher exit status' }
+  if ($launcher -notmatch 'Tray-AIBJWpsImageHelper.ps1' -or $launcher -notmatch 'waitForExit') { throw 'launcher does not return the tray exit status' }
   if ($task.Principal.LogonType -ne 'Interactive') { throw 'task should run only in the signed-in user session' }
   if (-not $task.Settings.Enabled -or -not $task.Triggers[0].Enabled -or -not $task.Triggers[0].UserId) { throw 'per-user logon trigger must be enabled' }
   if ($task.Settings.DisallowStartIfOnBatteries -or $task.Settings.StopIfGoingOnBatteries) { throw 'startup and recovery must run on battery power' }
   if ($task.Settings.RestartCount -ne 999) { throw 'task restart policy missing' }
   $startedFile = Join-Path '${installRoot}' 'started-probe.txt'
-  Set-Content -LiteralPath (Join-Path '${installRoot}' 'Watch-AIBJWpsImageHelper.ps1') -Value '[IO.File]::WriteAllText((Join-Path $PSScriptRoot "started-probe.txt"), "started")'
+  Set-Content -LiteralPath (Join-Path '${installRoot}' 'Tray-AIBJWpsImageHelper.ps1') -Value '[IO.File]::WriteAllText((Join-Path $PSScriptRoot "started-probe.txt"), "started")'
   Start-HelperScheduledTask $context
   $deadline = [DateTime]::UtcNow.AddSeconds(15)
   while (-not (Test-Path -LiteralPath $startedFile) -and [DateTime]::UtcNow -lt $deadline) { Start-Sleep -Milliseconds 100 }
@@ -486,11 +542,11 @@ try {
   assert.match((await run(harness)).stdout, /scheduled task passed/)
 })
 
-test('hidden VBScript launcher waits for and returns the watcher exit code when scheduled', { skip: !windows }, async () => {
+test('hidden VBScript launcher waits for and returns the tray exit code when scheduled', { skip: !windows }, async () => {
   const directory = await mkdtemp(path.join(os.tmpdir(), 'aibj-wps-launcher-'))
   const launcher = path.join(directory, 'Launch-AIBJWpsImageHelper.vbs')
   await writeFile(launcher, await readFile(path.join(scripts, 'Launch-AIBJWpsImageHelper.vbs')))
-  await writeFile(path.join(directory, 'Watch-AIBJWpsImageHelper.ps1'), 'exit 17\n')
+  await writeFile(path.join(directory, 'Tray-AIBJWpsImageHelper.ps1'), 'exit 17\n')
   try {
     await assert.rejects(exec('wscript.exe', [launcher, '-Background', '-Wait'], { timeout: 15_000, windowsHide: true }), error => {
       assert.equal((error as NodeJS.ErrnoException & { code?: number }).code, 17)

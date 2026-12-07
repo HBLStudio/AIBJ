@@ -6,6 +6,7 @@ export const PERSONNEL_ROLES = [
   { code: 'boss', name: '老板' },
   { code: 'purchaser', name: '采购员' },
   { code: 'order_follower', name: '跟单员' },
+  { code: 'production_closer', name: '生产结单审核' },
   { code: 'workspace_reader', name: '工作台只读' },
   { code: 'workspace_editor', name: '工作台编辑' },
 ] as const

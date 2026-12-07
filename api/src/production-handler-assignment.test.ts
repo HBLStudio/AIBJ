@@ -64,6 +64,15 @@ test('single assignment rejects bulk payloads and invalid handlers', async (t) =
   assert.ok(!f.queries.some(({ sql }) => sql.startsWith('UPDATE production_orders')))
 })
 
+test('closed orders cannot be reassigned back into production', async (t) => {
+  const f = await fixture({ status: '已结单' })
+  t.after(() => f.app.close())
+  const response = await f.request()
+  assert.equal(response.statusCode, 409)
+  assert.equal(response.json().error, 'production_order_action_forbidden')
+  assert.ok(!f.queries.some(({ sql }) => sql.startsWith('UPDATE production_orders') || sql === 'COMMIT'))
+})
+
 test('handler draft can clear a person without advancing and synchronizes empty personnel arrays', async (t) => {
   const f = await fixture({ existingHandler: 'old-handler' })
   t.after(() => f.app.close())

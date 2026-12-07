@@ -71,7 +71,7 @@ export function useWpsOriginalImages() {
       }
       if (Date.now() >= deadline) {
         setInstalling(false)
-        setMessage('暂未连接。请打开浏览器下载的安装文件并完成安装；如已安装，请允许本机网络访问后检查连接。')
+        setMessage('暂未连接。请双击浏览器下载的安装文件完成安装；如果已经安装，请允许浏览器访问本机网络后重试。')
       } else if (valid()) timer = setTimeout(() => void probe(), 2000)
     }
     void probe()
@@ -134,7 +134,7 @@ export function useWpsOriginalImages() {
       if (pending.current) return
       setOpened(true)
       setInstalling(true)
-      setMessage('请打开浏览器下载的安装文件，按窗口提示确认安装。安装完成后，此处会自动连接。')
+      setMessage('下载后双击打开，安装会自动完成。安装好后这里会自动连接。')
     },
     close() {
       pending.current?.abort()

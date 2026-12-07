@@ -8,6 +8,7 @@ export const REQUESTABLE_ROLES = [
   { code: 'quoter', name: '报价员', description: '珠宝报价、工费审核和数据管理，审核报价并维护参考表' },
   { code: 'boss', name: '老板', description: '工费审核和仪表盘，审核工费并查看报价数量' },
   { code: 'purchaser', name: '采购员', description: '合同下单工作台，导出供应商合同' },
+  { code: 'order_follower', name: '跟单员', description: '生产数据工作台，办理被指派生产单的跟单事项' },
 ] as const
 
 export type RequestableRoleCode = (typeof REQUESTABLE_ROLES)[number]['code']

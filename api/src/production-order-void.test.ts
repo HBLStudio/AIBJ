@@ -222,7 +222,14 @@ test('shared action availability covers all unfinished stages and excludes compl
   for (const state of [{ ...base, workflowStatus: '已完成' }, { ...base, workflowStatus: '已作废' }, { ...base, workflowStatus: '待确认作废' }, { ...base, workflowStatus: '待确认样品', shipped: '已发货' }, { ...base, workflowStatus: '待合同下单', voidStatus: '作废' }]) {
     assert.equal(productionCanVoid(state), false)
     for (const action of PRODUCTION_ACTIONS) {
+      if (action === 'request_close' || action === 'approve_close' || action === 'reject_close') continue
       assert.equal(productionActionAllowed(state, action), state.workflowStatus === '待确认作废' && action === 'confirm_void')
     }
   }
+  assert.equal(productionActionAllowed({ ...base, workflowStatus: '已完成' }, 'request_close'), true)
+  assert.equal(productionActionAllowed({ ...base, workflowStatus: '待确认样品', shipped: '已发货' }, 'request_close'), true)
+  assert.equal(productionActionAllowed({ ...base, workflowStatus: '待确认作废' }, 'request_close'), false)
+  assert.equal(productionActionAllowed({ ...base, workflowStatus: '已作废' }, 'request_close'), false)
+  assert.equal(productionActionAllowed({ ...base, workflowStatus: '待合同下单', voidStatus: '作废' }, 'request_close'), false)
+  assert.equal(productionActionAllowed({ ...base, workflowStatus: '已结单' }, 'request_close'), false)
 })

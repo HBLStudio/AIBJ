@@ -393,6 +393,7 @@ async function saveProductionWorkspaceRecord(
     mirrorExplicitAttachmentFields(nextPayload, input.attachmentModes)
     const nextPayloadRecord = payloadRecord(nextPayload)
     const beadCompleted = row.order_type === '串珠款'
+      && row.workflow_status !== '已结单'
       && typeof nextPayloadRecord.followerSku === 'string'
       && nextPayloadRecord.followerSku.trim().length > 0
     const feishuFields = { ...patch.fields, ...businessPatch.fields }

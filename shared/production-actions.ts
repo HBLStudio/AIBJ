@@ -1,6 +1,6 @@
 import { normalizeProductionStatus } from './production-workspace-views.js'
 import { productionSameOwnerSupplierStep } from './production-field-editing.js'
-import { inferProductionWorkflowStatus, isProductionWorkflowStatus, productionIsComplete, productionIsVoid, type ProductionAction, type ProductionWorkflowState, type ProductionWorkflowStatus, type ProductionView } from './production-order-workflow.js'
+import { inferProductionWorkflowStatus, isProductionWorkflowStatus, productionIsClosed, productionIsComplete, productionIsVoid, type ProductionAction, type ProductionWorkflowState, type ProductionWorkflowStatus, type ProductionView } from './production-order-workflow.js'
 
 export const SALES_PRODUCTION_ACTIONS = new Set<ProductionAction>(['confirm_order', 'confirm_cad', 'confirm_sample', 'confirm_mold', 'void', 'mark_shipped', 'return_to_step'])
 export const FOLLOWER_PRODUCTION_ACTIONS = new Set<ProductionAction>([
@@ -20,6 +20,7 @@ export function productionActionReasonRequired(action: ProductionAction, extra?:
   if (action === 'void') return true
   if (action === 'return_to_step') return true
   if (action === 'withdraw_submission') return true
+  if (action === 'reject_close') return true
   return false
 }
 
@@ -138,6 +139,9 @@ export function productionNextStatus(action: ProductionAction, extra?: string, o
 }
 
 export function productionActionAllowed(state: ProductionWorkflowState, action: ProductionAction) {
+  if (action === 'request_close') return !productionIsClosed(state) && !productionIsVoid(state) && state.closeStatus !== '待审核' && resolvedStatus(state) !== '待确认作废'
+  if (action === 'approve_close' || action === 'reject_close') return state.closeStatus === '待审核' && !productionIsClosed(state) && !productionIsVoid(state)
+  if (state.closeStatus === '待审核') return false
   if (productionIsVoid(state) || productionIsComplete(state)) return false
   if (resolvedStatus(state) === '待确认作废') return action === 'confirm_void'
   if (action === 'submit_cad') return productionCanSubmitCad(state)
@@ -157,8 +161,13 @@ export function productionActionAllowed(state: ProductionWorkflowState, action: 
   return false
 }
 
-export function productionActionsFor(state: ProductionWorkflowState, input: { canSales: boolean; canFollow: boolean }) {
+export function productionActionsFor(state: ProductionWorkflowState, input: { canSales: boolean; canFollow: boolean; canRequestClose?: boolean; canReviewClose?: boolean }) {
   const actions: ProductionAction[] = []
+  if (state.closeStatus === '待审核') {
+    if (input.canReviewClose) actions.push('approve_close', 'reject_close')
+    return actions
+  }
+  if (productionIsClosed(state)) return actions
   const allow = (action: ProductionAction, actor: 'sales' | 'follower') => {
     if (!productionActionAllowed(state, action)) return
     if (actor === 'sales' && !input.canSales) return
@@ -178,6 +187,7 @@ export function productionActionsFor(state: ProductionWorkflowState, input: { ca
   allow('confirm_remake', 'follower')
   allow('void', 'sales')
   allow('confirm_void', 'follower')
+  if (input.canRequestClose && productionActionAllowed(state, 'request_close')) actions.push('request_close')
   return actions
 }
 export function productionViewActions(view: ProductionView, input: { canSales: boolean; canFollow: boolean }) {

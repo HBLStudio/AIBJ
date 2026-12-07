@@ -28,24 +28,27 @@ test('displayed common stage badges match real editors for owners and administra
   const statuses = [...productionFields.find((field) => field.id === 'status')!.options!, '已完成', '已作废']
   for (const field of productionFields) for (const kind of ['owner', 'admin']) for (const status of statuses) {
     const help = productionColumnHelpSummary(field.id)!
-    const follower = help.owner === 'follower'
-    const actor = kind === 'admin' ? 'admin' : follower ? 'follower' : 'sales'
     const record = {
       status, orderType: '大货', complete: status === '已完成', voided: ['退货', '作废', '已作废'].includes(status),
       salesperson: { unionId: 'sales' },
       handler: { unionId: 'follower' },
     } as ProductionListRecord
-    const access: ProductionTableAccess = {
+    const access = (role: string, actor: string): ProductionTableAccess => ({
       unionId: actor,
-      roleCodes: kind === 'admin' ? ['super_admin'] : [follower ? 'order_follower' : 'sales'],
+      roleCodes: [role],
       permissions: { createManual: false, editSalesFields: true, editFollowerFields: true, actions: ['confirm_order', 'confirm_supplier'] },
-    }
+    })
+    const editable = (current: ProductionTableAccess) => Boolean(productionCellEditor(field.id, record, current) || productionTableUploadSlot(field.id, record, current))
     const stage = help.stages[0]
+    const regularInProgress = !record.complete && !record.voided && !['待指派跟单员', '待确认作废', '结单待审核', '已结单', ''].includes(status)
     const displayed = help.owner !== 'readonly' && (
       stage.states.includes('全部状态（含结束）')
-      || !record.complete && !record.voided && stage.states.includes(productionStatusDisplayLabel(status))
+      || regularInProgress && stage.states.includes('进行中（除结束）')
+      || stage.states.includes(productionStatusDisplayLabel(status))
     )
-    const actual = Boolean(productionCellEditor(field.id, record, access) || productionTableUploadSlot(field.id, record, access))
+    const actual = kind === 'admin'
+      ? editable(access('super_admin', 'admin'))
+      : editable(access('sales', 'sales')) || editable(access('order_follower', 'follower'))
     assert.equal(displayed, actual, `${field.label}:${kind}:${status}`)
   }
 })

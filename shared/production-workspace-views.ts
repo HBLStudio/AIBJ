@@ -1,6 +1,6 @@
 import { productionSameOwnerSupplierStepSql } from './production-field-editing.js'
 
-export const PRODUCTION_VIEWS = ['all', 'todo', 'assign', 'cad_submit', 'cad', 'supplier', 'sample', 'follow', 'product_media', 'mold_media', 'mold_confirm', 'remake', 'done', 'inbound', 'returned', 'void'] as const
+export const PRODUCTION_VIEWS = ['all', 'todo', 'assign', 'cad_submit', 'cad', 'supplier', 'sample', 'follow', 'product_media', 'mold_media', 'mold_confirm', 'remake', 'done', 'inbound', 'closed', 'close_pending', 'returned', 'void'] as const
 export type ProductionView = (typeof PRODUCTION_VIEWS)[number]
 
 export const PRODUCTION_CATEGORIES = ['bulk', 'sample_order', 'bead', 'manual', 'system'] as const
@@ -33,6 +33,8 @@ export const productionViewStatuses: Record<Exclude<ProductionView, 'all'>, read
   remake: ['待重新做判断'],
   done: ['已完成'],
   inbound: ['已完成'],
+  closed: ['已结单'],
+  close_pending: [],
   returned: ['已作废'],
   void: ['待确认作废', '已作废'],
 }
@@ -57,6 +59,8 @@ export function productionStatusDisplayLabel(status: string, orderType?: string 
     待合同下单: '待下发合同',
     待重新做判断: '跟单确认是否重做',
     待确认作废: '跟单确认是否作废',
+    结单待审核: '结单待审核',
+    已结单: '已结单',
     入库发货: '已入库发货',
     流程完成: '已完成',
     退货: '已退货',
@@ -82,20 +86,20 @@ export function productionVoidSql(alias = 'po') {
 }
 
 export function productionDoneSql(alias = 'po') {
-  return `(COALESCE(${alias}.workflow_status, '') = '已完成' OR (NOT ${productionVoidSql(alias)} AND (
+  return `(COALESCE(${alias}.workflow_status, '') <> '已结单' AND (COALESCE(${alias}.workflow_status, '') = '已完成' OR (NOT ${productionVoidSql(alias)} AND (
   (${alias}.order_type = '串珠款' AND NULLIF(BTRIM(COALESCE(${alias}.payload->>'followerSku', ${alias}.payload #>> '{fields,SKU(跟单提供)}', '')), '') IS NOT NULL)
   OR
   ${productionInboundSql(alias)}
-)))`
+))))`
 }
 
 export function productionInboundSql(alias = 'po') {
-  return `(COALESCE(${alias}.order_type, '') IN ('样品', '大货') AND ${alias}.sample_result IS DISTINCT FROM '确认做大货'
+  return `(COALESCE(${alias}.workflow_status, '') <> '已结单' AND COALESCE(${alias}.order_type, '') IN ('样品', '大货') AND ${alias}.sample_result IS DISTINCT FROM '确认做大货'
     AND (COALESCE(${alias}.shipped, '') = '已发货' OR COALESCE(${alias}.sample_result, '') = '入库发货'))`
 }
 
 export function productionOpenSql(alias = 'po') {
-  return `(NOT ${productionVoidSql(alias)} AND NOT ${productionDoneSql(alias)})`
+  return `(COALESCE(${alias}.workflow_status, '') <> '已结单' AND NOT ${productionVoidSql(alias)} AND NOT ${productionDoneSql(alias)})`
 }
 
 export function productionViewSql(view: ProductionView, alias = 'po', testOnly = false) {
@@ -104,6 +108,8 @@ export function productionViewSql(view: ProductionView, alias = 'po', testOnly =
   if (view === 'done' || view === 'inbound') {
     return `${visible} AND NOT ${productionVoidSql(alias)} AND ${view === 'done' ? productionDoneSql(alias) : productionInboundSql(alias)}`
   }
+  if (view === 'closed') return `${visible} AND COALESCE(${alias}.workflow_status, '') = '已结单'`
+  if (view === 'close_pending') return `${visible} AND COALESCE(${alias}.close_status, '') = '待审核' AND COALESCE(${alias}.workflow_status, '') <> '已结单'`
   if (view === 'returned') return `${visible} AND COALESCE(${alias}.remake_result, '') = '确认退货'`
   if (view === 'void') return `${visible} AND ${productionVoidSql(alias)} AND COALESCE(${alias}.remake_result, '') <> '确认退货'`
   const statuses = productionViewStatuses[view]

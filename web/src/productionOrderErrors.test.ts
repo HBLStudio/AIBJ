@@ -17,7 +17,7 @@ test('manual production validation and upload errors identify the field or uploa
 
 test('manual create errors retain login, attachment and transport guidance and hide unknown error codes', () => {
   assert.equal(readableProductionOrderError(new ApiError('unauthenticated', 401, 'unauthenticated', 'login-1'), '创建失败'), '登录已失效，请重新登录。 请求 ID：login-1')
-  assert.equal(readableProductionOrderError(new ApiError('production_order_product_image_required', 400, 'production_order_product_image_required', null), '创建失败'), '请上传产品图片。')
+  assert.equal(readableProductionOrderError(new ApiError('production_order_product_image_required', 400, 'production_order_product_image_required', null), '创建失败'), '请在「产品图」上传图片。')
   assert.equal(readableProductionOrderError(new TypeError('Failed to fetch'), '创建失败'), '网络连接中断，请检查网络后重试。')
   assert.equal(readableProductionOrderError(new ApiError('internal_unknown', 500, 'internal_unknown', 'unknown-1'), '生产单创建失败，请稍后重试。'), '生产单创建失败，请稍后重试。 请求 ID：unknown-1')
   assert.equal(readableProductionOrderError(new ApiError('production_order_attachment_locked', 409, 'production_order_attachment_locked', null), '保存失败'), '当前流程步骤不允许上传此类生产附件，请刷新详情后重试。')

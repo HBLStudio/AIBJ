@@ -26,7 +26,7 @@ test('only existing owner fields and assignment-stage choices are editable', () 
   for (const field of ['businessSku', 'productionRequirements', 'mabangOrder', 'expectedQuantity', 'salePrice', 'saleCurrency', 'customerVersionFee', 'remark', 'quoteDetails', 'orderQuantity', 'orderType', 'urgency', 'needsCadConfirmation', 'needsMold', 'style', 'material', 'gramWeight', 'castingWeight']) assert.ok(productionCellEditor(field, record, access), field)
   for (const field of ['sku', 'status', 'cadResult', 'sampleResult', 'supplier', 'supplierUnitPrice', 'salesperson', 'saleExchangeRate', 'salePriceRmb', 'followerSku']) assert.equal(productionCellEditor(field, record, access), null, field)
   assert.equal(productionCellEditor('needsMold', { ...record, orderType: '样品' }, access), null)
-  for (const changed of [{ ...record, status: '待提交CAD' }, { ...record, salesperson: { unionId: 'other', name: '其他人' } }, { ...record, complete: true }, { ...record, voided: true }]) assert.equal(productionCellEditor('businessSku', changed, access), null)
+  for (const changed of [{ ...record, status: '待提交CAD' }, { ...record, salesperson: { unionId: 'other', name: '其他人' } }, { ...record, complete: true }, { ...record, voided: true }, { ...record, status: '结单待审核' }, { ...record, status: '已结单', complete: true }]) assert.equal(productionCellEditor('businessSku', changed, access), null)
   assert.equal(productionCellEditor('urgency', record, { ...access, permissions: { ...access.permissions!, actions: [] } }), null)
   assert.equal(productionCellEditor('businessSku', record, { ...access, permissions: undefined }), null)
 })
@@ -42,6 +42,8 @@ test('SKU is readonly while its explicitly named source columns keep their permi
   assert.equal(productionCellInputValue('sku', followed), 'FOLLOWER')
   assert.equal(productionCellEditor('followerSku', { ...followed, handler: null }, follower), null)
   assert.equal(productionCellEditor('sku', { ...followed, status: '待提交CAD' }, follower), null)
+  assert.equal(productionCellEditor('followerSku', { ...followed, status: '结单待审核' }, follower), null)
+  assert.equal(productionCellEditor('followerSku', { ...followed, status: '已结单', complete: true }, follower), null)
 })
 
 test('single-field patches preserve zero and false, validate numbers and retain blank optional values', () => {

@@ -1,8 +1,8 @@
 import { expect, test, type Page } from '@playwright/test'
-import { WPS_HELPER_VERSION } from '../shared/wps-image-helper-version'
+import { WPS_HELPER_MINIMUM_VERSION, WPS_HELPER_SETUP_NAME, WPS_HELPER_VERSION } from '../shared/wps-image-helper-version'
 
 const helperOrigin = 'http://127.0.0.1:8794'
-const helperTitle = /图片助手安装检查|更新图片助手后进入系统/
+const helperTitle = /安装图片助手后进入系统|更新图片助手后进入系统/
 const followerRole = { code: 'order_follower', name: '跟单员' }
 const salesRole = { code: 'sales', name: '业务员' }
 
@@ -30,8 +30,8 @@ async function setup(page: Page, roles = [followerRole], actingRoleCode: string 
       json: { app: helper.app, version: helper.version },
     }) : route.abort('connectionrefused')
   })
-  await page.route('**/downloads/AIBJ-WPS-Image-Helper-Setup.exe', route => route.fulfill({
-    headers: { 'Content-Disposition': 'attachment; filename=AIBJ-WPS-Image-Helper-Setup.exe' },
+  await page.route('**/downloads/' + WPS_HELPER_SETUP_NAME, route => route.fulfill({
+    headers: { 'Content-Disposition': 'attachment; filename=' + WPS_HELPER_SETUP_NAME },
     contentType: 'application/octet-stream', body: 'isolated fixture',
   }))
   return { helper, requests, helperRequests, dialog: page.getByRole('dialog', { name: helperTitle }) }
@@ -41,7 +41,7 @@ test('blocks all workspace content on entry and refresh until the running helper
   const { helper, requests, helperRequests, dialog } = await setup(page)
   await page.addInitScript(() => sessionStorage.setItem('aibj-wps-original-images', 'a'.repeat(64)))
   await page.goto('/settings')
-  await expect(dialog).toContainText('未检测到正在运行的图片助手')
+  await expect(dialog).toContainText('图片助手没有运行')
   await expect(dialog.getByRole('button', { name: /关闭|取消|稍后处理/ })).toHaveCount(0)
   await page.keyboard.press('Escape')
   await page.mouse.click(4, 4)
@@ -49,19 +49,19 @@ test('blocks all workspace content on entry and refresh until the running helper
   await expect(page.getByRole('region', { name: '图片助手设置' })).toHaveCount(0)
   const initialChecks = helperRequests.length
   await page.reload()
-  await expect(dialog).toContainText('未检测到正在运行的图片助手')
+  await expect(dialog).toContainText('图片助手没有运行')
   expect(helperRequests.length).toBeGreaterThan(initialChecks)
   expect(requests).toEqual([])
   await page.screenshot({ path: info.outputPath('entry-desktop.png') })
   await page.setViewportSize({ width: 320, height: 620 })
-  await expect(dialog.getByRole('link', { name: '安装图片助手' })).toBeInViewport()
+  await expect(dialog.getByRole('link', { name: '下载并安装' })).toBeInViewport()
   await expect(dialog.getByRole('button', { name: '重新检查' })).toBeInViewport()
   expect(await dialog.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true)
   await page.screenshot({ path: info.outputPath('entry-320.png') })
 
   const download = page.waitForEvent('download')
-  await dialog.getByRole('link', { name: '安装图片助手' }).click()
-  expect((await download).suggestedFilename()).toBe('AIBJ-WPS-Image-Helper-Setup.exe')
+  await dialog.getByRole('link', { name: '下载并安装' }).click()
+  expect((await download).suggestedFilename()).toBe(WPS_HELPER_SETUP_NAME)
   await expect(dialog).toContainText('正在等待安装完成')
   await expect(page.getByRole('region', { name: '图片助手设置' })).toHaveCount(0)
   helper.version = WPS_HELPER_VERSION
@@ -70,24 +70,33 @@ test('blocks all workspace content on entry and refresh until the running helper
   expect(new Set(helperRequests)).toEqual(new Set(['/health']))
 })
 
-test('requires the published version for a follower who also has another role', async ({ page }, info) => {
+test('requires a supported version for a follower who also has another role', async ({ page }, info) => {
   const { helper, dialog, requests } = await setup(page, [salesRole, followerRole], 'sales')
   helper.version = '1.0.0'
   await page.goto('/settings')
-  await expect(dialog).toContainText(`检测到版本 1.0.0，需要更新至 ${WPS_HELPER_VERSION}`)
+  await expect(dialog).toContainText(`当前版本 1.0.0，需要更新到 ${WPS_HELPER_VERSION}`)
   await expect(dialog.getByRole('link', { name: '下载更新' })).toBeVisible()
-  await expect(dialog.getByRole('link', { name: '安装图片助手' })).toHaveCount(0)
+  await expect(dialog.getByRole('link', { name: '下载并安装' })).toHaveCount(0)
   await page.screenshot({ path: info.outputPath('entry-update.png') })
   const download = page.waitForEvent('download')
   await dialog.getByRole('link', { name: '下载更新' }).click()
   await download
   await expect(dialog).toContainText('正在等待安装完成')
   await dialog.getByRole('button', { name: '重新检查' }).click()
-  await expect(dialog).toContainText('检测到版本 1.0.0')
+  await expect(dialog).toContainText('当前版本 1.0.0')
   expect(requests).toEqual([])
   helper.version = WPS_HELPER_VERSION
   await dialog.getByRole('button', { name: '重新检查' }).click()
   await expect(page.getByRole('region', { name: '图片助手设置' })).toBeVisible()
+})
+
+test('a running 1.2.2 helper enters without being forced to update to 1.3.0', async ({ page }) => {
+  const { helper, dialog } = await setup(page)
+  helper.version = WPS_HELPER_MINIMUM_VERSION
+  await page.goto('/settings')
+  await expect(page.getByRole('region', { name: '图片助手设置' })).toBeVisible()
+  await expect(dialog).toHaveCount(0)
+  await expect(page.getByRole('link', { name: '下载并安装' })).toHaveCount(0)
 })
 
 test('checks a direct historical record before requesting it and rechecks after refresh', async ({ page }) => {
@@ -95,7 +104,7 @@ test('checks a direct historical record before requesting it and rechecks after 
   helper.version = WPS_HELPER_VERSION
   helper.app = 'another-app'
   await page.goto('/legacy-record/quote/recTest')
-  await expect(dialog).toContainText('未检测到正在运行的图片助手')
+  await expect(dialog).toContainText('图片助手没有运行')
   expect(requests).toEqual([])
   helper.app = 'aibj-wps-images'
   await dialog.getByRole('button', { name: '重新检查' }).click()
@@ -104,7 +113,7 @@ test('checks a direct historical record before requesting it and rechecks after 
   expect(verifiedRequests).toContain('/api/legacy-records/quote/recTest')
   helper.version = ''
   await page.reload()
-  await expect(dialog).toContainText('未检测到正在运行的图片助手')
+  await expect(dialog).toContainText('图片助手没有运行')
   await expect(page.getByRole('heading', { name: '历史报价资料' })).toHaveCount(0)
   expect(requests).toEqual(verifiedRequests)
 })
@@ -130,4 +139,30 @@ test('signing out from a blocked entry returns to login', async ({ page }) => {
   await expect(page.getByText('已安全退出')).toBeVisible()
   await expect(dialog).toHaveCount(0)
   expect(requests).toEqual([])
+})
+
+test.describe('mobile follower', () => {
+  test.use({
+    viewport: { width: 390, height: 844 },
+    userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 Version/18.1 Mobile/15E148 Safari/604.1',
+    hasTouch: true,
+    isMobile: true,
+    deviceScaleFactor: 3,
+  })
+
+  test('enters the mobile image tasks without probing or installing the Windows helper', async ({ page }) => {
+    const { dialog, requests, helperRequests } = await setup(page)
+    await page.goto('/production-orders')
+    await expect(page.getByRole('heading', { name: '待提交影像' })).toBeVisible()
+    await expect(page.getByRole('region', { name: '移动端影像待办' })).toBeVisible()
+    await expect(dialog).toHaveCount(0)
+    expect(helperRequests).toEqual([])
+    expect(requests.some((path) => path.startsWith('/api/production-media-tasks'))).toBe(true)
+
+    await page.setViewportSize({ width: 320, height: 620 })
+    await page.reload()
+    await expect(page.getByRole('heading', { name: '待提交影像' })).toBeVisible()
+    await expect(dialog).toHaveCount(0)
+    expect(helperRequests).toEqual([])
+  })
 })

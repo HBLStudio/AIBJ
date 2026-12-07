@@ -7,6 +7,7 @@ import os from 'node:os'
 import path from 'node:path'
 import type { WpsOriginalImage, WpsOriginalRequest } from './wps-image-originals'
 import { readWpsImageStream } from '../web/src/productionWpsImageStream'
+import { WPS_HELPER_VERSION } from '../shared/wps-image-helper-version'
 
 async function persistentHelper(t: test.TestContext, extra: Record<string, unknown> = {}) {
   const { createWpsHelperServer } = await import('./wps-image-helper-server')
@@ -191,7 +192,7 @@ test('unused approval pages, idle tokens and maximum lifetime expire independent
 test('remembered exact origins recover sessions after idle expiry and restart without clipboard reads', async t => {
   let now = 0
   const h = await persistentHelper(t, { now: () => now, read: async () => { assert.fail('must not read clipboard'); return [] } })
-  assert.equal((await (await fetch(h.base + '/health')).json() as { version: string }).version, '1.2.2')
+  assert.equal((await (await fetch(h.base + '/health')).json() as { version: string }).version, WPS_HELPER_VERSION)
   assert.equal((await h.post('/session')).status, 401)
   assert.equal((await h.post('/session', {}, 'https://evil.example')).status, 403)
   const preflight = await fetch(h.base + '/session', { method: 'OPTIONS', headers: { Origin: h.origin } })

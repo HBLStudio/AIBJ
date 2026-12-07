@@ -5,6 +5,7 @@ import ExcelJS from 'exceljs'
 import {
   contractExportUsesProductPackagingImages,
   contractExportMode,
+  parseContractIssueBody,
   parseContractExportBody,
   sameContractExportSnapshot,
   toContractExportRecord,
@@ -12,6 +13,7 @@ import {
   MAX_CONTRACT_EXPORT_RECORDS,
   missingContractSuppliers,
 } from './contract-export.js'
+import { expectedIssueImageApprovals, staleIssueImageApprovals } from './contract-issue-images.js'
 import type { LaborQueryRow } from './labor-workspace-access.js'
 import { createPurchaseWorkbook } from './purchase-export-workbook.js'
 
@@ -53,6 +55,37 @@ test('export body rejects empty and oversized selections', () => {
     () => parseContractExportBody({ recordIds: Array.from({ length: MAX_CONTRACT_EXPORT_RECORDS + 1 }, (_, index) => `id-${index}`) }),
     /contract_export_too_many/,
   )
+})
+
+test('issue body keeps an explicit image policy and validates approval tokens', () => {
+  const attachmentId = 'a'.repeat(64)
+  const sourceDigest = 'b'.repeat(64)
+  const parsed = parseContractIssueBody({
+    recordIds: ['contract-1'],
+    imagePolicy: 'approved',
+    imageApprovals: { 'contract-1': [{ attachmentId, sourceDigest }] },
+  })
+  assert.equal(parsed.imagePolicy, 'approved')
+  assert.deepEqual(parsed.imageApprovals['contract-1'], [{ attachmentId, sourceDigest }])
+  assert.equal(parseContractIssueBody({ recordIds: ['contract-1'] }).imagePolicy, 'pending')
+  assert.throws(() => parseContractIssueBody({
+    recordIds: ['contract-1'],
+    imagePolicy: 'approved',
+    imageApprovals: { 'contract-1': [{ attachmentId: 'not-a-digest', sourceDigest }] },
+  }), /contract_export_empty/)
+})
+
+test('issue image approvals must match every readable candidate exactly', () => {
+  const attachmentId = 'c'.repeat(64)
+  const sourceDigest = 'd'.repeat(64)
+  const expected = expectedIssueImageApprovals([{ attachmentId, sourceDigest }])
+  assert.equal(staleIssueImageApprovals(expected, [{ attachmentId, sourceDigest }]), false)
+  assert.equal(staleIssueImageApprovals(expected, []), true)
+  assert.equal(staleIssueImageApprovals(expected, [{ attachmentId, sourceDigest: 'e'.repeat(64) }]), true)
+  assert.equal(staleIssueImageApprovals(expected, [
+    { attachmentId, sourceDigest },
+    { attachmentId: 'f'.repeat(64), sourceDigest },
+  ]), true)
 })
 
 test('purchase and supplier-contract records can share one supplier-contract export', () => {

@@ -6,7 +6,7 @@ import { productionDesignSyncedFields } from '../../shared/production-design-syn
 import { workspaceStatusText } from './workspaceStatusColumn'
 import { productionProductImagesChoiceEditable } from '../../shared/production-order-workflow'
 
-const followerLockedTableStatuses = new Set(['', '待指派跟单员', '待确认作废', '已完成', '已作废', '退货'])
+const followerLockedTableStatuses = new Set(['', '待指派跟单员', '待确认作废', '结单待审核', '已完成', '已结单', '已作废', '退货'])
 
 export type ProductionTableAccess = { permissions: ProductionListResponse['permissions']; roleCodes: string[]; unionId?: string | null; choices?: ProductionTableChoices }
 export type ProductionTableChoices = { handlers: Array<{ unionId: string; name: string; avatarUrl?: string | null }>; quoters: Array<{ unionId: string; name: string; avatarUrl?: string | null }>; suppliers: Array<{ name: string; purchaserUnionId: string; purchaserName: string }> }
@@ -32,7 +32,7 @@ export function productionCellEditor(field: string, record: ProductionListRecord
     return { key: 'handlerId', kind: 'select', endpoint: 'handler', allowEmpty: true, options: people.map((person) => person.unionId), optionLabels: Object.fromEntries(people.map((person) => [person.unionId, person.name])) }
   }
   if (target === 'supplier') {
-    if (record.relatedQuoteAmbiguous || !follow) return null
+    if (record.relatedQuoteAmbiguous || (record.orderStatus && record.orderStatus !== '未下发') || !follow) return null
     return { key: 'supplier', kind: 'select', endpoint: 'supplier', options: access.choices?.suppliers.map((item) => item.name) ?? [] }
   }
   if (target === 'quoter') {

@@ -18,7 +18,7 @@ try {
   } else {
     Add-Type -AssemblyName System.Windows.Forms
     $answer = [Windows.Forms.MessageBox]::Show(
-      '卸载将移除当前用户的登录计划任务和旧启动项、助手开始菜单入口、已保存网站信任及启动设置，并删除助手安装文件。请先在管理页退出助手；不会强制关闭进程，也不会删除网页中已保存的业务图片。是否继续？',
+      '卸载将移除当前用户的登录计划任务和旧启动项、助手开始菜单入口、已保存网站信任及启动设置，并删除助手安装文件。卸载程序会自动结束图片助手；不会删除网页中已保存的业务图片。是否继续？',
       '卸载 AIBJ图片助手', 'OKCancel', 'Question')
     if ($answer -ne [Windows.Forms.DialogResult]::OK) { Write-Output '已取消卸载。'; exit 0 }
   }

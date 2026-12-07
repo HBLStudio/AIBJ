@@ -1,9 +1,11 @@
-import type { DocumentRef, DocumentRelationship, DocumentRelationshipGraph, DocumentNode } from '../../shared/document-relationships'
+import { documentRelationshipLabels, type DocumentRef, type DocumentRelationship, type DocumentRelationshipGraph, type DocumentNode } from '../../shared/document-relationships'
 
 export const relationshipCard = { width: 212, height: 128 }
 const columnStep = 368
 const rowStep = 164
 const padding = 40
+const labelHeight = 24
+const labelGap = 6
 
 export const documentKey = (node: DocumentRef) => `${node.kind}/${node.id}`
 
@@ -19,6 +21,78 @@ type RelationshipEdge = {
   from: string
   to: string
   relations: DocumentRelationship['relations']
+}
+
+export type DocumentRelationKey = DocumentRelationship['relations'][number]
+
+export type RelationshipLabelRect = { left: number; top: number; right: number; bottom: number }
+
+type Rect = RelationshipLabelRect
+
+const overlaps = (left: Rect, right: Rect) => left.left < right.right + labelGap && left.right + labelGap > right.left
+  && left.top < right.bottom + labelGap && left.bottom + labelGap > right.top
+
+function labelWidth(text: string) {
+  let width = 0
+  for (const character of text) width += character.charCodeAt(0) > 0x2e80 ? 13 : 7.5
+  return Math.min(152, Math.max(44, Math.ceil(width) + 16))
+}
+
+function labelRect(x: number, y: number, text: string): Rect {
+  const width = labelWidth(text)
+  return { left: x - width / 2, top: y - labelHeight / 2, right: x + width / 2, bottom: y + labelHeight / 2 }
+}
+
+export function chooseRelationshipLabelPosition(candidates: Array<{ x: number; y: number }>, text: string, occupied: Rect[], cardRects: Rect[]) {
+  const rects = candidates.map(({ x, y }) => labelRect(x, y, text))
+  const obstacles = [...occupied, ...cardRects]
+  const free = rects.findIndex((rect) => !obstacles.some((obstacle) => overlaps(rect, obstacle)))
+  if (free >= 0) {
+    occupied.push(rects[free]!)
+    return candidates[free]!
+  }
+  let best = 0
+  let bestOverlap = Number.POSITIVE_INFINITY
+  for (const [index, rect] of rects.entries()) {
+    const overlap = obstacles.reduce((total, obstacle) => {
+      const width = Math.max(0, Math.min(rect.right, obstacle.right) - Math.max(rect.left, obstacle.left))
+      const height = Math.max(0, Math.min(rect.bottom, obstacle.bottom) - Math.max(rect.top, obstacle.top))
+      return total + width * height
+    }, 0)
+    if (overlap < bestOverlap) { best = index; bestOverlap = overlap }
+  }
+  occupied.push(rects[best]!)
+  return candidates[best]!
+}
+
+export function filterDocumentRelationshipGraph(
+  graph: DocumentRelationshipGraph,
+  hidden: ReadonlySet<DocumentRelationKey>,
+  anchor: DocumentNode,
+): DocumentRelationshipGraph {
+  if (!hidden.size) return graph
+  const edges = graph.edges.flatMap((edge) => {
+    const relations = edge.relations.filter((relation) => !hidden.has(relation))
+    return relations.length ? [{ ...edge, relations }] : []
+  })
+  const neighbors = new Map<string, string[]>()
+  for (const edge of edges) {
+    const from = documentKey(edge.from)
+    const to = documentKey(edge.to)
+    neighbors.set(from, [...(neighbors.get(from) ?? []), to])
+    neighbors.set(to, [...(neighbors.get(to) ?? []), from])
+  }
+  const anchorKey = documentKey(anchor)
+  const visible = new Set([anchorKey])
+  const queue = [anchorKey]
+  for (const key of queue) {
+    for (const next of neighbors.get(key) ?? []) {
+      if (visible.has(next)) continue
+      visible.add(next)
+      queue.push(next)
+    }
+  }
+  return { ...graph, nodes: graph.nodes.filter((node) => visible.has(documentKey(node))), edges }
 }
 
 export function layoutDocumentRelationships(graph: DocumentRelationshipGraph, center: DocumentNode) {
@@ -91,7 +165,10 @@ export function layoutDocumentRelationships(graph: DocumentRelationshipGraph, ce
     const rightSpan = Math.abs(cards.get(right.from)!.level - cards.get(right.to)!.level)
     return leftSpan - rightSpan
   })
-  const usedLabelPositions = new Set<string>()
+  const occupiedLabels: Rect[] = []
+  const cardRects = [...cards.values()].map((card) => ({
+    left: card.x - 4, top: card.y - 4, right: card.x + relationshipCard.width + 4, bottom: card.y + relationshipCard.height + 4,
+  }))
   let outsideTracks = 0
   const paths = routedEdges.map((edge) => {
     const source = cards.get(edge.from)!
@@ -101,23 +178,30 @@ export function layoutDocumentRelationships(graph: DocumentRelationshipGraph, ce
     const endX = target.x
     const endY = target.y + relationshipCard.height / 2
     const labelX = (startX + endX) / 2
+    const text = edge.relations.map((relation) => documentRelationshipLabels[relation]).join('、')
     if (target.level === source.level + 1) {
-      let labelY = (Math.abs(source.level) > Math.abs(target.level) ? startY : endY) - 16
-      if (usedLabelPositions.has(`${labelX}/${labelY}`)) {
-        labelY = (labelY + 16 === startY ? endY : startY) - 16
-        while (usedLabelPositions.has(`${labelX}/${labelY}`)) labelY += 24
+      const preferredY = (Math.abs(source.level) > Math.abs(target.level) ? startY : endY) - 16
+      const candidates = [0, -32, 32, -64, 64, -96, 96, -128, 128].map((offset) => ({ x: labelX, y: preferredY + offset }))
+      for (const shiftX of [-44, 44, -88, 88]) {
+        for (const offset of [0, -32, 32, -64, 64]) candidates.push({ x: labelX + shiftX, y: preferredY + offset })
       }
-      usedLabelPositions.add(`${labelX}/${labelY}`)
+      const label = chooseRelationshipLabelPosition(candidates, text, occupiedLabels, cardRects)
       const bendStart = startX + 28
       const bendEnd = endX - 28
-      return { ...edge, labelX, labelY, path: `M ${startX} ${startY} H ${bendStart} C ${labelX} ${startY}, ${labelX} ${endY}, ${bendEnd} ${endY} H ${endX}`, outside: false }
+      return { ...edge, labelX: label.x, labelY: label.y, path: `M ${startX} ${startY} H ${bendStart} C ${labelX} ${startY}, ${labelX} ${endY}, ${bendEnd} ${endY} H ${endX}`, outside: false }
     }
     const trackY = height + outsideTracks * 32
     const departure = startX + 14 + (outsideTracks % 5) * 5
     const arrival = endX - 14 - (outsideTracks % 5) * 5
     const sign = arrival > departure ? 1 : -1
     outsideTracks += 1
-    return { ...edge, labelX: (departure + arrival) / 2, labelY: trackY - 12,
+    const trackLabelX = (departure + arrival) / 2
+    const label = chooseRelationshipLabelPosition([
+      { x: trackLabelX, y: trackY - 12 },
+      { x: trackLabelX - 56, y: trackY - 12 }, { x: trackLabelX + 56, y: trackY - 12 },
+      { x: trackLabelX - 112, y: trackY - 12 }, { x: trackLabelX + 112, y: trackY - 12 },
+    ], text, occupiedLabels, cardRects)
+    return { ...edge, labelX: label.x, labelY: label.y,
       path: `M ${startX} ${startY} H ${departure - 6} Q ${departure} ${startY}, ${departure} ${startY + 6} V ${trackY - 8} Q ${departure} ${trackY}, ${departure + sign * 8} ${trackY} H ${arrival - sign * 8} Q ${arrival} ${trackY}, ${arrival} ${trackY - 8} V ${endY + 6} Q ${arrival} ${endY}, ${arrival + 6} ${endY} H ${endX}`,
       outside: true,
     }

@@ -24,7 +24,7 @@ import {
 } from './access-request-store.js'
 
 const createBodySchema = z.object({
-  roleCode: z.enum(['sales', 'quoter', 'boss', 'purchaser']),
+  roleCode: z.enum(['sales', 'quoter', 'boss', 'purchaser', 'order_follower']),
 })
 
 function publicRequest(row: AccessRequestRow) {

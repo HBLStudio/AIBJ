@@ -249,6 +249,7 @@ export function DocumentDetailModal({
                     canEditFields={permissions.canEditProductionFields}
                     canSalesAct={permissions.canSalesActProduction}
                     canFollowAct={permissions.canFollowActProduction}
+                    canCloseAct={permissions.canReviewProductionClose}
                     canComment={permissions.canCommentProduction}
                   />
                 )}

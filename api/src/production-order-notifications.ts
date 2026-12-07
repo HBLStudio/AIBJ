@@ -28,6 +28,77 @@ export async function enqueueProductionWithdrawalNotifications(
   }
 }
 
+export async function notifyProductionCloseAction(
+  pool: Pick<Pool, 'query'>,
+  config: Pick<AppConfig, 'PUBLIC_BASE_URL' | 'WEB_BASE_URL'>,
+  input: {
+    orderId: string
+    action: 'request_close' | 'approve_close' | 'reject_close'
+    actorUnionId: string
+    actorName?: string | null
+    reason?: string | null
+  },
+) {
+  try {
+    const orderResult = await pool.query<{
+      close_requested_by_union_id: string | null
+      close_request_note: string | null
+      close_review_note: string | null
+    }>(
+      `SELECT close_requested_by_union_id, close_request_note, close_review_note
+         FROM production_orders WHERE id = $1 AND deleted_at IS NULL`,
+      [input.orderId],
+    )
+    const order = orderResult.rows[0]
+    if (!order) return new Error('production_order_notification_order_missing')
+    let recipients: string[] = []
+    let title = ''
+    let body = ''
+    if (input.action === 'request_close') {
+      const reviewers = await pool.query<{ union_id: string }>(
+        `SELECT DISTINCT u.feishu_union_id AS union_id
+           FROM users u
+           JOIN role_assignments ra ON ra.user_id = u.id AND ra.is_active = true
+           JOIN roles r ON r.id = ra.role_id AND r.code = 'production_closer'
+          WHERE u.is_active = true AND u.feishu_union_id IS NOT NULL AND u.feishu_union_id NOT LIKE 'ou_%'`,
+      )
+      recipients = reviewers.rows.map((row) => row.union_id)
+      title = '生产单待审核结单'
+      const requester = input.actorName?.trim() || '跟单员'
+      body = `${requester}已为生产单提交结单申请。\n下一步：请核对生产单及关联工费、合同，选择通过或拒绝。`
+      if (order.close_request_note?.trim() || input.reason?.trim()) body += `\n申请说明：${order.close_request_note?.trim() || input.reason?.trim()}`
+    } else if (input.action === 'approve_close') {
+      recipients = order.close_requested_by_union_id ? [order.close_requested_by_union_id] : []
+      title = '生产单已结单'
+      body = '结单申请已通过，生产流程已结束，关联工费和合同已归入结单视图。\n下一步：可查看详情核对结单结果。'
+      const note = input.reason?.trim() || order.close_review_note?.trim()
+      if (note) body += `\n审核意见：${note}`
+    } else {
+      recipients = order.close_requested_by_union_id ? [order.close_requested_by_union_id] : []
+      title = '结单申请已拒绝'
+      body = '结单申请未通过，生产流程保持原环节。\n下一步：请查看拒绝原因，按当前流程继续办理；资料完善后可重新申请结单。'
+      const note = input.reason?.trim() || order.close_review_note?.trim()
+      if (note) body += `\n拒绝原因：${note}`
+    }
+    const unique = new Set(recipients.map((id) => id?.trim()).filter((id): id is string => Boolean(id)))
+    if (!unique.size) return new Error('production_order_notification_recipient_missing')
+    for (const recipientUnionId of unique) {
+      await sendProductionTextNotification(pool, config, {
+        orderId: input.orderId,
+        recipientUnionId,
+        actorUnionId: input.actorUnionId,
+        notificationType: `production.${input.action}`,
+        title,
+        body,
+        dedupeKey: `production.${input.action}:${input.orderId}:${Date.now()}:${recipientUnionId}`,
+      })
+    }
+    return null
+  } catch (error) {
+    return error instanceof Error ? error : new Error('production_order_notification_failed')
+  }
+}
+
 type NotifyCopy = { title: string; body: string; recipient: 'follower' | 'salesperson' | 'quoter' | 'purchaser' }
 
 export function productionProcurementNotifyCopy(orderType: string | null | undefined, needsMold = false, needsProductImages = true): { title: string; body: string; roles: Array<'follower' | 'salesperson'> } | null {

@@ -15,7 +15,9 @@ import { contractFromSql } from './labor-list-query.js'
 import { contractBusinessIdJoinSql, contractSelect, getContractWorkspaceRoles, relatedQuoteBusinessJoinSql, type LaborQueryRow } from './labor-workspace-access.js'
 import { hasPolicyAction } from './permission-policies.js'
 import { ContractExportError } from './contract-export-errors.js'
-import { enqueueContractCollaborationIfEnabled } from './supplier-collaboration-outbox.js'
+import { enqueueContractCollaborationIfEnabled, loadCollaborationContractData } from './supplier-collaboration-outbox.js'
+import { listCollaborationImageApprovals, type CollaborationImageApproval } from './supplier-collaboration-versioned-images.js'
+import { expectedIssueImageApprovals, issueImageReviewInput, staleIssueImageApprovals } from './contract-issue-images.js'
 
 export async function nextPurchaseBatchNo(client: PoolClient, date: Date) {
   const dateParts = new Intl.DateTimeFormat('en', {
@@ -48,7 +50,14 @@ export function sameContractExportSnapshot(previous: LaborQueryRow[], locked: La
 export async function finalizeContractExport(
   pool: Pool,
   config: AppConfig,
-  input: { roles: Set<string>; unionId: string; userId: string; actingAsRole?: string | null },
+  input: {
+    roles: Set<string>
+    unionId: string
+    userId: string
+    actingAsRole?: string | null
+    imagePolicy?: 'approved' | 'pending'
+    imageApprovals?: Record<string, CollaborationImageApproval[]>
+  },
   resolved: LaborQueryRow[],
   workbook: { buffer: Buffer; fileName: string },
   exportedAt: Date,
@@ -114,6 +123,21 @@ export async function finalizeContractExport(
     for (const row of resolved) {
       const previousStatus = effectiveContractStatus(row.contract_status)
       const nextStatus = '已下发'
+      const approvals = input.imageApprovals?.[row.id] ?? []
+      const issueImagePolicy = input.imagePolicy ?? 'pending'
+      if (operation === 'issue' && config.SUPPLIER_COLLABORATION_SNAPSHOT_V2 === 'true' && issueImagePolicy === 'approved') {
+        const loaded = await loadCollaborationContractData(client, row.id, true)
+        if (loaded) {
+          const candidates = await listCollaborationImageApprovals(client as unknown as Pool, config, issueImageReviewInput(loaded))
+          const imageCandidates = candidates.filter((item) => item.category === '产品' || item.category === '最终确认')
+          if (imageCandidates.some((item) => !item.sourceDigest)) {
+            throw new ContractExportError('contract_issue_image_unavailable', 409)
+          }
+          if (staleIssueImageApprovals(expectedIssueImageApprovals(imageCandidates), approvals)) {
+            throw new ContractExportError('contract_issue_image_approval_changed', 409)
+          }
+        }
+      }
       await client.query(
         `UPDATE production_quotes
               SET contract_status = $2,
@@ -158,7 +182,13 @@ export async function finalizeContractExport(
           input.actingAsRole ?? null,
           row.id,
           { status: previousStatus },
-          { status: nextStatus, exportId, purchaseBatchNo, fileName: workbook.fileName },
+          {
+            status: nextStatus,
+            exportId,
+            purchaseBatchNo,
+            fileName: workbook.fileName,
+            ...(operation === 'issue' ? { 图片外发策略: issueImagePolicy, 图片核准数量: issueImagePolicy === 'approved' ? approvals.length : 0 } : {}),
+          },
         ],
       )
       await insertContractSaveRecord(client, {
@@ -166,15 +196,37 @@ export async function finalizeContractExport(
         actorId: input.userId,
         action: 'contract.export.save',
         beforeValue: { status: previousStatus },
-        afterValue: { status: nextStatus, exportId, purchaseBatchNo, fileName: workbook.fileName },
+        afterValue: {
+          status: nextStatus,
+          exportId,
+          purchaseBatchNo,
+          fileName: workbook.fileName,
+          ...(operation === 'issue' ? { 图片外发策略: issueImagePolicy, 图片核准数量: issueImagePolicy === 'approved' ? approvals.length : 0 } : {}),
+        },
       })
-      await enqueueContractCollaborationIfEnabled(client, config, {
-        contractId: row.id,
-        eventType: previousStatus === '已变更' ? '内容变化' : '首次下发',
-        exportBatchId: exportId,
-        purchaseBatchNo,
-        issuedAt: exportedAt,
-      })
+      let collaborationResult
+      try {
+        collaborationResult = await enqueueContractCollaborationIfEnabled(client, config, {
+          contractId: row.id,
+          eventType: previousStatus === '已变更' ? '内容变化' : '首次下发',
+          exportBatchId: exportId,
+          purchaseBatchNo,
+          issuedAt: exportedAt,
+          actorId: operation === 'issue' && issueImagePolicy === 'approved' ? input.userId : undefined,
+          imageApprovals: operation === 'issue' && issueImagePolicy === 'approved' ? approvals : undefined,
+        })
+      } catch (error) {
+        if (error instanceof Error && error.message === 'collaboration_attachment_approval_changed') {
+          throw new ContractExportError('contract_issue_image_approval_changed', 409)
+        }
+        throw error
+      }
+      if (operation === 'issue' && issueImagePolicy === 'approved' && collaborationResult && !collaborationResult.skipped) {
+        const pictures = collaborationResult.payload.合同快照.图片栏状态
+        if (pictures && Object.values(pictures).includes('待补')) {
+          throw new ContractExportError('contract_issue_image_approval_changed', 409)
+        }
+      }
     }
     issueCommitRequested = true
     await client.query('COMMIT')

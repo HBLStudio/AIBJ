@@ -32,10 +32,11 @@ import {
 } from './labor-list-query.js'
 
 test('labor categories classify order type and legacy imports', () => {
-  assert.deepEqual(laborCategories, ['bulk', 'sample', 'legacy'])
+  assert.deepEqual(laborCategories, ['bulk', 'sample', 'legacy', 'closed'])
   assert.match(laborCategorySql.bulk, /订单类型/)
   assert.match(laborCategorySql.sample, /订单类型/)
   assert.match(laborCategorySql.legacy, /legacy_labor_id/)
+  assert.match(laborCategorySql.closed, /已结单/)
 })
 
 test('supplier notes support text filtering and sorting with the same active comment sources', () => {

@@ -34,11 +34,13 @@ test('attachment uploads retain owner, policy and stage permissions including cl
     assert.match(productionTableReadOnlyReason(field, { ...record, complete: true }), /查看.*流程操作/)
   }
   for (const field of ['image', 'customerLogos', 'dxfFiles']) assert.ok(productionTableUploadSlot(field, record, access))
-  for (const changed of [{ ...record, salesperson: null }, { ...record, complete: true }, { ...record, status: '待确认CAD' }]) assert.equal(productionTableUploadSlot('customerLogos', changed, access), null)
+  for (const changed of [{ ...record, salesperson: null }, { ...record, complete: true }, { ...record, status: '待确认CAD' }, { ...record, status: '结单待审核' }, { ...record, status: '已结单', complete: true }]) assert.equal(productionTableUploadSlot('customerLogos', changed, access), null)
   assert.equal(productionTableUploadSlot('packagingImages', record, access), null)
   const follower = { ...access, unionId: 'follower', roleCodes: ['order_follower'], permissions: { ...access.permissions!, editFollowerFields: true } }
   assert.equal(productionTableUploadSlot('cadImages', { ...record, status: '待提交CAD' }, follower), 'cadImages')
   assert.equal(productionTableUploadSlot('cadImages', record, follower), null)
+  assert.equal(productionTableUploadSlot('cadImages', { ...record, status: '结单待审核' }, follower), null)
+  assert.equal(productionTableUploadSlot('cadImages', { ...record, status: '已结单', complete: true }, follower), null)
   for (const changed of [record, { ...record, status: '待确认样品' }, { ...record, status: '待确认供应商' }, { ...record, status: '工费确认中' }, { ...record, status: '已完成', complete: true }, { ...record, status: '已作废', voided: true }]) {
     assert.equal(productionTableUploadSlot('finalConfirmationImages', changed, follower), 'finalConfirmationImages')
   }

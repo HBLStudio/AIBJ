@@ -135,6 +135,55 @@ test('production status column filter separates inbound, returned and void termi
   assert.ok(productionStatusFilterOptions.includes('流程完成'))
   assert.ok(productionStatusFilterOptions.includes('退货'))
   assert.ok(productionStatusFilterOptions.includes('作废'))
+  assert.match(sql, /WHEN COALESCE\(orders\.close_status, ''\) = '待审核' THEN '结单待审核'/)
+  assert.ok(productionStatusFilterOptions.includes('结单待审核'))
+  assert.ok(productionStatusFilterOptions.includes('已结单'))
+})
+
+test('close requests leave the original workflow until approval and then close the order', () => {
+  const complete = { ...openCad, workflowStatus: '已完成' as const }
+  assert.equal(productionIsComplete({ ...complete, workflowStatus: '已结单' }), true)
+  assert.equal(productionIsComplete({ ...complete, workflowStatus: '已完成' }), true)
+  assert.deepEqual(
+    productionActionsFor(complete, { canSales: true, canFollow: true, canRequestClose: true }),
+    ['request_close'],
+  )
+  assert.deepEqual(
+    productionActionsFor({ ...complete, closeStatus: '待审核' }, { canSales: true, canFollow: true, canReviewClose: true }),
+    ['approve_close', 'reject_close'],
+  )
+  assert.deepEqual(
+    productionActionsFor({ ...complete, closeStatus: '待审核' }, { canSales: true, canFollow: true }),
+    [],
+  )
+  assert.deepEqual(
+    productionActionsFor({ ...complete, workflowStatus: '已结单', closeStatus: '已通过' }, { canSales: true, canFollow: true, canRequestClose: true, canReviewClose: true }),
+    [],
+  )
+  assert.deepEqual(
+    productionActionsFor({ ...openCad, workflowStatus: '工费确认中', closeStatus: '已拒绝' }, { canSales: false, canFollow: true, canRequestClose: true }),
+    ['request_close'],
+  )
+  assert.equal(
+    productionActionsFor({ ...openCad, workflowStatus: '已作废' }, { canSales: true, canFollow: true, canRequestClose: true }).includes('request_close'),
+    false,
+  )
+  assert.equal(
+    productionActionsFor({ ...openCad, workflowStatus: '待确认作废' }, { canSales: true, canFollow: true, canRequestClose: true }).includes('request_close'),
+    false,
+  )
+})
+
+test('closed production orders leave done and inbound views and appear in the close views', () => {
+  const closed = { ...openCad, orderType: '大货' as const, workflowStatus: '已结单' as const, closeStatus: '已通过' }
+  assert.equal(productionMatchesView('closed', closed), true)
+  assert.equal(productionMatchesView('done', closed), false)
+  assert.equal(productionMatchesView('inbound', closed), false)
+  assert.equal(productionMatchesView('close_pending', closed), false)
+  const pending = { ...openCad, workflowStatus: '已完成' as const, closeStatus: '待审核' }
+  assert.equal(productionMatchesView('close_pending', pending), true)
+  assert.equal(productionMatchesView('closed', pending), false)
+  assert.equal(productionMatchesView('done', pending), true)
 })
 
 test('complete and void views use workflow status first', () => {

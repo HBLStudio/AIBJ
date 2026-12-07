@@ -61,7 +61,8 @@ export function productionCurrentTask(input: {
     if (input.canFollow) return act('confirm_void', '跟单确认是否作废')
     return wait()
   }
-  if (status === '工费确认中' || status === '待合同下单' || status === '已完成' || status === '已作废') return wait()
+  if (status === '结单待审核') return wait()
+  if (status === '工费确认中' || status === '待合同下单' || status === '已完成' || status === '已结单' || status === '已作废') return wait()
   if (input.canSales) return act('confirm_order', '业务指派跟单')
   return wait()
 }

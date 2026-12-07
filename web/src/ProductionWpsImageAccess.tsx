@@ -81,17 +81,14 @@ function WpsImageAccessDialog({ state, owner }: { state: WpsOriginalImagesAccess
         </div>}
         {offerInstall && <div className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-border p-4">
           <div className="flex items-center gap-2.5"><MonitorDown size={21} aria-hidden="true" className="shrink-0 text-muted" /><div><p className="font-medium text-ink">Windows 图片助手</p><p className="text-sm text-muted">版本 {WPS_HELPER_VERSION}</p></div></div>
-          <a href={WPS_HELPER_DOWNLOAD} download onClick={state.beginInstall} aria-label={updating ? '下载更新' : '安装图片助手'} className="inline-flex min-h-9 items-center gap-1.5 rounded-control bg-brand px-3 py-2 text-sm font-medium text-white hover:bg-brand-hover"><Download size={15} aria-hidden="true" />{updating ? '下载更新' : '安装图片助手'}</a>
+          <a href={WPS_HELPER_DOWNLOAD} download onClick={state.beginInstall} aria-label={updating ? '下载更新' : '下载并安装'} className="inline-flex min-h-9 items-center gap-1.5 rounded-control bg-brand px-3 py-2 text-sm font-medium text-white hover:bg-brand-hover"><Download size={15} aria-hidden="true" />{updating ? '下载更新' : '下载并安装'}</a>
         </div>}
-        {updating && <div className="space-y-2 text-sm leading-6">
-          <p>打开下载的安装文件即可更新。旧版仍在运行时，安装窗口会引导退出。更新后自动开启后台启动，已有网站信任保留。</p>
-          <a href={WPS_HELPER_URL} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 text-brand underline underline-offset-4">打开旧版助手管理<ExternalLink size={14} aria-hidden="true" /></a>
-        </div>}
+        {updating && <p className="text-sm leading-6">下载后双击安装文件即可更新。安装程序会自动结束旧版，已有网站信任保留。</p>}
         <details className="group rounded-card border border-border">
           <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 font-medium text-ink [&::-webkit-details-marker]:hidden">{connected || state.needsTrust ? '连接管理' : '安装步骤与管理'}<ChevronDown size={16} aria-hidden="true" className="shrink-0 text-muted transition-transform group-open:rotate-180" /></summary>
           <div className="space-y-4 border-t border-border px-4 py-4 text-sm leading-6">
             {offerInstall && <ol className="space-y-3 text-text">
-              {['点击“安装图片助手”，打开浏览器下载的安装文件。', '在安装窗口确认安装；开机后台启动为必备项，正式网站信任可选。', '安装完成后自动连接。浏览器询问本机网络权限时，请选择允许。'].map((step, index) => <li key={step} className="flex items-start gap-2.5"><span className="mt-0.5 grid size-5 shrink-0 place-items-center rounded-full bg-brand-surface text-xs font-semibold text-brand">{index + 1}</span><span>{step}</span></li>)}
+              {['点击“下载并安装”，再双击浏览器下载好的安装文件。', '安装会自动完成；浏览器询问本机网络权限时，请选择允许。'].map((step, index) => <li key={step} className="flex items-start gap-2.5"><span className="mt-0.5 grid size-5 shrink-0 place-items-center rounded-full bg-brand-surface text-xs font-semibold text-brand">{index + 1}</span><span>{step}</span></li>)}
             </ol>}
             <div className="space-y-2">
               <a href={WPS_HELPER_URL} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 text-brand underline underline-offset-4">打开助手管理<ExternalLink size={14} aria-hidden="true" /></a>

@@ -18,7 +18,7 @@ export function sendWpsHelperPage(res: ServerResponse, options: {
     <h2>记住的网站</h2>${settings.trustedOrigins.length ? settings.trustedOrigins.map(site => `
       <div class="trust"><span class="site">${escape(site)}</span><button class="secondary revoke" data-origin="${escape(site)}">撤销网站信任</button></div>`).join('')
       : '<p class="hint">尚未记住网站，请从生产数据页面完成授权。</p>'}
-    ${startupAvailable ? '<p class="startup">开机后台启动为必备设置。当前用户登录 Windows 后，助手自动在后台运行。</p>' : '<p class="startup">开机后台启动为必备设置，安装图片助手后生效。</p>'}
+    ${startupAvailable ? '<p class="startup">开机后台启动为必备设置。当前用户登录 Windows 后，助手自动在后台运行；右下角托盘显示运行状态。</p>' : '<p class="startup">开机后台启动为必备设置，安装图片助手后生效。</p>'}
     <p class="hint">仅在粘贴时读取原图，不读取工作簿，不持续监视剪贴板。撤销会立即停止该网站读取；退出保留已记住的网站。</p>
     <button class="secondary" id="quit">退出本次运行</button>`
   const script = `

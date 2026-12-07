@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { cell, fixture } from './production-table-fixture'
-import { WPS_HELPER_VERSION } from '../web/src/productionWpsOriginalImages'
+import { WPS_HELPER_DOWNLOAD, WPS_HELPER_VERSION } from '../web/src/productionWpsOriginalImages'
+import { WPS_HELPER_SETUP_NAME } from '../shared/wps-image-helper-version'
 
 const token = 'd'.repeat(64)
 const reference = 'file:///C:/Temp/ksohtml/clip_cell_image2.png'
@@ -136,9 +137,9 @@ for (const cached of [false, true]) {
     const dialog = page.getByRole('dialog', { name: '图片助手更新', exact: true })
     await expect(dialog).toBeVisible()
     await expect(dialog).toContainText(`当前版本1.0.0，请更新至${WPS_HELPER_VERSION}`)
-    await expect(dialog.getByRole('link', { name: '下载更新', exact: true })).toHaveAttribute('href', '/downloads/AIBJ-WPS-Image-Helper-Setup.exe')
-    await expect(dialog.getByRole('link', { name: '打开旧版助手管理', exact: true })).toHaveAttribute('href', 'http://127.0.0.1:8794')
-    await expect(dialog).toContainText('旧版仍在运行时，安装窗口会引导退出')
+    await expect(dialog.getByRole('link', { name: '下载更新', exact: true })).toHaveAttribute('href', WPS_HELPER_DOWNLOAD)
+    await expect(dialog).toContainText('下载后双击安装文件即可更新')
+    await expect(dialog).toContainText('安装程序会自动结束旧版')
     await expect(dialog.getByRole('button', { name: '确认网站', exact: true })).toHaveCount(0)
     expect(calls).toEqual(['/health'])
     expect(f.writes).toHaveLength(0)
@@ -161,19 +162,19 @@ test('install from the system downloads one file and connects automatically with
   const f = await follower(page)
   const options = { offline: true }
   const calls = await helper(page, options)
-  await page.route('**/downloads/AIBJ-WPS-Image-Helper-Setup.exe', route => route.fulfill({
-    contentType: 'application/octet-stream', headers: { 'Content-Disposition': 'attachment; filename=AIBJ-WPS-Image-Helper-Setup.exe' }, body: 'isolated download fixture',
+  await page.route('**' + WPS_HELPER_DOWNLOAD, route => route.fulfill({
+    contentType: 'application/octet-stream', headers: { 'Content-Disposition': 'attachment; filename=' + WPS_HELPER_SETUP_NAME }, body: 'isolated download fixture',
   }))
   const target = cell(page, 'cadImages')
   await target.click({ position: { x: 3, y: 3 } })
   await paste(page)
   const dialog = page.getByRole('dialog', { name: '图片助手', exact: true })
   const download = page.waitForEvent('download')
-  await dialog.getByRole('link', { name: '安装图片助手', exact: true }).click()
-  expect((await download).suggestedFilename()).toBe('AIBJ-WPS-Image-Helper-Setup.exe')
+  await dialog.getByRole('link', { name: '下载并安装', exact: true }).click()
+  expect((await download).suggestedFilename()).toBe(WPS_HELPER_SETUP_NAME)
   await expect(dialog).toContainText('等待安装，完成后自动连接')
   await expect(dialog.getByRole('button', { name: '检查连接', exact: true })).toHaveCount(0)
-  await expect(dialog).toContainText('请打开浏览器下载的安装文件')
+  await expect(dialog).toContainText('下载后双击打开')
   await dialog.screenshot({ path: info.outputPath('system-install-waiting.png') })
   options.offline = false
   await expect(dialog).toContainText('已连接，可以开始粘贴', { timeout: 10_000 })
@@ -191,14 +192,14 @@ test('automatic installation detection respects declined trust and closing cance
   await follower(page)
   const options = { offline: true, trusted: false }
   const calls = await helper(page, options)
-  await page.route('**/downloads/AIBJ-WPS-Image-Helper-Setup.exe', route => route.fulfill({
+  await page.route('**' + WPS_HELPER_DOWNLOAD, route => route.fulfill({
     contentType: 'application/octet-stream', headers: { 'Content-Disposition': 'attachment; filename=helper.exe' }, body: 'isolated fixture',
   }))
   const target = cell(page, 'cadImages')
   await target.click({ position: { x: 3, y: 3 } })
   await paste(page)
   const dialog = page.getByRole('dialog', { name: '图片助手', exact: true })
-  await dialog.getByRole('link', { name: '安装图片助手', exact: true }).click()
+  await dialog.getByRole('link', { name: '下载并安装', exact: true }).click()
   await expect(dialog).toContainText('等待安装，完成后自动连接')
   options.offline = false
   await expect(dialog).toContainText('图片助手已启动。请确认信任本站后连接。', { timeout: 10_000 })
@@ -209,7 +210,7 @@ test('automatic installation detection respects declined trust and closing cance
   await dialog.getByRole('button', { name: '稍后处理', exact: true }).click()
   await page.getByRole('button', { name: '处理图片助手' }).click()
   await expect(dialog).toContainText('图片助手未连接')
-  await dialog.getByRole('link', { name: '安装图片助手', exact: true }).click()
+  await dialog.getByRole('link', { name: '下载并安装', exact: true }).click()
   await expect(dialog).toContainText('等待安装，完成后自动连接')
   await dialog.getByRole('button', { name: '稍后处理', exact: true }).click()
   await expect(target).toBeFocused()
@@ -222,7 +223,7 @@ test('installation wait times out with an actionable retry and preserves the tar
   await follower(page)
   const options = { offline: true }
   const calls = await helper(page, options)
-  await page.route('**/downloads/AIBJ-WPS-Image-Helper-Setup.exe', route => route.fulfill({
+  await page.route('**' + WPS_HELPER_DOWNLOAD, route => route.fulfill({
     contentType: 'application/octet-stream', headers: { 'Content-Disposition': 'attachment; filename=helper.exe' }, body: 'isolated fixture',
   }))
   const target = cell(page, 'cadImages')
@@ -230,10 +231,10 @@ test('installation wait times out with an actionable retry and preserves the tar
   await paste(page)
   const dialog = page.getByRole('dialog', { name: '图片助手', exact: true })
   await page.clock.install()
-  await dialog.getByRole('link', { name: '安装图片助手', exact: true }).click()
+  await dialog.getByRole('link', { name: '下载并安装', exact: true }).click()
   await expect.poll(() => calls.length).toBeGreaterThanOrEqual(2)
   await page.clock.fastForward(5 * 60_000 + 5000)
-  await expect(dialog).toContainText('暂未连接。请打开浏览器下载的安装文件并完成安装')
+  await expect(dialog).toContainText('暂未连接。请双击浏览器下载的安装文件完成安装')
   options.offline = false
   await dialog.getByRole('button', { name: '检查连接', exact: true }).click()
   await expect(dialog).toContainText('已连接，可以开始粘贴')
@@ -317,12 +318,13 @@ test('offline setup has readable instructions and one connection action even whe
   await dialog.screenshot({ path: info.outputPath('wps-redesign-offline.png') })
   await dialog.locator('summary').click()
   await expect(dialog.getByRole('button', { name: '检查连接', exact: true })).toHaveCount(1)
-  await expect(dialog.getByRole('listitem')).toHaveCount(3)
-  await expect(dialog).toContainText('开机后台启动为必备项，正式网站信任可选')
+  await expect(dialog.getByRole('listitem')).toHaveCount(2)
+  await expect(dialog).toContainText('安装会自动完成')
+  await expect(dialog).toContainText('浏览器询问本机网络权限时，请选择允许')
   const typography = await dialog.locator('[role=status] p, li > span:last-child').evaluateAll(nodes => nodes.map(node => ({
     font: parseFloat(getComputedStyle(node).fontSize), line: parseFloat(getComputedStyle(node).lineHeight),
   })))
-  expect(typography).toHaveLength(4)
+  expect(typography).toHaveLength(3)
   for (const text of typography) { expect(text.font).toBeGreaterThanOrEqual(14); expect(text.line).toBeGreaterThanOrEqual(22) }
   await dialog.screenshot({ path: info.outputPath('wps-redesign-expanded.png') })
   await page.keyboard.press('Escape')

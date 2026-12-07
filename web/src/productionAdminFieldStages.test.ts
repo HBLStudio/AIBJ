@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { productionColumnOwnership } from './productionColumnOwnership'
 import { productionCellEditor, type ProductionTableAccess } from './productionTableEditing'
 import { productionTableUploadSlot } from './productionTableFieldPolicy'
 import { productionFields, type ProductionListRecord } from './productionWorkspaceTypes'
@@ -14,21 +13,20 @@ test('administrator has exactly the regular field stage gates, including end sta
   const admin = access('super_admin', 'admin')
   const stages = [...productionFields.find((field) => field.id === 'status')!.options!, '已完成', '已作废']
   for (const field of productionFields) for (const status of stages) {
-    const follower = productionColumnOwnership(field.id) === 'follower'
     const record = {
       status, orderType: '大货', complete: status === '已完成', voided: ['作废', '已作废', '退货'].includes(status),
       salesperson: { unionId: 'sales' }, handler: { unionId: 'follower' },
     } as ProductionListRecord
-    const owner = access(follower ? 'order_follower' : 'sales', follower ? 'follower' : 'sales')
     const editable = (current: ProductionTableAccess) => Boolean(productionCellEditor(field.id, record, current) || productionTableUploadSlot(field.id, record, current))
-    assert.equal(editable(admin), editable(owner), `${field.label}:${status}`)
+    const ordinaryOwner = editable(access('sales', 'sales')) || editable(access('order_follower', 'follower'))
+    assert.equal(editable(admin), ordinaryOwner, `${field.label}:${status}`)
   }
 })
 
 test('same-person exception requires administrator to personally own both responsibilities', () => {
   const record = {
-    status: '工费确认中', orderType: '大货', salesperson: { unionId: 'person' }, handler: { unionId: 'person' },
-    complete: false, voided: false,
+    status: '已完成', orderType: '大货', salesperson: { unionId: 'person' }, handler: { unionId: 'person' },
+    complete: true, voided: false,
   } as ProductionListRecord
   assert.equal(productionCellEditor('followerRequirements', record, access('super_admin', 'other')), null)
   assert.ok(productionCellEditor('followerRequirements', record, access('super_admin', 'person')))

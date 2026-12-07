@@ -172,10 +172,13 @@ export function productionListStatus(input: {
   orderType: string | null
   sampleResult: string | null
   needsCadConfirmation?: boolean | null
+  closeStatus?: string | null
 }) {
   // Keep the workflow status canonical. Terminal business outcomes are
   // exposed separately so action and timeline consumers keep seeing the
   // state-machine values they already understand.
+  if (input.workflowStatus === '已结单') return '已结单'
+  if (input.closeStatus === '待审核') return '结单待审核'
   if (input.complete && !input.voided) return '已完成'
   if (input.voided) return '已作废'
   if (productionSameOwnerSupplierStep(input.workflowStatus, input.salespersonUnionId, input.handlerUnionId)) return '待确认供应商'
@@ -191,6 +194,7 @@ export function productionListStatus(input: {
 }
 
 export function productionListOutcome(input: Pick<Parameters<typeof productionListStatus>[0], 'remakeResult' | 'voided' | 'complete' | 'workflowStatus' | 'orderType' | 'sampleResult'> & { shipped: string | null }) {
+  if (input.workflowStatus === '已结单') return '已结单'
   if (input.remakeResult === '确认退货') return '退货'
   if (input.voided) return '作废'
   if (input.workflowStatus === '待确认作废') return null

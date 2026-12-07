@@ -24,13 +24,13 @@
 
     @assets path /assets/*
     handle @assets {
-        root * "C:/Users/28400/Documents/ChatGPT/AIBJ/releases/20261205-153845547/web"
+        root * "C:/Users/28400/Documents/ChatGPT/AIBJ/releases/20261207-110239909/web"
         file_server
     }
 
     @xlsx path *.xlsx
     handle @xlsx {
-        root * "C:/Users/28400/Documents/ChatGPT/AIBJ/releases/20261205-153845547/web"
+        root * "C:/Users/28400/Documents/ChatGPT/AIBJ/releases/20261207-110239909/web"
         header {
             defer
             Content-Disposition attachment
@@ -40,7 +40,7 @@
     }
 
     handle {
-        root * "C:/Users/28400/Documents/ChatGPT/AIBJ/releases/20261205-153845547/web"
+        root * "C:/Users/28400/Documents/ChatGPT/AIBJ/releases/20261207-110239909/web"
         try_files {path} /index.html
         file_server
     }

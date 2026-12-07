@@ -9,6 +9,7 @@ $script:HelperRunKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
 $script:HelperTaskValueName = 'AIBJWpsImageHelperTask'
 $script:HelperRootFiles = @(
   'Start-AIBJWpsImageHelper.ps1', 'Set-AIBJWpsImageHelperStartup.ps1', 'Watch-AIBJWpsImageHelper.ps1',
+  'Tray-AIBJWpsImageHelper.ps1',
   'Uninstall-AIBJWpsImageHelper.ps1', 'WpsImageHelper.Common.ps1',
   'Launch-AIBJWpsImageHelper.vbs', 'Uninstall-AIBJWpsImageHelper.vbs', 'WpsImageHelper.InstallDialog.ps1', '卸载图片助手.cmd', '使用说明.txt',
   'current.json', 'installation.json', 'settings.json', 'test-context.json', 'stop-this-session.json'
@@ -195,7 +196,7 @@ function Set-HelperScheduledTaskValue($Context, [bool]$Enabled, [string]$Previou
       $existing = Get-Content -LiteralPath $Context.RegistryFile -Raw -Encoding UTF8 | ConvertFrom-Json
       foreach ($property in $existing.PSObject.Properties) { $data[$property.Name] = $property.Value }
     }
-    if ($Enabled) { $data[$script:HelperTaskValueName] = (Get-HelperChild $Context.Root 'Watch-AIBJWpsImageHelper.ps1') }
+    if ($Enabled) { $data[$script:HelperTaskValueName] = ('"' + (Get-HelperChild $Context.Root 'Launch-AIBJWpsImageHelper.vbs') + '" -Background -Wait') }
     else { $data.Remove($script:HelperTaskValueName) }
     Write-HelperJson $Context.RegistryFile $data
     return
@@ -236,12 +237,112 @@ function Get-HelperBackgroundLaunchArguments($Context) {
   return '"' + $launcher + '" -Background'
 }
 
-function Start-HelperBackground($Context, [string]$StartupMode) {
+function Test-HelperStartupEnabled($Context) {
+  $launcher = Get-HelperChild $Context.Root 'Launch-AIBJWpsImageHelper.vbs'
+  if ($Context.TestMode) {
+    $task = Get-HelperScheduledTaskValue $Context
+    if ($task -and $task -match [regex]::Escape($launcher)) { return $true }
+    $run = Get-HelperStartupValue $Context
+    if ($run -and $run -match [regex]::Escape($launcher)) { return $true }
+    return $false
+  }
+  try {
+    $task = Get-ScheduledTask -TaskName (Get-HelperScheduledTaskName) -ErrorAction SilentlyContinue
+    if ($task -and $task.Settings.Enabled -and ($task.Actions | Where-Object { $_.Arguments -and $_.Arguments -match [regex]::Escape($launcher) })) { return $true }
+  } catch {}
+  $run = Get-HelperStartupValue $Context
+  if ($run -and $run -match [regex]::Escape($launcher)) { return $true }
+  return $false
+}
+
+function Test-HelperSupervisorRunning {
+  $mutex = New-Object Threading.Mutex($false, 'Local\AIBJWpsImageHelperSupervisor')
+  $ownsMutex = $false
+  try {
+    try { $ownsMutex = $mutex.WaitOne(0) } catch [Threading.AbandonedMutexException] { $ownsMutex = $true }
+    return -not $ownsMutex
+  } finally {
+    if ($ownsMutex) { try { $mutex.ReleaseMutex() } catch {} }
+    $mutex.Dispose()
+  }
+}
+
+function Test-HelperTrayRunning {
+  $mutex = New-Object Threading.Mutex($false, 'Local\AIBJWpsImageHelperTray')
+  $ownsMutex = $false
+  try {
+    try { $ownsMutex = $mutex.WaitOne(0) } catch [Threading.AbandonedMutexException] { $ownsMutex = $true }
+    return -not $ownsMutex
+  } finally {
+    if ($ownsMutex) { try { $mutex.ReleaseMutex() } catch {} }
+    $mutex.Dispose()
+  }
+}
+
+function Get-HelperHealth {
+  try { return Invoke-RestMethod -Uri 'http://127.0.0.1:8794/health' -TimeoutSec 2 } catch { return $null }
+}
+
+function Test-HelperPortOccupied {
+  $client = New-Object Net.Sockets.TcpClient
+  try {
+    $connect = $client.BeginConnect('127.0.0.1', 8794, $null, $null)
+    if ($connect.AsyncWaitHandle.WaitOne(400)) {
+      try { $client.EndConnect($connect); return $true } catch { return $false }
+    }
+    return $false
+  } finally { $client.Close() }
+}
+
+function Request-HelperStop($Context) {
   if ($Context.TestMode) { return }
-  if ($StartupMode -eq 'CurrentUser') {
-    $wscript = Join-Path $env:SystemRoot 'System32\wscript.exe'
-    Start-Process -FilePath $wscript -ArgumentList (Get-HelperBackgroundLaunchArguments $Context) -WindowStyle Hidden
-  } else { Start-HelperScheduledTask $Context }
+  $base = 'http://127.0.0.1:8794'
+  $health = Get-HelperHealth
+  if (-not $health -or $health.app -ne 'aibj-wps-images') { return }
+  try {
+    $page = Invoke-WebRequest -Uri ($base + '/') -UseBasicParsing -TimeoutSec 4
+    $nonce = [regex]::Match([string]$page.Content, 'data-nonce="([a-f0-9]{64})"').Groups[1].Value
+    if (-not $nonce) { throw '未取得退出授权' }
+    $body = ConvertTo-Json -Compress -InputObject @{ nonce = $nonce }
+    Invoke-WebRequest -Uri ($base + '/quit') -Method Post -Headers @{ Origin = $base } -ContentType 'application/json' -Body $body -UseBasicParsing -TimeoutSec 6 | Out-Null
+  } catch {
+    throw ('旧版图片助手未能自动退出：' + $_.Exception.Message + '。请重新启动电脑后再安装，原版本未更改。')
+  }
+}
+
+function Stop-HelperForInstall($Context, [int]$TimeoutSeconds = 75, [switch]$IgnoreTray) {
+  if ($Context.TestMode) { return }
+  if (Test-Path -LiteralPath $Context.Root -PathType Container) {
+    $stopFile = Get-HelperChild $Context.Root 'stop-this-session.json'
+    if (-not (Test-Path -LiteralPath $stopFile)) {
+      Write-HelperJson $stopFile @{ requestedAt = [DateTime]::UtcNow.ToString('o') }
+    }
+  }
+  $stopRequested = $false
+  $deadline = [DateTime]::UtcNow.AddSeconds($TimeoutSeconds)
+  while ([DateTime]::UtcNow -lt $deadline) {
+    $health = Get-HelperHealth
+    if ($health -and $health.app -eq 'aibj-wps-images') {
+      if (-not $stopRequested) {
+        Request-HelperStop $Context
+        $stopRequested = $true
+      }
+    } else {
+      $running = Test-HelperSupervisorRunning
+      if (-not $running -and ($IgnoreTray -or -not (Test-HelperTrayRunning))) { return }
+    }
+    Start-Sleep -Milliseconds 500
+  }
+  if ($stopRequested) { throw '旧版图片助手已收到退出请求，但尚未完全停止。请稍等后重新双击安装文件。' }
+  throw '旧版图片助手正在启动且未能自动停止。请重新启动电脑后再安装，原版本未更改。'
+}
+
+function Start-HelperBackground($Context, [string]$StartupMode, [switch]$Installed) {
+  if ($Context.TestMode) { return }
+  $arguments = Get-HelperBackgroundLaunchArguments $Context
+  if ($Installed) { $arguments += ' -Installed' }
+  $wscript = Join-Path $env:SystemRoot 'System32\wscript.exe'
+  Start-Process -FilePath $wscript -ArgumentList $arguments -WindowStyle Hidden
 }
 
 function Sync-HelperStartup($Context, [bool]$Enabled) {
@@ -298,21 +399,12 @@ function Get-HelperMenuDirectory($Context) {
 
 function Assert-HelperStopped($Context) {
   if ($Context.TestMode) { return }
-  $health = $null
-  try { $health = Invoke-RestMethod -Uri 'http://127.0.0.1:8794/health' -TimeoutSec 2 } catch {}
-  if ($health -and $health.app -eq 'aibj-wps-images') { throw '请先从图片助手管理页主动退出助手，再重试；安装和卸载不会强制关闭助手' }
+  $health = Get-HelperHealth
+  if ($health -and $health.app -eq 'aibj-wps-images') { throw '旧版图片助手仍在运行，请稍等后重新双击安装文件' }
   $deadline = [DateTime]::UtcNow.AddSeconds(20)
   while ($true) {
-    $mutex = New-Object Threading.Mutex($false, 'Local\AIBJWpsImageHelperSupervisor')
-    $ownsMutex = $false
-    try {
-      try { $ownsMutex = $mutex.WaitOne(0) } catch [Threading.AbandonedMutexException] { $ownsMutex = $true }
-      if ($ownsMutex) { return }
-    } finally {
-      if ($ownsMutex) { $mutex.ReleaseMutex() }
-      $mutex.Dispose()
-    }
-    if ([DateTime]::UtcNow -ge $deadline) { throw '图片助手后台看护器尚未退出，请稍后重试' }
+    if (-not (Test-HelperSupervisorRunning)) { return }
+    if ([DateTime]::UtcNow -ge $deadline) { throw '图片助手后台看护器尚未退出，请稍等后重试' }
     Start-Sleep -Milliseconds 250
   }
 }

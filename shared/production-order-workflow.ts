@@ -18,6 +18,7 @@ export const PRODUCTION_WORKFLOW_STATUSES = [
   '待重新做判断',
   '待确认作废',
   '已完成',
+  '已结单',
   '已作废',
 ] as const
 export const PRODUCTION_CAD_RESULTS = ['可生产', '重画', '作废'] as const
@@ -41,6 +42,9 @@ export const PRODUCTION_ACTIONS = [
   'confirm_mold',
   'withdraw_submission',
   'return_to_step',
+  'request_close',
+  'approve_close',
+  'reject_close',
 ] as const
 
 export type ProductionCreateMethod = (typeof PRODUCTION_CREATE_METHODS)[number]
@@ -84,6 +88,7 @@ export type ProductionWorkflowState = {
   needsProductImages?: boolean | null
   sampleReturnedAt?: Date | string | null
   cadSubmittedAt?: Date | string | null
+  closeStatus?: string | null
 }
 
 const createMethodSet = new Set<string>(PRODUCTION_CREATE_METHODS)
@@ -183,7 +188,12 @@ export function productionIsVoid(state: Pick<ProductionWorkflowState, 'voidStatu
   return state.voidStatus === '作废' || state.remakeResult === '确认退货'
 }
 
+export function productionIsClosed(state: Pick<ProductionWorkflowState, 'workflowStatus'>) {
+  return state.workflowStatus === '已结单'
+}
+
 export function productionIsComplete(state: ProductionWorkflowState) {
+  if (productionIsClosed(state)) return true
   if (state.workflowStatus === '已完成') return true
   if (productionIsVoid(state)) return false
   if (state.orderType === '串珠款') return state.hasFollowerSku === true
@@ -200,6 +210,7 @@ function hasStamp(value: Date | string | null | undefined) {
 }
 
 export function inferProductionWorkflowStatus(state: ProductionWorkflowState): ProductionWorkflowStatus {
+  if (productionIsClosed(state)) return '已结单'
   if (state.voidStatus === '作废' || state.remakeResult === '确认退货') return '已作废'
   if (productionIsComplete({ ...state, workflowStatus: null })) return '已完成'
   if (state.orderType === '串珠款') {
@@ -234,6 +245,7 @@ export function inferProductionWorkflowStatus(state: ProductionWorkflowState): P
 export function mergeInboundWorkflowStatus(previous: string | null | undefined, inferred: ProductionWorkflowStatus, inboundCadResult: string | null) {
   const normalized = normalizeProductionStatus(previous ?? '')
   const current = isProductionWorkflowStatus(normalized) ? normalized : inferred
+  if (current === '已结单' || inferred === '已结单') return '已结单'
   if (current === '已作废' || inferred === '已作废') return '已作废'
   if (current === '待确认作废') return current
   // Local mold review must be advanced by its explicit sales action.
@@ -266,7 +278,10 @@ export function productionMatchesView(view: ProductionView, state: ProductionWor
   if (view === 'all') return true
   if (view === 'returned') return state.remakeResult === '确认退货'
   if (view === 'void') return (state.workflowStatus === '待确认作废' || productionIsVoid(state)) && state.remakeResult !== '确认退货'
+  if (view === 'closed') return productionIsClosed(state)
+  if (view === 'close_pending') return state.closeStatus === '待审核' && !productionIsClosed(state)
   if (view === 'done' || view === 'inbound') {
+    if (productionIsClosed(state)) return false
     return state.workflowStatus !== '待确认作废' && !productionIsVoid(state)
       && (view === 'done' ? productionIsComplete(state) : productionHasShipment(state))
   }

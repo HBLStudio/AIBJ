@@ -48,6 +48,10 @@ test('follower fields and contract fields are editable across in-progress stages
   assert.equal(productionDetailFieldPermissions({ ...input, workflowStatus: '工费确认中' }).canEditFollowerFields, true)
   assert.equal(productionDetailFieldPermissions({ ...input, workflowStatus: '工费确认中' }).canEditFollowerContractFields, true)
   assert.equal(productionDetailFieldPermissions({ ...input, workflowStatus: '已完成' }).canEditFollowerFields, false)
+  assert.equal(productionDetailFieldPermissions({ ...input, workflowStatus: '结单待审核' }).canEditFollowerFields, false)
+  assert.equal(productionDetailFieldPermissions({ ...input, workflowStatus: '结单待审核' }).canEditFollowerContractFields, false)
+  assert.equal(productionDetailFieldPermissions({ ...input, workflowStatus: '已结单' }).canEditFollowerFields, false)
+  assert.equal(productionDetailFieldPermissions({ ...input, workflowStatus: '已结单' }).canEditFollowerContractFields, false)
   assert.equal(productionDetailFieldPermissions({ ...input, workflowStatus: '已作废' }).canEditFollowerFields, false)
 })
 
@@ -61,6 +65,8 @@ test('super administrator obeys business stages and in-progress follower editing
     ['工费确认中', false, true],
     ['待合同下单', false, true],
     ['已完成', false, false],
+    ['结单待审核', false, false],
+    ['已结单', false, false],
     ['已作废', false, false],
     ['退货', false, false],
   ] as const) {
@@ -96,6 +102,8 @@ test('assigned follower can upload product images and CAD across in-progress sta
   assert.doesNotThrow(() => assertProductionAttachmentsEditable({ ...input, workflowStatus: '待确认供应商' }, ['cadImages', 'productImages']))
   assert.doesNotThrow(() => assertProductionAttachmentsEditable({ ...input, workflowStatus: '工费确认中' }, ['cadImages', 'productImages']))
   assert.throws(() => assertProductionAttachmentsEditable({ ...input, workflowStatus: '已完成' }, ['cadImages']), { message: 'production_order_attachment_locked', statusCode: 409 })
+  assert.throws(() => assertProductionAttachmentsEditable({ ...input, workflowStatus: '结单待审核' }, ['cadImages']), { message: 'production_order_attachment_locked', statusCode: 409 })
+  assert.throws(() => assertProductionAttachmentsEditable({ ...input, workflowStatus: '已结单' }, ['productImages']), { message: 'production_order_attachment_locked', statusCode: 409 })
   assert.throws(() => assertProductionAttachmentsEditable({ ...input, workflowStatus: '已作废' }, ['productImages']), { message: 'production_order_attachment_locked', statusCode: 409 })
 })
 

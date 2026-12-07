@@ -2,7 +2,66 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { loadConfig } from '../../shared/config.js'
 import { sendPendingFeishuTextNotification } from './feishu-notifications.js'
-import { notifyProductionAction, notifyProductionProcurementOrdered, productionNotifyCopy, productionProcurementNotifyCopy, shouldSendProductionNotification } from './production-order-notifications.js'
+import { notifyProductionAction, notifyProductionCloseAction, notifyProductionProcurementOrdered, productionNotifyCopy, productionProcurementNotifyCopy, shouldSendProductionNotification } from './production-order-notifications.js'
+
+function closeNotificationPool(requester: string) {
+  const calls: Array<{ sql: string; params?: unknown[] }> = []
+  const pool = {
+    query: async (sql: string, params?: unknown[]) => {
+      calls.push({ sql, params })
+      if (sql.includes('SELECT close_requested_by_union_id')) {
+        return { rows: [{ close_requested_by_union_id: requester, close_request_note: '客户已取消剩余数量', close_review_note: null }] }
+      }
+      if (sql.includes("r.code = 'production_closer'")) {
+        return { rows: [{ union_id: 'closer-1' }, { union_id: 'closer-2' }] }
+      }
+      if (sql.includes('INSERT INTO notifications')) {
+        return { rows: [{ id: `notice-${calls.filter((item) => item.sql.includes('INSERT INTO notifications')).length}` }] }
+      }
+      return { rows: [] }
+    },
+  } as never
+  return { pool, calls }
+}
+
+test('close requests notify every active reviewer and results go to the saved requester', async () => {
+  const request = closeNotificationPool('original-follower')
+  assert.equal(await notifyProductionCloseAction(request.pool, { PUBLIC_BASE_URL: 'https://example.test', WEB_BASE_URL: null }, {
+    orderId: 'order-close-1',
+    action: 'request_close',
+    actorUnionId: 'follower-current',
+    actorName: '跟单甲',
+    reason: '客户已取消剩余数量',
+  }), null)
+  const requestNotices = request.calls.filter((item) => item.sql.includes('INSERT INTO notifications'))
+  assert.deepEqual(requestNotices.map((item) => item.params?.[0]), ['closer-1', 'closer-2'])
+  assert.equal(requestNotices[0]?.params?.[1], 'production.request_close')
+  assert.match(String(requestNotices[0]?.params?.[3]), /跟单甲/)
+  assert.match(String(requestNotices[0]?.params?.[3]), /客户已取消剩余数量/)
+
+  const approve = closeNotificationPool('original-follower')
+  assert.equal(await notifyProductionCloseAction(approve.pool, { PUBLIC_BASE_URL: 'https://example.test', WEB_BASE_URL: null }, {
+    orderId: 'order-close-1',
+    action: 'approve_close',
+    actorUnionId: 'closer-1',
+  }), null)
+  const approveNotice = approve.calls.find((item) => item.sql.includes('INSERT INTO notifications'))
+  assert.equal(approveNotice?.params?.[0], 'original-follower')
+  assert.equal(approveNotice?.params?.[1], 'production.approve_close')
+  assert.match(String(approveNotice?.params?.[2]), /已结单/)
+
+  const reject = closeNotificationPool('original-follower')
+  assert.equal(await notifyProductionCloseAction(reject.pool, { PUBLIC_BASE_URL: 'https://example.test', WEB_BASE_URL: null }, {
+    orderId: 'order-close-1',
+    action: 'reject_close',
+    actorUnionId: 'closer-1',
+    reason: '还有尾数未完成',
+  }), null)
+  const rejectNotice = reject.calls.find((item) => item.sql.includes('INSERT INTO notifications'))
+  assert.equal(rejectNotice?.params?.[0], 'original-follower')
+  assert.equal(rejectNotice?.params?.[1], 'production.reject_close')
+  assert.match(String(rejectNotice?.params?.[3]), /还有尾数未完成/)
+})
 
 test('production notifications cover CAD void sample remake and supplier branches', () => {
   assert.doesNotMatch(productionNotifyCopy('confirm_order')?.body ?? '', /CAD/)

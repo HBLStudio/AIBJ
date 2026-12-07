@@ -51,6 +51,7 @@ const ROLE_HOME_ORDER: Array<[string, WorkspaceId]> = [
   ['quoter', 'quotation'],
   ['design_dev', 'production'],
   ['order_follower', 'production'],
+  ['production_closer', 'production'],
   ['purchaser', 'contract'],
   ['labor_fee_reader', 'labor'],
   ['production_reader', 'production'],

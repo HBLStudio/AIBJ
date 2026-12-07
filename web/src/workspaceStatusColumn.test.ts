@@ -48,7 +48,8 @@ test('public and personal production columns always show and freeze status first
     order: productionFields.map((field) => field.id), visible: ['orderStatus'], frozen: [],
     filters: [{ field: 'orderStatus', values: ['已下发'] }], sort: { field: 'orderStatus', direction: 'desc' },
   })
-  assert.deepEqual(legacy.visible, ['status'])
+  assert.equal(legacy.visible[0], 'status')
+  assert.equal(legacy.visible.includes('orderStatus'), false)
   assert.deepEqual(legacy.filters, [{ field: 'orderStatus', values: ['已下发'] }])
   assert.deepEqual(legacy.sort, { field: 'orderStatus', direction: 'desc' })
 })

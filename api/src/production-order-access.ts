@@ -5,9 +5,9 @@ import { hasProductionOwnerRole } from '../../shared/production-entry.js'
 import { productionSameOwnerSupplierStep } from '../../shared/production-field-editing.js'
 import { testRecordAccessibleSql } from './test-record-scope.js'
 
-export type ProductionWorkspaceRole = 'super_admin' | 'sales' | 'order_follower' | 'design_dev' | 'quoter' | 'production_reader' | 'workspace_reader' | 'workspace_editor'
+export type ProductionWorkspaceRole = 'super_admin' | 'sales' | 'order_follower' | 'design_dev' | 'quoter' | 'production_closer' | 'production_reader' | 'workspace_reader' | 'workspace_editor'
 
-const productionRoleCodes: ProductionWorkspaceRole[] = ['super_admin', 'sales', 'order_follower', 'design_dev', 'quoter', 'production_reader', 'workspace_reader', 'workspace_editor']
+const productionRoleCodes: ProductionWorkspaceRole[] = ['super_admin', 'sales', 'order_follower', 'design_dev', 'quoter', 'production_closer', 'production_reader', 'workspace_reader', 'workspace_editor']
 
 export async function getProductionWorkspaceRoles(
   pool: Pool,
@@ -20,7 +20,7 @@ export async function getProductionWorkspaceRoles(
 
 export function hasProductionWorkspaceAccess(roles: Iterable<string>) {
   const assigned = roles instanceof Set ? roles : new Set(roles)
-  return hasProductionOwnerRole(assigned) || hasProductionFollowerRole(assigned) || assigned.has('production_reader') || assigned.has('workspace_reader') || assigned.has('workspace_editor')
+  return hasProductionOwnerRole(assigned) || hasProductionFollowerRole(assigned) || assigned.has('production_closer') || assigned.has('production_reader') || assigned.has('workspace_reader') || assigned.has('workspace_editor')
 }
 
 export function canFollowProductionOrder(roles: Iterable<string>) {
@@ -33,7 +33,7 @@ export function canCreateProductionOrder(roles: Iterable<string>) {
 }
 
 export function canActOnProductionOrder(roles: Iterable<string>) {
-  return hasProductionOwnerRole(roles) || hasProductionFollowerRole(roles)
+  return hasProductionOwnerRole(roles) || hasProductionFollowerRole(roles) || new Set(roles).has('production_closer')
 }
 
 export function productionSeesAll(roles: Iterable<string>) {
@@ -67,6 +67,9 @@ export function applyProductionVisibility(
   if (hasProductionFollowerRole(assigned)) {
     parts.push(`(COALESCE(po.handler_union_id, NULLIF(po.payload->>'handlerId', '')) = ${me}
       AND (COALESCE(BTRIM(po.workflow_status), '') <> '待指派跟单员' OR po.salesperson_union_id = ${me}))`)
+  }
+  if (assigned.has('production_closer')) {
+    parts.push(`(COALESCE(po.close_status, '') = '待审核' OR COALESCE(po.workflow_status, '') = '已结单')`)
   }
   conditions.push(parts.length ? `(${parts.join(' OR ')})` : 'FALSE')
 }

@@ -14,7 +14,7 @@ test('toolbar variants share height, radius and disabled cursor', () => {
   for (const variant of ['primary', 'secondary', 'warning', 'danger'] as const) {
     const className = uiButtonClass(variant)
     assert.match(className, /h-9/)
-    assert.match(className, /rounded-md/)
+    assert.match(className, /rounded-control/)
     assert.match(className, /text-sm/)
     assert.match(className, /disabled:cursor-not-allowed/)
   }
@@ -22,12 +22,12 @@ test('toolbar variants share height, radius and disabled cursor', () => {
 
 test('primary is filled green; secondary, warning and danger stay outlined', () => {
   assert.match(uiButtonClass('primary'), /bg-brand/)
-  assert.doesNotMatch(uiButtonClass('primary'), /border-/)
-  assert.match(uiButtonClass('secondary'), /border-/)
+  assert.doesNotMatch(uiButtonClass('primary'), /(?:^|\s)border(?:\s|$)/)
+  assert.match(uiButtonClass('secondary'), /(?:^|\s)border(?:\s|$)/)
   assert.match(uiButtonClass('secondary'), /bg-surface/)
-  assert.match(uiButtonClass('warning'), /border-/)
+  assert.match(uiButtonClass('warning'), /(?:^|\s)border(?:\s|$)/)
   assert.match(uiButtonClass('warning'), /text-warning/)
-  assert.match(uiButtonClass('danger'), /border-/)
+  assert.match(uiButtonClass('danger'), /(?:^|\s)border(?:\s|$)/)
   assert.match(uiButtonClass('danger'), /text-danger/)
 })
 

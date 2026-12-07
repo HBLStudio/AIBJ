@@ -2,7 +2,7 @@ import { normalizeProductionStatus } from '../../shared/production-workspace-vie
 import { productionFollowerContractEditAllowed } from '../../shared/production-field-editing.js'
 import { productionPayloadObject, textField } from './production-order-fields.js'
 
-const followerLockedStatuses = new Set(['', '待指派跟单员', '待确认作废', '已完成', '已作废', '退货'])
+const followerLockedStatuses = new Set(['', '待指派跟单员', '待确认作废', '结单待审核', '已完成', '已结单', '已作废', '退货'])
 
 export function productionFollowerInProgressStatus(status: string | null | undefined, voided = false, complete = false) {
   if (voided || complete) return false

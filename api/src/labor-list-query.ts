@@ -41,7 +41,7 @@ export type WorkspaceListQuery = {
   idsPageSize?: string
 }
 
-export const laborCategories = ['bulk', 'sample', 'legacy'] as const
+export const laborCategories = ['bulk', 'sample', 'legacy', 'closed'] as const
 export type LaborCategory = typeof laborCategories[number]
 
 export const laborOrderTypeSql = `COALESCE(
@@ -62,6 +62,7 @@ export const laborCategorySql: Record<LaborCategory, string> = {
   bulk: `(NULLIF(BTRIM(l.legacy_labor_id), '') IS NULL AND (${laborOrderTypeSql}) = '大货')`,
   sample: `(NULLIF(BTRIM(l.legacy_labor_id), '') IS NULL AND (${laborOrderTypeSql}) = '样品')`,
   legacy: `NULLIF(BTRIM(l.legacy_labor_id), '') IS NOT NULL`,
+  closed: `COALESCE(production_order.production_order_workflow_status, '') = '已结单'`,
 }
 
 export function payloadFieldTextSql(payloadExpr: string, fieldName: string) {

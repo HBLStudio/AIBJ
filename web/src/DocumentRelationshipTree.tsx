@@ -1,16 +1,36 @@
 import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
-import { ArrowLeft, Crosshair, Eye, Focus, Maximize, Minus, Plus } from 'lucide-react'
+import { ArrowLeft, Crosshair, Eye, Focus, ListFilter, Maximize, Minus, Plus } from 'lucide-react'
 import {
   documentKindLabels, documentKinds, documentRelationshipLabels, type DocumentNode, type DocumentRelationshipGraph,
 } from '../../shared/document-relationships'
 import { requestJson } from './apiClient'
 import { DocumentDetailModal } from './DocumentDetailModal'
 import { documentKindVisuals } from './documentKindStyles'
-import { documentKey, layoutDocumentRelationships, relationshipCard, type RelationshipCard } from './documentRelationshipLayout'
+import {
+  documentKey, filterDocumentRelationshipGraph, layoutDocumentRelationships, relationshipCard,
+  type DocumentRelationKey, type RelationshipCard,
+} from './documentRelationshipLayout'
 import { UiButton } from './UiButton'
 
 const nodeLabel = (node: DocumentNode) => node.businessId || documentKindLabels[node.kind]
+const relationFilterStorageKey = 'aibj.document-relationships.hidden.v1'
+const relationshipGroups: Array<{ label: string; relations: DocumentRelationKey[] }> = [
+  { label: '报价关系', relations: ['quote_copy', 'quote_sync', 'labor_quote_sync', 'related_quote'] },
+  { label: '生产流转', relations: ['quote_order', 'production_bulk', 'production_resubmit', 'production_derived', 'production_increase', 'labor_production_increase'] },
+  { label: '工费关系', relations: ['production_labor', 'labor_increase', 'labor_sync'] },
+  { label: '合同关系', relations: ['labor_contract', 'production_contract'] },
+]
+
+function storedHiddenRelations() {
+  try {
+    const stored = JSON.parse(localStorage.getItem(relationFilterStorageKey) ?? '[]') as unknown
+    if (!Array.isArray(stored)) return new Set<DocumentRelationKey>()
+    return new Set(stored.filter((relation): relation is DocumentRelationKey => typeof relation === 'string' && relation in documentRelationshipLabels))
+  } catch {
+    return new Set<DocumentRelationKey>()
+  }
+}
 
 export function DocumentRelationshipTree({ record }: { record: DocumentNode }) {
   return <DocumentRelationshipView key={documentKey(record)} record={record} />
@@ -22,10 +42,15 @@ function DocumentRelationshipView({ record }: { record: DocumentNode }) {
   const [attempt, setAttempt] = useState(0)
   const [path, setPath] = useState<DocumentNode[]>([])
   const [detailNode, setDetailNode] = useState<DocumentNode | null>(null)
+  const [hiddenRelations, setHiddenRelations] = useState<Set<DocumentRelationKey>>(storedHiddenRelations)
   const tree = useRef<HTMLDivElement>(null)
   const active = path.at(-1) ?? result?.root ?? record
-  const layout = useMemo(() => result ? layoutDocumentRelationships(result, active) : null, [result, active])
+  const filtered = useMemo(() => result ? filterDocumentRelationshipGraph(result, hiddenRelations, active) : null, [result, hiddenRelations, active])
+  const layout = useMemo(() => filtered ? layoutDocumentRelationships(filtered, active) : null, [filtered, active])
   const { kind, id } = record
+  useEffect(() => {
+    try { localStorage.setItem(relationFilterStorageKey, JSON.stringify([...hiddenRelations])) } catch { /* browser storage is optional */ }
+  }, [hiddenRelations])
   useEffect(() => {
     const controller = new AbortController()
     void requestJson<DocumentRelationshipGraph>(`/api/document-relationships/${kind}/${encodeURIComponent(id)}/graph`, { signal: controller.signal })
@@ -37,10 +62,20 @@ function DocumentRelationshipView({ record }: { record: DocumentNode }) {
   const openDetail = useCallback((node: DocumentNode) => {
     setDetailNode(node)
   }, [])
+  const toggleRelation = useCallback((relation: DocumentRelationKey) => {
+    setHiddenRelations((current) => {
+      const next = new Set(current)
+      if (next.has(relation)) next.delete(relation)
+      else next.add(relation)
+      return next
+    })
+  }, [])
+  const showAllRelations = useCallback(() => setHiddenRelations(new Set()), [])
 
   return <>
     <div ref={tree} tabIndex={-1} role="region" className="min-w-0 rounded-card border border-border bg-surface outline-none" aria-label="单据关系图">
-      {layout ? <RelationshipCanvas key={documentKey(active)} graph={layout} onBack={path.length > 0 ? () => {
+      {layout ? <RelationshipCanvas key={documentKey(active)} graph={layout} hiddenRelations={hiddenRelations}
+        onToggleRelation={toggleRelation} onShowAllRelations={showAllRelations} onBack={path.length > 0 ? () => {
         tree.current?.focus({ preventScroll: true })
         setPath((current) => current.slice(0, -1))
       } : undefined} renderCard={(card) => <DocumentCard key={documentKey(card.node)} card={card} onCenter={(node) => {
@@ -146,11 +181,19 @@ type Graph = ReturnType<typeof layoutDocumentRelationships>
 const minimumScale = 0.04
 const maximumScale = 2
 
-function RelationshipCanvas({ graph, onBack, renderCard }: {
-  graph: Graph; onBack?: () => void; renderCard: (card: RelationshipCard) => ReactNode
+function RelationshipCanvas({ graph, hiddenRelations, onToggleRelation, onShowAllRelations, onBack, renderCard }: {
+  graph: Graph
+  hiddenRelations: ReadonlySet<DocumentRelationKey>
+  onToggleRelation: (relation: DocumentRelationKey) => void
+  onShowAllRelations: () => void
+  onBack?: () => void
+  renderCard: (card: RelationshipCard) => ReactNode
 }) {
   const viewport = useRef<HTMLDivElement>(null)
   const arrowId = useId()
+  const filterPanelId = useId()
+  const filter = useRef<HTMLDivElement>(null)
+  const [filterOpen, setFilterOpen] = useState(false)
   const [dimensions, setDimensions] = useState({ width: 0, height: 0 })
   const [zoom, setZoom] = useState<number | 'fit'>('fit')
   const fit = Math.min(1, dimensions.width / graph.width, dimensions.height / graph.height) || 1
@@ -164,6 +207,24 @@ function RelationshipCanvas({ graph, onBack, renderCard }: {
   const anchor = useRef<{ x: number; y: number; clientX: number; clientY: number } | null>(null)
   const drag = useRef<{ pointer: number; x: number; y: number; left: number; top: number } | null>(null)
   const [dragging, setDragging] = useState(false)
+
+  useEffect(() => {
+    if (!filterOpen) return
+    function onPointerDown(event: globalThis.PointerEvent) {
+      if (!filter.current?.contains(event.target as Node)) setFilterOpen(false)
+    }
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key !== 'Escape') return
+      setFilterOpen(false)
+      filter.current?.querySelector<HTMLButtonElement>('[data-relation-filter-trigger]')?.focus()
+    }
+    document.addEventListener('pointerdown', onPointerDown)
+    document.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown)
+      document.removeEventListener('keydown', onKeyDown)
+    }
+  }, [filterOpen])
 
   useLayoutEffect(() => {
     const element = viewport.current!
@@ -256,6 +317,38 @@ function RelationshipCanvas({ graph, onBack, renderCard }: {
         <span>上游来源</span><span aria-hidden="true" className="text-brand">→</span><span>当前中心</span><span aria-hidden="true" className="text-brand">→</span><span>下游去向</span>
       </div>
       <div className="flex flex-wrap items-center gap-1" role="group" aria-label="画布工具">
+        <div ref={filter} className="relative">
+          <UiButton size="sm" icon={ListFilter} data-relation-filter-trigger aria-expanded={filterOpen} aria-controls={filterOpen ? filterPanelId : undefined}
+            aria-label={`关系筛选${hiddenRelations.size ? `，已隐藏 ${hiddenRelations.size} 类` : ''}`} title="选择要显示的关系类型"
+            onClick={() => setFilterOpen((open) => !open)}>
+            关系筛选{hiddenRelations.size > 0 && <span className="rounded-full bg-brand/10 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-brand">{hiddenRelations.size}</span>}
+          </UiButton>
+          {filterOpen && <div id={filterPanelId} role="group" aria-label="关系显示开关"
+            className="absolute right-0 top-full z-30 mt-1 w-[min(23rem,calc(100vw-2rem))] rounded-card border border-border bg-surface p-3 text-left shadow-panel max-sm:left-0 max-sm:right-auto">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="text-sm font-semibold text-ink">显示的关系</p>
+                <p className="mt-0.5 text-[11px] leading-4 text-muted">关闭某一类后，同时隐藏只由它连接的单据；设置保存在当前浏览器。</p>
+              </div>
+              <button type="button" disabled={!hiddenRelations.size} onClick={onShowAllRelations}
+                className="shrink-0 rounded-control px-2 py-1 text-xs font-semibold text-brand hover:bg-brand-surface disabled:cursor-not-allowed disabled:text-muted">全部显示</button>
+            </div>
+            <div className="mt-2 max-h-[46dvh] space-y-2.5 overflow-y-auto pr-1" data-relation-filter-list>
+              {relationshipGroups.map((group) => <fieldset key={group.label}>
+                <legend className="mb-1 text-[11px] font-semibold text-muted">{group.label}</legend>
+                <div className="grid grid-cols-2 gap-x-2 gap-y-1">
+                  {group.relations.map((relation) => (
+                    <label key={relation} className="flex min-h-7 cursor-pointer items-center gap-1.5 rounded-control px-1 text-xs text-text hover:bg-surface-muted">
+                      <input type="checkbox" className="size-3.5 shrink-0 accent-[#087f68]" checked={!hiddenRelations.has(relation)}
+                        onChange={() => onToggleRelation(relation)} />
+                      <span className="min-w-0 leading-4">{documentRelationshipLabels[relation]}</span>
+                    </label>
+                  ))}
+                </div>
+              </fieldset>)}
+            </div>
+          </div>}
+        </div>
         {onBack && <UiButton size="sm" icon={ArrowLeft} onClick={onBack}>返回上一单据</UiButton>}
         <UiButton size="sm" icon={Minus} aria-label="缩小" title="缩小" disabled={scale <= lowerScale} onClick={() => zoomFromCenter(1 / 1.2)} />
         <span aria-label="缩放比例" className="min-w-10 text-center text-xs tabular-nums text-muted">{Math.round(scale * 100)}%</span>
@@ -278,6 +371,7 @@ function RelationshipCanvas({ graph, onBack, renderCard }: {
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <span>已显示 {graph.cards.length} 张单据 · {graph.edges.length} 条关系</span>
         {graph.edges.some(({ outside }) => outside) && <span>虚线表示跨层或回连</span>}
+        {hiddenRelations.size > 0 && <span>已隐藏 {hiddenRelations.size} 类关系，可在「关系筛选」恢复</span>}
         {!graph.edges.length && <span>暂无可查看的关联单据</span>}
       </div>
       <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1" aria-label="单据类型图例">

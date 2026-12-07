@@ -7,19 +7,12 @@ import type { ProductionListRecord } from './productionWorkspaceTypes'
 const access: ProductionTableAccess = { unionId: 'follower', roleCodes: ['order_follower'], permissions: { createManual: false, editSalesFields: false, editFollowerFields: true, actions: [] } }
 const record = { id: 'order', status: '待提交CAD', handler: { unionId: 'follower', name: '跟单' }, complete: false, voided: false } as ProductionListRecord
 
-test('returned list records reopen all three fields despite existing labor and contract history', () => {
+test('in-progress list records keep follower fields and CAD editable despite labor and contract history', () => {
   const returned = { ...record, status: '待确认供应商', laborStatus: '退回跟单', orderStatus: '已下发', relatedQuoteAmbiguous: false }
-  for (const status of ['工费确认中', '待确认供应商', '工费确认中', '待确认供应商', '待合同下单']) {
+  for (const status of ['工费确认中', '待确认供应商', '待合同下单', '待提交模具影像', '待确认模具影像', '待寄回样品', '待提交样品图', '待确认样品', '待重新做判断']) {
     const current = { ...returned, status }
-    const editable = status === '待确认供应商'
-    for (const field of ['followerSku', 'followerRequirements']) assert.equal(Boolean(productionCellEditor(field, current, access)), editable)
-    assert.equal(productionTableUploadSlot('cadImages', current, access), editable ? 'cadImages' : null)
-  }
-  for (const status of ['待提交CAD', '待确认CAD']) {
-    const current = { ...returned, status }
-    assert.ok(productionCellEditor('followerSku', current, access))
-    assert.ok(productionCellEditor('followerRequirements', current, access))
-    assert.equal(productionTableUploadSlot('cadImages', current, access), 'cadImages')
+    for (const field of ['followerSku', 'followerRequirements']) assert.equal(Boolean(productionCellEditor(field, current, access)), true, status)
+    assert.equal(productionTableUploadSlot('cadImages', current, access), 'cadImages', status)
   }
 })
 
@@ -33,7 +26,7 @@ test('list follower fields and CAD remain editable before labor submission', () 
 })
 
 test('list editing locks after submission and for closed orders or unauthorized identities', () => {
-  const orders = ['待指派跟单员', '工费确认中', '待合同下单', '待提交模具影像', '待确认模具影像', '待寄回样品', '待提交样品图', '待确认样品', '待重新做判断', '待确认作废', '已完成', '已作废', ''].map((status) => ({ ...record, status }))
+  const orders = ['待指派跟单员', '待确认作废', '结单待审核', '已完成', '已结单', '已作废', '退货', ''].map((status) => ({ ...record, status }))
   orders.push({ ...record, complete: true }, { ...record, voided: true })
   for (const current of orders) {
     assert.equal(productionCellEditor('followerSku', current, access), null, current.status)

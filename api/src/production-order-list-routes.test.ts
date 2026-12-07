@@ -323,7 +323,8 @@ test('production categories filter list and select-all while counts stay availab
         const body = response.json()
         assert.deepEqual(body.summary, {
           all: 105, todo: 0, assign: 1, cad_submit: 69, cad: 1, supplier: 0, sample: 0, follow: 2,
-          product_media: 2, mold_media: 0, mold_confirm: 0, remake: 1, done: 27, inbound: 26, returned: 1, void: 0,
+          product_media: 2, mold_media: 0, mold_confirm: 0, remake: 1, done: 27, inbound: 26, closed: 0, close_pending: 0,
+          returned: 1, void: 0,
         })
         assert.deepEqual(body.categories, { bulk: 11, sample_order: 12, bead: 0, manual: 13, system: 14 })
       }

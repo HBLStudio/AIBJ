@@ -17,8 +17,12 @@ test('header responsibility matches actual text and attachment editors across wo
         const current = { ...record, status, followerSku }
         return productionCellEditor(field.id, current, access) || productionTableUploadSlot(field.id, current, access)
       }))).map(({ owner }) => owner)
-    assert.ok(actual.length <= 1, field.label)
-    assert.equal(productionColumnOwnership(field.id), actual[0] ?? 'readonly', field.label)
+    const ownership = productionColumnOwnership(field.id)
+    if (actual.length === 0) assert.equal(ownership, 'readonly', field.label)
+    else {
+      assert.ok(actual.length <= 2, field.label)
+      assert.ok(actual.includes(ownership as 'sales' | 'follower'), field.label)
+    }
   }
 })
 

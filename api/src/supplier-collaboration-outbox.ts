@@ -501,6 +501,9 @@ export async function enqueueContractCollaborationIfEnabled(
     exportBatchId?: string
     purchaseBatchNo?: string | null
     issuedAt?: Date
+    actorId?: string
+    imageApprovals?: CollaborationImageApproval[]
+    forcePendingImages?: boolean
   },
 ) {
   if (!config.SUPPLIER_COLLABORATION_ENV) return null
@@ -512,6 +515,9 @@ export async function enqueueContractCollaborationIfEnabled(
     exportBatchId: input.exportBatchId,
     purchaseBatchNo: input.purchaseBatchNo,
     issuedAt: input.issuedAt,
+    actorId: input.actorId,
+    imageApprovals: input.imageApprovals,
+    forcePendingImages: input.forcePendingImages,
   })
 }
 

@@ -118,10 +118,13 @@ export function productionViewCountsSql(input: { todoSql: string; summaryWhere: 
              COUNT(*) FILTER (WHERE COALESCE(po.workflow_status, '') = '待重新做判断')::text AS "remake",
              COUNT(*) FILTER (WHERE NOT po.is_void AND po.remake_result IS DISTINCT FROM '确认退货' AND po.is_done)::text AS "done",
              COUNT(*) FILTER (WHERE NOT po.is_void AND po.is_inbound)::text AS "inbound",
+             COUNT(*) FILTER (WHERE COALESCE(po.workflow_status, '') = '已结单')::text AS "closed",
+             COUNT(*) FILTER (WHERE COALESCE(po.close_status, '') = '待审核' AND COALESCE(po.workflow_status, '') <> '已结单')::text AS "close_pending",
              COUNT(*) FILTER (WHERE COALESCE(po.remake_result, '') = '确认退货')::text AS "returned",
              COUNT(*) FILTER (WHERE po.is_void AND COALESCE(po.remake_result, '') <> '确认退货')::text AS "void"
         FROM (
           SELECT po.workflow_status,
+                 po.close_status,
                  po.remake_result,
                  (CASE WHEN ${productionSameOwnerSupplierStepSql('po')} THEN '待确认供应商' ELSE COALESCE(po.workflow_status, '') END) AS effective_step,
                  (${productionVoidSql('po')}) AS is_void,
@@ -132,7 +135,7 @@ export function productionViewCountsSql(input: { todoSql: string; summaryWhere: 
            WHERE ${input.summaryWhere}
         ) po
     ) counts
-    CROSS JOIN LATERAL (VALUES ('todo', counts."todo"), ('assign', counts."assign"), ('cad_submit', counts."cad_submit"), ('cad', counts."cad"), ('supplier', counts."supplier"), ('sample', counts."sample"), ('follow', counts."follow"), ('product_media', counts."product_media"), ('mold_media', counts."mold_media"), ('mold_confirm', counts."mold_confirm"), ('remake', counts."remake"), ('done', counts."done"), ('inbound', counts."inbound"), ('returned', counts."returned"), ('void', counts."void")) facet(view, count)`
+    CROSS JOIN LATERAL (VALUES ('todo', counts."todo"), ('assign', counts."assign"), ('cad_submit', counts."cad_submit"), ('cad', counts."cad"), ('supplier', counts."supplier"), ('sample', counts."sample"), ('follow', counts."follow"), ('product_media', counts."product_media"), ('mold_media', counts."mold_media"), ('mold_confirm', counts."mold_confirm"), ('remake', counts."remake"), ('done', counts."done"), ('inbound', counts."inbound"), ('closed', counts."closed"), ('close_pending', counts."close_pending"), ('returned', counts."returned"), ('void', counts."void")) facet(view, count)`
 }
 
 export const productionRowHeightJoinSql = `LEFT JOIN system_settings production_row_height ON production_row_height.key = 'production_row_height:' || po.id::text`
@@ -192,6 +195,8 @@ export function productionStatusSql(alias = 'po') {
 // storage workflow values, so inbound shipments and returns stay distinct.
 export function productionStatusFilterSql(alias = 'po') {
   return `CASE
+    WHEN COALESCE(${alias}.workflow_status, '') = '已结单' THEN '已结单'
+    WHEN COALESCE(${alias}.close_status, '') = '待审核' THEN '结单待审核'
     WHEN COALESCE(${alias}.remake_result, '') = '确认退货' THEN '退货'
     WHEN NOT ${productionVoidSql(alias)} AND ${productionInboundSql(alias)} THEN '入库发货'
     WHEN NOT ${productionVoidSql(alias)} AND ${productionDoneSql(alias)} THEN
@@ -203,7 +208,9 @@ export function productionStatusFilterSql(alias = 'po') {
 }
 
 export const productionStatusFilterOptions = [
-  ...PRODUCTION_WORKFLOW_STATUSES.filter((status) => status !== '已完成' && status !== '已作废'),
+  ...PRODUCTION_WORKFLOW_STATUSES.filter((status) => status !== '已完成' && status !== '已作废' && status !== '已结单'),
+  '结单待审核',
+  '已结单',
   ...PRODUCTION_COMPLETION_OUTCOMES,
   '退货',
   '作废',

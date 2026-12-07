@@ -17,6 +17,7 @@ import { toContractExportRecord, toPurchaseExportRecord } from './contract-expor
 import { loadExportImage } from './contract-export-media.js'
 import { finalizeContractExport } from './contract-export-commit.js'
 import { ContractExportError } from './contract-export-errors.js'
+import type { CollaborationImageApproval } from './supplier-collaboration-versioned-images.js'
 export { ContractExportError } from './contract-export-errors.js'
 export { toContractExportRecord, toPurchaseExportRecord } from './contract-export-mapping.js'
 export { sameContractExportSnapshot } from './contract-export-commit.js'
@@ -27,6 +28,14 @@ export const MAX_CONTRACT_EXPORT_RECORDS = 100
 const exportSchema = z.object({
   recordIds: z.array(z.string().min(1).max(200)).min(1).max(MAX_CONTRACT_EXPORT_RECORDS),
 })
+const imageApprovalSchema = z.object({
+  attachmentId: z.string().regex(/^[a-f0-9]{64}$/),
+  sourceDigest: z.string().regex(/^[a-f0-9]{64}$/),
+}).strict()
+const issueSchema = exportSchema.extend({
+  imagePolicy: z.enum(['approved', 'pending']).optional(),
+  imageApprovals: z.record(z.string(), z.array(imageApprovalSchema).max(30)).optional(),
+}).strict()
 
 export type ContractExportMode = 'supplier-contract' | 'purchase'
 
@@ -46,6 +55,20 @@ export function parseContractExportBody(body: unknown) {
   throw new ContractExportError('contract_export_empty', 400)
 }
 
+export function parseContractIssueBody(body: unknown): {
+  recordIds: string[]
+  imagePolicy: 'approved' | 'pending'
+  imageApprovals: Record<string, CollaborationImageApproval[]>
+} {
+  const parsed = issueSchema.safeParse(body)
+  if (!parsed.success) throw new ContractExportError('contract_export_empty', 400)
+  return {
+    recordIds: [...new Set(parsed.data.recordIds.map((id) => id.trim()).filter(Boolean))],
+    imagePolicy: parsed.data.imagePolicy ?? 'pending',
+    imageApprovals: parsed.data.imageApprovals ?? {},
+  }
+}
+
 export function missingContractSuppliers(suppliers: string[], rosterNames: Iterable<string>) {
   const known = new Set([...rosterNames].map((name) => name.trim()).filter(Boolean))
   return [...new Set(suppliers.map((name) => name.trim()).filter((name) => name && !known.has(name)))]
@@ -61,6 +84,8 @@ export async function exportSupplierContracts(
     userId: string
     actingAsRole?: string | null
     operation?: ContractFileOperation
+    imagePolicy?: 'approved' | 'pending'
+    imageApprovals?: Record<string, CollaborationImageApproval[]>
     createWorkbook?: typeof createSupplierContractWorkbook
     createPurchaseWorkbook?: typeof createPurchaseWorkbook
     createUnifiedWorkbook?: typeof createUnifiedSupplierContractWorkbook

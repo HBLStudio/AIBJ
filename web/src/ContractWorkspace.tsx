@@ -11,12 +11,12 @@ import { useLocation, useNavigate } from 'react-router'
 import { openAppRecord } from './openAppTab'
 import { useListPageVerticalScroll, useOpenRecordsInNewTab, useWorkspaceListDensity } from './operationSettings'
 import { workspaceListRowHeight } from './workspaceListDensity'
-import { Ban, CheckCircle2, CircleAlert, Clock3, FileOutput, FileText, History, Send, Undo2, UserRoundX } from 'lucide-react'
+import { Ban, CheckCircle2, CircleAlert, Clock3, FileOutput, FileText, History, PackageCheck, Send, Undo2, UserRoundX } from 'lucide-react'
 import { WorkspaceActionButton as UiButton } from './WorkspaceActionButton'
 import { WorkspaceActionMenu } from './WorkspaceActionMenu'
 import { workspaceRefreshMessage } from './workspaceRefreshMessage'
 import { CONTRACT_PENDING_CHANGE_LABEL, contractExportDenial, normalizeContractStatusFilterValue, type ContractFileOperation } from '../../shared/contract-export-access'
-import { ApiError, RequestConnectionError, RequestTimeoutError, requestBlob } from './apiClient'
+import { ApiError, RequestConnectionError, RequestTimeoutError, requestBlob, requestJson } from './apiClient'
 import { downloadBlob } from './downloadFile'
 import {
   MAX_CONTRACT_EXPORT_RECORDS,
@@ -28,6 +28,7 @@ import {
 } from './contractTypes'
 import { readableApiError } from './errorMessages'
 import { ContractHistoryDialog } from './ContractHistoryDialog'
+import { ConfirmDialog } from './ConfirmDialog'
 import { WorkspaceSelectAllCheckbox, WorkspaceSelectionStatus, useWorkspaceHeaderSelection } from './WorkspaceSelectAllCheckbox'
 import { useOperationCenter } from './OperationCenter'
 import { materialStyleFilterMeta } from './QuoteListColumnFilter'
@@ -65,12 +66,24 @@ type QueueResponse = {
   canViewUnassignedPurchaser?: boolean
   testTotal?: number
   records: ContractListRecord[]
-  summary: { total: number; byStatus: Record<string, number>; byCategory?: { changed: number; unassignedPurchaser?: number; voided?: number } }
+  summary: { total: number; byStatus: Record<string, number>; byCategory?: { changed: number; unassignedPurchaser?: number; voided?: number; closed?: number } }
   total?: number
   page?: number
   pageSize?: number
   nextCursor?: WorkspaceListTimeCursor | null
   columnFilterFields?: Array<{ field: string; type?: string; options?: string[] }>
+}
+type ContractIssueImageReview = {
+  versioned: boolean
+  contracts: Array<{
+    contractId: string
+    businessId: string
+    sku: string
+    images: Array<{ attachmentId: string; category: string; sourceDigest: string; previewUrl: string }>
+    unavailable: number
+  }>
+  totalImages: number
+  totalUnavailable: number
 }
 export function ContractWorkspace({ canViewUnassignedPurchaser: initialCanViewUnassigned = false, canViewTestRecords = false }: { canViewUnassignedPurchaser?: boolean; canViewTestRecords?: boolean }) {
   const [canIssueContracts, setCanIssueContracts] = useState(false)
@@ -90,7 +103,7 @@ export function ContractWorkspace({ canViewUnassignedPurchaser: initialCanViewUn
   const [resultUrl, setResultUrl] = useState<string | null>(null)
   const [page, setPage] = useState(initialListView.page)
   const [storedColumnFilterFields, setColumnFilterFields] = useState<QueueResponse['columnFilterFields']>([])
-  const [category, setCategory] = useState(initialListView.category === 'changed' || initialListView.category === 'voided' || (initialListView.category === 'unassigned-purchaser' && canViewUnassignedPurchaser) ? initialListView.category : '')
+  const [category, setCategory] = useState(initialListView.category === 'changed' || initialListView.category === 'voided' || initialListView.category === 'closed' || (initialListView.category === 'unassigned-purchaser' && canViewUnassignedPurchaser) ? initialListView.category : '')
   const [status, setStatus] = useState(category ? '' : initialListView.status)
   const [query, setQuery] = useState(initialListView.query)
   const [searchScope, setSearchScope] = useState(() => normalizeWorkspaceSearchScope('contract', initialListView.searchScope))
@@ -190,6 +203,10 @@ export function ContractWorkspace({ canViewUnassignedPurchaser: initialCanViewUn
   })
   const activeFileOperation = useRef(false)
   const [fileOperationBusy, setFileOperationBusy] = useState(false)
+  const [issueImageReview, setIssueImageReview] = useState<ContractIssueImageReview | null>(null)
+  const [issueImageConfirmed, setIssueImageConfirmed] = useState(false)
+  const [issueImageError, setIssueImageError] = useState<string | null>(null)
+  const [issueImageBusy, setIssueImageBusy] = useState(false)
   const exportTooMany = selectedIds.size > MAX_CONTRACT_EXPORT_RECORDS
   const selectedRecords = records.filter((record) => selectedIds.has(record.id))
   const disabledReason = (operation: ContractFileOperation) => {
@@ -198,16 +215,22 @@ export function ContractWorkspace({ canViewUnassignedPurchaser: initialCanViewUn
   }
   const exportDisabledReason = disabledReason('export')
   const issueDisabledReason = disabledReason('issue')
-  const canGenerateFile = canIssueContracts && selectedIds.size > 0 && !exportTooMany && !fileOperationBusy
+  const canGenerateFile = canIssueContracts && selectedIds.size > 0 && !exportTooMany && !fileOperationBusy && !issueImageBusy
   const toggleOne = (id: string) => setSelectedIds((current) => { const next = new Set(current); if (next.has(id)) next.delete(id); else next.add(id); return next })
   const openDetail = (recordId: string) => {
     persistNow()
     openAppRecord(`/supplier-contracts/${encodeURIComponent(recordId)}`, navigate, openInNewTab)
   }
-  const runFileOperation = (operation: ContractFileOperation) => {
+  const executeFileOperation = (
+    operation: ContractFileOperation,
+    ids: string[],
+    issueOptions?: {
+      imagePolicy: 'approved' | 'pending'
+      imageApprovals?: Record<string, Array<{ attachmentId: string; sourceDigest: string }>>
+    },
+  ) => {
     const issue = operation === 'issue'
-    if (!canGenerateFile || activeFileOperation.current || (issue ? issueDisabledReason : exportDisabledReason)) return
-    const ids = [...selectedIds]
+    if (activeFileOperation.current) return
     activeFileOperation.current = true
     setFileOperationBusy(true)
     startOperation({
@@ -221,7 +244,13 @@ export function ContractWorkspace({ canViewUnassignedPurchaser: initialCanViewUn
           const result = await requestBlob(`/api/supplier-contracts/${issue ? 'issue' : 'export-file'}`, {
             method: 'POST',
             headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({ recordIds: ids }),
+            body: JSON.stringify({
+              recordIds: ids,
+              ...(issue ? {
+                imagePolicy: issueOptions?.imagePolicy ?? 'pending',
+                ...(issueOptions?.imagePolicy === 'approved' ? { imageApprovals: issueOptions.imageApprovals ?? {} } : {}),
+              } : {}),
+            }),
           })
           downloadBlob(result.blob, result.fileName || '供应商合同.xlsx')
           setStage('finish')
@@ -235,7 +264,7 @@ export function ContractWorkspace({ canViewUnassignedPurchaser: initialCanViewUn
             setListReloadKey((value) => value + 1)
             throw new ApiError('contract_issue_unconfirmed', 503, 'contract_issue_unconfirmed', reason.requestId)
           }
-          if (issue && reason instanceof ApiError && ['contract_issue_unconfirmed', 'contract_export_changed', 'contract_issue_status_forbidden'].includes(reason.code ?? '')) {
+          if (issue && reason instanceof ApiError && ['contract_issue_unconfirmed', 'contract_export_changed', 'contract_issue_status_forbidden', 'contract_issue_image_approval_changed', 'contract_issue_image_unavailable'].includes(reason.code ?? '')) {
             setListReloadKey((value) => value + 1)
           }
           throw reason
@@ -246,6 +275,48 @@ export function ContractWorkspace({ canViewUnassignedPurchaser: initialCanViewUn
       },
     })
   }
+  const runFileOperation = (operation: ContractFileOperation) => {
+    if (!canGenerateFile || activeFileOperation.current || (operation === 'issue' ? issueDisabledReason : exportDisabledReason)) return
+    const ids = [...selectedIds]
+    if (operation === 'export') {
+      executeFileOperation('export', ids)
+      return
+    }
+    setIssueImageBusy(true)
+    setIssueImageError(null)
+    requestJson<ContractIssueImageReview>('/api/supplier-contracts/issue-image-review', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ recordIds: ids }),
+    })
+      .then((review) => {
+        if (!review.versioned || review.totalImages === 0) {
+          executeFileOperation('issue', ids, { imagePolicy: 'pending' })
+          return
+        }
+        setIssueImageReview(review)
+        setIssueImageConfirmed(false)
+      })
+      .catch((reason) => setIssueImageError(readableApiError(reason, '图片核对失败，请稍后重试。')))
+      .finally(() => setIssueImageBusy(false))
+  }
+  const confirmIssueImages = (imagePolicy: 'approved' | 'pending') => {
+    if (!issueImageReview) return
+    const ids = [...selectedIds]
+    const imageApprovals: Record<string, Array<{ attachmentId: string; sourceDigest: string }>> = {}
+    if (imagePolicy === 'approved') {
+      for (const contract of issueImageReview.contracts) {
+        imageApprovals[contract.contractId] = contract.images.map(({ attachmentId, sourceDigest }) => ({ attachmentId, sourceDigest }))
+      }
+    }
+    setIssueImageReview(null)
+    setIssueImageConfirmed(false)
+    setIssueImageError(null)
+    executeFileOperation('issue', ids, { imagePolicy, imageApprovals })
+  }
+  const issueImageApprovalBlocked = Boolean(
+    issueImageReview && (issueImageReview.totalUnavailable > 0 || !issueImageConfirmed),
+  )
 
   return <WorkspaceActionMenu>
     <div className={listLayout.root}>
@@ -255,7 +326,7 @@ export function ContractWorkspace({ canViewUnassignedPurchaser: initialCanViewUn
       label="合同工作台分类筛选"
       selected={category ? `category:${category}` : status}
       onChange={(value) => {
-        if (value === 'category:changed' || value === 'category:voided' || (value === 'category:unassigned-purchaser' && canViewUnassignedPurchaser)) {
+        if (value === 'category:changed' || value === 'category:voided' || value === 'category:closed' || (value === 'category:unassigned-purchaser' && canViewUnassignedPurchaser)) {
           setCategory(value.slice('category:'.length))
           setStatus('')
         } else {
@@ -267,6 +338,7 @@ export function ContractWorkspace({ canViewUnassignedPurchaser: initialCanViewUn
       primary={[
         { value: '', label: '全部', count: summary.total, icon: FileText },
         { value: 'category:changed', label: '变更合同', count: summary.byCategory?.changed ?? 0, icon: History },
+        { value: 'category:closed', label: '结单', count: summary.byCategory?.closed ?? 0, icon: PackageCheck },
         { value: 'category:unassigned-purchaser', label: '未分配采购员', count: summary.byCategory?.unassignedPurchaser ?? 0, icon: UserRoundX, disabled: !canViewUnassignedPurchaser, title: canViewUnassignedPurchaser ? undefined : '仅管理员可查看列表，采购员仅显示计数' },
         { value: 'category:voided', label: '已作废', count: summary.byCategory?.voided ?? 0, icon: Ban },
       ]}
@@ -299,12 +371,50 @@ export function ContractWorkspace({ canViewUnassignedPurchaser: initialCanViewUn
         </>}
         <WorkspaceSelectionStatus snapshot={headerSelection.snapshot} extra={exportTooMany ? `，一次最多 ${MAX_CONTRACT_EXPORT_RECORDS} 条` : undefined} onClear={headerSelection.clear} />
       </WorkspaceBatchBar>
+      {issueImageBusy && <p role="status" className="mt-3 rounded-md border border-[#cfe0dc] bg-[#f4faf8] px-3 py-2 text-sm text-[#3d5c54]">正在核对本次下发涉及的图片…</p>}
+      {issueImageError && !issueImageReview && <p role="alert" className="mt-3 rounded-md border border-[#f4c8be] bg-[#fff7f5] px-3 py-2 text-sm text-[#a94a36]">{issueImageError}</p>}
       {error && <div role="alert" className="mt-4 flex items-center justify-between gap-3 rounded-md border border-[#f4c8be] bg-[#fff7f5] px-3 py-2 text-sm text-[#a94a36]"><span className="inline-flex min-w-0 items-center gap-2"><CircleAlert size={15} />{workspaceRefreshMessage(error, records.length > 0)}</span><button type="button" onClick={() => { setError(null); setListReloadKey((value) => value + 1) }} className="shrink-0 rounded-md border border-[#e6aa9c] bg-white px-3 py-1 text-xs font-semibold hover:bg-[#fff7f5]">重试</button></div>}
       </div>
       <div className={`${error ? 'mt-4 ' : ''}${listLayout.tableCard}`}><SearchHighlightProvider query={query} scope={searchScope} module="contract"><WorkspaceTableScroller scrollerRef={tableRef} pageVerticalScroll={listPageVerticalScroll} onScroll={onTableScroll}><ContractReadOnlyTable records={records} fields={visibleColumns} columns={columns} viewport={tableRef} frozenColumns={frozenColumns} renderHeaderFilter={renderContractHeaderFilter} selectedIds={selectedIds} page={page} pageSize={pageSize} rowHeight={rowHeight} checkbox={<WorkspaceSelectAllCheckbox snapshot={headerSelection.snapshot} noun="合同记录" disabled={loading || !records.length} workspace="contract" checkboxName="选择当前合同记录" onToggle={headerSelection.cycle} />} onToggle={toggleOne} onClearRows={headerSelection.clear} onOpenDetail={(record) => openDetail(laborRecordKey(record))} onHistory={(record, relationships) => setHistoryTarget({ record, relationships })} />{!records.length && !error && <p className="px-4 py-14 text-center text-sm text-[#607078]">{loading ? <LoadingStatus>正在加载合同队列...</LoadingStatus> : '当前没有符合条件的合同记录。'}</p>}</WorkspaceTableScroller></SearchHighlightProvider><WorkspacePagination page={page} pageSize={pageSize} total={total} loading={loading} error={error} onPageChange={setPage} onPageSizeChange={setPageSize} /></div>
     </section>
     </div>
     {historyRecord && <ContractHistoryDialog recordId={laborRecordKey(historyRecord)} recordLabel={[historyRecord.sku, historyRecord.supplierName].filter(Boolean).join(' · ') || historyRecord.businessId || historyRecord.feishuRecordId || historyRecord.id} record={{ kind: 'contract', id: historyRecord.id, businessId: historyRecord.businessId ?? null }} initialRelationships={historyTarget.relationships} onClose={() => setHistoryTarget(null)} />}
+    {issueImageReview && <ConfirmDialog
+      title="核对图片外发"
+      message={`本次下发将同步 ${issueImageReview.totalImages} 张图片给供应商。请核对图片确属可外发内容；如暂不外发，可只下发合同。`}
+      confirmLabel="核准并下发"
+      secondaryAction={{ label: '暂不外发图片', onClick: () => confirmIssueImages('pending') }}
+      confirmDisabled={issueImageApprovalBlocked}
+      error={issueImageError}
+      onConfirm={() => confirmIssueImages('approved')}
+      onCancel={() => {
+        setIssueImageReview(null)
+        setIssueImageConfirmed(false)
+        setIssueImageError(null)
+      }}
+    >
+      <div className="space-y-3">
+        {issueImageReview.totalUnavailable > 0 && <p role="alert" className="rounded-md border border-[#f2d2a9] bg-[#fff8ec] px-3 py-2 text-sm text-[#8a5a00]">有 {issueImageReview.totalUnavailable} 张图片原件暂时不可读，本次不能核准外发。可选择「暂不外发图片」，或先处理原图后重试。</p>}
+        <div className="max-h-[42dvh] space-y-4 overflow-y-auto pr-1">
+          {issueImageReview.contracts.map((contract) => <section key={contract.contractId} className="rounded-lg border border-border bg-surface-muted p-3">
+            <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
+              <strong className="text-sm text-ink">{contract.businessId || '未填写合同编号'}{contract.sku ? ` · ${contract.sku}` : ''}</strong>
+              <span className="text-xs text-muted">{contract.images.length} 张可核准{contract.unavailable ? ` · ${contract.unavailable} 张不可读` : ''}</span>
+            </div>
+            {contract.images.length > 0 ? <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+              {contract.images.map((image) => <figure key={`${contract.contractId}:${image.attachmentId}`} className="min-w-0 overflow-hidden rounded-md border border-border bg-white">
+                <img src={image.previewUrl} alt={`${contract.businessId || '合同'} ${image.category}`} loading="lazy" className="h-24 w-full bg-white object-contain" />
+                <figcaption className="truncate border-t border-border px-2 py-1 text-center text-xs text-muted">{image.category}</figcaption>
+              </figure>)}
+            </div> : <p className="text-xs text-muted">本合同没有可外发图片。</p>}
+          </section>)}
+        </div>
+        <label className="flex items-start gap-2 rounded-md border border-border bg-surface px-3 py-2 text-sm">
+          <input type="checkbox" checked={issueImageConfirmed} disabled={issueImageReview.totalUnavailable > 0} onChange={(event) => setIssueImageConfirmed(event.target.checked)} className="mt-1 size-4 accent-[#087f68]" />
+          <span>我已核对以上图片，确认可外发给对应供应商</span>
+        </label>
+      </div>
+    </ConfirmDialog>}
   </WorkspaceActionMenu>
 }
 

@@ -17,12 +17,13 @@ async function fixture(
   handler = 'follower-union',
   orderType = '大货',
   payloadOverrides: Record<string, unknown> = {},
+  salesperson = 'sales-union',
 ) {
   const queries: Array<{ sql: string; values?: unknown[] }> = []
   const row = {
     id, feishu_record_id: createMethod === 'quote_system' ? 'remote-record' : null, create_method: createMethod,
     cad_result: null, void_status: null, remake_result: null, handler_union_id: handler,
-    salesperson_union_id: 'sales-union', workflow_status: status, order_type: orderType, sku: 'BUSINESS-SKU', created_at: '2026-10-30T00:00:00Z',
+    salesperson_union_id: salesperson, workflow_status: status, order_type: orderType, sku: 'BUSINESS-SKU', created_at: '2026-10-30T00:00:00Z',
     payload: { origin: 'test', needsCadConfirmation: true, followerSku: 'FOLLOWER-SKU', followerRequirements: '原要求', remark: '保留业务备注', ...payloadOverrides },
   }
   const query = async (sql: string, values?: unknown[]) => {
@@ -78,13 +79,14 @@ test('assigned follower saves requirements through PATCH while CAD is awaiting u
   }
 })
 
-test('requirements PATCH still rejects a record that already entered labor confirmation', async (t) => {
+test('follower requirements stay editable while a record is in labor confirmation', async (t) => {
   const f = await fixture(t, 'manual', '工费确认中')
   const response = await f.save()
-  assert.equal(response.statusCode, 409)
-  assert.equal(response.json().error, 'production_order_follower_fields_locked')
-  assert.ok(f.queries.some(({ sql }) => sql === 'ROLLBACK'))
-  assert.ok(!f.queries.some(({ sql }) => sql.startsWith('UPDATE production_orders') || sql === 'COMMIT'))
+  assert.equal(response.statusCode, 200, response.body)
+  const update = f.queries.find(({ sql }) => sql.startsWith('UPDATE production_orders'))!
+  assert.equal((update.values?.[1] as Record<string, unknown>).followerRequirements, '修改后的跟单要求')
+  assert.ok(!update.sql.includes('workflow_status'))
+  assert.ok(f.queries.some(({ sql }) => sql === 'COMMIT'))
 })
 
 test('串珠款 follower SKU save completes the order and skips every later workflow node', async (t) => {
@@ -101,5 +103,21 @@ test('串珠款 follower SKU save completes the order and skips every later work
   assert.equal(payload.followerSku, 'BEAD-001')
   assert.ok(update.sql.includes('workflow_status'))
   assert.ok(update.values?.includes('已完成'))
+  assert.ok(f.queries.some(({ sql }) => sql === 'COMMIT'))
+})
+
+test('a closed 串珠款 order keeps its closed status when its follower SKU is saved', async (t) => {
+  const f = await fixture(t, 'manual', '已结单', 'order_follower', 'follower-union', '串珠款', {
+    followerSku: '',
+    followerRequirements: '',
+    needsCadConfirmation: false,
+    needsMold: false,
+  }, 'follower-union')
+  const response = await f.save({ followerSku: 'BEAD-002' })
+  assert.equal(response.statusCode, 200, response.body)
+  const update = f.queries.find(({ sql }) => sql.startsWith('UPDATE production_orders'))!
+  assert.equal((update.values?.[1] as Record<string, unknown>).followerSku, 'BEAD-002')
+  assert.ok(!update.sql.includes('workflow_status'))
+  assert.ok(!update.values?.includes('已完成'))
   assert.ok(f.queries.some(({ sql }) => sql === 'COMMIT'))
 })

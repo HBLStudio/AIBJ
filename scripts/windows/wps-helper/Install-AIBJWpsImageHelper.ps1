@@ -5,6 +5,7 @@ param(
   [switch]$NoShortcut,
   [switch]$NonInteractive,
   [switch]$ConfirmInstall,
+  [switch]$QuickInstall,
   [ValidateSet('Enabled', 'Disabled')][string]$StartupChoice = 'Enabled',
   [switch]$TrustOfficialSite,
   [switch]$TestMode,
@@ -46,7 +47,9 @@ try {
   $destination = $context.Root
   $isUpdate = Test-Path -LiteralPath (Get-HelperChild $destination 'settings.json')
   $settings = Read-HelperSettings $destination
-  if ($NonInteractive) {
+  if ($QuickInstall) {
+    $choice = @{ Trust = $true }
+  } elseif ($NonInteractive) {
     if (-not $ConfirmInstall) { Write-Output '已取消安装，未更改文件、启动项或菜单。'; exit 0 }
     $choice = @{ Trust = [bool]$TrustOfficialSite }
   } else {
@@ -67,7 +70,7 @@ try {
     if ((Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash.ToLowerInvariant() -ne $entry.sha256) { throw '安装包内容不完整，请重新下载' }
     if ($null -ne $entry.size -and (Get-Item -LiteralPath $source).Length -ne $entry.size) { throw '安装包文件大小不符' }
   }
-  $stage = '检查现有安装并等待旧助手退出'
+  $stage = '检查现有安装并自动结束旧助手'
   if ($destination -eq $PSScriptRoot -or $PSScriptRoot.StartsWith($destination + '\', [StringComparison]::OrdinalIgnoreCase)) { throw '安装目录不能包含安装包来源' }
   $marker = Get-HelperChild $destination 'installation.json'
   if (Test-Path -LiteralPath $marker) { Assert-HelperOwnedRoot $context }
@@ -79,8 +82,12 @@ try {
       throw '目录内已有其他文件，请选择独立的助手安装目录'
     }
   }
-  if (-not (Wait-HelperStopped $context -NonInteractive:$NonInteractive)) { Write-Output '已取消安装，原版本和设置未更改。'; exit 0 }
   if (-not $NonInteractive) { $progress = Show-HelperSetupProgress }
+  if ($QuickInstall) {
+    Stop-HelperForInstall $context
+  } elseif (-not (Wait-HelperStopped $context -NonInteractive:$NonInteractive)) {
+    Write-Output '已取消安装，原版本和设置未更改。'; exit 0
+  }
   $stage = '备份现有安装文件'
   $packageHash = (Get-FileHash -LiteralPath (Join-Path $PSScriptRoot 'manifest.json') -Algorithm SHA256).Hash.ToLowerInvariant().Substring(0, 12)
   $relative = 'versions\' + $manifest.version + '-' + $packageHash
@@ -147,7 +154,9 @@ try {
     Write-HelperJson (Get-HelperChild $destination 'current.json') @{ version = $manifest.version; directory = $relative }
     if (-not $NoLaunch) {
       $stage = '启动当前用户的后台助手'
-      Start-HelperBackground $context $startupMode
+      $stopFile = Get-HelperChild $destination 'stop-this-session.json'
+      if (Test-Path -LiteralPath $stopFile) { Remove-Item -LiteralPath $stopFile -Force }
+      Start-HelperBackground $context $startupMode -Installed
     }
   } catch {
     $failure = $_
@@ -184,10 +193,11 @@ try {
   Exit-HelperSettingsLock $lock
   $lock = $null
   $stage = '显示安装完成结果'
-  Write-Output '图片助手已安装到当前用户目录。开机后台启动为必备设置；网站信任按确认选择生效，更新保留原网站信任。'
+  Write-Output '图片助手已安装到当前用户目录。开机后台启动为必备设置；首次安装自动信任正式网站，更新保留原网站信任。'
   if (-not $NonInteractive) {
     $progress.Dispose(); $progress = $null
-    [Windows.Forms.MessageBox]::Show('图片助手已准备好。请返回网页检查连接，再重新复制WPS图片区域并粘贴。', '安装完成', 'OK', 'Information') | Out-Null
+    if ($QuickInstall) { Show-HelperSetupComplete $(if ($isUpdate) { '图片助手已更新，可以继续粘贴图片了。' } else { '图片助手已安装好，可以回去粘贴图片了。' }) }
+    else { [Windows.Forms.MessageBox]::Show('图片助手已准备好。请返回网页检查连接，再重新复制WPS图片区域并粘贴。', '安装完成', 'OK', 'Information') | Out-Null }
   }
 } catch {
   $failure = $_

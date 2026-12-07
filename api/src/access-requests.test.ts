@@ -66,6 +66,7 @@ test('meta returns contacts, requestable roles and pending state', async () => {
   assert.deepEqual(body.contacts.map((item) => item.name), ['黄彬琳', '王沈翔'])
   assert.equal(body.latest.status, 'pending')
   assert.equal(body.roles.some((role) => role.code === 'sales'), true)
+  assert.equal(body.roles.some((role) => role.code === 'order_follower'), true)
   assert.equal(body.roles.some((role) => role.code === 'super_admin'), false)
   await app.close()
 })
@@ -101,7 +102,9 @@ test('creates a pending request and enqueues a review card job', async () => {
     if (sql.includes('FROM access_requests') && sql.includes('ORDER BY created_at DESC')) return { rows: [] }
     if (sql.includes('u.name = $1 OR r.code = \'super_admin\'')) return { rows: [{ union_id: 'on_admin', name: '黄彬琳' }] }
     if (sql === 'BEGIN' || sql === 'COMMIT' || sql === 'ROLLBACK') return { rows: [] }
-    if (sql.includes('INSERT INTO access_requests')) return { rows: [pendingRow] }
+    if (sql.includes('INSERT INTO access_requests')) {
+      return { rows: [{ ...pendingRow, role_code: 'order_follower', role_name: '跟单员' }] }
+    }
     if (sql.includes('INSERT INTO jobs')) return { rows: [] }
     throw new Error(`Unexpected query: ${sql}`)
   })
@@ -110,10 +113,11 @@ test('creates a pending request and enqueues a review card job', async () => {
     method: 'POST',
     url: '/api/access-requests',
     headers: { cookie: 'test_session=session-test' },
-    payload: { roleCode: 'sales' },
+    payload: { roleCode: 'order_follower' },
   })
   assert.equal(response.statusCode, 201)
   assert.equal(response.json().request.status, 'pending')
+  assert.equal(response.json().request.roleCode, 'order_follower')
   assert.equal(queries.some((item) => item.sql.includes('INSERT INTO jobs') && item.params?.[1] === 'feishu.access_request.review_card'), true)
   await app.close()
 })
@@ -260,6 +264,20 @@ test('grant assigns the requested role locally without writing Feishu', async ()
   }
   assert.equal(fetchCalls, 0)
   assert.equal(queries.some((sql) => sql.includes('INSERT INTO role_assignments')), true)
+})
+
+test('grant assigns the follower role without assigning any order', async () => {
+  const queries: Array<{ sql: string; params?: unknown[] }> = []
+  const pool = mockPool(async (sql, params) => {
+    queries.push({ sql, params })
+    if (sql.includes('SELECT ra.id')) return { rows: [] }
+    if (sql.includes('INSERT INTO role_assignments')) return { rows: [{ id: 'ra-follower' }] }
+    throw new Error(`Unexpected query: ${sql}`)
+  })
+  await grantRequestedRole(pool as never, { ...pendingRow, role_code: 'order_follower', role_name: '跟单员' })
+  const assignment = queries.find((item) => item.sql.includes('INSERT INTO role_assignments'))
+  assert.deepEqual(assignment?.params, ['on_applicant', 'order_follower'])
+  assert.equal(queries.some((item) => /production_orders|handler_union_id/.test(item.sql)), false)
 })
 
 test('grant keeps existing local roles when adding the requested role', async () => {

@@ -19,6 +19,9 @@ const nextSteps: Record<string, string> = {
   'labor.supplier_contract': '请核对合同资料并下发供应商合同。',
   'labor.contract_changed': '请核对本次工费变更清单；如关联合同已下发供应商，请采购员重新导出 Excel 发送给供应商。',
   'production.contract_changed': '请核对本次变更清单；如关联合同已下发供应商，请采购员重新导出 Excel 发送给供应商。',
+  'production.request_close': '请核对生产单及关联工费、合同，选择通过或拒绝结单申请。',
+  'production.approve_close': '生产单已结束流程，可在结单视图查看；关联工费和合同也已归入结单视图。',
+  'production.reject_close': '请查看拒绝原因，按原流程继续办理；资料完善后可重新申请结单。',
   'contract.status_changed': '请核对合同下发状态与最新内容；如原合同已下发供应商，请及时通知供应商。',
   'contract.voided': '该供应商合同已作废；如原合同已下发供应商，请立即通知供应商停止生产或取消订单。',
   'alert.aggregate.summary': '请打开运维同步页面，检查失败任务与错误原因后按需重试。',
@@ -39,7 +42,8 @@ export function businessNotificationCopy(type: string, title: string, body: stri
   if (isWithdrawal) tone = 'warning'
   if (['quote.approve', 'quote.recognition_success', 'labor.approve'].includes(type)) tone = 'success'
   if (type === 'production.confirm_sample' && /已完成/.test(title)) tone = 'success'
-  if (['quote.return', 'quote.recognition_timeout', 'alert.aggregate.summary', 'labor.return', 'labor.return_to_follower', 'labor.contract_changed', 'production.void', 'production.contract_changed', 'supplier.roster.duplicates', 'supplier.roster.purchaser_departed', 'contract.status_changed'].includes(type)) tone = 'warning'
+  if (['quote.approve', 'production.approve_close'].includes(type)) tone = 'success'
+  if (['quote.return', 'quote.recognition_timeout', 'alert.aggregate.summary', 'labor.return', 'labor.return_to_follower', 'labor.contract_changed', 'production.void', 'production.contract_changed', 'production.request_close', 'production.reject_close', 'supplier.roster.duplicates', 'supplier.roster.purchaser_departed', 'contract.status_changed'].includes(type)) tone = 'warning'
   if (type === 'contract.voided') tone = 'danger'
   if (type === 'production.confirm_cad' && /重画|作废/.test(title)) tone = 'warning'
   if (type === 'production.confirm_sample' && /重做|重新/.test(title)) tone = 'warning'

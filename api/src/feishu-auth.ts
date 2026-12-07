@@ -28,7 +28,7 @@ export type FeishuUser = {
   avatarUrl?: string
 }
 
-const SWITCHABLE_ROLE_CODES = new Set(['sales', 'quoter', 'design_dev', 'boss', 'purchaser', 'order_follower', 'workspace_reader', 'workspace_editor'])
+const SWITCHABLE_ROLE_CODES = new Set(['sales', 'quoter', 'design_dev', 'boss', 'purchaser', 'order_follower', 'production_closer', 'workspace_reader', 'workspace_editor'])
 const oauthQuerySchema = z.object({ code: z.string().max(2_000).optional(), state: z.string().max(200).optional(), error: z.string().max(200).optional() })
 const actingRoleSchema = z.object({ roleCode: z.string().max(80).nullable().optional() })
 

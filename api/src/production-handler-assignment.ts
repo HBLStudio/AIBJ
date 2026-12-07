@@ -33,6 +33,7 @@ export async function registerProductionHandlerAssignmentRoute(app: FastifyInsta
       roles = await getProductionWorkspaceRoles(productionPolicyReader(client.query.bind(client)), session)
       if (!hasProductionWorkspaceAccess(roles)) throw Object.assign(new Error('production_order_action_forbidden'), { statusCode: 403 })
       if (!row || !canAccessTestRecord(row, session.unionId) || (!productionSeesAll(roles) && row.salesperson_union_id !== session.unionId)) throw Object.assign(new Error('production_order_not_found'), { statusCode: 404 })
+      if (row.workflow_status === '已结单') throw Object.assign(new Error('production_order_action_forbidden'), { statusCode: 409 })
       const currentKeys = await getProductionFieldActionKeys(productionPolicyReader(client.query.bind(client)), session, 'confirm_order')
       const access = await getProductionRecordFieldAccess(productionPolicyReader(client.query.bind(client)), session, roles, row.salesperson_union_id, row.handler_union_id || row.payload?.handlerId as string | undefined, currentKeys)
       roles = access.roles

@@ -168,10 +168,12 @@ function phaseSteps(phase: 'sample' | 'bulk', options: { needsMold?: boolean | n
 
 export function productionWorkflowSteps(status: string, orderType: string | null, options: ProductionWorkflowStepOptions = {}): ProductionWorkflowStep[] {
   status = normalizeProductionStatus(status)
+  const closed = status === '已结单'
+  const closePending = status === '结单待审核'
   const events = options.workflowEvents ?? []
   const lastMoldSubmission = events.filter((event) => event.phase !== 'sample' && productionEventAction(event) === 'submit_mold_photos').at(-1)
   const legacyMoldFlow = lastMoldSubmission?.afterStatus === '待确认样品'
-    && ['待确认样品', '待重新做判断', '待提交样品图', '已完成', '待确认作废', '已作废'].includes(status)
+    && ['待确认样品', '待重新做判断', '待提交样品图', '已完成', '已结单', '待确认作废', '已作废'].includes(status)
   const withMoldHistory = (definitions: readonly WorkflowDefinition[]): WorkflowDefinition[] => definitions
     .filter((step) => !legacyMoldFlow || baseStepKey(step.key) !== 'mold-review')
     .map((step) => legacyMoldFlow && baseStepKey(step.key) === 'mold-media' ? { ...step, label: '业务提交版种影像' } : step)
@@ -218,12 +220,15 @@ export function productionWorkflowSteps(status: string, orderType: string | null
     const laborLabel = status === '工费确认中' && baseStepKey(step.key) === 'labor' && options.laborStatus !== undefined
       ? options.laborStatus === '报价处理' || options.laborStatus === '退回报价' ? '报价处理工费' : options.laborStatus === '老板审核' ? '老板审核工费' : '工费确认中'
       : step.label
-    const label = status === '待重新做判断' && phaseIndex === phaseCurrentIndex && (!sampleToBulk || phaseStart > 0) && step.key.endsWith('sample-review') ? '跟单确认是否重做' : laborLabel
+    const label = closed && baseStepKey(step.key) === 'complete'
+      ? '已结单'
+      : closePending && baseStepKey(step.key) === 'complete' ? '结单待审核'
+      : status === '待重新做判断' && phaseIndex === phaseCurrentIndex && (!sampleToBulk || phaseStart > 0) && step.key.endsWith('sample-review') ? '跟单确认是否重做' : laborLabel
     const state: ProductionWorkflowStep['state'] = voided
       ? 'upcoming'
       : sampleToBulk && phaseStart === 0
         ? 'done'
-      : status === '已完成'
+      : status === '已完成' || status === '已结单' || closePending
         ? 'done'
         : phaseIndex === phaseCurrentIndex
           ? 'current'
@@ -232,6 +237,9 @@ export function productionWorkflowSteps(status: string, orderType: string | null
             : 'upcoming'
     const phase = sampleToBulk ? index < samplePhaseLength ? 'sample' as const : 'bulk' as const : undefined
     const completed = { key: step.key, label, state, ...(phase ? { phase } : {}), ...(step.cycle ? { cycle: step.cycle } : {}) }
+    if (closePending && baseStepKey(step.key) === 'complete') {
+      return { ...completed, state: 'current' as const, tone: 'warning' as const }
+    }
     if (step.key.endsWith('cad-review') && phase !== 'sample' && options.cadResult === '重画') {
       return { ...completed, state: 'done' as const, tone: 'warning' as const, marker: 'x' as const }
     }
@@ -321,6 +329,8 @@ export function productionStepDescription(status: string, orderType?: string | n
     待重新做判断: '确认样品是否重新制作或退货。',
     待确认作废: '业务员申请了作废，请跟单员确认作废结果。',
     已完成: '生产流程已完成。',
+    结单待审核: '生产单已提交结单申请，等待生产结单审核人处理。',
+    已结单: '该生产单已按结单申请结束流程。',
     已作废: '此生产单已作废。',
   }
   return descriptions[status] ?? '查看当前生产流程并处理待办步骤。'

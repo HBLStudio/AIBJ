@@ -4,7 +4,7 @@ import type { Pool } from 'pg'
 import type { AppConfig } from '../../shared/config.js'
 import { getSessionUser } from './feishu-auth.js'
 import { applyContractVisibility } from './contract-access.js'
-import { contractChangedSql, contractUnassignedPurchaserSql } from './contract-list-category.js'
+import { contractChangedSql, contractClosedSql, contractUnassignedPurchaserSql } from './contract-list-category.js'
 import { contractWorkspaceStatusSql as effectiveContractStatusSql, contractVoidedSql } from './contract-void-status.js'
 import { testRecordListSql, testRecordScopeError } from './test-record-scope.js'
 import { loadWorkspaceTestTotal } from './workspace-test-record-count.js'
@@ -216,6 +216,7 @@ export async function registerLaborListRoutes(app: FastifyInstance, config: AppC
           bulk: Number(categoryResult.rows[0]?.bulk ?? 0),
           sample: Number(categoryResult.rows[0]?.sample ?? 0),
           legacy: Number(categoryResult.rows[0]?.legacy ?? 0),
+          closed: Number(categoryResult.rows[0]?.closed ?? 0),
         } },
         columnFilterFields,
       }
@@ -237,7 +238,7 @@ export async function registerLaborListRoutes(app: FastifyInstance, config: AppC
       const status = request.query.status?.trim() ?? ''
       if (status && !contractStatuses.has(status)) return reply.code(400).send({ error: 'invalid_contract_status' })
       const category = request.query.category?.trim() ?? ''
-      if (category && !['changed', 'unassigned-purchaser', 'voided'].includes(category)) return reply.code(400).send({ error: 'invalid_contract_category' })
+      if (category && !['changed', 'unassigned-purchaser', 'voided', 'closed'].includes(category)) return reply.code(400).send({ error: 'invalid_contract_category' })
       const canViewUnassignedPurchaser = roles.has('super_admin') || roles.has('workspace_reader') || roles.has('workspace_editor')
       if (category === 'unassigned-purchaser' && !canViewUnassignedPurchaser) return reply.code(403).send({ error: 'contract_unassigned_purchaser_forbidden' })
       const columnFilters = parseContractColumnFilters(request.query.columnFilters)
@@ -277,6 +278,10 @@ export async function registerLaborListRoutes(app: FastifyInstance, config: AppC
       if (category === 'voided') {
         conditions.push(contractVoidedSql)
         facetConditions.push(contractVoidedSql)
+      }
+      if (category === 'closed') {
+        conditions.push(contractClosedSql)
+        facetConditions.push(contractClosedSql)
       }
       const { listWhere } = buildStatusWheres(conditions, effectiveContractStatusSql, status || null, (value) => addValue(value))
       if (parseIdsOnly(request.query.idsOnly)) {
@@ -342,10 +347,10 @@ export async function registerLaborListRoutes(app: FastifyInstance, config: AppC
           listValues,
         ),
         loadListFacetCounts(pool, {
-          fromSql: contractFromSqlFor(`${summaryWhere} ${effectiveContractStatusSql} ${contractChangedSql} ${contractUnassignedPurchaserSql} ${contractVoidedSql}`), where: summaryWhere, values: summaryValues,
+          fromSql: contractFromSqlFor(`${summaryWhere} ${effectiveContractStatusSql} ${contractChangedSql} ${contractUnassignedPurchaserSql} ${contractVoidedSql} ${contractClosedSql}`), where: summaryWhere, values: summaryValues,
           statusSql: effectiveContractStatusSql,
-          categories: { changed_total: contractChangedSql, unassigned_total: contractUnassignedPurchaserSql, voided_total: contractVoidedSql },
-          category: category === 'changed' ? 'changed_total' : category === 'unassigned-purchaser' ? 'unassigned_total' : category === 'voided' ? 'voided_total' : '', status,
+          categories: { changed_total: contractChangedSql, unassigned_total: contractUnassignedPurchaserSql, voided_total: contractVoidedSql, closed_total: contractClosedSql },
+          category: category === 'changed' ? 'changed_total' : category === 'unassigned-purchaser' ? 'unassigned_total' : category === 'voided' ? 'voided_total' : category === 'closed' ? 'closed_total' : '', status,
         }),
         // Purchasers receive only a fixed global total: never apply their search
         // or column filters to inaccessible records, which would reveal metadata.
@@ -395,6 +400,7 @@ export async function registerLaborListRoutes(app: FastifyInstance, config: AppC
         summary: { ...summaryFromContractCounts(summaryResult.rows, Number(allCountResult.rows[0]?.total ?? 0)), byCategory: {
           changed: Number(categoryResult.rows[0]?.changed_total ?? 0),
           voided: Number(categoryResult.rows[0]?.voided_total ?? 0),
+          closed: Number(categoryResult.rows[0]?.closed_total ?? 0),
           unassignedPurchaser: canViewUnassignedPurchaser
             ? Number(categoryResult.rows[0]?.unassigned_total ?? 0)
             : Number(unassignedResult?.rows[0]?.unassigned_total ?? 0),

@@ -206,7 +206,7 @@ function DesktopProductionWorkspace({
   const editAccess = useMemo(() => ({ ...baseEditAccess, choices: tableChoices.choices }), [baseEditAccess, tableChoices.choices])
   useProductionAttachmentPaste(tableRef, records, editAccess, editing.attachments, editing.batchSaving || editing.saving > 0)
   const fill = useProductionTableFill(records, editAccess, editing, tableRef)
-  const summary = listQuery.hasCurrentResult && data?.summary || { all: 0, todo: 0, assign: 0, cad_submit: 0, cad: 0, supplier: 0, sample: 0, follow: 0, done: 0, inbound: 0, returned: 0, void: 0 }
+  const summary = listQuery.hasCurrentResult && data?.summary || { all: 0, todo: 0, assign: 0, cad_submit: 0, cad: 0, supplier: 0, sample: 0, follow: 0, done: 0, inbound: 0, closed: 0, close_pending: 0, returned: 0, void: 0 }
   const showManualCreate = data?.permissions?.createManual ?? (data ? canCreateManual : false)
   const total = listQuery.hasCurrentResult ? data?.total ?? 0 : 0
   const pageIds = useMemo(() => records.map((record) => record.id), [records])

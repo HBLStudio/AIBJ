@@ -46,6 +46,13 @@ export type ProductionListRecord = ProductionListExtraValues & Partial<Record<(t
   shipped: string | null
   voided: boolean
   complete: boolean
+  closeStatus?: string | null
+  closeRequestedBy?: ProductionPerson | null
+  closeRequestedAt?: string | null
+  closeRequestNote?: string | null
+  closeReviewedBy?: ProductionPerson | null
+  closeReviewedAt?: string | null
+  closeReviewNote?: string | null
   handler: ProductionPerson | null
   salesperson: ProductionPerson | null
   quoter?: ProductionPerson | null
@@ -123,7 +130,7 @@ export type ProductionListResponse = {
   page: number
   pageSize: number
   total: number
-  summary: { all: number; todo?: number; assign?: number; cad_submit: number; cad: number; supplier: number; sample: number; follow: number; product_media?: number; mold_media?: number; mold_confirm?: number; remake?: number; done: number; inbound?: number; returned?: number; void: number }
+  summary: { all: number; todo?: number; assign?: number; cad_submit: number; cad: number; supplier: number; sample: number; follow: number; product_media?: number; mold_media?: number; mold_confirm?: number; remake?: number; done: number; inbound?: number; closed?: number; close_pending?: number; returned?: number; void: number }
   categories?: Record<ProductionCategory, number>
   permissions?: { createManual: boolean; creationRoles?: Array<'sales' | 'design_dev' | 'quoter'>; editSalesFields: boolean; editFollowerFields: boolean; canSeeSupplier?: boolean; canSeeConfirmedLaborFee?: boolean; canUseSameOwnerFields?: boolean; actions: string[] }
   records: ProductionListRecord[]
@@ -135,7 +142,7 @@ function productionField(id: string, label: string, type: WorkspaceField['type']
 }
 
 export const productionFields: WorkspaceField[] = [
-  productionField('status', '状态', 'status', 184, { options: ['待指派跟单员', '待提交CAD', '待确认CAD', '待确认供应商', '工费确认中', '待合同下单', '待提交模具影像', '待确认模具影像', '待提交样品图', '待确认样品', '待重新做判断', '待确认作废', ...PRODUCTION_COMPLETION_OUTCOMES, '退货', '作废'] }),
+  productionField('status', '状态', 'status', 184, { options: ['待指派跟单员', '待提交CAD', '待确认CAD', '待确认供应商', '工费确认中', '待合同下单', '待提交模具影像', '待确认模具影像', '待提交样品图', '待确认样品', '待重新做判断', '待确认作废', '结单待审核', ...PRODUCTION_COMPLETION_OUTCOMES, '已结单', '退货', '作废'] }),
   productionField('image', '产品图', 'image', 184),
   productionField('mabangOrder', '马帮单号', 'text', 160),
   productionField('sku', '当前SKU', 'text', 160),

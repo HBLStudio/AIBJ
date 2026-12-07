@@ -52,6 +52,7 @@ export function ProductionDetailPage({
   onCloseEmbedded,
   canSalesAct = false,
   canFollowAct = false,
+  canCloseAct = false,
   canComment = false,
   canEditFields = false,
 }: {
@@ -63,6 +64,7 @@ export function ProductionDetailPage({
   onCloseEmbedded?: () => void
   canSalesAct?: boolean
   canFollowAct?: boolean
+  canCloseAct?: boolean
   canComment?: boolean
   canEditFields?: boolean
 }) {
@@ -106,7 +108,7 @@ export function ProductionDetailPage({
       body: JSON.stringify(body),
     }),
   })
-  const detail = useMemo(() => !detailQuery.data ? null : canSalesAct || canFollowAct || canEditFields ? detailQuery.data : { ...detailQuery.data, workspaceEditor: false, canEditSalesFields: false, canEditFollowerFields: false, canEditAcrossWorkflow: false, canEditMabangOrder: false, actions: [] }, [detailQuery.data, canSalesAct, canFollowAct, canEditFields])
+  const detail = useMemo(() => !detailQuery.data ? null : canSalesAct || canFollowAct || canCloseAct || canEditFields ? detailQuery.data : { ...detailQuery.data, workspaceEditor: false, canEditSalesFields: false, canEditFollowerFields: false, canEditAcrossWorkflow: false, canEditMabangOrder: false, actions: [] }, [detailQuery.data, canSalesAct, canFollowAct, canCloseAct, canEditFields])
   const pageError = detailQuery.error && (embedded || !isDetailUnavailableError(detailQuery.error))
     ? readableApiError(detailQuery.error, DETAIL_UNAVAILABLE_MESSAGE)
     : null
@@ -279,7 +281,7 @@ export function ProductionDetailPage({
   }
 
   const runAction = async (body: Record<string, unknown>, extraHeaders?: HeadersInit) => {
-    if (!(canSalesAct || canFollowAct) || actionInFlight.current) return false
+    if (!(canSalesAct || canFollowAct || canCloseAct) || actionInFlight.current) return false
     actionInFlight.current = true
     try {
       if (!orderId) return false
@@ -352,7 +354,7 @@ export function ProductionDetailPage({
 
   if (!orderId) return <div className="flex min-h-64 flex-col items-center justify-center gap-3 rounded-panel border border-border bg-surface p-6 text-center text-sm text-muted"><p>找不到生产单。</p><UiButton icon={ArrowLeft} onClick={() => embedded ? onCloseEmbedded?.() : navigate(workspaceListReturnPath(location.state, '/production-orders'))}>{embedded ? '返回单据关系' : '返回列表'}</UiButton></div>
   const locked = busy || Boolean(detail?.voided)
-  const allowed = new Set((canSalesAct || canFollowAct) ? detail?.actions ?? [] : [])
+  const allowed = new Set((canSalesAct || canFollowAct || canCloseAct) ? detail?.actions ?? [] : [])
   const cadReady = (detail?.cadImages?.length ?? 0) + cadFiles.length > 0
   const samplePhotoReady = Boolean(detail?.sampleImages?.some(isProductionImageAttachment) || sampleFiles.some(isProductionImageAttachment))
   const sampleVideoReady = Boolean(detail?.sampleImages?.some(isProductionVideoAttachment) || sampleFiles.some(isProductionVideoAttachment))
@@ -366,7 +368,7 @@ export function ProductionDetailPage({
   const action = task.primaryAction && allowed.has(task.primaryAction) ? task.primaryAction : null
   const cadUpload = detail && !detail.workspaceEditor && canEditFollowerFields && (detail.canEditAcrossWorkflow || (!detail.voided && !detail.complete))
     ? <ProductionDetailCadUpload files={cadFiles} disabled={busy || (detail.voided && !detail.canEditAcrossWorkflow)} hasSavedFiles={Boolean(detail.cadImages?.length)} onAdd={addCad} onRemove={(index) => setCadFiles((current) => current.filter((_, item) => item !== index))} /> : null
-  const workflowActions = detail && (allowed.has('void') || allowed.has('withdraw_submission') || (action && !(['submit_sample_photos', 'submit_mold_photos'].includes(action) && !mobileClient))) ? (
+  const workflowActions = detail && (allowed.has('void') || allowed.has('withdraw_submission') || allowed.has('request_close') || allowed.has('approve_close') || allowed.has('reject_close') || (action && !(['submit_sample_photos', 'submit_mold_photos'].includes(action) && !mobileClient))) ? (
     <ProductionDetailActions key={orderId} detail={detail} action={action} locked={locked} error={actionError} mobileClient={mobileClient} hasUnsavedChanges={dirty}
       ready={{ cad: cadReady, samplePhoto: samplePhotoReady, sampleVideo: sampleVideoReady, moldPhoto: moldPhotoReady, moldVideo: moldVideoReady }}
       onAction={runAction} onOpen={() => setActionError(null)} />

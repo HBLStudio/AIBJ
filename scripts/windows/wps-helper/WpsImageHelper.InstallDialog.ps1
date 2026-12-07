@@ -71,8 +71,8 @@ function New-HelperRunningDialog {
   Add-Type -AssemblyName System.Windows.Forms
   Add-Type -AssemblyName System.Drawing
   $form = New-Object Windows.Forms.Form
-  $form.Text = '请先退出正在运行的图片助手'
-  $form.ClientSize = New-Object Drawing.Size(540, 215)
+  $form.Text = '正在结束旧版图片助手'
+  $form.ClientSize = New-Object Drawing.Size(540, 205)
   $form.StartPosition = 'CenterScreen'
   $form.FormBorderStyle = 'FixedDialog'
   $form.MaximizeBox = $false
@@ -80,22 +80,18 @@ function New-HelperRunningDialog {
   $form.AutoScaleMode = 'Dpi'
   $form.Font = New-Object Drawing.Font('Microsoft YaHei UI', 10)
   $label = New-Object Windows.Forms.Label
-  $label.Text = '图片助手正在运行。请打开管理页，点击“退出本次运行”，然后返回此窗口点击“已退出，重试”。已有网站信任会保留，开机后台启动为必备设置。'
+  $label.Text = '安装程序正在自动结束旧版图片助手，不需要你打开管理页。如果超过一分钟仍未完成，请重新启动电脑后再双击安装文件。'
   $label.SetBounds(20, 20, 500, 90)
   $form.Controls.Add($label)
-  $open = New-Object Windows.Forms.Button
-  $open.Text = '打开管理页'
-  $open.SetBounds(20, 145, 140, 38)
-  $open.Add_Click({ Start-Process -FilePath 'http://127.0.0.1:8794/' })
   $retry = New-Object Windows.Forms.Button
-  $retry.Text = '已退出，重试'
-  $retry.SetBounds(220, 145, 155, 38)
+  $retry.Text = '重试自动退出'
+  $retry.SetBounds(190, 140, 155, 38)
   $retry.DialogResult = [Windows.Forms.DialogResult]::Retry
   $cancel = New-Object Windows.Forms.Button
   $cancel.Text = '取消'
-  $cancel.SetBounds(390, 145, 130, 38)
+  $cancel.SetBounds(390, 140, 130, 38)
   $cancel.DialogResult = [Windows.Forms.DialogResult]::Cancel
-  $form.Controls.AddRange(@($open, $retry, $cancel))
+  $form.Controls.AddRange(@($retry, $cancel))
   $form.AcceptButton = $retry
   $form.CancelButton = $cancel
   return $form
@@ -103,7 +99,7 @@ function New-HelperRunningDialog {
 
 function Wait-HelperStopped($Context, [switch]$NonInteractive) {
   while ($true) {
-    try { Assert-HelperStopped $Context; return $true }
+    try { Stop-HelperForInstall $Context; Assert-HelperStopped $Context; return $true }
     catch {
       if ($NonInteractive) { throw }
       $form = New-HelperRunningDialog
@@ -135,11 +131,43 @@ function Show-HelperSetupProgress {
   return $form
 }
 
+function Show-HelperSetupComplete([string]$Message = '图片助手已安装好，可以回去粘贴图片了。') {
+  Add-Type -AssemblyName System.Windows.Forms
+  Add-Type -AssemblyName System.Drawing
+  $form = New-Object Windows.Forms.Form
+  $form.Text = '安装完成'
+  $form.ClientSize = New-Object Drawing.Size(440, 145)
+  $form.StartPosition = 'CenterScreen'
+  $form.FormBorderStyle = 'FixedDialog'
+  $form.MaximizeBox = $false
+  $form.MinimizeBox = $false
+  $form.ControlBox = $false
+  $form.Font = New-Object Drawing.Font('Microsoft YaHei UI', 10)
+  $mark = New-Object Windows.Forms.Label
+  $mark.Text = '✓'
+  $mark.ForeColor = [Drawing.Color]::FromArgb(22, 112, 82)
+  $mark.Font = New-Object Drawing.Font('Microsoft YaHei UI', 24, [Drawing.FontStyle]::Bold)
+  $mark.SetBounds(20, 32, 52, 52)
+  $label = New-Object Windows.Forms.Label
+  $label.Text = $Message
+  $label.SetBounds(78, 44, 340, 40)
+  $form.Controls.AddRange(@($mark, $label))
+  try {
+    $form.Show()
+    $form.Refresh()
+    $deadline = [DateTime]::UtcNow.AddSeconds(2.5)
+    while ([DateTime]::UtcNow -lt $deadline) {
+      [Windows.Forms.Application]::DoEvents()
+      Start-Sleep -Milliseconds 50
+    }
+  } finally { $form.Dispose() }
+}
+
 function New-HelperSetupFailureDialog([string]$Action, [string]$Message, [string]$Diagnostics) {
   Add-Type -AssemblyName System.Windows.Forms
   Add-Type -AssemblyName System.Drawing
   $advice = '请重新打开助手的安装或卸载窗口重试。'
-  if ($Message -match '正在运行|主动退出|退出旧版') { $advice = '请打开图片助手管理页，退出本次运行后重试。' }
+  if ($Message -match '正在运行|自动退出|旧版') { $advice = '请重新启动电脑后，再双击安装文件重试。' }
   elseif ($Message -match '设置正由其他操作') { $advice = '请关闭其他图片助手的安装或卸载窗口，再打开一次重试。' }
   elseif ($Message -match '安装包|文件大小') { $advice = '安装文件不完整，请重新下载后重试。' }
   $form = New-Object Windows.Forms.Form

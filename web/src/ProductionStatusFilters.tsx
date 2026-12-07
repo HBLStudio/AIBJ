@@ -1,4 +1,4 @@
-import { ClipboardList, PackageCheck, RotateCcw, Undo2 } from 'lucide-react'
+import { ClipboardList, FileCheck2, PackageCheck, RotateCcw, Undo2 } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { WorkspaceStatusBar, type WorkspaceStatusTab } from './WorkspaceStatusBar'
 import type { ProductionCategory } from '../../shared/production-workspace-views'
@@ -10,6 +10,7 @@ import type { WorkspaceTestScope } from './useWorkspaceTestScope'
 const overviewViews = [
   ['all', '全部', ClipboardList],
   ['inbound', '已入库发货', PackageCheck],
+  ['closed', '结单', FileCheck2],
   ['returned', '已退货', Undo2, 'danger'],
   ['void', '已作废', RotateCcw, 'danger'],
 ] as const
@@ -27,6 +28,7 @@ const businessWorkflowViews: WorkflowView[] = [
   { value: 'product_media', label: '跟单提交产品影像' },
   { value: 'remake', label: '跟单确认是否重做', tone: 'warning' },
   { value: 'follow', label: '核费与下发中', groupStart: true },
+  { value: 'close_pending', label: '结单待审核', groupStart: true },
 ]
 
 const followerWorkflowViews: WorkflowView[] = [
@@ -39,6 +41,7 @@ const followerWorkflowViews: WorkflowView[] = [
   { value: 'sample', label: '业务确认产品' },
   { value: 'mold_confirm', label: '业务确认版种影像' },
   { value: 'follow', label: '核费与下发中', groupStart: true },
+  { value: 'close_pending', label: '结单待审核', groupStart: true },
 ]
 
 const categoryViews = [

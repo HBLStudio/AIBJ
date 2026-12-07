@@ -30,7 +30,7 @@ test('mold confirmation only continues with an independent void action', () => {
   const mold = { ...record, status: '待确认模具影像', orderType: '大货', actions: ['confirm_mold', 'void', 'return_to_step'] }
   assert.deepEqual(productionRowActions(mold), {
     submit: { action: 'confirm_mold', label: '业务确认版种影像' },
-    return: null, withdraw: null, void: { action: 'void', label: '申请作废' },
+    return: null, withdraw: null, void: { action: 'void', label: '申请作废' }, close: null,
   })
   assert.equal(productionListActionAllowed({ ...mold, actions: [] }, 'confirm_mold'), false)
 })
@@ -50,16 +50,19 @@ test('the fixed submit and void controls resolve independent authorized actions'
     return: null,
     withdraw: null,
     void: { action: 'void', label: '申请作废' },
+    close: null,
   })
   assert.deepEqual(productionRowActions({ ...record, status: '待指派跟单员', actions: ['void'] }), {
     submit: null, void: { action: 'void', label: '直接作废' },
     return: null,
     withdraw: null,
+    close: null,
   })
   assert.deepEqual(productionRowActions({ ...record, status: '待确认作废', actions: ['confirm_void', 'void'] }), {
     submit: null, void: { action: 'confirm_void', label: '同意作废' },
     return: null,
     withdraw: null,
+    close: null,
   })
 })
 
@@ -70,12 +73,13 @@ test('withdrawal is independent of submit and can share the return entry', () =>
       return: null,
       withdraw: { action: 'withdraw_submission', label: '撤回提交' },
       void: { action: 'void', label: '申请作废' },
+      close: null,
     })
   }
   const both = { ...record, status: '工费确认中', actions: ['return_to_step', 'withdraw_submission'] }
   assert.deepEqual(productionRowActions(both), {
     submit: null, return: null,
-    withdraw: { action: 'withdraw_submission', label: '撤回提交' }, void: null,
+    withdraw: { action: 'withdraw_submission', label: '撤回提交' }, void: null, close: null,
   })
   assert.equal(productionListActionAllowed(both, 'return_to_step'), false)
   assert.equal(productionListActionAllowed(both, 'withdraw_submission'), true)
@@ -91,6 +95,7 @@ test('return is a separate action and stays hidden for completed or void-pending
     return: { action: 'return_to_step', label: '退回重新指派跟单' },
     withdraw: null,
     void: null,
+    close: null,
   })
   for (const overrides of [{ status: '待确认作废' }, { status: '已完成' }, { status: '已作废' }, { complete: true }]) {
     assert.equal(productionRowActions({ ...record, actions: ['return_to_step'], ...overrides }).return, null)
@@ -101,6 +106,22 @@ test('unavailable controls have no action including terminal, unknown and missin
   for (const overrides of [
     { actions: [] }, { actions: undefined }, { complete: true }, { voided: true },
     { status: '已完成' }, { status: '已作废' }, { status: '未知状态' },
-  ]) assert.deepEqual(productionRowActions({ ...record, actions: ['confirm_cad', 'void', 'withdraw_submission', 'confirm_void', 'return_to_step'], ...overrides }), { submit: null, return: null, withdraw: null, void: null })
-  assert.deepEqual(productionRowActions({ ...record, status: '待确认作废', actions: ['void', 'withdraw_submission', 'return_to_step'] }), { submit: null, return: null, withdraw: null, void: null })
+  ]) assert.deepEqual(productionRowActions({ ...record, actions: ['confirm_cad', 'void', 'withdraw_submission', 'confirm_void', 'return_to_step'], ...overrides }), { submit: null, return: null, withdraw: null, void: null, close: null })
+  assert.deepEqual(productionRowActions({ ...record, status: '待确认作废', actions: ['void', 'withdraw_submission', 'return_to_step'] }), { submit: null, return: null, withdraw: null, void: null, close: null })
+})
+
+test('close actions use a dedicated task for request and review', () => {
+  assert.deepEqual(productionRowActions({ ...record, status: '工费确认中', actions: ['request_close'] }).close, { action: 'request_close', label: '申请结单' })
+  assert.deepEqual(productionRowActions({ ...record, status: '结单待审核', actions: ['approve_close', 'reject_close'] }).close, { action: 'approve_close', label: '结单审核' })
+  assert.equal(productionListActionAllowed({ ...record, status: '结单待审核', actions: ['approve_close', 'reject_close'] }, 'reject_close'), true)
+  const rejectOnly = { ...record, status: '结单待审核', actions: ['reject_close'] }
+  assert.deepEqual(productionRowActions(rejectOnly).close, { action: 'reject_close', label: '结单审核' })
+  assert.equal(productionListActionAllowed(rejectOnly, 'approve_close'), false)
+  assert.equal(productionListActionAllowed(rejectOnly, 'reject_close'), true)
+  const approveOnly = { ...record, status: '结单待审核', actions: ['approve_close'] }
+  assert.deepEqual(productionRowActions(approveOnly).close, { action: 'approve_close', label: '结单审核' })
+  assert.equal(productionListActionAllowed(approveOnly, 'approve_close'), true)
+  assert.equal(productionListActionAllowed(approveOnly, 'reject_close'), false)
+  assert.equal(productionRowActions({ ...record, status: '已结单', complete: true, actions: [] }).close, null)
+  assert.equal(productionRowActions({ ...record, status: '已作废', voided: true, actions: ['request_close'] }).close, null)
 })

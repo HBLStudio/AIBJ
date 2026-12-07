@@ -279,6 +279,12 @@ for (const viewport of [{ name: 'desktop', width: 1280, height: 820 }, { name: '
     await expect(graph).toBeVisible()
     await expect(graph.getByText('BJ202612050001')).toBeVisible()
     await expect(graph.getByText('GF202612050003')).toBeVisible()
+    await graph.getByRole('button', { name: /关系筛选/ }).click()
+    await graph.getByRole('checkbox', { name: '下生产单' }).uncheck()
+    await expect(graph.getByText('BJ202612050001')).toHaveCount(0)
+    await expect(graph.getByText('已显示 2 张单据 · 1 条关系')).toBeVisible()
+    await graph.getByRole('checkbox', { name: '下生产单' }).check()
+    await expect(graph.getByText('BJ202612050001')).toBeVisible()
 
     await page.getByRole('tab', { name: '全局日志' }).click()
     await expect(page.getByText('报价已审核通过')).toBeVisible()

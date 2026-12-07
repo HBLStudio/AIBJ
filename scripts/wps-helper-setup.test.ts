@@ -108,7 +108,7 @@ test('real distributed package verifies all files and installs then uninstalls i
     '-TestMode', '-TestRegistryFile', registry], { timeout: 60_000, windowsHide: true })
   const saved = JSON.parse(await readFile(path.join(installed, 'settings.json'), 'utf8'))
   assert.equal(saved.startAtLogin, true)
-  assert.match(JSON.parse(await readFile(registry, 'utf8')).AIBJWpsImageHelperTask, /Watch-AIBJWpsImageHelper\.ps1/)
+  assert.match(JSON.parse(await readFile(registry, 'utf8')).AIBJWpsImageHelperTask, /Launch-AIBJWpsImageHelper\.vbs/)
   assert.deepEqual(saved.trustedOrigins, built.origins.filter((origin: string) => origin.startsWith('https:')))
   await access(path.join(installed, 'Uninstall-AIBJWpsImageHelper.vbs'))
   await exec('powershell.exe', [...flags, path.join(installed, 'Uninstall-AIBJWpsImageHelper.ps1'), '-InstallRoot', installed,

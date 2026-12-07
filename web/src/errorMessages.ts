@@ -186,6 +186,8 @@ const apiErrorMessages: Record<string, string> = {
   contract_export_changed: '合同资料或状态已变化，本次未执行，请刷新后核对。',
   contract_issue_status_forbidden: '只能下发「未下发」或「已变更未下发」的合同，请重新勾选。',
   contract_issue_unconfirmed: '下发结果尚未确认，请先核对合同状态和历史文件，确认后再操作。',
+  contract_issue_image_approval_changed: '图片在核对后已变化，本次未下发，请重新核对图片后再操作。',
+  contract_issue_image_unavailable: '有图片原件暂时不可读，本次未下发，请先处理原图或选择暂不外发图片。',
   contract_supplier_required: '请先校验并填写供应商后再下发合同。',
   contract_supplier_invalid: '合同供应商不在当前供应商名册中，请先更新供应商信息。',
   contract_approval_withdrawn: '老板已撤回审批，需等待老板再次审核通过后才能导出下发合同。',

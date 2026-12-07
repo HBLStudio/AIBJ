@@ -23,6 +23,15 @@ export function assertProductionListAction(detail: ProductionDetail, action: str
 
 export function validateProductionListAction(detail: ProductionDetail, input: ProductionListActionInput, follower: { followerSku: string; followerRequirements: string }, files: File[], mobile: boolean) {
   const action = input.action
+  if (action === 'reject_close') {
+    if (!String(input.reason ?? '').trim()) return '请填写拒绝原因。'
+    if (String(input.reason).length > 4000) return '审核意见最多 4,000 字。'
+    return null
+  }
+  if (action === 'request_close' || action === 'approve_close') {
+    if (String(input.reason ?? '').length > 4000) return '结单说明最多 4,000 字。'
+    return null
+  }
   const media = action === 'submit_sample_photos' || action === 'submit_mold_photos'
   if (action === 'void' && (detail.designSalesperson || detail.status !== '待指派跟单员') && !String(input.reason ?? '').trim()) return '请填写作废原因。'
   if (action === 'return_to_step') {
@@ -73,6 +82,9 @@ export function validateProductionListAction(detail: ProductionDetail, input: Pr
 
 export function productionListActionSummary(input: ProductionListActionInput, detail?: Pick<ProductionDetail, 'status' | 'designSalesperson'> & Partial<Pick<ProductionDetail, 'payload'>>) {
   const skipProductImages = (detail?.payload as Record<string, unknown> | null | undefined)?.needsProductImages === false
+  if (input.action === 'request_close') return `提交结单申请，等待生产结单审核人处理${input.reason ? '；说明：' + String(input.reason) : ''}。审核通过前生产流程保持当前环节。`
+  if (input.action === 'approve_close') return '通过结单后，生产单立即结束并归入结单视图；关联工费和合同也归入各自结单视图。'
+  if (input.action === 'reject_close') return `拒绝结单申请，生产单保持原流程。原因：${String(input.reason ?? '')}。`
   if (input.action === 'resubmit') return '保留原作废单及历史记录，沿用全部已保存业务资料和附件创建新生产单；工费审核、合同下单及后续流程须重新办理。'
   if (input.action === 'void' && detail?.designSalesperson) return '确认后立即作废，无需跟单再次确认；原单资料、工费和合同记录保留。'
   if (input.action === 'confirm_mold') return skipProductImages ? '确认版种影像后跳过产品影像，由业务员继续办理大货结果。' : '确认版种影像后进入「跟单提交产品影像」，由本单跟单员提交产品照片，视频可选。'

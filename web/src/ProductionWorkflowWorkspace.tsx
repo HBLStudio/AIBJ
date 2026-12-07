@@ -25,7 +25,7 @@ export function ProductionWorkflowWorkspace({
   return (
     <section aria-label="生产流程工作区" className="flex min-w-0 flex-none flex-col overflow-x-clip rounded-panel border border-border bg-surface shadow-panel xl:min-h-0 xl:flex-1 xl:overflow-x-hidden xl:overflow-y-auto">
       <section className="flex flex-none flex-col px-5 pb-5">
-        {(!isTerminal || (detail.canEditAcrossWorkflow && hasActions)) && <header className="sticky top-0 z-20 -mx-5 border-b border-border bg-surface px-5 py-3">
+        {(!isTerminal || hasActions) && <header className="sticky top-0 z-20 -mx-5 border-b border-border bg-surface px-5 py-3">
           <div className="flex min-h-10 flex-wrap items-center justify-between gap-3">
             <div className="flex min-w-0 flex-wrap items-center gap-2">
               <h2 id="production-current-step" className="text-sm font-semibold text-ink">当前步骤</h2>
@@ -43,7 +43,7 @@ export function ProductionWorkflowWorkspace({
         </div>
         {detail.syncStatus !== 'local_only' && <p role="status" className={`mx-auto mt-3 w-full max-w-5xl text-xs ${productionSyncStatusTone(detail.syncStatus)}`}>{productionSyncStatusLabel(detail.syncStatus)}</p>}
       </section>
-      {isTerminal && error && !(detail.canEditAcrossWorkflow && hasActions) && <div role="alert" tabIndex={-1} className="mx-5 mt-0 shrink-0 rounded-control border border-danger bg-danger-surface px-3 py-2 text-sm text-danger">{error}</div>}
+      {isTerminal && error && !hasActions && <div role="alert" tabIndex={-1} className="mx-5 mt-0 shrink-0 rounded-control border border-danger bg-danger-surface px-3 py-2 text-sm text-danger">{error}</div>}
     </section>
   )
 }

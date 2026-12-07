@@ -37,6 +37,7 @@ export function resolveDocumentDetailPermissions(access: DocumentDetailAccess, k
     canEditProductionFields: hasActingRole('workspace_editor'),
     canSalesActProduction: hasActingRole('sales', 'super_admin', 'design_dev', 'quoter'),
     canFollowActProduction: hasActingRole('order_follower', 'design_dev', 'super_admin'),
+    canReviewProductionClose: hasActingRole('production_closer'),
     canCommentProduction: hasActingRole('sales', 'super_admin', 'order_follower', 'design_dev', 'quoter'),
   }
 }

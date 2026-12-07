@@ -40,7 +40,7 @@ productionListStatus,
 } from './production-order-fields.js'
 import { registerProductionListRoutes } from './production-order-list-routes.js'
 import { registerProductionMediaTaskRoutes } from './production-media-tasks.js'
-import { notifyProductionAction } from './production-order-notifications.js'
+import { notifyProductionAction, notifyProductionCloseAction } from './production-order-notifications.js'
 import { notifyProductionOrderContractVoided } from './contract-change-notifications.js'
 import { productionDetailActionCapabilities, productionDetailFieldPermissions, productionDetailPayloadForRole } from './production-order-detail.js'
 import { productionActorOwnsBothFields, productionMabangNumberEditable } from '../../shared/production-field-editing.js'
@@ -113,7 +113,12 @@ export async function registerProductionWorkspaceRoutes(app: FastifyInstance, co
                    ORDER BY pq.updated_at DESC, pq.id DESC LIMIT 1
                 )) AS material,
               po.sample_result, po.sample_confirmed_at::text, po.sample_returned_at::text, po.remake_result, po.shipped,
-              po.void_status, po.workflow_status, po.handler_union_id, follower.name AS handler_name, po.salesperson_union_id,
+              po.void_status, po.workflow_status,
+              po.close_status, po.close_requested_by_union_id, po.close_requested_at::text, po.close_request_note,
+              po.close_reviewed_by_union_id, po.close_reviewed_at::text, po.close_review_note,
+              (SELECT close_requester.name FROM users close_requester WHERE close_requester.feishu_union_id = po.close_requested_by_union_id LIMIT 1) AS close_requested_by_name,
+              (SELECT close_reviewer.name FROM users close_reviewer WHERE close_reviewer.feishu_union_id = po.close_reviewed_by_union_id LIMIT 1) AS close_reviewed_by_name,
+              po.handler_union_id, follower.name AS handler_name, po.salesperson_union_id,
               sales.name AS salesperson_name, po.payload, ${productionFinalFromCadSql()} AS final_confirmation_from_cad, ${productionSyncStatusSql} AS sync_status, po.created_at::text, po.updated_at::text,
               po.payload->>'productionRequirements' AS production_requirements,
               po.payload->>'quoteDetails' AS quote_details,
@@ -186,6 +191,7 @@ export async function registerProductionWorkspaceRoutes(app: FastifyInstance, co
       salespersonUnionId: row.salesperson_union_id,
       orderQuantity: null,
       workflowStatus: row.workflow_status,
+      closeStatus: row.close_status,
       laborStatus: row.labor_status,
       laborReviewSubmitted: row.labor_review_submitted === true,
       needsCadConfirmation: productionNeedsCadConfirmation(payload),
@@ -197,7 +203,7 @@ export async function registerProductionWorkspaceRoutes(app: FastifyInstance, co
     const isSalesOwner = canCreateProductionOrder(recordRoles) && row.salesperson_union_id === session.unionId
     const isAssignedFollower = hasProductionFollowerRole(recordRoles) && (row.handler_union_id || payload.handlerId) === session.unionId && productionAssignmentSubmitted(row.workflow_status, row.salesperson_union_id, session.unionId)
     const sameOwnerFollower = productionActorOwnsBothFields(row.salesperson_union_id, row.handler_union_id || (typeof payload.handlerId === 'string' ? payload.handlerId : null), session.unionId)
-    const statusInput = { createMethod: row.create_method, workflowStatus: row.workflow_status, salespersonUnionId: row.salesperson_union_id, handlerUnionId: state.handlerUnionId, remakeResult: row.remake_result, voided, complete, cadResult: row.cad_result, orderType: row.order_type, sampleResult: row.sample_result, needsCadConfirmation: productionNeedsCadConfirmation(payload), needsProductImages: payload.needsProductImages !== false }
+    const statusInput = { createMethod: row.create_method, workflowStatus: row.workflow_status, closeStatus: row.close_status, salespersonUnionId: row.salesperson_union_id, handlerUnionId: state.handlerUnionId, remakeResult: row.remake_result, voided, complete, cadResult: row.cad_result, orderType: row.order_type, sampleResult: row.sample_result, needsCadConfirmation: productionNeedsCadConfirmation(payload), needsProductImages: payload.needsProductImages !== false }
     const fieldPermissions = productionDetailFieldPermissions({
       salesPolicy: actionKeys.has('production.order.edit_sales'),
       followerPolicy: actionKeys.has('production.order.edit_follower'),
@@ -213,6 +219,8 @@ export async function registerProductionWorkspaceRoutes(app: FastifyInstance, co
     const actionCapabilities = productionDetailActionCapabilities({ isSuperAdmin, isSalesOwner, isAssignedFollower })
     const allowedActions = productionActionsFor(state, {
       ...actionCapabilities,
+      canRequestClose: (isSuperAdmin || hasProductionFollowerRole(recordRoles) && isAssignedFollower) && actionKeys.has('production.request_close'),
+      canReviewClose: roles.has('production_closer') && (actionKeys.has('production.approve_close') || actionKeys.has('production.reject_close')),
     }).filter((action) => actionKeys.has(`production.${action}`))
     return {
       id: row.id,
@@ -249,6 +257,13 @@ export async function registerProductionWorkspaceRoutes(app: FastifyInstance, co
       shipped: row.shipped,
       voided,
       complete,
+      closeStatus: row.close_status,
+      closeRequestedBy: row.close_requested_by_union_id ? { unionId: row.close_requested_by_union_id, name: row.close_requested_by_name } : null,
+      closeRequestedAt: row.close_requested_at,
+      closeRequestNote: row.close_request_note,
+      closeReviewedBy: row.close_reviewed_by_union_id ? { unionId: row.close_reviewed_by_union_id, name: row.close_reviewed_by_name } : null,
+      closeReviewedAt: row.close_reviewed_at,
+      closeReviewNote: row.close_review_note,
       voidStatus: row.void_status,
       urgency: row.urgency,
       remark: row.remark,
@@ -305,7 +320,17 @@ export async function registerProductionWorkspaceRoutes(app: FastifyInstance, co
     }
     try {
       const result = await applyProductionAction(pool, request.params.orderId, session, parsed.data.action, parsed.data, config.PRODUCTION_WORKSPACE_TEST_ONLY, config)
-      if (parsed.data.action !== 'withdraw_submission') {
+      const closeAction = parsed.data.action === 'request_close' || parsed.data.action === 'approve_close' || parsed.data.action === 'reject_close'
+      if (closeAction) {
+        const notificationError = await notifyProductionCloseAction(pool, config, {
+          orderId: request.params.orderId,
+          action: parsed.data.action as 'request_close' | 'approve_close' | 'reject_close',
+          actorUnionId: session.unionId,
+          actorName: session.name,
+          reason: parsed.data.reason,
+        })
+        if (notificationError) request.log.error({ err: notificationError, orderId: request.params.orderId, action: parsed.data.action }, 'Production close notification could not be queued')
+      } else if (parsed.data.action !== 'withdraw_submission') {
         const notificationError = await notifyProductionAction(pool, config, {
           orderId: result.copiedOrderId ?? request.params.orderId,
           action: parsed.data.action,
@@ -367,6 +392,9 @@ export async function registerProductionWorkspaceRoutes(app: FastifyInstance, co
       return reply.code(403).send({ error: 'production_order_batch_action_forbidden' })
     }
     if (parsed.data.action === 'return_to_step') {
+      return reply.code(403).send({ error: 'production_order_batch_action_forbidden' })
+    }
+    if (parsed.data.action === 'request_close' || parsed.data.action === 'approve_close' || parsed.data.action === 'reject_close') {
       return reply.code(403).send({ error: 'production_order_batch_action_forbidden' })
     }
     const results: Array<{ id: string; ok: boolean; error?: string }> = []

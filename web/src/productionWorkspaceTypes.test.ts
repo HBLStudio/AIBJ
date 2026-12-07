@@ -163,7 +163,7 @@ test('normalizes legacy production creation labels to 关联生成', () => {
 
 test('production status column filters migrate legacy terminal labels to distinct outcomes', () => {
   const statusField = productionFieldById.get('status')
-  assert.deepEqual(statusField?.options?.slice(-5), ['入库发货', '已转大货', '流程完成', '退货', '作废'])
+  assert.deepEqual(statusField?.options?.slice(-6), ['入库发货', '已转大货', '流程完成', '已结单', '退货', '作废'])
   assert.equal(statusField?.options?.includes('已完成'), false)
   assert.equal(statusField?.options?.includes('已作废'), false)
   assert.deepEqual(normalizeProductionColumnFilters([

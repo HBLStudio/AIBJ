@@ -46,9 +46,9 @@ export async function packageWpsImageHelper(outputDirectory = path.join(root, 'w
   const builderSource = await readFile(path.join(root, 'scripts/build-wps-helper-setup.mjs'))
   const inputHash = sha(Buffer.concat([Buffer.from(JSON.stringify(manifest)), setupSource, builderSource]))
   await mkdir(outputDirectory, { recursive: true })
-  const zipPath = path.join(outputDirectory, 'AIBJ-WPS-Image-Helper.zip')
-  const exePath = path.join(outputDirectory, 'AIBJ-WPS-Image-Helper-Setup.exe')
-  const metadataPath = path.join(outputDirectory, 'AIBJ-WPS-Image-Helper.json')
+  const zipPath = path.join(outputDirectory, `AIBJ-WPS-Image-Helper-${helperVersion}.zip`)
+  const exePath = path.join(outputDirectory, `AIBJ-WPS-Image-Helper-Setup-${helperVersion}.exe`)
+  const metadataPath = path.join(outputDirectory, `AIBJ-WPS-Image-Helper-${helperVersion}.json`)
   try {
     const current = JSON.parse(await readFile(metadataPath, 'utf8'))
     if (current.inputHash === inputHash) {
