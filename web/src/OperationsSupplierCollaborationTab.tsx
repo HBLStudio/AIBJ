@@ -6,6 +6,7 @@ import { ConfirmDialog } from './ConfirmDialog'
 import { LoadingStatus } from './LoadingStatus'
 import { formatDateTime } from './OperationsFormat'
 import { UiButton } from './UiButton'
+import { isCollaborationActiveContractStatus } from '../../shared/collaboration-contract-status'
 
 type OutboxItem = {
   event_id: string
@@ -209,7 +210,7 @@ export function OperationsSupplierCollaborationTab({ refreshSeq = 0 }: { refresh
     contract
       && review
       && contract.supplierCode
-      && ['已下发', '合同已变更'].includes(contract.contractStatus)
+      && isCollaborationActiveContractStatus(contract.contractStatus)
       && backfillReason.trim().length > 0,
   )
 
@@ -410,7 +411,7 @@ export function OperationsSupplierCollaborationTab({ refreshSeq = 0 }: { refresh
         </div>
 
         {!contract.supplierCode && <p className="text-xs text-[#a94a36]">该合同尚未核定供应商唯一编号，无法提交补推。</p>}
-        {!['已下发', '合同已变更'].includes(contract.contractStatus) && <p className="text-xs text-[#a94a36]">仅允许对「已下发」或「合同已变更」状态的合同执行补推。</p>}
+        {!isCollaborationActiveContractStatus(contract.contractStatus) && <p className="text-xs text-[#a94a36]">仅允许对已下发、变更待下发或变更已重发的合同执行补推。</p>}
 
         <UiButton type="button" disabled={!eligible || submitting} onClick={() => setConfirmBackfillOpen(true)} variant="primary" size="md">
           {submitting ? '提交中…' : '提交受控补推'}

@@ -25,6 +25,7 @@ import { canViewTestRecords } from './test-record-scope.js'
 import { lockProductionOrdersByQuoteIds } from './production-labor-entry.js'
 import { pushCollaborationPersonnel } from './supplier-collaboration-personnel.js'
 import { businessRecordIdJoin } from './business-record-ids.js'
+import { isCollaborationActiveContractStatus } from '../../shared/collaboration-contract-status.js'
 
 const approvedImages = z.array(z.object({
   attachmentId: z.string().regex(/^[a-f0-9]{64}$/),
@@ -133,7 +134,7 @@ export async function registerSupplierCollaborationRoutes(
         return reply.code(403).send({ error: 'data_scope_mismatch' })
       }
       if ((versioned || request.query.version !== undefined) && (loaded.row.deleted_at
-        || !['已下发', '合同已变更'].includes(loaded.row.contract_status ?? ''))) {
+        || !isCollaborationActiveContractStatus(loaded.row.contract_status))) {
         return reply.code(404).send({ error: 'attachment_not_found' })
       }
       if (request.query.version !== undefined) {
@@ -194,7 +195,7 @@ export async function registerSupplierCollaborationRoutes(
     if (!(await getContractWorkspaceRoles(pool, session)).has('super_admin')) return reply.code(403).send({ error: 'forbidden' })
     if (!z.string().uuid().safeParse(request.params.contractId).success) return reply.code(404).send({ error: 'contract_not_found' })
     const loaded = await loadCollaborationContractData(pool, request.params.contractId, versioned)
-    if (!loaded || loaded.row.deleted_at || !['已下发', '合同已变更'].includes(loaded.row.contract_status ?? '')
+    if (!loaded || loaded.row.deleted_at || !isCollaborationActiveContractStatus(loaded.row.contract_status)
       || (loaded.row.test_record_owner_union_id && !canViewTestRecords(session.unionId))) return reply.code(404).send({ error: 'contract_not_found' })
     const scope = loaded.row.test_record_owner_union_id ? '隔离测试' : '正式业务'
     if (collaborationConfig.dataScope !== scope) return reply.code(404).send({ error: 'contract_not_found' })
@@ -213,7 +214,7 @@ export async function registerSupplierCollaborationRoutes(
       if (!sourceDigest.success || !z.string().uuid().safeParse(contractId).success) return reply.code(404).send({ error: 'attachment_not_found' })
       const loaded = await loadCollaborationContractData(pool, contractId, true)
       const scope = loaded?.row.test_record_owner_union_id ? '隔离测试' : '正式业务'
-      if (!loaded || loaded.row.deleted_at || !['已下发', '合同已变更'].includes(loaded.row.contract_status ?? '')
+      if (!loaded || loaded.row.deleted_at || !isCollaborationActiveContractStatus(loaded.row.contract_status)
         || scope !== collaborationConfig.dataScope || (scope === '隔离测试' && !canViewTestRecords(session.unionId))) {
         return reply.code(404).send({ error: 'attachment_not_found' })
       }
@@ -280,7 +281,7 @@ export async function registerSupplierCollaborationRoutes(
           'SELECT supplier_code,supplier_name,status FROM supplier_contracts WHERE id=$1 AND production_quote_id=$2 AND deleted_at IS NULL FOR UPDATE',
           [contractId, source.production_quote_id],
         )).rows[0]
-        if (!quote || !contract || !['已下发', '合同已变更'].includes(contract.status)) throw new Error('collaboration_contract_changed')
+        if (!quote || !contract || !isCollaborationActiveContractStatus(contract.status)) throw new Error('collaboration_contract_changed')
         if (quote.data_scope !== collaborationConfig.dataScope || (quote.data_scope === '隔离测试' && !canViewTestRecords(session.unionId))) {
           throw new Error('collaboration_contract_changed')
         }
@@ -441,7 +442,7 @@ export async function registerSupplierCollaborationRoutes(
          LEFT JOIN supplier_contract_sync_state s ON s.contract_id = c.id
         WHERE c.deleted_at IS NULL
           AND pq.deleted_at IS NULL
-          AND c.status IN ('已下发', '合同已变更')
+          AND c.status IN ('已下发', '已变更', '已变更已下发', '合同已变更')
           AND s.contract_id IS NULL
         ORDER BY c.created_at ASC
         LIMIT 200`,
