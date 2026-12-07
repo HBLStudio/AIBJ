@@ -78,6 +78,7 @@ export async function applyProductionAction(
     quoterUnionId?: string
     needLaborConfirmation?: boolean
     returnToStatus?: string
+    closeReviewCard?: boolean
   },
   testOnly = false,
   notificationConfig?: Pick<AppConfig, 'PUBLIC_BASE_URL' | 'WEB_BASE_URL'>,
@@ -237,6 +238,9 @@ export async function applyProductionAction(
     }
     if ((action === 'approve_close' || action === 'reject_close') && !roles.has('production_closer')) {
       throw Object.assign(new Error('production_order_action_forbidden'), { statusCode: 403 })
+    }
+    if ((action === 'approve_close' || action === 'reject_close') && input.closeReviewCard !== true) {
+      throw Object.assign(new Error('production_order_close_review_feishu_required'), { statusCode: 403 })
     }
     if (!productionActionAllowed(state, action)) throw Object.assign(new Error(action === 'withdraw_submission' ? 'production_order_withdrawal_not_allowed' : 'production_order_action_forbidden'), { statusCode: 409 })
     if (action === 'return_to_step') assertProductionReturnTarget(row, input.returnToStatus)

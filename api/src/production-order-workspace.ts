@@ -216,11 +216,11 @@ export async function registerProductionWorkspaceRoutes(app: FastifyInstance, co
       complete,
       workflowStatus: productionListStatus(statusInput),
     })
+    const canReviewCloseInFeishu = roles.has('production_closer') && row.close_status === '待审核' && !voided && !complete
     const actionCapabilities = productionDetailActionCapabilities({ isSuperAdmin, isSalesOwner, isAssignedFollower })
     const allowedActions = productionActionsFor(state, {
       ...actionCapabilities,
       canRequestClose: (isSuperAdmin || hasProductionFollowerRole(recordRoles) && isAssignedFollower) && actionKeys.has('production.request_close'),
-      canReviewClose: roles.has('production_closer') && (actionKeys.has('production.approve_close') || actionKeys.has('production.reject_close')),
     }).filter((action) => actionKeys.has(`production.${action}`))
     return {
       id: row.id,
@@ -242,6 +242,7 @@ export async function registerProductionWorkspaceRoutes(app: FastifyInstance, co
       outcome: productionListOutcome({ ...statusInput, shipped: row.shipped }),
       laborStatus: row.labor_status,
       actions: allowedActions,
+      canReviewCloseInFeishu,
       canSeeSupplier,
       followerSkuVisible: canSeeFollowerSku,
       ...fieldPermissions,

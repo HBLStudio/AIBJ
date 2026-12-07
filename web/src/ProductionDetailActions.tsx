@@ -16,7 +16,7 @@ export function ProductionDetailActions({ detail, action, locked, error, mobileC
   onAction: (body: Record<string, unknown>, headers?: HeadersInit) => Promise<boolean>
   onOpen: () => void
 }) {
-  const [dialog, setDialog] = useState<'remake' | 'return' | 'void' | 'confirm-void' | 'withdraw-submission' | 'bulk' | 'close-request' | 'close-approve' | 'close-reject' | null>(null)
+  const [dialog, setDialog] = useState<'remake' | 'return' | 'void' | 'confirm-void' | 'withdraw-submission' | 'bulk' | 'close-request' | null>(null)
   const [bulkQuantity, setBulkQuantity] = useState('')
   const [bulkNeedsMold, setBulkNeedsMold] = useState<boolean | null>(null)
   const [bulkNeedsProductImages, setBulkNeedsProductImages] = useState<boolean | null>(null)
@@ -25,9 +25,6 @@ export function ProductionDetailActions({ detail, action, locked, error, mobileC
   const canVoid = Boolean(detail.actions?.includes('void')) && !detail.complete && !detail.voided && !['待确认作废', '已完成', '已作废'].includes(detail.status)
   const canWithdrawSubmission = Boolean(detail.actions?.includes('withdraw_submission'))
   const canRequestClose = Boolean(detail.actions?.includes('request_close'))
-  const canReviewClose = Boolean(detail.actions?.includes('approve_close') || detail.actions?.includes('reject_close'))
-  const canApproveClose = Boolean(detail.actions?.includes('approve_close'))
-  const canRejectClose = Boolean(detail.actions?.includes('reject_close'))
   const open = (next: typeof dialog) => { onOpen(); setDialog(next) }
   const close = () => { if (!locked) setDialog(null) }
   const confirm = async (body: Record<string, unknown>) => { if (await onAction(body)) setDialog(null) }
@@ -60,10 +57,6 @@ export function ProductionDetailActions({ detail, action, locked, error, mobileC
     {canWithdrawSubmission && <UiButton variant="warning" disabled={locked} onClick={() => open('withdraw-submission')}>撤回提交</UiButton>}
     {canVoid && <UiButton variant={directVoid ? 'danger' : 'warning'} disabled={locked} onClick={() => open('void')}>{designVoid || directVoid ? '直接作废' : '申请作废'}</UiButton>}
     {canRequestClose && <UiButton variant="warning" disabled={locked} onClick={() => open('close-request')}>申请结单</UiButton>}
-    {canReviewClose && <>
-      {canRejectClose && <UiButton variant="danger" disabled={locked} onClick={() => open('close-reject')}>拒绝结单</UiButton>}
-      {canApproveClose && <UiButton variant="primary" disabled={locked} onClick={() => open('close-approve')}>通过结单</UiButton>}
-    </>}
     {dialog === 'void' && canVoid && <ConfirmDialog
       title={designVoid || directVoid ? '直接作废' : '申请作废'} confirmLabel={directVoid || designVoid ? '直接作废' : '提交申请'}
       message={(designVoid ? '确认后立即作废，无需跟单再次确认。原单资料、工费和合同记录保留。' : directVoid ? '当前为业务指派跟单步骤，确认后将直接作废并删除此生产单，无需填写原因，无需跟单员同意。' : '填写原因后提交给跟单员，同意后生产单才会作废。已产生的工费和合同记录保留。') + (hasUnsavedChanges ? '当前未保存的资料修改不会保存。' : '')}
@@ -78,17 +71,6 @@ export function ProductionDetailActions({ detail, action, locked, error, mobileC
       title="申请结单" confirmLabel="提交申请" message={'提交后将通知生产结单审核人。审核通过前，生产流程保持当前环节不变；关联工费和合同资料不受影响。' + (detail.closeStatus === '已拒绝' ? '上次申请已被拒绝，本次可重新提交。' : '')}
       busy={locked} error={error} variant="warning" onCancel={close}
       onConfirm={() => { void confirm({ action: 'request_close' }) }}
-    />}
-    {dialog === 'close-approve' && canReviewClose && <ConfirmDialog
-      title="通过结单" confirmLabel="通过结单"
-      message={'通过后，不论当前单据处于何种状态，生产流程都会立即结束并归入结单视图；已产生的工费和合同也会归入各自工作台的结单视图。' + (detail.closeRequestNote ? `申请说明：${detail.closeRequestNote}` : '')}
-      busy={locked} error={error} variant="primary" onCancel={close}
-      onConfirm={() => { void confirm({ action: 'approve_close' }) }}
-    />}
-    {dialog === 'close-reject' && canReviewClose && <ConfirmDialog
-      title="拒绝结单" confirmLabel="拒绝申请" message={'拒绝后生产单保持原流程，可重新申请结单。' + (detail.closeRequestNote ? `申请说明：${detail.closeRequestNote}` : '')}
-      reasonRequired reasonLabel="拒绝原因" busy={locked} error={error} variant="warning" onCancel={close}
-      onConfirm={(reason) => { void confirm({ action: 'reject_close', reason }) }}
     />}
     {dialog === 'withdraw-submission' && canWithdrawSubmission && <ConfirmDialog
       title="撤回提交" confirmLabel="撤回到跟单确认"

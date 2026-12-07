@@ -43,6 +43,37 @@ test('production cards show permitted business information and recorded actors, 
   }
 })
 
+test('production close requests use an actionable Feishu review card', async (t) => {
+  const sent: Record<string, unknown>[] = []
+  t.mock.method(globalThis, 'fetch', async (input: string | URL | Request, init?: RequestInit) => {
+    if (String(input).includes('/auth/')) return Response.json({ code: 0, tenant_access_token: 'test-token', expire: 7200 })
+    sent.push(JSON.parse(String(init?.body)))
+    return Response.json({ code: 0, data: { message_id: 'om-close-review' } })
+  })
+  const config = loadConfig({ NODE_ENV: 'test', FEISHU_APP_ID: 'close-app', FEISHU_APP_SECRET: 'test-secret', PUBLIC_BASE_URL: 'https://aibj.example' })
+  const pool = { query: async (sql: string) => {
+    if (sql.includes('FROM notifications')) return { rows: [{
+      notification_type: 'production.request_close', recipient_union_id: 'on_closer',
+      title: '生产单待审核结单', body: '黄彬琳已为生产单提交结单申请。\n下一步：请核对生产单及关联工费、合同，选择通过或拒绝。\n申请说明：测试说明',
+      entity_id: id, business_id: 'SC202612070001', actor_name: '黄彬琳',
+      created_at: '2026-12-07T06:03:21.975Z', feishu_message_id: null,
+    }] }
+    if (sql.includes('FROM users')) return { rows: [{ id: 'recipient-user', gray_enabled: false }] }
+    if (sql.includes('FROM role_assignments')) return { rows: [{ code: 'production_closer', workspace: 'production' }] }
+    if (sql.includes('FROM production_orders')) return { rows: [{ id, business_sku: '111', order_type: '样品' }] }
+    return { rows: [] }
+  } } as unknown as Pool
+  await sendBusinessNotification(pool, config, id)
+  const card = JSON.parse(String(sent.at(-1)!.content))
+  const serialized = JSON.stringify(card)
+  assert.match(serialized, /通过结单/)
+  assert.match(serialized, /拒绝结单/)
+  assert.match(serialized, /"name":"reason"/)
+  assert.match(serialized, /SC202612070001/)
+  assert.match(serialized, /业务 SKU/)
+  assert.match(serialized, /测试说明/)
+})
+
 test('only media submission reminders omit record search; other production cards locate the notified order', async (t) => {
   const cards: Array<{ body: { elements: Array<{ behaviors?: Array<{ default_url: string }> }> } }> = []
   t.mock.method(globalThis, 'fetch', async (input: string | URL | Request, init?: RequestInit) => {

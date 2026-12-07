@@ -47,6 +47,7 @@ const apiErrorMessages: Record<string, string> = {
   production_order_needs_product_images_invalid: '是否需要提供产品影像格式不正确，请重新选择。',
   production_order_bulk_conversion_sample_only: '只有样品确认流程可以转为大货。',
   production_order_action_forbidden: '当前状态不能执行这个操作。',
+  production_order_close_review_feishu_required: '结单审核请在飞书审核卡片中操作。',
   production_order_return_target_invalid: '所选退回节点已不适用于当前流程，请刷新后重新选择。',
   production_order_withdrawal_not_allowed: '工费已提交老板审核或流程已离开工费审核节点，当前不能撤回。',
   production_order_notification_failed: '撤回通知暂时无法保存，本次未撤回，请稍后重试。',

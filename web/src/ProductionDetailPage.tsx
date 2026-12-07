@@ -368,7 +368,12 @@ export function ProductionDetailPage({
   const action = task.primaryAction && allowed.has(task.primaryAction) ? task.primaryAction : null
   const cadUpload = detail && !detail.workspaceEditor && canEditFollowerFields && (detail.canEditAcrossWorkflow || (!detail.voided && !detail.complete))
     ? <ProductionDetailCadUpload files={cadFiles} disabled={busy || (detail.voided && !detail.canEditAcrossWorkflow)} hasSavedFiles={Boolean(detail.cadImages?.length)} onAdd={addCad} onRemove={(index) => setCadFiles((current) => current.filter((_, item) => item !== index))} /> : null
-  const workflowActions = detail && (allowed.has('void') || allowed.has('withdraw_submission') || allowed.has('request_close') || allowed.has('approve_close') || allowed.has('reject_close') || (action && !(['submit_sample_photos', 'submit_mold_photos'].includes(action) && !mobileClient))) ? (
+  const closeReviewNotice = detail?.canReviewCloseInFeishu ? (
+    <p className="rounded-control border border-warning-border bg-warning-surface p-3 text-sm text-warning">
+      该生产单的结单申请已发送到你的飞书，请在审核卡片中点击「通过结单」或「拒绝结单」。
+    </p>
+  ) : null
+  const workflowActions = detail && (allowed.has('void') || allowed.has('withdraw_submission') || allowed.has('request_close') || (action && !(['submit_sample_photos', 'submit_mold_photos'].includes(action) && !mobileClient))) ? (
     <ProductionDetailActions key={orderId} detail={detail} action={action} locked={locked} error={actionError} mobileClient={mobileClient} hasUnsavedChanges={dirty}
       ready={{ cad: cadReady, samplePhoto: samplePhotoReady, sampleVideo: sampleVideoReady, moldPhoto: moldPhotoReady, moldVideo: moldVideoReady }}
       onAction={runAction} onOpen={() => setActionError(null)} />
@@ -456,7 +461,7 @@ export function ProductionDetailPage({
       {!detailQuery.isPending && pageError && !detail && <div role="alert" className="min-w-0 flex-1 self-start rounded-panel border border-danger bg-danger-surface p-5 text-sm text-danger"><p>{pageError}</p><div className="mt-4 flex flex-wrap gap-2"><UiButton icon={RefreshCw} onClick={() => { void detailQuery.refetch() }}>重试</UiButton><UiButton icon={ArrowLeft} onClick={() => embedded ? onCloseEmbedded?.() : navigate(workspaceListReturnPath(location.state, '/production-orders'))}>{embedded ? '返回单据关系' : '返回列表'}</UiButton></div></div>}
       {!detailQuery.isPending && detail && <ProductionWorkflowPreviewProvider key={`${detail.id}:${detail.status}`}>
         {!isMobileSampleWorkspace && <ProductionDetailWorkflowProgress detail={detail} />}
-        <WorkflowWorkspace detail={detail} content={taskContent} actions={workflowActions || saveAction || (allowed.has('confirm_order') && action !== 'confirm_order') ? <>{workflowActions}{saveAction}{allowed.has('confirm_order') && action !== 'confirm_order' && <ProductionSupplementaryAssignment busy={locked} error={actionError} onAssign={(handlerId) => runAction({ action: 'confirm_order', handlerId })} />}</> : null} onActionHostReady={setActionHost} error={actionError} details={<>{action !== 'submit_cad' && cadUpload}{productInfo}</>} />
+        <WorkflowWorkspace detail={detail} content={taskContent} actions={workflowActions || closeReviewNotice || saveAction || (allowed.has('confirm_order') && action !== 'confirm_order') ? <>{workflowActions}{closeReviewNotice}{saveAction}{allowed.has('confirm_order') && action !== 'confirm_order' && <ProductionSupplementaryAssignment busy={locked} error={actionError} onAssign={(handlerId) => runAction({ action: 'confirm_order', handlerId })} />}</> : null} onActionHostReady={setActionHost} error={actionError} details={<>{action !== 'submit_cad' && cadUpload}{productInfo}</>} />
       </ProductionWorkflowPreviewProvider>}
       {!detailQuery.isPending && detail && (
         <QuoteCommentPanel

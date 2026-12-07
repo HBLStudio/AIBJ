@@ -42,9 +42,9 @@ for (const scenario of [
   { role: 'order_follower', status: '已作废', extraPolicies: ['request_close'], actions: [] },
   { role: 'order_follower', status: '待确认作废', extraPolicies: ['request_close'], actions: ['confirm_void'] },
   { role: 'order_follower', status: '结单待审核', closeStatus: '待审核', extraPolicies: ['request_close'], actions: [] },
-  { role: 'production_closer', status: '结单待审核', closeStatus: '待审核', extraPolicies: ['approve_close', 'reject_close'], actions: ['approve_close', 'reject_close'] },
-  { role: 'production_closer', status: '结单待审核', closeStatus: '待审核', extraPolicies: ['reject_close'], actions: ['reject_close'] },
-  { role: 'production_closer', status: '结单待审核', closeStatus: '待审核', extraPolicies: ['approve_close'], actions: ['approve_close'] },
+  { role: 'production_closer', status: '结单待审核', closeStatus: '待审核', extraPolicies: ['approve_close', 'reject_close'], actions: [] },
+  { role: 'production_closer', status: '结单待审核', closeStatus: '待审核', extraPolicies: ['reject_close'], actions: [] },
+  { role: 'production_closer', status: '结单待审核', closeStatus: '待审核', extraPolicies: ['approve_close'], actions: [] },
   { role: 'production_closer', status: '已结单', closeStatus: '已通过', extraPolicies: ['approve_close', 'reject_close'], actions: [] },
 ]) {
   test('production list returns record actions ' + JSON.stringify(scenario), async () => {

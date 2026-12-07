@@ -53,6 +53,7 @@ export type ProductionListRecord = ProductionListExtraValues & Partial<Record<(t
   closeReviewedBy?: ProductionPerson | null
   closeReviewedAt?: string | null
   closeReviewNote?: string | null
+  canReviewCloseInFeishu?: boolean
   handler: ProductionPerson | null
   salesperson: ProductionPerson | null
   quoter?: ProductionPerson | null

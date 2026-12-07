@@ -8,6 +8,7 @@ import { sendInteractiveMessage } from './feishu-notification-delivery.js'
 import { productionNotificationPath } from '../../shared/production-notification-navigation.js'
 import { loadProductionNotificationContexts } from './production-notification-context.js'
 import { productionNotificationPresentation } from './production-notification-presentation.js'
+import { buildProductionCloseRequestCard } from './production-close-card.js'
 import { getDataTablePermissions } from './data-table-permissions.js'
 import { SUPPLIER_ROSTER_TABLE } from '../../shared/reference-config.js'
 import { suppressTestRecordDelivery, testRecordNotificationDeliverySql } from './test-record-notification-delivery.js'
@@ -91,6 +92,29 @@ export async function sendBusinessNotification(pool: Pool, config: AppConfig, no
     const context = notification.notification_type.startsWith('production.') && !notification.notification_type.endsWith('_withdrawn') && notification.entity_id
       ? (await loadProductionNotificationContexts(pool, config, notification.recipient_union_id, [notification.entity_id])).get(notification.entity_id) : null
     const fields = context ? [...context.fields, ...(notification.actor_name?.trim() ? [{ label: '操作人', value: notification.actor_name.trim() }] : [])] : undefined
+    if (notification.notification_type === 'production.request_close' && notification.entity_id) {
+      const card = buildProductionCloseRequestCard({
+        notificationId,
+        orderId: notification.entity_id,
+        recordId: notification.business_id || notification.entity_id || notificationId,
+        body: copy.body,
+        createdAt: notification.created_at,
+        requesterName: notification.actor_name,
+        fields: context?.fields,
+        actionUrl: productionNotificationUrl(config, notification),
+      })
+      messageId = await sendInteractiveMessage(
+        config,
+        notification.recipient_union_id,
+        card,
+        feishuTextNotificationUuid(notification.notification_type, notificationId),
+      )
+      await pool.query(
+        "UPDATE notifications SET feishu_status = 'sent', feishu_message_id = $2 WHERE id = $1",
+        [notificationId, messageId],
+      )
+      return messageId
+    }
     const card = buildBusinessNotificationCard({
       ...copy,
       ...productionNotificationPresentation(notification.notification_type, copy.body),

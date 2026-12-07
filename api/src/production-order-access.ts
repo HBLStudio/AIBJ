@@ -60,13 +60,17 @@ export function applyProductionVisibility(
   conditions.push(testRecordAccessibleSql('po', unionId))
   if (productionSeesAll(roles)) return
   const assigned = roles instanceof Set ? roles : new Set(roles)
-  values.push(unionId)
-  const me = `$${values.length}`
   const parts: string[] = []
-  if (hasProductionOwnerRole(assigned)) parts.push(`po.salesperson_union_id = ${me}`)
-  if (hasProductionFollowerRole(assigned)) {
-    parts.push(`(COALESCE(po.handler_union_id, NULLIF(po.payload->>'handlerId', '')) = ${me}
-      AND (COALESCE(BTRIM(po.workflow_status), '') <> '待指派跟单员' OR po.salesperson_union_id = ${me}))`)
+  const owner = hasProductionOwnerRole(assigned)
+  const follower = hasProductionFollowerRole(assigned)
+  if (owner || follower) {
+    values.push(unionId)
+    const me = `$${values.length}`
+    if (owner) parts.push(`po.salesperson_union_id = ${me}`)
+    if (follower) {
+      parts.push(`(COALESCE(po.handler_union_id, NULLIF(po.payload->>'handlerId', '')) = ${me}
+        AND (COALESCE(BTRIM(po.workflow_status), '') <> '待指派跟单员' OR po.salesperson_union_id = ${me}))`)
+    }
   }
   if (assigned.has('production_closer')) {
     parts.push(`(COALESCE(po.close_status, '') = '待审核' OR COALESCE(po.workflow_status, '') = '已结单')`)

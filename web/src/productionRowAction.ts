@@ -3,7 +3,7 @@ import { isProductionWorkflowStatus } from '../../shared/production-order-workfl
 import { normalizeProductionStatus } from '../../shared/production-workspace-views'
 import type { ProductionListRecord } from './productionWorkspaceTypes'
 
-type ProductionActionRecord = Pick<ProductionListRecord, 'status' | 'orderType' | 'complete' | 'voided' | 'actions' | 'designSalesperson' | 'canResubmit'>
+type ProductionActionRecord = Pick<ProductionListRecord, 'status' | 'orderType' | 'complete' | 'voided' | 'actions' | 'designSalesperson' | 'canResubmit' | 'closeStatus'>
 export type ProductionRowTask = { action: string; label: string }
 
 export function productionRowAction(record: Pick<ProductionListRecord, 'status' | 'orderType' | 'complete' | 'voided' | 'actions'>) {
@@ -17,14 +17,11 @@ export function productionRowActionLabel(record: Pick<ProductionListRecord, 'sta
 }
 
 export function productionRowActions(record: ProductionActionRecord): { submit: ProductionRowTask | null; return: ProductionRowTask | null; withdraw: ProductionRowTask | null; void: ProductionRowTask | null; close: ProductionRowTask | null } {
-  const closeAction = record.actions?.includes('approve_close') ? 'approve_close'
-    : record.actions?.includes('reject_close') ? 'reject_close'
-      : record.actions?.includes('request_close') ? 'request_close' : null
-  const close = closeAction ? { action: closeAction, label: closeAction === 'request_close' ? '申请结单' : '结单审核' } : null
+  const close = record.actions?.includes('request_close') ? { action: 'request_close', label: '申请结单' } : null
   const empty = { submit: null, return: null, withdraw: null, void: null, close }
   const status = normalizeProductionStatus(record.status)
   if (record.canResubmit && record.voided) return { submit: null, return: null, withdraw: null, void: { action: 'resubmit', label: '再次提交' }, close: null }
-  if (record.actions?.includes('approve_close') || record.actions?.includes('reject_close')) return { ...empty, submit: null }
+  if (record.closeStatus === '待审核') return { ...empty, submit: null }
   if (record.voided) return { ...empty, close: null }
   if (record.complete) return empty
   if (!isProductionWorkflowStatus(status) || ['已完成', '已作废', '已结单'].includes(status)) return empty
@@ -44,5 +41,4 @@ export function productionListActionAllowed(record: ProductionActionRecord, acti
   const tasks = productionRowActions(record)
   return tasks.submit?.action === action || tasks.return?.action === action || tasks.withdraw?.action === action || tasks.void?.action === action
     || tasks.close?.action === action
-    || ((action === 'approve_close' || action === 'reject_close') && record.actions?.includes(action) === true)
 }

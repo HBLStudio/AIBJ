@@ -80,7 +80,7 @@ test('approving a close request ends the workflow regardless of the original ste
     closeOrder.id,
     { userId: 'user-closer', unionId: 'on-closer', name: '曾小芳' },
     'approve_close',
-    { reason: '资料已核对' },
+    { reason: '资料已核对', closeReviewCard: true },
   )
   const update = queries.find((item) => item.sql.includes('UPDATE production_orders SET'))
   assert.ok(update?.sql.includes('workflow_status = '))
@@ -96,7 +96,7 @@ test('rejecting a close request keeps the original workflow and records the revi
     closeOrder.id,
     { userId: 'user-closer', unionId: 'on-closer', name: '曾小芳' },
     'reject_close',
-    { reason: '尾数未完成' },
+    { reason: '尾数未完成', closeReviewCard: true },
   )
   const update = queries.find((item) => item.sql.includes('UPDATE production_orders SET'))
   assert.ok(update?.sql.includes('close_status = '))
@@ -203,11 +203,22 @@ test('a close request fails without an active reviewer and cannot repeat while p
 })
 
 test('a pending close approval ends a completed order and a repeated review is rejected', async () => {
+  const blocked = closeWorkflowPool({
+    order: closeRequestOrder({ workflow_status: '已完成', close_status: '待审核', close_requested_by_union_id: 'on-follow' }),
+    role: 'production_closer',
+  })
+  await assert.rejects(
+    applyProductionAction(blocked.pool, closeOrder.id, { userId: 'user-closer', unionId: 'on-closer' }, 'approve_close', {}),
+    (error: unknown) => (error as { statusCode?: number; message?: string }).statusCode === 403
+      && (error as { message?: string }).message === 'production_order_close_review_feishu_required',
+  )
+  assert.equal(blocked.queries.some((item) => item.sql.includes('UPDATE production_orders SET')), false)
+
   const { pool, queries } = closeWorkflowPool({
     order: closeRequestOrder({ workflow_status: '已完成', close_status: '待审核', close_requested_by_union_id: 'on-follow' }),
     role: 'production_closer',
   })
-  await applyProductionAction(pool, closeOrder.id, { userId: 'user-closer', unionId: 'on-closer' }, 'approve_close', {})
+  await applyProductionAction(pool, closeOrder.id, { userId: 'user-closer', unionId: 'on-closer' }, 'approve_close', { closeReviewCard: true })
   const update = queries.find((item) => item.sql.includes('UPDATE production_orders SET'))
   assert.ok(update?.params?.includes('已结单'))
   assert.ok(update?.params?.includes('已通过'))
@@ -217,7 +228,7 @@ test('a pending close approval ends a completed order and a repeated review is r
     role: 'production_closer',
   })
   await assert.rejects(
-    applyProductionAction(repeated.pool, closeOrder.id, { userId: 'user-closer', unionId: 'on-closer' }, 'approve_close', {}),
+    applyProductionAction(repeated.pool, closeOrder.id, { userId: 'user-closer', unionId: 'on-closer' }, 'approve_close', { closeReviewCard: true }),
     (error: unknown) => (error as { statusCode?: number }).statusCode === 409,
   )
   assert.equal(repeated.queries.some((item) => item.sql.includes('UPDATE production_orders SET')), false)

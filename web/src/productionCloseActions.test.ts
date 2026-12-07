@@ -35,18 +35,11 @@ function renderDetailActions(actions: string[]) {
   }))
 }
 
-test('detail close controls follow the granted review action instead of assuming both', () => {
-  const rejectOnly = renderDetailActions(['reject_close'])
-  assert.match(rejectOnly, />拒绝结单<\/button>/)
-  assert.doesNotMatch(rejectOnly, />通过结单<\/button>/)
-
-  const approveOnly = renderDetailActions(['approve_close'])
-  assert.match(approveOnly, />通过结单<\/button>/)
-  assert.doesNotMatch(approveOnly, />拒绝结单<\/button>/)
-
-  const both = renderDetailActions(['approve_close', 'reject_close'])
-  assert.match(both, />通过结单<\/button>/)
-  assert.match(both, />拒绝结单<\/button>/)
+test('detail never offers close review from the system', () => {
+  for (const actions of [['approve_close'], ['reject_close'], ['approve_close', 'reject_close']]) {
+    const review = renderDetailActions(actions)
+    assert.doesNotMatch(review, />通过结单<\/button>|>拒绝结单<\/button>/)
+  }
 
   const request = renderDetailActions(['request_close'])
   assert.match(request, />申请结单<\/button>/)
@@ -54,23 +47,6 @@ test('detail close controls follow the granted review action instead of assuming
 
   const closed = renderDetailActions([])
   assert.doesNotMatch(closed, />申请结单<\/button>|>通过结单<\/button>|>拒绝结单<\/button>/)
-})
-
-test('list review panel shows only the granted close decision and keeps the applicant visible', () => {
-  const html = renderToStaticMarkup(h(ImagePreviewProvider, { children: h(ProductionListActionFields, {
-    detail: { ...baseDetail, actions: ['reject_close'] },
-    action: 'approve_close',
-    busy: false,
-    files: [],
-    onFiles: () => {},
-    onPrepare: () => {},
-    onCancel: () => {},
-  }) }))
-  assert.match(html, /结单申请信息/)
-  assert.match(html, /跟单甲/)
-  assert.match(html, /客户取消剩余数量/)
-  assert.match(html, />拒绝申请<\/button>/)
-  assert.doesNotMatch(html, />通过结单<\/button>/)
 })
 
 test('list request panel explains that the workflow remains unchanged while review is pending', () => {

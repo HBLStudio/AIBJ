@@ -14,13 +14,11 @@ export function productionListActions(state: ProductionWorkflowState, input: {
     || hasProductionFollowerRole(input.roles) && handlerUnionId === input.unionId
       && productionAssignmentSubmitted(state.workflowStatus, input.salespersonUnionId, handlerUnionId))
     && input.actionKeys.has('production.request_close')
-  const canReviewClose = input.roles.has('production_closer')
-    && (input.actionKeys.has('production.approve_close') || input.actionKeys.has('production.reject_close'))
   const capabilities = productionDetailActionCapabilities({
     isSuperAdmin: input.roles.has('super_admin'),
     isSalesOwner: canCreateProductionOrder(input.roles) && input.salespersonUnionId === input.unionId,
     isAssignedFollower: hasProductionFollowerRole(input.roles) && state.handlerUnionId === input.unionId,
   })
-  return productionActionsFor({ ...state, salespersonUnionId: input.salespersonUnionId }, { ...capabilities, canRequestClose, canReviewClose })
+  return productionActionsFor({ ...state, salespersonUnionId: input.salespersonUnionId }, { ...capabilities, canRequestClose })
     .filter((action) => input.actionKeys.has('production.' + action))
 }

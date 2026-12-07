@@ -7,6 +7,8 @@ import { pearlPriceBaseToken, pearlPriceTableId, preRecognitionTableId, supplier
 import { parseJsonObject } from '../../shared/json.js'
 import { cardActionResponse } from './access-request-card.js'
 import { handleAccessRequestCardAction } from './access-requests.js'
+import { handleProductionCloseCardAction } from './production-close-card-actions.js'
+import { isProductionCloseCardAction } from './production-close-card.js'
 import type { EventLogger } from './feishu-event-subscription.js'
 import { insertFeishuSyncRecord, resolveFeishuSyncAction, type FeishuEventAction } from './feishu-sync-events.js'
 import { enqueueJob } from './job-enqueue.js'
@@ -292,9 +294,12 @@ export async function registerFeishuEventRoutes(app: FastifyInstance, config: Ap
     if (event.eventType === 'card.action.trigger') {
       if (!pool) return cardActionResponse('error', '系统暂不可用，请稍后重试。')
       try {
+        if (isProductionCloseCardAction(body)) {
+          return await handleProductionCloseCardAction(pool, config, body, request.log)
+        }
         return await handleAccessRequestCardAction(pool, body)
       } catch (error) {
-        request.log.error({ err: error, eventId: event.eventId }, 'Access request card action failed')
+        request.log.error({ err: error, eventId: event.eventId }, 'Feishu card action failed')
         return cardActionResponse('error', '处理失败，请稍后重试。')
       }
     }

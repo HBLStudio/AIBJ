@@ -98,6 +98,16 @@ test('follower visibility requires the assignment step to have been submitted', 
   }
 })
 
+test('close reviewers can see pending and closed orders without an unused union parameter', () => {
+  const conditions: string[] = []
+  const values: Array<string | number | string[]> = []
+  applyProductionVisibility(conditions, values, ['production_closer'], 'on_closer')
+  assert.deepEqual(values, [])
+  assert.match(conditions.join(' AND '), /close_status.*待审核/)
+  assert.match(conditions.join(' AND '), /workflow_status.*已结单/)
+  assert.doesNotMatch(conditions.join(' AND '), /\$1/)
+})
+
 test('draft selections do not become follower capabilities before submission', () => {
   for (const status of ['待指派跟单员', '  待指派跟单员  ']) {
     assert.equal(productionAssignmentSubmitted(status), false)
