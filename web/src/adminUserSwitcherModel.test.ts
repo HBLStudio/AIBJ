@@ -6,6 +6,7 @@ import {
   ownRolePreviewsFor,
   permissionLabel,
   permissionSummaryLabels,
+  previewHasPermission,
   selectedPermissionItems,
   showActualIdentityRow,
   type AdminPreviewUser,
@@ -39,6 +40,20 @@ test('permission labels use Chinese workspace and action names', () => {
 
 test('permission summary puts workspaces first and hides raw action keys', () => {
   assert.deepEqual(permissionSummaryLabels(previewUser().permissions), ['报价管理工作台', '重新识别', '提交审核'])
+})
+
+test('preview actions require an action-level allow and are blocked by a matching deny', () => {
+  const followerPermissions = [
+    { workspace: 'contract', actionKey: 'workspace.access', fieldKey: null, effect: 'allow' as const },
+    { workspace: 'contract', actionKey: 'contract.return_modification', fieldKey: null, effect: 'allow' as const },
+  ]
+  assert.equal(previewHasPermission(followerPermissions, 'contract', 'contract.return_modification'), true)
+  assert.equal(previewHasPermission(followerPermissions, 'contract', 'contract.export'), false)
+  assert.equal(previewHasPermission([
+    ...followerPermissions,
+    { workspace: 'contract', actionKey: 'contract.export', fieldKey: null, effect: 'allow' },
+    { workspace: 'contract', actionKey: 'contract.export', fieldKey: null, effect: 'deny' },
+  ], 'contract', 'contract.export'), false)
 })
 
 test('order follower preview lists the production and contract workspaces', () => {

@@ -142,6 +142,20 @@ test('cancel creates no installation, settings, registry or menu', { skip: !wind
   await assert.rejects(access(f.registry))
 })
 
+test('watcher accepts the background switch used by the tray and scheduled startup', { skip: !windows }, async () => {
+  const sandbox = await mkdtemp(path.join(os.tmpdir(), 'aibj-wps-watch-'))
+  await assert.rejects(
+    exec('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File',
+      path.join(scripts, 'Watch-AIBJWpsImageHelper.ps1'), '-Background', '-InstallRoot', sandbox,
+      '-MutexName', 'Local\\AIBJ-WpsImageHelper-Test-' + randomUUID(), '-Port', '18794'], { timeout: 30_000 }),
+    (error: { stderr?: string }) => {
+      assert.doesNotMatch(error.stderr ?? '', /parameter cannot be found/i)
+      assert.match(error.stderr ?? '', /安装标记/)
+      return true
+    },
+  )
+})
+
 test('quick install needs no confirmation and trusts the official site on first install', { skip: !windows }, async () => {
   const f = await fixture()
   await install(f, ['-QuickInstall'])
@@ -480,9 +494,10 @@ test('launcher background starts once without opening management and manual laun
 $ErrorActionPreference = 'Stop'
 $global:wpsProbeCalls = @()
 $global:wpsProbeChecks = 0
-function Invoke-RestMethod {
+function Invoke-HelperHealthRequest {
+  param($Port, $TimeoutMilliseconds)
   $global:wpsProbeChecks++
-  if ($global:wpsProbeChecks -eq 1) { throw 'offline' }
+  if ($global:wpsProbeChecks -eq 1) { return $null }
   return @{ app = 'aibj-wps-images'; version = '1.1.0' }
 }
 function Start-Process { param($FilePath, $ArgumentList, $WorkingDirectory, $WindowStyle) $global:wpsProbeCalls += @{ file=$FilePath; arguments=$ArgumentList; style=$WindowStyle } }
@@ -517,9 +532,10 @@ $ErrorActionPreference = 'Stop'
 $global:healthCalls = 0
 $global:starts = 0
 $global:sleeps = 0
-function Invoke-RestMethod {
+function Invoke-HelperHealthRequest {
+  param($Port, $TimeoutMilliseconds)
   $global:healthCalls++
-  if ($global:healthCalls -in @(1, 3)) { throw 'helper stopped' }
+  if ($global:healthCalls -in @(1, 3)) { return $null }
   return @{ app = 'aibj-wps-images'; version = '1.1.0' }
 }
 function Start-Process { param($FilePath, $ArgumentList, $WindowStyle) if ($FilePath -like '*powershell.exe') { $global:starts++ } }

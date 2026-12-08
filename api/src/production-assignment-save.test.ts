@@ -107,7 +107,10 @@ test('assignment save commits all business fields and attachments with Feishu ou
     const after = audit.params[4] as Record<string, unknown>
     assert.equal(before.quoteDetails, '报价明细')
     assert.equal(after.quoteDetails, '核对报价')
-    assert.deepEqual(after, saved)
+    const afterBusiness = { ...after }
+    delete afterBusiness._changeList
+    assert.ok(Array.isArray(after._changeList) && after._changeList.length > 0)
+    assert.deepEqual(afterBusiness, saved)
     assert.equal(before.sku, 'QUOTE-SKU')
     for (const slot of ['productImages', 'customerLogos', 'dxfFiles']) { const list = saved[slot] as Array<Record<string, unknown>>; assert.equal(list.length, 2); assert.ok(list[0].file_token); assert.ok(list[1].asset_id) }
     const fields = (f.queries.find(({ sql }) => sql.includes('INSERT INTO outbox_messages'))!.params[1] as { fields: Record<string, unknown> }).fields

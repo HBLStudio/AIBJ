@@ -8,7 +8,7 @@ type CheckResult = { status: 'checking' | 'ready' } | { status: 'unavailable' } 
 
 export function FollowerWpsHelperGate({ children }: { children: ReactNode }) {
   const [result, setResult] = useState<CheckResult>({ status: 'checking' })
-  const [attempt, setAttempt] = useState({ waitForInstaller: false })
+  const [attempt, setAttempt] = useState<{ waitForInstaller: boolean; deadline?: number }>({ waitForInstaller: false })
   const [waiting, setWaiting] = useState(false)
   const [signingOut, setSigningOut] = useState(false)
   const [signOutFailed, setSignOutFailed] = useState(false)
@@ -18,7 +18,7 @@ export function FollowerWpsHelperGate({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const controller = new AbortController()
-    const deadline = Date.now() + 5 * 60_000
+    const deadline = attempt.deadline ?? Date.now() + 5 * 60_000
     let timer: ReturnType<typeof setTimeout> | undefined
     async function check() {
       try {
@@ -39,6 +39,19 @@ export function FollowerWpsHelperGate({ children }: { children: ReactNode }) {
     void check()
     return () => { controller.abort(); clearTimeout(timer) }
   }, [attempt])
+
+  useEffect(() => {
+    function recheckAfterReturning() {
+      if (document.visibilityState !== 'visible' || result.status === 'ready' || result.status === 'checking') return
+      setAttempt({ waitForInstaller: true, deadline: Date.now() + 30_000 })
+    }
+    window.addEventListener('focus', recheckAfterReturning)
+    document.addEventListener('visibilitychange', recheckAfterReturning)
+    return () => {
+      window.removeEventListener('focus', recheckAfterReturning)
+      document.removeEventListener('visibilitychange', recheckAfterReturning)
+    }
+  }, [result.status])
 
   async function logout() {
     setSigningOut(true)
@@ -73,7 +86,7 @@ export function FollowerWpsHelperGate({ children }: { children: ReactNode }) {
             <div><p className="font-medium text-ink">Windows 图片助手</p><p className="text-muted">版本 {WPS_HELPER_VERSION}</p></div>
             <a href={WPS_HELPER_DOWNLOAD} download className={uiButtonClass('primary')} onClick={() => {
               setWaiting(true)
-              setAttempt({ waitForInstaller: true })
+              setAttempt({ waitForInstaller: true, deadline: Date.now() + 5 * 60_000 })
             }}><Download size={16} aria-hidden="true" />{updating ? '下载更新' : '下载并安装'}</a>
           </div>
           <p className="text-muted">下载后双击打开，无需其他操作。第一次安装时，浏览器询问本机网络权限请选择允许。</p>

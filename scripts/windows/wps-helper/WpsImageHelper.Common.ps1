@@ -1,4 +1,4 @@
-$ErrorActionPreference = 'Stop'
+﻿$ErrorActionPreference = 'Stop'
 if ($PSVersionTable.PSVersion.Major -le 5) {
   Import-Module (Join-Path $PSHOME 'Modules\Microsoft.PowerShell.Utility') -Force
   Import-Module (Join-Path $PSHOME 'Modules\Microsoft.PowerShell.Management') -Force
@@ -237,6 +237,12 @@ function Get-HelperBackgroundLaunchArguments($Context) {
   return '"' + $launcher + '" -Background'
 }
 
+function Read-HelperScheduledTaskXml([string]$TaskName) {
+  $file = Join-Path $env:SystemRoot ('System32\Tasks\' + $TaskName)
+  if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { return @{ Exists = $false; Xml = '' } }
+  try { return @{ Exists = $true; Xml = [IO.File]::ReadAllText($file) } } catch { return @{ Exists = $true; Xml = '' } }
+}
+
 function Test-HelperStartupEnabled($Context) {
   $launcher = Get-HelperChild $Context.Root 'Launch-AIBJWpsImageHelper.vbs'
   if ($Context.TestMode) {
@@ -246,10 +252,18 @@ function Test-HelperStartupEnabled($Context) {
     if ($run -and $run -match [regex]::Escape($launcher)) { return $true }
     return $false
   }
-  try {
-    $task = Get-ScheduledTask -TaskName (Get-HelperScheduledTaskName) -ErrorAction SilentlyContinue
-    if ($task -and $task.Settings.Enabled -and ($task.Actions | Where-Object { $_.Arguments -and $_.Arguments -match [regex]::Escape($launcher) })) { return $true }
-  } catch {}
+  $taskName = Get-HelperScheduledTaskName
+  $taskFile = Read-HelperScheduledTaskXml $taskName
+  if ($taskFile.Exists -and $taskFile.Xml) {
+    $enabled = $true
+    if ($taskFile.Xml -match '(?s)<Settings>.*?<Enabled>\s*([^<]+?)\s*</Enabled>') { $enabled = ($Matches[1] -eq 'true') }
+    if ($enabled -and $taskFile.Xml.IndexOf($launcher, [StringComparison]::OrdinalIgnoreCase) -ge 0) { return $true }
+  } elseif ($taskFile.Exists) {
+    try {
+      $task = Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue
+      if ($task -and $task.Settings.Enabled -and ($task.Actions | Where-Object { $_.Arguments -and $_.Arguments -match [regex]::Escape($launcher) })) { return $true }
+    } catch {}
+  }
   $run = Get-HelperStartupValue $Context
   if ($run -and $run -match [regex]::Escape($launcher)) { return $true }
   return $false
@@ -279,15 +293,66 @@ function Test-HelperTrayRunning {
   }
 }
 
-function Get-HelperHealth {
-  try { return Invoke-RestMethod -Uri 'http://127.0.0.1:8794/health' -TimeoutSec 2 } catch { return $null }
+function Get-HelperHealth([int]$Port = 8794, [int]$TimeoutMilliseconds = 800) {
+  return Invoke-HelperHealthRequest -Port $Port -TimeoutMilliseconds $TimeoutMilliseconds
 }
 
-function Test-HelperPortOccupied {
+if (-not (Get-Command -Name Invoke-HelperHealthRequest -CommandType Function -ErrorAction SilentlyContinue)) {
+  function Invoke-HelperHealthRequest([int]$Port = 8794, [int]$TimeoutMilliseconds = 800) {
+    $timeout = [Math]::Max(100, $TimeoutMilliseconds)
+    $client = New-Object Net.Sockets.TcpClient
+    try {
+      $connect = $client.BeginConnect('127.0.0.1', $Port, $null, $null)
+      if (-not $connect.AsyncWaitHandle.WaitOne($timeout)) { return $null }
+      try { $client.EndConnect($connect) } catch { return $null }
+      $stream = $client.GetStream()
+      $stream.ReadTimeout = $timeout
+      $stream.WriteTimeout = $timeout
+      $request = 'GET /health HTTP/1.1' + "`r`n" + 'Host: 127.0.0.1:' + $Port + "`r`n" + 'Accept: application/json' + "`r`n" + 'Connection: close' + "`r`n`r`n"
+      $payload = [Text.Encoding]::ASCII.GetBytes($request)
+      $stream.Write($payload, 0, $payload.Length)
+      $buffer = New-Object byte[] 4096
+      $memory = New-Object IO.MemoryStream
+      try {
+        while ($memory.Length -le 65536) {
+          try { $read = $stream.Read($buffer, 0, $buffer.Length) } catch { break }
+          if ($read -le 0) { break }
+          $memory.Write($buffer, 0, $read)
+        }
+        $text = [Text.Encoding]::UTF8.GetString($memory.ToArray())
+      } finally { $memory.Dispose() }
+      $split = $text.IndexOf("`r`n`r`n")
+      if ($split -lt 0) { return $null }
+      if ($text.Substring(0, $text.IndexOf("`r`n")) -notmatch ' 200 ') { return $null }
+      $headerText = $text.Substring(0, $split)
+      $body = $text.Substring($split + 4)
+      if ($headerText -match '(?im)^Transfer-Encoding:\s*chunked') {
+        $decoded = New-Object Text.StringBuilder
+        $position = 0
+        while ($position -lt $body.Length) {
+          $lineEnd = $body.IndexOf("`r`n", $position)
+          if ($lineEnd -lt 0) { break }
+          $size = 0
+          if (-not [int]::TryParse($body.Substring($position, $lineEnd - $position), [Globalization.NumberStyles]::HexNumber, $null, [ref]$size)) { break }
+          if ($size -le 0) { break }
+          $chunkStart = $lineEnd + 2
+          if ($chunkStart + $size -gt $body.Length) { break }
+          [void]$decoded.Append($body.Substring($chunkStart, $size))
+          $position = $chunkStart + $size + 2
+        }
+        $body = $decoded.ToString()
+      }
+      if (-not $body.Trim()) { return $null }
+      return ($body | ConvertFrom-Json)
+    } catch { return $null } finally { $client.Close() }
+  }
+}
+
+function Test-HelperPortOccupied([int]$Port = 8794) {
   $client = New-Object Net.Sockets.TcpClient
   try {
-    $connect = $client.BeginConnect('127.0.0.1', 8794, $null, $null)
-    if ($connect.AsyncWaitHandle.WaitOne(400)) {
+    $connect = $client.BeginConnect('127.0.0.1', $Port, $null, $null)
+    if ($connect.AsyncWaitHandle.WaitOne(300)) {
       try { $client.EndConnect($connect); return $true } catch { return $false }
     }
     return $false

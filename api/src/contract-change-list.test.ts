@@ -13,6 +13,7 @@ import {
   enqueueLaborContractChangeNotifications,
   enqueueProductionContractChangeNotifications,
   filterChangesForSales,
+  shouldNotifyLaborContractContentChange,
 } from './contract-change-list.js'
 import { syncProductionContractChangesToLinkedChain } from './production-contract-sync.js'
 
@@ -287,6 +288,38 @@ test('enqueueLaborContractChangeNotifications notifies quoter, boss, follower, p
   assert.match(inserted.find((item) => item.recipient === 'u-follower')!.actionUrl, /production-orders\/po-1$/)
   assert.equal(inserted.find((item) => item.recipient === 'u-quoter')!.type, 'labor.contract_changed')
   assert.match(inserted.find((item) => item.recipient === 'u-quoter')!.actionUrl, /labor-fee\/labor-1$/)
+})
+
+test('labor first fill before the contract is issued does not send a change notification', async () => {
+  assert.equal(shouldNotifyLaborContractContentChange('未下发'), false)
+  assert.equal(shouldNotifyLaborContractContentChange(''), false)
+  assert.equal(shouldNotifyLaborContractContentChange(null), false)
+  assert.equal(shouldNotifyLaborContractContentChange('已下发'), true)
+  assert.equal(shouldNotifyLaborContractContentChange('已撤回'), true)
+
+  const calls: string[] = []
+  const client = {
+    query: async (sql: string) => {
+      calls.push(sql)
+      return { rows: [] }
+    },
+  } as unknown as Parameters<typeof enqueueLaborContractChangeNotifications>[0]
+  const ids = await enqueueLaborContractChangeNotifications(client, config, {
+    laborId: 'labor-first-fill',
+    productionQuoteId: 'pq-first-fill',
+    sourceLabel: '报价员已修改工费明细',
+    changes: diffLaborDetailRowsChanges([], [{ groupKey: '基础工费', unitPrice: '5', quantity: '1', subtotal: '5' }]),
+    operatorUnionId: 'u-quoter',
+    operatorName: '黄晴晴',
+    eventKey: 'detail:v1',
+    quoterUnionId: 'u-quoter',
+    laborStatus: '老板审核',
+    beforeContractStatus: '未下发',
+    afterContractStatus: '未下发',
+  })
+
+  assert.deepEqual(ids, [])
+  assert.deepEqual(calls, [])
 })
 
 test('withdrawn contracts stay openable for purchasers while labor is being revised', async () => {

@@ -108,7 +108,7 @@ test('export writes the requested columns in selection order and rejects hidden 
   const workbook = new ExcelJS.Workbook()
   await workbook.xlsx.load(response.rawPayload)
   const sheet = workbook.getWorksheet('生产单')!
-  assert.deepEqual([sheet.getCell('A1').value, sheet.getCell('B1').value], ['记录编号', 'SKU'])
+  assert.deepEqual([sheet.getCell('A1').value, sheet.getCell('B1').value], ['单据编号', '当前SKU'])
   assert.equal(sheet.getCell('A2').value, 'SC-A')
   assert.equal(sheet.getCell('A3').value, 'SC-B')
   assert.equal((await f.request('POST', endpoint, { recordIds: ['missing'], fields: ['sku'] })).statusCode, 403)

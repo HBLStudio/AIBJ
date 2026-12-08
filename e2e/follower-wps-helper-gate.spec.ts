@@ -99,6 +99,16 @@ test('a running 1.2.2 helper enters without being forced to update to 1.3.0', as
   await expect(page.getByRole('link', { name: '下载并安装' })).toHaveCount(0)
 })
 
+test('rechecks when the user returns from an installer opened outside the page', async ({ page }) => {
+  const { helper, dialog } = await setup(page)
+  await page.goto('/settings')
+  await expect(dialog).toContainText('图片助手没有运行')
+  helper.version = WPS_HELPER_VERSION
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await expect(page.getByRole('region', { name: '图片助手设置' })).toBeVisible()
+  await expect(dialog).toHaveCount(0)
+})
+
 test('checks a direct historical record before requesting it and rechecks after refresh', async ({ page }) => {
   const { helper, dialog, requests } = await setup(page, [followerRole, salesRole])
   helper.version = WPS_HELPER_VERSION

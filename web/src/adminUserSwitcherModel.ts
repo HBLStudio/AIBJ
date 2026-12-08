@@ -100,6 +100,14 @@ export function selectedPermissionItems(previewUser: AdminPreviewUser | null): A
   }))
 }
 
+export function previewHasPermission(permissions: AdminPreviewPermission[], workspace: string, actionKey: string) {
+  const actionPermissions = permissions.filter((item) =>
+    item.workspace === workspace && item.actionKey === actionKey && item.fieldKey === null,
+  )
+  return actionPermissions.some((item) => item.effect === 'allow')
+    && !actionPermissions.some((item) => item.effect === 'deny')
+}
+
 export function permissionLabel(item: AdminPreviewPermission) {
   if (item.actionKey === 'workspace.access') return `${workspaceNames[item.workspace] ?? item.workspace}工作台`
   if (item.fieldKey) return `${item.fieldKey}${item.effect === 'allow' ? '可编辑' : '不可编辑'}`

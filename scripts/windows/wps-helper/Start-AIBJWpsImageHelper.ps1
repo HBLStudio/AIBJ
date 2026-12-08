@@ -1,4 +1,4 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param([switch]$Background)
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'WpsImageHelper.Common.ps1')
@@ -12,15 +12,15 @@ try {
   $helper = Get-HelperChild $payload 'helper.mjs'
   $manifest = Get-Content -LiteralPath (Get-HelperChild $payload 'manifest.json') -Raw -Encoding UTF8 | ConvertFrom-Json
   if ($manifest.version -ne $current.version) { throw '安装版本不一致，请重新安装' }
-  $health = $null
-  try { $health = Invoke-RestMethod -Uri 'http://127.0.0.1:8794/health' -TimeoutSec 2 } catch {}
+  $health = Get-HelperHealth -TimeoutMilliseconds 1000
   if ($null -ne $health -and $health.app -ne 'aibj-wps-images') { throw '端口已被其他程序占用' }
   if ($null -ne $health -and $health.version -ne $current.version) { throw '请先退出旧版图片助手再重试' }
   if ($null -eq $health) {
     Start-Process -FilePath $node -ArgumentList @(('"' + $helper + '"')) -WorkingDirectory $payload -WindowStyle Hidden
     for ($attempt = 0; $attempt -lt 20; $attempt++) {
       Start-Sleep -Milliseconds 250
-      try { $health = Invoke-RestMethod -Uri 'http://127.0.0.1:8794/health' -TimeoutSec 1; break } catch {}
+      $health = Get-HelperHealth -TimeoutMilliseconds 800
+      if ($null -ne $health) { break }
     }
   }
   if ($null -eq $health -or $health.app -ne 'aibj-wps-images' -or $health.version -ne $current.version) { throw '助手未启动或版本不符' }

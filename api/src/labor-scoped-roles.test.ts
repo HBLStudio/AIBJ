@@ -59,3 +59,12 @@ test('contract creation/issue rejects pure scoped roles and uses original purcha
     assert.match(calls[0], /pq.purchaser_union_id = /)
   }
 })
+
+test('contract issue rejects an order follower without loading contract rows', async () => {
+  const calls: string[] = []
+  const pool = { query: async (sql: string) => { calls.push(sql); return { rows: [] } } } as never
+  await assert.rejects(exportSupplierContracts(pool, {} as never, {
+    recordIds: ['contract'], roles: new Set(['order_follower']), unionId: 'me', userId: 'user',
+  }), /contract_export_forbidden/)
+  assert.deepEqual(calls, [])
+})

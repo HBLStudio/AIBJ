@@ -1,4 +1,4 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param(
   [string]$InstallDirectory = '',
   [switch]$NoLaunch,
@@ -21,6 +21,7 @@ $lock = $null
 $progress = $null
 $stage = '准备安装'
 $rollbackError = $null
+$startupWarning = $null
 
 function Get-InstallFailureDetails([string]$Step, [System.Management.Automation.ErrorRecord]$Failure) {
   $details = @(
@@ -165,6 +166,16 @@ try {
       $stopFile = Get-HelperChild $destination 'stop-this-session.json'
       if (Test-Path -LiteralPath $stopFile) { Remove-Item -LiteralPath $stopFile -Force }
       Start-HelperBackground $context $startupMode -Installed
+      $health = $null
+      for ($attempt = 0; $attempt -lt 40; $attempt++) {
+        Start-Sleep -Milliseconds 500
+        $health = Get-HelperHealth -TimeoutMilliseconds 800
+        if ($health -and $health.app -eq 'aibj-wps-images' -and $health.version -eq $manifest.version) { break }
+        $health = $null
+      }
+      if (-not $health) {
+        $startupWarning = '文件已安装，但后台助手没有在 20 秒内启动。请右键任务栏托盘中的图片助手，选择「重新打开助手」；如果仍无法连接，请重新运行安装文件。'
+      }
     }
   } catch {
     $failure = $_
@@ -205,7 +216,8 @@ try {
   if (-not $NonInteractive) {
     if ($null -ne $progress) { $progress.Dispose() }
     $progress = $null
-    if ($QuickInstall) { Show-HelperSetupComplete $(if ($isUpdate) { '图片助手已更新，可以继续粘贴图片了。' } else { '图片助手已安装好，可以回去粘贴图片了。' }) }
+    if ($startupWarning) { [Windows.Forms.MessageBox]::Show($startupWarning, '安装完成，但助手未启动', 'OK', 'Warning') | Out-Null }
+    elseif ($QuickInstall) { Show-HelperSetupComplete $(if ($isUpdate) { '图片助手已更新，可以继续粘贴图片了。' } else { '图片助手已安装好，可以回去粘贴图片了。' }) }
     else { [Windows.Forms.MessageBox]::Show('图片助手已准备好。请返回网页检查连接，再重新复制WPS图片区域并粘贴。', '安装完成', 'OK', 'Information') | Out-Null }
   }
 } catch {

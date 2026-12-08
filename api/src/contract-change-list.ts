@@ -1,7 +1,7 @@
 import type { Pool } from 'pg'
 import type { AppConfig } from '../../shared/config.js'
 import { formatNotificationTime } from './business-notification-card.js'
-import { contractIssueStatusLabel, isContractInPurchaserScope } from './contract-change-notifications.js'
+import { contractIssueStatusLabel, isContractAlreadyIssuedStatus, isContractInPurchaserScope } from './contract-change-notifications.js'
 import { contractEntityUrl } from './contract-notifications.js'
 import { enqueueJob } from './job-enqueue.js'
 import { laborEntityUrl, loadActiveBossUnionIds } from './labor-notifications.js'
@@ -21,6 +21,11 @@ type QueryClient = Pick<Pool, 'query'>
 
 const PRODUCTION_NOTIFY_JOB = 'feishu.notification.production.text'
 const MAX_VALUE_LENGTH = 160
+
+export function shouldNotifyLaborContractContentChange(status: string | null | undefined): boolean {
+  const normalized = status?.trim() ?? ''
+  return isContractAlreadyIssuedStatus(normalized) || normalized === '已撤回' || normalized === '撤回工费审核'
+}
 
 function clipText(value: string, max = MAX_VALUE_LENGTH) {
   const cleaned = value.replace(/\s+/g, ' ').trim()
@@ -529,7 +534,7 @@ export async function enqueueLaborContractChangeNotifications(
     afterContractStatus?: string | null
   },
 ) {
-  if (!input.changes.length) return []
+  if (!input.changes.length || !shouldNotifyLaborContractContentChange(input.beforeContractStatus)) return []
   const operatorName = await resolveOperatorName(client, input.operatorName, input.operatorUnionId)
   const actedAt = input.actedAt ?? new Date()
   let bossUnionIds: string[] = []

@@ -329,7 +329,7 @@ for (const role of ['design_dev', 'quoter']) {
     const f = await fixture(role, gray, false)
     try {
       const result = await f.app.inject({ method: 'POST', url: '/api/production-workspace', ...orderForm() })
-      assert.equal(result.statusCode, gray ? 403 : 423)
+      assert.equal(result.statusCode, 403)
       assert.equal(f.queries.some(({ sql }) => sql.includes('INSERT INTO production_orders')), false)
     } finally { await f.cleanup() }
   })

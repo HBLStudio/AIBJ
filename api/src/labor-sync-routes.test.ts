@@ -168,7 +168,7 @@ test('labor sync candidates list exact material and style and search labor recor
     assert.match(sql, /l\.id <> \$3::uuid/)
     assert.match(sql, /pq\.feishu_record_id/)
     assert.doesNotMatch(sql, /LOWER\(CONCAT_WS\(' ', l\.id::text|LOWER\(CONCAT_WS\(' ', q\.id::text/)
-    assert.match(sql, /#>> '\{fields,SKU,0,text\}'/)
+    assert.match(sql, /aibj_workspace_field_text\(pq\.payload #> '\{fields,SKU\}'\)/)
     assert.doesNotMatch(sql, /q\.payload #>> '\{fields,材质\}' = \$1/)
     assert.match(sql, / END\) = \$1 AND/)
     assert.doesNotMatch(sql, / END\) IN \(/)

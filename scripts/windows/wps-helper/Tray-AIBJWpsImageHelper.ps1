@@ -1,4 +1,4 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param(
   [switch]$OpenManagement,
   [switch]$Installed,
@@ -22,6 +22,8 @@ $script:version = [string]$manifest.version
 $script:lastSnapshot = $null
 $script:startedAt = [DateTime]::UtcNow
 $script:stopFile = Get-HelperChild $context.Root 'stop-this-session.json'
+$script:startupEnabledCache = $null
+$script:startupEnabledCheckedAt = [DateTime]::MinValue
 
 function Open-HelperManagement {
   Start-HelperWatcher
@@ -41,8 +43,17 @@ function Start-HelperWatcher {
   $watcher = Get-HelperChild $context.Root 'Watch-AIBJWpsImageHelper.ps1'
   if (-not (Test-Path -LiteralPath $watcher -PathType Leaf)) { throw '图片助手后台程序缺失，请重新安装' }
   $powerShell = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
-  $arguments = '-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "' + $watcher + '" -Background'
+  $arguments = '-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "' + $watcher + '"'
   Start-Process -FilePath $powerShell -ArgumentList $arguments -WindowStyle Hidden
+}
+
+function Get-HelperStartupEnabledCached {
+  if ($null -ne $script:startupEnabledCache -and ([DateTime]::UtcNow - $script:startupEnabledCheckedAt).TotalSeconds -lt 120) {
+    return $script:startupEnabledCache
+  }
+  $script:startupEnabledCache = Test-HelperStartupEnabled $context
+  $script:startupEnabledCheckedAt = [DateTime]::UtcNow
+  return $script:startupEnabledCache
 }
 
 function New-HelperTrayIcon([Drawing.Color]$Color, [string]$Glyph) {
@@ -73,7 +84,7 @@ function New-HelperTrayIcon([Drawing.Color]$Color, [string]$Glyph) {
 
 function Get-HelperTraySnapshot {
   $health = Get-HelperHealth
-  $startupEnabled = Test-HelperStartupEnabled $context
+  $startupEnabled = Get-HelperStartupEnabledCached
   if ($health -and $health.app -eq 'aibj-wps-images') {
     if ($health.version -eq $script:version) {
       if ($startupEnabled) {
@@ -115,8 +126,8 @@ function Update-HelperTrayStatus {
       Close-HelperTray
       return
     }
+    try { Start-HelperWatcher } catch {}
     Set-HelperTrayStatus (Get-HelperTraySnapshot)
-    Start-HelperWatcher
   } catch {
     Set-HelperTrayStatus @{ Kind = 'Error'; Label = '检查失败'; Detail = $_.Exception.Message; StartupEnabled = $false; Level = 'red' }
   }
@@ -135,6 +146,7 @@ function Repair-HelperStartup {
     $arguments = '-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "' + $setter + '" -Enabled -InstallRoot "' + $context.Root + '"'
     $process = Start-Process -FilePath $powerShell -ArgumentList $arguments -WindowStyle Hidden -PassThru
     $process.WaitForExit(20000) | Out-Null
+    $script:startupEnabledCheckedAt = [DateTime]::MinValue
     Update-HelperTrayStatus
     if (-not $script:lastSnapshot.StartupEnabled) { throw '开机自启仍未开启' }
     $script:icon.ShowBalloonTip(5000, '尚达 PCM 图片助手', '开机自启已修复。', [Windows.Forms.ToolTipIcon]::Info)
@@ -161,7 +173,8 @@ function Copy-HelperDiagnostics {
   }
 }
 
-$trayMutex = New-Object Threading.Mutex($false, 'Local\AIBJWpsImageHelperTray')
+$trayMutexName = if ($TestMode) { 'Local\AIBJWpsImageHelperTray-Test-' + [guid]::NewGuid().ToString('N') } else { 'Local\AIBJWpsImageHelperTray' }
+$trayMutex = New-Object Threading.Mutex($false, $trayMutexName)
 $ownsTray = $false
 try {
   try { $ownsTray = $trayMutex.WaitOne(0) } catch [Threading.AbandonedMutexException] { $ownsTray = $true }
@@ -229,7 +242,6 @@ try {
   $script:icon.ContextMenuStrip = $menu
   $script:icon.Visible = $true
   $script:icon.Add_MouseDoubleClick({ try { Open-HelperManagement } catch {} })
-  $menu.Add_Opening({ Update-HelperTrayStatus })
 
   $script:timer = New-Object Windows.Forms.Timer
   $script:timer.Interval = 7000

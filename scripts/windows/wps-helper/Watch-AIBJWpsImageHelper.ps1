@@ -1,5 +1,6 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param(
+  [switch]$Background,
   [switch]$OpenManagement,
   [string]$InstallRoot = $PSScriptRoot,
   [string]$MutexName = 'Local\AIBJWpsImageHelperSupervisor',
@@ -16,7 +17,6 @@ $logFile = Get-HelperChild $logDirectory 'supervisor.log'
 $mutex = New-Object Threading.Mutex($false, $MutexName)
 $ownsMutex = $false
 $restartTimes = New-Object 'System.Collections.Generic.Queue[datetime]'
-$healthUrl = 'http://127.0.0.1:' + $Port + '/health'
 
 function Write-SupervisorLog([string]$Message) {
   try {
@@ -34,7 +34,7 @@ try {
     if ($OpenManagement) {
       for ($attempt = 0; $attempt -lt 20; $attempt++) {
         try {
-          $health = Invoke-RestMethod -Uri $healthUrl -TimeoutSec 2
+          $health = Get-HelperHealth -Port $Port -TimeoutMilliseconds 1000
           if ($health.app -eq 'aibj-wps-images') { Start-Process -FilePath ('http://127.0.0.1:' + $Port + '/'); break }
         } catch {}
         Start-Sleep -Seconds 1
@@ -58,8 +58,7 @@ try {
       Write-SupervisorLog '检测到用户主动退出，本次登录不再自动启动。'
       break
     }
-    $health = $null
-    try { $health = Invoke-RestMethod -Uri $healthUrl -TimeoutSec 3 } catch {}
+    $health = Get-HelperHealth -Port $Port -TimeoutMilliseconds 2000
     if ($health -and $health.app -eq 'aibj-wps-images' -and $health.version -eq $manifest.version) {
       $restartTimes.Clear()
       $retryDelay = 15

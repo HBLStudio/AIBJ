@@ -23,7 +23,7 @@ test('the actual list field snapshot exports 86 rows with same-owner supplier da
   const book = new ExcelJS.Workbook()
   await book.xlsx.load(response.rawPayload as never)
   const sheet = book.worksheets[0]!
-  assert.deepEqual((sheet.getRow(1).values as unknown[]).slice(1), ['记录编号', '供应商', '供应商单价（参考）', '原表合计（参考）', '跟单 SKU'])
+  assert.deepEqual((sheet.getRow(1).values as unknown[]).slice(1), ['单据编号', '供应商', '供应商参考价', '旧表参考合计', '跟单SKU'])
   assert.equal(sheet.rowCount, 87)
   assert.deepEqual([1, 2, 3, 4, 5].map(col => sheet.getCell(2, col).value), ['SC-EXPORT-1', '供应商1', '0', '0', 'FOLLOWER-1'])
   for (const index of [3, 4, 6, 7, 87]) {

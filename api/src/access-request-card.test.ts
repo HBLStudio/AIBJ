@@ -12,7 +12,7 @@ import {
 test('maps requestable roles and web workspace access', () => {
   assert.equal(requestableRole('sales')?.name, '业务员')
   assert.equal(requestableRole('super_admin'), null)
-  assert.equal(requestableRole('order_follower'), null)
+  assert.equal(requestableRole('order_follower')?.name, '跟单员')
   assert.equal(requestableRole('design_dev'), null)
   assert.equal(hasWebWorkspaceRole(['order_follower']), true)
   assert.equal(hasWebWorkspaceRole(['sales']), true)
