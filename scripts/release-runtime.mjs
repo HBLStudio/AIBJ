@@ -3,6 +3,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 import { lstat, mkdir, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 import { copyChecked, copyTree, digest, safeFile, within } from './release-runtime-files.mjs'
 import { identifyLoggingHelpers } from './release-logging-versions.mjs'
@@ -10,6 +11,18 @@ import { identifyLoggingHelpers } from './release-logging-versions.mjs'
 const moduleRoot = path.dirname(fileURLToPath(import.meta.url))
 const exists = file => lstat(file).then(() => true, error => { if (error.code === 'ENOENT') return false; throw error })
 const json = async file => JSON.parse((await readFile(file, 'utf8')).replace(/^\uFEFF/, ''))
+
+async function renameWithRetry(from, to, attempts = 20, delayMs = 250) {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      await rename(from, to)
+      return
+    } catch (error) {
+      if (attempt >= attempts || !['EPERM', 'EBUSY', 'EACCES'].includes(error?.code)) throw error
+      await delay(delayMs)
+    }
+  }
+}
 
 async function assertTarget(projectRoot, releaseDir) {
   const root = await realpath(projectRoot)
@@ -148,14 +161,14 @@ export async function sealReleaseRuntime({ projectRoot, releaseDir, nodeExe = pr
     if (!lockBytes.equals(await readFile(path.join(root, 'package-lock.json')))) throw new Error('runtime_lock_changed_during_copy')
     // The marker is committed last. Every addition is a complete independent
     // copy; no current process, source dependency, state or business file is edited.
-    await rename(path.join(staging, 'node_modules'), path.join(release, 'node_modules'))
-    if (await exists(path.join(staging, 'api'))) await rename(path.join(staging, 'api'), path.join(release, 'api'))
-    await rename(path.join(staging, 'package.json'), path.join(release, 'package.json'))
+    await renameWithRetry(path.join(staging, 'node_modules'), path.join(release, 'node_modules'))
+    if (await exists(path.join(staging, 'api'))) await renameWithRetry(path.join(staging, 'api'), path.join(release, 'api'))
+    await renameWithRetry(path.join(staging, 'package.json'), path.join(release, 'package.json'))
     const manifestBytes = await readFile(path.join(staging, '.runtime/manifest.json'))
     await rm(path.join(staging, '.runtime/manifest.json'))
-    await rename(path.join(staging, '.runtime'), path.join(release, '.runtime'))
+    await renameWithRetry(path.join(staging, '.runtime'), path.join(release, '.runtime'))
     await writeFile(path.join(release, '.runtime/manifest.json.tmp'), manifestBytes, { flag: 'wx' })
-    await rename(path.join(release, '.runtime/manifest.json.tmp'), path.join(release, '.runtime/manifest.json'))
+    await renameWithRetry(path.join(release, '.runtime/manifest.json.tmp'), path.join(release, '.runtime/manifest.json'))
     return await verifyReleaseRuntime(release)
   } finally {
     // Only remove this invocation's private staging directory, never the release.
