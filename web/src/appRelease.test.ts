@@ -2,10 +2,12 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
   fetchLiveAssetSignature,
+  forceRefreshApp,
   parseAppAssetSignature,
   parseModuleScriptSrc,
   readDocumentAssetSignature,
   shouldPromptReload,
+  versionRefreshUrl,
   VERSION_CHECK_PATH,
 } from './appRelease'
 
@@ -85,4 +87,16 @@ test('fetchLiveAssetSignature reads a fresh index.html and ignores failed checks
 
   const missing = await fetchLiveAssetSignature(undefined, async () => new Response('not found', { status: 404 }))
   assert.equal(missing, null)
+})
+
+test('version refresh bypasses a cached document URL without losing existing query parameters', () => {
+  assert.equal(
+    versionRefreshUrl('https://quote.example/production-orders?view=mine#top', 1700000000000),
+    'https://quote.example/production-orders?view=mine&__aibj_refresh=1700000000000#top',
+  )
+
+  const replace = (value: string) => replaced = value
+  let replaced = ''
+  forceRefreshApp({ href: 'https://quote.example/production-orders', replace })
+  assert.match(replaced, /^https:\/\/quote\.example\/production-orders\?__aibj_refresh=\d+$/)
 })

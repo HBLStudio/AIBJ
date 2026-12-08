@@ -1,5 +1,6 @@
 export const VERSION_CHECK_INTERVAL_MS = 30_000
 export const VERSION_CHECK_PATH = '/index.html'
+export const VERSION_REFRESH_PARAM = '__aibj_refresh'
 
 export function parseModuleScriptSrc(html: string) {
   for (const match of html.matchAll(/<script\b([^>]*)>/gi)) {
@@ -37,4 +38,14 @@ export async function fetchLiveAssetSignature(signal?: AbortSignal, fetcher: typ
   })
   if (!response.ok) return null
   return parseAppAssetSignature(await response.text())
+}
+
+export function versionRefreshUrl(href: string, now = Date.now()) {
+  const url = new URL(href)
+  url.searchParams.set(VERSION_REFRESH_PARAM, String(now))
+  return url.toString()
+}
+
+export function forceRefreshApp(locationObject: Pick<Location, 'href' | 'replace'> = window.location) {
+  locationObject.replace(versionRefreshUrl(locationObject.href))
 }

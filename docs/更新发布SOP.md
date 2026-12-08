@@ -288,7 +288,7 @@ pwsh.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\windows\Test-AIBJRun
 - `Test-AIBJRuntime.ps1` 本地+公网 `/readyz`、`/api/auth/config`、`/` 及首页 JS/CSS 各 10/10
 - Watcher：`deploy/state.json.watch.json` 为 `healthy`、连续失败 0、release 与活动状态一致
 
-告诉用户：**公网页要硬刷新**（或清缓存），否则可能仍跑旧 HTML/chunk。
+入口 HTML 和单页路由已返回 `no-store, no-cache, must-revalidate`，带哈希资源返回长期不可变缓存。发布后先确认入口响应头已生效；仍停留在旧页面的浏览器可点“刷新最新版本”或使用一次带 `__aibj_refresh` 参数的地址，不再把“清理全部浏览器缓存”作为常规操作要求。
 
 发布脚本应打印 `Notified N/N recipients of release <NEW>`，或在该版本已经发过时打印 `Already notified 1/1 recipients of release <NEW>`。这两句都算通知已经完成，同时要确认卡片正文含 GitHub 提交短 SHA 或提交链接。用户明确要求不发通知并传了 `-SkipNotify` 时，应打印 `Skipped notify of release <NEW>`，这也算通知步骤已结束，禁止再跑 `notify:release`，但必须在会话记录写明例外原因。没有这三句之一、或 `N/N` 不完整时，才按脚本警告里的命令重试 `notify:release`。已经打印过 `Notified`、`Already notified` 或 `Skipped notify` 时，禁止再执行 `notify:release`，包括为了验收或补文案。回执在 `deploy/release-notices/<id>.json`（不入库）。不要为了补通知再发一次公网。
 

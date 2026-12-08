@@ -3,6 +3,8 @@ import { Download, Image, Loader2 } from 'lucide-react'
 import { signOut } from './authSignOut'
 import { checkWpsImageHelper, WPS_HELPER_DOWNLOAD, WPS_HELPER_VERSION, WpsHelperUpdateRequiredError } from './productionWpsOriginalImages'
 import { UiButton, uiButtonClass } from './UiButton'
+import { forceRefreshApp } from './appRelease'
+import { VersionUpdateBanner } from './VersionUpdateBanner'
 
 type CheckResult = { status: 'checking' | 'ready' } | { status: 'unavailable' } | { status: 'update'; version: string }
 
@@ -68,7 +70,9 @@ export function FollowerWpsHelperGate({ children }: { children: ReactNode }) {
   const checking = result.status === 'checking'
   const updating = result.status === 'update'
   const canDownload = result.status === 'update' || result.status === 'unavailable'
-  return <main className="grid min-h-dvh place-items-center bg-canvas p-4">
+  return <>
+    <VersionUpdateBanner floating />
+    <main className="grid min-h-dvh place-items-center bg-canvas p-4">
     <section role="dialog" aria-modal="true" aria-labelledby="follower-helper-title"
       className="flex max-h-[90dvh] w-full max-w-[448px] flex-col overflow-hidden rounded-panel border border-border bg-surface text-sm text-text shadow-panel">
       <header className="flex shrink-0 items-start gap-3 border-b border-border p-5">
@@ -98,6 +102,7 @@ export function FollowerWpsHelperGate({ children }: { children: ReactNode }) {
       </div>
       <footer className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-border bg-surface-muted px-5 py-4">
         <UiButton variant="secondary" disabled={signingOut} onClick={() => void logout()}>退出登录</UiButton>
+        <UiButton variant="secondary" disabled={signingOut} onClick={() => forceRefreshApp()}>刷新最新版本</UiButton>
         <UiButton variant="primary" disabled={checking || signingOut} onClick={() => {
           setWaiting(false)
           setResult({ status: 'checking' })
@@ -105,5 +110,6 @@ export function FollowerWpsHelperGate({ children }: { children: ReactNode }) {
         }}>重新检查</UiButton>
       </footer>
     </section>
-  </main>
+    </main>
+  </>
 }
