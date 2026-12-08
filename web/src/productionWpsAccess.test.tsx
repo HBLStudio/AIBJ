@@ -18,11 +18,25 @@ test('the previously published 1.1.0 helper must update before a cached connecti
   finally { globalThis.fetch = previous }
 })
 
-test('the published 1.2.2 helper keeps working without a forced 1.3.0 update', async () => {
+test('the published 1.2.2 helper keeps working without a forced update', async () => {
   const previous = globalThis.fetch
   globalThis.fetch = async () => Response.json({ app: 'aibj-wps-images', version: helper.WPS_HELPER_MINIMUM_VERSION })
   try { await helper.checkWpsImageHelper() }
   finally { globalThis.fetch = previous }
+})
+
+test('the defective 1.3.0 helper is updated while fixed 1.3.1 is accepted', async () => {
+  const previous = globalThis.fetch
+  try {
+    globalThis.fetch = async () => Response.json({ app: 'aibj-wps-images', version: '1.3.0' })
+    await assert.rejects(helper.checkWpsImageHelper(), error => {
+      assert.ok(error instanceof helper.WpsHelperUpdateRequiredError)
+      assert.equal(error.installedVersion, '1.3.0')
+      return true
+    })
+    globalThis.fetch = async () => Response.json({ app: 'aibj-wps-images', version: helper.WPS_HELPER_VERSION })
+    await helper.checkWpsImageHelper()
+  } finally { globalThis.fetch = previous }
 })
 
 test('using or authorizing the helper never leaves a permanent panel in the production list', () => {

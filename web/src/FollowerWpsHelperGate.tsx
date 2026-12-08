@@ -34,6 +34,7 @@ export function FollowerWpsHelperGate({ children }: { children: ReactNode }) {
           ? { status: 'update', version: error.installedVersion }
           : { status: 'unavailable' })
         setWaiting(false)
+        timer = setTimeout(() => void check(), 5000)
       }
     }
     void check()
@@ -46,9 +47,11 @@ export function FollowerWpsHelperGate({ children }: { children: ReactNode }) {
       setAttempt({ waitForInstaller: true, deadline: Date.now() + 30_000 })
     }
     window.addEventListener('focus', recheckAfterReturning)
+    window.addEventListener('pageshow', recheckAfterReturning)
     document.addEventListener('visibilitychange', recheckAfterReturning)
     return () => {
       window.removeEventListener('focus', recheckAfterReturning)
+      window.removeEventListener('pageshow', recheckAfterReturning)
       document.removeEventListener('visibilitychange', recheckAfterReturning)
     }
   }, [result.status])

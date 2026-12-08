@@ -521,6 +521,19 @@ test('tray builds its status menu and icons without changing the isolated instal
   assert.equal((await json(settings(f))).startAtLogin, true)
 })
 
+test('tray stop-only request is independent from its message loop', { skip: !windows }, async () => {
+  const f = await fixture()
+  await install(f, ['-QuickInstall'])
+  const started = Date.now()
+  await run(path.join(f.installed, 'Tray-AIBJWpsImageHelper.ps1'), [
+    '-InstallRoot', f.installed, '-TestMode', '-TestRegistryFile', f.registry, '-RequestStopOnly',
+  ])
+  assert.ok(Date.now() - started < 8_000)
+  const tray = await readFile(path.join(scripts, 'Tray-AIBJWpsImageHelper.ps1'), 'utf8')
+  assert.match(tray, /GetStringAsync\('http:\/\/127\.0\.0\.1:8794\/health'\)/)
+  assert.doesNotMatch(tray, /\.WaitForExit\(/)
+})
+
 test('watcher restarts an unexpected helper exit but honors an explicit stop request', { skip: !windows }, async () => {
   const f = await fixture()
   await install(f, ['-ConfirmInstall', '-StartupChoice', 'Enabled'])

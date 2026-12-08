@@ -90,13 +90,30 @@ test('requires a supported version for a follower who also has another role', as
   await expect(page.getByRole('region', { name: '图片助手设置' })).toBeVisible()
 })
 
-test('a running 1.2.2 helper enters without being forced to update to 1.3.0', async ({ page }) => {
+test('a running 1.2.2 helper enters without being forced to update', async ({ page }) => {
   const { helper, dialog } = await setup(page)
   helper.version = WPS_HELPER_MINIMUM_VERSION
   await page.goto('/settings')
   await expect(page.getByRole('region', { name: '图片助手设置' })).toBeVisible()
   await expect(dialog).toHaveCount(0)
   await expect(page.getByRole('link', { name: '下载并安装' })).toHaveCount(0)
+})
+
+test('the defect release 1.3.0 is blocked until it is replaced', async ({ page }) => {
+  const { helper, dialog } = await setup(page)
+  helper.version = '1.3.0'
+  await page.goto('/settings')
+  await expect(dialog).toContainText(`当前版本 1.3.0，需要更新到 ${WPS_HELPER_VERSION}`)
+  await expect(dialog.getByRole('link', { name: '下载更新' })).toBeVisible()
+})
+
+test('detects a helper that starts while the installer page stays in front', async ({ page }) => {
+  const { helper, dialog } = await setup(page)
+  await page.goto('/settings')
+  await expect(dialog).toContainText('图片助手没有运行')
+  helper.version = WPS_HELPER_VERSION
+  await expect(page.getByRole('region', { name: '图片助手设置' })).toBeVisible({ timeout: 8_000 })
+  await expect(dialog).toHaveCount(0)
 })
 
 test('rechecks when the user returns from an installer opened outside the page', async ({ page }) => {

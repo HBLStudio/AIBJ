@@ -7,7 +7,9 @@ export function createWpsNativeClipboard(scriptPath: string) {
   const powershell = path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
   const execute = (operation: 'Snapshot' | 'Sequence') => new Promise<{ html?: string; dib?: string; sequence: number }>((resolve, reject) => {
     execFile(powershell, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', scriptPath, '-Operation', operation],
-      { windowsHide: true, timeout: 30_000, maxBuffer: 1536 * 1024 * 1024, encoding: 'utf8' }, (error, stdout) => {
+      // A 16 MP DIB is 64 MiB, or about 86 MiB as base64 plus metadata.
+      // Keep a finite bound so a malformed clipboard entry cannot reserve 1.5 GiB.
+      { windowsHide: true, timeout: 30_000, maxBuffer: 128 * 1024 * 1024, encoding: 'utf8' }, (error, stdout) => {
         try {
           const result = JSON.parse(stdout.replace(/^\uFEFF/, ''))
           if (error || result.error || !Number.isSafeInteger(result.sequence)) throw new Error()

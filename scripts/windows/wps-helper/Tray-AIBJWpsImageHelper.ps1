@@ -3,6 +3,7 @@ param(
   [switch]$OpenManagement,
   [switch]$Installed,
   [switch]$SmokeTest,
+  [switch]$RequestStopOnly,
   [string]$InstallRoot = $PSScriptRoot,
   [switch]$TestMode,
   [string]$TestRegistryFile = ''
@@ -11,10 +12,19 @@ $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'WpsImageHelper.Common.ps1')
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
+Add-Type -AssemblyName System.Net.Http
 [Windows.Forms.Application]::EnableVisualStyles()
 
 $context = Get-HelperContext $InstallRoot -TestMode:$TestMode -TestRegistryFile $TestRegistryFile
 Assert-HelperOwnedRoot $context
+if ($RequestStopOnly) {
+  try {
+    Stop-HelperForInstall $context -IgnoreTray | Out-Null
+    exit 0
+  } catch {
+    exit 1
+  }
+}
 $current = Get-Content -LiteralPath (Get-HelperChild $context.Root 'current.json') -Raw -Encoding UTF8 | ConvertFrom-Json
 $versionRoot = Get-HelperChild $context.Root $current.directory
 $manifest = Get-Content -LiteralPath (Get-HelperChild $versionRoot 'manifest.json') -Raw -Encoding UTF8 | ConvertFrom-Json
@@ -24,6 +34,22 @@ $script:startedAt = [DateTime]::UtcNow
 $script:stopFile = Get-HelperChild $context.Root 'stop-this-session.json'
 $script:startupEnabledCache = $null
 $script:startupEnabledCheckedAt = [DateTime]::MinValue
+$healthHandler = New-Object Net.Http.HttpClientHandler
+$healthHandler.UseProxy = $false
+$script:healthClient = New-Object Net.Http.HttpClient($healthHandler)
+$script:healthClient.Timeout = [TimeSpan]::FromMilliseconds(1500)
+$script:healthTask = $null
+$script:healthTaskStartedAt = [DateTime]::MinValue
+$script:healthCache = $null
+$script:healthLastCompletedAt = [DateTime]::MinValue
+$script:repairProcess = $null
+$script:repairStartedAt = [DateTime]::MinValue
+$script:managementPending = $false
+$script:managementDeadline = [DateTime]::MinValue
+$script:exitProcess = $null
+$script:lastWatcherStartAt = [DateTime]::MinValue
+$script:menuOpen = $false
+$script:lastStatusKey = ''
 
 function Open-HelperManagement {
   Start-HelperWatcher
@@ -35,6 +61,32 @@ function Open-HelperManagement {
   }
   try { Start-Process -FilePath 'http://127.0.0.1:8794/' } catch {
     [Windows.Forms.MessageBox]::Show('图片助手还没有启动好，请稍后再试。', '尚达 PCM 图片助手') | Out-Null
+  }
+}
+
+function Request-HelperManagement {
+  try { Start-HelperWatcher } catch {
+    $script:icon.ShowBalloonTip(6000, '尚达 PCM 图片助手', $_.Exception.Message, [Windows.Forms.ToolTipIcon]::Warning)
+    return
+  }
+  $script:managementPending = $true
+  $script:managementDeadline = [DateTime]::UtcNow.AddSeconds(20)
+  Start-HelperHealthProbe
+  Complete-HelperManagement
+}
+
+function Complete-HelperManagement {
+  if (-not $script:managementPending) { return }
+  if ($script:healthCache -and $script:healthCache.app -eq 'aibj-wps-images') {
+    $script:managementPending = $false
+    try { Start-Process -FilePath 'http://127.0.0.1:8794/' } catch {
+      $script:icon.ShowBalloonTip(6000, '尚达 PCM 图片助手', '浏览器没有打开，请双击托盘图标重试。', [Windows.Forms.ToolTipIcon]::Warning)
+    }
+    return
+  }
+  if ([DateTime]::UtcNow -ge $script:managementDeadline) {
+    $script:managementPending = $false
+    $script:icon.ShowBalloonTip(8000, '尚达 PCM 图片助手', '图片助手还没有启动好，请稍后再双击托盘图标。', [Windows.Forms.ToolTipIcon]::Warning)
   }
 }
 
@@ -54,6 +106,39 @@ function Get-HelperStartupEnabledCached {
   $script:startupEnabledCache = Test-HelperStartupEnabled $context
   $script:startupEnabledCheckedAt = [DateTime]::UtcNow
   return $script:startupEnabledCache
+}
+
+function Start-HelperHealthProbe {
+  if ($null -ne $script:healthTask) { return }
+  try {
+    $script:healthTaskStartedAt = [DateTime]::UtcNow
+    $script:healthTask = $script:healthClient.GetStringAsync('http://127.0.0.1:8794/health')
+  } catch {
+    $script:healthTask = $null
+    $script:healthCache = $null
+  }
+}
+
+function Update-HelperHealthCache {
+  if ($null -eq $script:healthTask) {
+    if (([DateTime]::UtcNow - $script:healthLastCompletedAt).TotalSeconds -ge 2) { Start-HelperHealthProbe }
+    return
+  }
+  if (-not $script:healthTask.IsCompleted) { return }
+  $task = $script:healthTask
+  $script:healthTask = $null
+  $script:healthLastCompletedAt = [DateTime]::UtcNow
+  try {
+    if ($task.Status -eq [Threading.Tasks.TaskStatus]::RanToCompletion) {
+      $health = $task.Result | ConvertFrom-Json
+      if ($health.app -eq 'aibj-wps-images' -and [string]$health.version -match '^\d+\.\d+\.\d+$') { $script:healthCache = $health }
+      else { $script:healthCache = $null }
+    } else {
+      $script:healthCache = $null
+    }
+  } catch {
+    $script:healthCache = $null
+  }
 }
 
 function New-HelperTrayIcon([Drawing.Color]$Color, [string]$Glyph) {
@@ -82,9 +167,7 @@ function New-HelperTrayIcon([Drawing.Color]$Color, [string]$Glyph) {
   }
 }
 
-function Get-HelperTraySnapshot {
-  $health = Get-HelperHealth
-  $startupEnabled = Get-HelperStartupEnabledCached
+function Get-HelperTraySnapshot($health, [bool]$startupEnabled) {
   if ($health -and $health.app -eq 'aibj-wps-images') {
     if ($health.version -eq $script:version) {
       if ($startupEnabled) {
@@ -97,8 +180,8 @@ function Get-HelperTraySnapshot {
   if ($health -and $health.app -ne 'aibj-wps-images') {
     return @{ Kind = 'Conflict'; Label = '端口被占用'; Detail = '本机 8794 端口被其他程序占用，图片助手暂时无法启动'; StartupEnabled = $startupEnabled; Level = 'red' }
   }
-  if (Test-HelperPortOccupied) {
-    return @{ Kind = 'Unresponsive'; Label = '暂无响应'; Detail = '图片助手有程序在运行，但没有正常响应'; StartupEnabled = $startupEnabled; Level = 'red' }
+  if (([DateTime]::UtcNow - $script:healthLastCompletedAt).TotalSeconds -lt 10 -and $script:healthLastCompletedAt -ne [DateTime]::MinValue) {
+    return @{ Kind = 'Unresponsive'; Label = '暂无响应'; Detail = '图片助手没有正常响应，可以右键选择「重新打开助手」'; StartupEnabled = $startupEnabled; Level = 'red' }
   }
   if (([DateTime]::UtcNow - $script:startedAt).TotalSeconds -lt 25) {
     return @{ Kind = 'Starting'; Label = '正在启动'; Detail = '正在打开图片助手，请稍候'; StartupEnabled = $startupEnabled; Level = 'yellow' }
@@ -108,6 +191,8 @@ function Get-HelperTraySnapshot {
 
 function Set-HelperTrayStatus($Snapshot) {
   $script:lastSnapshot = $Snapshot
+  $key = '{0}|{1}|{2}|{3}|{4}' -f [string]$Snapshot.Kind, [string]$Snapshot.Label, [string]$Snapshot.Detail, [string]$Snapshot.StartupEnabled, [string]$Snapshot.Level
+  if ($key -eq $script:lastStatusKey) { return }
   $script:statusItem.Text = '图片助手：' + $Snapshot.Label
   $script:statusItem.ForeColor = if ($Snapshot.Level -eq 'green') { [Drawing.Color]::FromArgb(22, 112, 82) } elseif ($Snapshot.Level -eq 'yellow') { [Drawing.Color]::FromArgb(158, 103, 0) } else { [Drawing.Color]::FromArgb(180, 47, 47) }
   $script:detailItem.Text = $Snapshot.Detail
@@ -118,16 +203,27 @@ function Set-HelperTrayStatus($Snapshot) {
   $script:restartItem.Visible = $Snapshot.Kind -ne 'Running'
   $script:icon.Icon = if ($Snapshot.Level -eq 'green') { $script:greenIcon } elseif ($Snapshot.Level -eq 'yellow') { $script:yellowIcon } else { $script:redIcon }
   $script:icon.Text = '图片助手' + $Snapshot.Label + '｜开机自启' + $(if ($Snapshot.StartupEnabled) { '已开启' } else { '未开启' })
+  $script:lastStatusKey = $key
 }
 
 function Update-HelperTrayStatus {
   try {
     if (Test-Path -LiteralPath $script:stopFile) {
-      Close-HelperTray
-      return
+      if ($null -eq $script:exitProcess) {
+        Close-HelperTray
+        return
+      }
     }
-    try { Start-HelperWatcher } catch {}
-    Set-HelperTrayStatus (Get-HelperTraySnapshot)
+    Update-HelperHealthCache
+    if (-not $script:healthCache -and ([DateTime]::UtcNow - $script:startedAt).TotalSeconds -gt 3 -and ([DateTime]::UtcNow - $script:lastWatcherStartAt).TotalSeconds -ge 15) {
+      $script:lastWatcherStartAt = [DateTime]::UtcNow
+      try { Start-HelperWatcher } catch {}
+    }
+    Complete-HelperManagement
+    Complete-HelperStartupRepair
+    if (-not $script:menuOpen) {
+      Set-HelperTrayStatus (Get-HelperTraySnapshot $script:healthCache (Get-HelperStartupEnabledCached))
+    }
   } catch {
     Set-HelperTrayStatus @{ Kind = 'Error'; Label = '检查失败'; Detail = $_.Exception.Message; StartupEnabled = $false; Level = 'red' }
   }
@@ -139,19 +235,55 @@ function Close-HelperTray {
   [Windows.Forms.Application]::Exit()
 }
 
-function Repair-HelperStartup {
+function Start-HelperStartupRepair {
+  if ($null -ne $script:repairProcess) { return }
   try {
     $setter = Get-HelperChild $context.Root 'Set-AIBJWpsImageHelperStartup.ps1'
     $powerShell = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
     $arguments = '-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "' + $setter + '" -Enabled -InstallRoot "' + $context.Root + '"'
-    $process = Start-Process -FilePath $powerShell -ArgumentList $arguments -WindowStyle Hidden -PassThru
-    $process.WaitForExit(20000) | Out-Null
-    $script:startupEnabledCheckedAt = [DateTime]::MinValue
-    Update-HelperTrayStatus
-    if (-not $script:lastSnapshot.StartupEnabled) { throw '开机自启仍未开启' }
-    $script:icon.ShowBalloonTip(5000, '尚达 PCM 图片助手', '开机自启已修复。', [Windows.Forms.ToolTipIcon]::Info)
+    $script:repairProcess = Start-Process -FilePath $powerShell -ArgumentList $arguments -WindowStyle Hidden -PassThru
+    $script:repairStartedAt = [DateTime]::UtcNow
+    $script:repairItem.Enabled = $false
+    $script:repairItem.Text = '正在修复开机自启…'
+    $script:icon.ShowBalloonTip(4000, '尚达 PCM 图片助手', '正在修复开机自启，菜单可以继续使用。', [Windows.Forms.ToolTipIcon]::Info)
   } catch {
     $script:icon.ShowBalloonTip(8000, '尚达 PCM 图片助手', '开机自启没有修复成功，请重新运行安装文件。', [Windows.Forms.ToolTipIcon]::Warning)
+  }
+}
+
+function Complete-HelperStartupRepair {
+  if ($null -eq $script:repairProcess) { return }
+  $finished = $false
+  try { $finished = $script:repairProcess.HasExited } catch { $finished = $true }
+  if (-not $finished -and ([DateTime]::UtcNow - $script:repairStartedAt).TotalSeconds -lt 30) { return }
+  $exitCode = $null
+  if ($finished) { try { $exitCode = $script:repairProcess.ExitCode } catch {} }
+  $script:repairProcess = $null
+  $script:repairItem.Enabled = $true
+  $script:repairItem.Text = '修复开机自启'
+  $script:startupEnabledCheckedAt = [DateTime]::MinValue
+  $enabled = Get-HelperStartupEnabledCached
+  if ($finished -and $exitCode -eq 0 -and $enabled) {
+    $script:icon.ShowBalloonTip(5000, '尚达 PCM 图片助手', '开机自启已修复。', [Windows.Forms.ToolTipIcon]::Info)
+  } else {
+    $script:icon.ShowBalloonTip(8000, '尚达 PCM 图片助手', '开机自启没有修复成功，请重新运行安装文件。', [Windows.Forms.ToolTipIcon]::Warning)
+  }
+}
+
+function Start-HelperExit {
+  if ($null -ne $script:exitProcess) { return }
+  try {
+    if (-not (Test-Path -LiteralPath $script:stopFile)) {
+      Write-HelperJson $script:stopFile @{ requestedAt = [DateTime]::UtcNow.ToString('o') }
+    }
+    $powerShell = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+    $arguments = '-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "' + $PSCommandPath + '" -RequestStopOnly -InstallRoot "' + $context.Root + '"'
+    $script:exitProcess = Start-Process -FilePath $powerShell -ArgumentList $arguments -WindowStyle Hidden -PassThru
+    $script:icon.Visible = $false
+    Close-HelperTray
+  } catch {
+    $script:exitProcess = $null
+    $script:icon.ShowBalloonTip(10000, '尚达 PCM 图片助手', '图片助手暂时没有退出，请稍后再试。', [Windows.Forms.ToolTipIcon]::Warning)
   }
 }
 
@@ -183,14 +315,15 @@ try {
     exit 0
   }
   if (Test-Path -LiteralPath $script:stopFile) { Remove-Item -LiteralPath $script:stopFile -Force }
-  if ($OpenManagement) { Open-HelperManagement }
-  else { Start-HelperWatcher }
+  Start-HelperWatcher
 
   $script:greenIcon = New-HelperTrayIcon ([Drawing.Color]::FromArgb(22, 112, 82)) '✓'
   $script:yellowIcon = New-HelperTrayIcon ([Drawing.Color]::FromArgb(201, 138, 24)) '!'
   $script:redIcon = New-HelperTrayIcon ([Drawing.Color]::FromArgb(190, 52, 52)) '×'
   $menu = New-Object Windows.Forms.ContextMenuStrip
   $menu.Font = New-Object Drawing.Font('Microsoft YaHei UI', 9)
+  $menu.Add_Opening({ $script:menuOpen = $true })
+  $menu.Add_Closed({ $script:menuOpen = $false; Update-HelperTrayStatus })
 
   $script:statusItem = New-Object Windows.Forms.ToolStripMenuItem
   $script:statusItem.Font = New-Object Drawing.Font($menu.Font, [Drawing.FontStyle]::Bold)
@@ -200,10 +333,10 @@ try {
   $script:startupItem = New-Object Windows.Forms.ToolStripMenuItem
   $script:startupItem.Enabled = $false
   $script:repairItem = New-Object Windows.Forms.ToolStripMenuItem '修复开机自启'
-  $script:repairItem.Add_Click({ Repair-HelperStartup })
+  $script:repairItem.Add_Click({ Start-HelperStartupRepair })
   $script:openItem = New-Object Windows.Forms.ToolStripMenuItem '打开图片助手'
   $script:openItem.Font = New-Object Drawing.Font($menu.Font, [Drawing.FontStyle]::Bold)
-  $script:openItem.Add_Click({ try { Open-HelperManagement } catch { $script:icon.ShowBalloonTip(6000, '尚达 PCM 图片助手', $_.Exception.Message, [Windows.Forms.ToolTipIcon]::Warning) } })
+  $script:openItem.Add_Click({ Request-HelperManagement })
   $script:restartItem = New-Object Windows.Forms.ToolStripMenuItem '重新打开助手'
   $script:restartItem.Add_Click({
     try {
@@ -215,16 +348,7 @@ try {
   $copyItem = New-Object Windows.Forms.ToolStripMenuItem '复制诊断信息'
   $copyItem.Add_Click({ Copy-HelperDiagnostics })
   $exitItem = New-Object Windows.Forms.ToolStripMenuItem '退出本次运行'
-  $exitItem.Add_Click({
-    $exitItem.Enabled = $false
-    try {
-      Stop-HelperForInstall $context -IgnoreTray | Out-Null
-      Close-HelperTray
-    } catch {
-      $exitItem.Enabled = $true
-      $script:icon.ShowBalloonTip(10000, '尚达 PCM 图片助手', $_.Exception.Message, [Windows.Forms.ToolTipIcon]::Warning)
-    }
-  })
+  $exitItem.Add_Click({ Start-HelperExit })
   [void]$menu.Items.Add($script:statusItem)
   [void]$menu.Items.Add($script:detailItem)
   [void]$menu.Items.Add($script:startupItem)
@@ -241,13 +365,15 @@ try {
   $script:icon.Text = '图片助手'
   $script:icon.ContextMenuStrip = $menu
   $script:icon.Visible = $true
-  $script:icon.Add_MouseDoubleClick({ try { Open-HelperManagement } catch {} })
+  $script:icon.Add_MouseDoubleClick({ Request-HelperManagement })
 
   $script:timer = New-Object Windows.Forms.Timer
-  $script:timer.Interval = 7000
+  $script:timer.Interval = 1000
   $script:timer.Add_Tick({ Update-HelperTrayStatus })
   $script:timer.Start()
+  Start-HelperHealthProbe
   Update-HelperTrayStatus
+  if ($OpenManagement) { Request-HelperManagement }
   if ($Installed) {
     $script:icon.ShowBalloonTip(8000, '尚达 PCM 图片助手', '图片助手已安装好，可以回去粘贴图片了。', [Windows.Forms.ToolTipIcon]::Info)
   }
@@ -260,6 +386,7 @@ try {
 } finally {
   if ($script:timer) { $script:timer.Stop(); $script:timer.Dispose() }
   if ($script:icon) { $script:icon.Visible = $false; $script:icon.Dispose() }
+  if ($script:healthClient) { $script:healthClient.Dispose() }
   if ($menu) { $menu.Dispose() }
   foreach ($icon in @($script:greenIcon, $script:yellowIcon, $script:redIcon)) { if ($icon) { $icon.Dispose() } }
   if ($ownsTray) { try { $trayMutex.ReleaseMutex() } catch {} }

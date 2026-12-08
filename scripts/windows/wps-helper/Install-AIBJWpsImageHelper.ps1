@@ -167,11 +167,13 @@ try {
       if (Test-Path -LiteralPath $stopFile) { Remove-Item -LiteralPath $stopFile -Force }
       Start-HelperBackground $context $startupMode -Installed
       $health = $null
-      for ($attempt = 0; $attempt -lt 40; $attempt++) {
-        Start-Sleep -Milliseconds 500
+      $healthDeadline = [DateTime]::UtcNow.AddSeconds(20)
+      while ([DateTime]::UtcNow -lt $healthDeadline) {
         $health = Get-HelperHealth -TimeoutMilliseconds 800
         if ($health -and $health.app -eq 'aibj-wps-images' -and $health.version -eq $manifest.version) { break }
         $health = $null
+        $remaining = [int](($healthDeadline - [DateTime]::UtcNow).TotalMilliseconds)
+        if ($remaining -gt 0) { Start-Sleep -Milliseconds ([Math]::Min(500, $remaining)) }
       }
       if (-not $health) {
         $startupWarning = '文件已安装，但后台助手没有在 20 秒内启动。请右键任务栏托盘中的图片助手，选择「重新打开助手」；如果仍无法连接，请重新运行安装文件。'

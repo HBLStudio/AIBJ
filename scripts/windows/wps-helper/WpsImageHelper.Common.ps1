@@ -257,7 +257,14 @@ function Test-HelperStartupEnabled($Context) {
   if ($taskFile.Exists -and $taskFile.Xml) {
     $enabled = $true
     if ($taskFile.Xml -match '(?s)<Settings>.*?<Enabled>\s*([^<]+?)\s*</Enabled>') { $enabled = ($Matches[1] -eq 'true') }
-    if ($enabled -and $taskFile.Xml.IndexOf($launcher, [StringComparison]::OrdinalIgnoreCase) -ge 0) { return $true }
+    $logonTrigger = [regex]::Match($taskFile.Xml, '(?s)<LogonTrigger>.*?<UserId>\s*([^<]+?)\s*</UserId>')
+    $currentUser = [Security.Principal.WindowsIdentity]::GetCurrent()
+    $triggerUser = if ($logonTrigger.Success) { $logonTrigger.Groups[1].Value } else { '' }
+    $triggerMatches = $triggerUser -and (
+      $triggerUser -eq $currentUser.User.Value -or
+      $triggerUser -eq $currentUser.Name
+    )
+    if ($enabled -and $triggerMatches -and $taskFile.Xml.IndexOf($launcher, [StringComparison]::OrdinalIgnoreCase) -ge 0) { return $true }
   } elseif ($taskFile.Exists) {
     try {
       $task = Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue
