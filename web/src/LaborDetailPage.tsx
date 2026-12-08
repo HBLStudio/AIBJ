@@ -394,7 +394,7 @@ export function LaborDetailPage({ recordId, embedded = false, onRecordIdChange, 
   return (
     <DetailErrorNotifications><section data-detail-page className="flex h-full min-h-0 flex-1 flex-col items-stretch gap-4 overflow-y-auto xl:flex-row xl:overflow-hidden">
       <div data-detail-scroll className="min-h-0 min-w-0 flex-none space-y-4 overflow-visible xl:flex-1 xl:overflow-y-auto">
-        {loading && <div className="rounded-lg border border-[#dce5e6] bg-white px-4 py-10 text-center text-sm text-[#607078]"><LoadingStatus>正在加载工费详情...</LoadingStatus></div>}
+        {loading && <div className="rounded-lg border border-border bg-white px-4 py-10 text-center text-sm text-muted"><LoadingStatus>正在加载工费详情...</LoadingStatus></div>}
         {!loading && error && <DetailLoadRetry message={embedded ? error : undefined} onRetry={embedded ? () => setReloadTick((value) => value + 1) : undefined} />}
         {!loading && detail && saveError && (
           <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#e6aa9c] bg-[#fff7f5] px-4 py-3 text-sm text-[#8f3826]">

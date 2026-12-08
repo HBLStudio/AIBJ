@@ -1,6 +1,6 @@
 import type { DataWorkspaceRow } from './dataWorkspaceRecords'
 import type { ReferenceTableFilterField } from './ReferenceTableFilters'
-import type { WorkspaceField } from './workspaceListModel'
+import { activeWorkspaceSearchScope, type WorkspaceField } from './workspaceListModel'
 import type { DataWorkspaceViewState } from './dataWorkspaceViewStore'
 import { isReferenceAuditPersonField, isReferenceAuditTimeField, referenceColumnFilterType } from '../../shared/reference-field-types'
 import { SUPPLIER_ROSTER_TABLE } from '../../shared/reference-config'
@@ -39,7 +39,8 @@ export function dataWorkspaceField(column: string, filterFields: ReferenceTableF
 export function buildRecordsUrl(category: string, page: number, state: DataWorkspaceViewState) {
   const params = new URLSearchParams({ page: String(page), pageSize: String(LIST_PAGE_SIZE) })
   if (state.search) params.set('search', state.search)
-  if (state.searchScope && state.searchScope !== 'all') params.set('searchScope', state.searchScope)
+  const appliedScope = activeWorkspaceSearchScope(state.search, state.searchScope)
+  if (appliedScope && appliedScope !== 'all') params.set('searchScope', appliedScope)
   if (state.columnFilters.length) params.set('columnFilters', JSON.stringify(state.columnFilters))
   if (state.filterLogic === 'or' && state.columnFilters.length) params.set('columnFilterLogic', 'or')
   const sorts = state.sorts?.length

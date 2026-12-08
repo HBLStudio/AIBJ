@@ -10,6 +10,7 @@ export type ProductionMediaTask = {
   mabangOrder: string | null
   orderType: string | null
   kind: 'product' | 'mold'
+  needsProductImages?: boolean
   image: string | null
   productionRequirements: string | null
   followerRequirements: string | null

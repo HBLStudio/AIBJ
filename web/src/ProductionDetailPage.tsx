@@ -159,9 +159,10 @@ export function ProductionDetailPage({
     if (!embedded && detail.businessId && shouldCanonicalizeDetailId(orderId, detail.businessId)) navigate(`/production-orders/${detail.businessId}`, { replace: true, state: location.state })
   }, [detail, embedded, orderId, navigate, location.state, onRecordIdChange, onSkuChange])
 
+  const needsProductImages = detail ? detail.needsProductImages !== false && (detail.payload as Record<string, unknown> | null | undefined)?.needsProductImages !== false : true
   const task = useMemo(
-    () => productionCurrentTask({ status: detail?.status, orderType: detail?.orderType, canSales: canSalesAct || canEditSalesFields, canFollow: canFollowAct || canEditFollowerFields }),
-    [canFollowAct, canSalesAct, canEditSalesFields, canEditFollowerFields, detail?.orderType, detail?.status],
+    () => productionCurrentTask({ status: detail?.status, orderType: detail?.orderType, needsProductImages, canSales: canSalesAct || canEditSalesFields, canFollow: canFollowAct || canEditFollowerFields }),
+    [canFollowAct, canSalesAct, canEditSalesFields, canEditFollowerFields, detail?.orderType, detail?.status, needsProductImages],
   )
 
   const dirty = Boolean(detail && (!detail.voided || detail.canEditAcrossWorkflow) && (
@@ -359,7 +360,8 @@ export function ProductionDetailPage({
       该生产单的结单申请已发送到你的飞书，请在审核卡片中点击「通过结单」或「拒绝结单」。
     </p>
   ) : null
-  const workflowActions = detail && (allowed.has('void') || allowed.has('withdraw_submission') || allowed.has('request_close') || (action && !(['submit_sample_photos', 'submit_mold_photos'].includes(action) && !mobileClient))) ? (
+  const mobileOnlyAction = action === 'submit_mold_photos' || (action === 'submit_sample_photos' && needsProductImages)
+  const workflowActions = detail && (allowed.has('void') || allowed.has('withdraw_submission') || allowed.has('request_close') || (action && !(mobileOnlyAction && !mobileClient))) ? (
     <ProductionDetailActions key={orderId} detail={detail} action={action} locked={locked} error={actionError} mobileClient={mobileClient} hasUnsavedChanges={dirty}
       ready={{ cad: cadReady, samplePhoto: samplePhotoReady, sampleVideo: sampleVideoReady, moldPhoto: moldPhotoReady, moldVideo: moldVideoReady }}
       onAction={runAction} onOpen={() => setActionError(null)} />
@@ -395,7 +397,9 @@ export function ProductionDetailPage({
     : detail && action === 'submit_cad'
     ? cadUpload
     : detail && action === 'submit_sample_photos'
-      ? <ProductionDetailSection title={detail.orderType === '大货' ? '大货影像' : '样品影像'}><ProductionSampleCapture productLabel={detail.orderType === '大货' ? '大货' : '样品'} attachments={detail.sampleImages ?? []} files={sampleFiles} disabled={locked} uploadState={uploadState} onRetry={() => { void runAction({ action: 'submit_sample_photos' }, { 'x-aibj-mobile-production': '1' }) }} onAdd={addSample} onRemove={(index) => setSampleFiles((current) => current.filter((_, item) => item !== index))} /></ProductionDetailSection>
+      ? needsProductImages
+        ? <ProductionDetailSection title={detail.orderType === '大货' ? '大货影像' : '样品影像'}><ProductionSampleCapture productLabel={detail.orderType === '大货' ? '大货' : '样品'} attachments={detail.sampleImages ?? []} files={sampleFiles} disabled={locked} uploadState={uploadState} onRetry={() => { void runAction({ action: 'submit_sample_photos' }, { 'x-aibj-mobile-production': '1' }) }} onAdd={addSample} onRemove={(index) => setSampleFiles((current) => current.filter((_, item) => item !== index))} /></ProductionDetailSection>
+        : <ProductionDetailSection title={detail.orderType === '大货' ? '直接入库（免产品影像）' : '免影像提交确认'}><p className="text-sm leading-6 text-text">{detail.orderType === '大货' ? '本单不需要提供产品影像。大货就绪后可直接点击「直接入库」，无需上传照片或视频，生产单将直接完成为入库发货。' : '本单不需要提供产品影像。样品就绪后可直接点击「免影像提交确认」，无需上传照片或视频，流程将进入「业务确认样品」。'}</p></ProductionDetailSection>
       : detail && action === 'submit_mold_photos'
         ? <ProductionDetailSection title="版种影像"><ProductionSampleCapture productLabel="版种" attachments={detail.moldImages ?? []} files={moldFiles} disabled={locked} uploadState={uploadState} onRetry={() => { void runAction({ action: 'submit_mold_photos' }, { 'x-aibj-mobile-production': '1' }) }} onAdd={(files) => setMoldFiles((current) => [...current, ...files])} onRemove={(index) => setMoldFiles((current) => current.filter((_, item) => item !== index))} /></ProductionDetailSection>
       : detail && action === 'confirm_mold'

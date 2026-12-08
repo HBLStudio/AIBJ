@@ -148,7 +148,7 @@ export function laborFieldsSaveAllowed(
 export function laborActionExpectedStatuses(action: string) {
   if (action === 'submit_review' || action === 'return_to_follower') return ['报价处理', '退回报价']
   if (action === 'withdraw_review' || action === 'approve' || action === 'return' || action === 'urgent') return ['老板审核']
-  if (action === 'withdraw_approval' || action === 'update_labor' || action === 'increase_labor') return ['审核通过']
+  if (action === 'withdraw_approval' || action === 'increase_labor') return ['审核通过']
   return []
 }
 
@@ -198,7 +198,8 @@ export function laborActionAllowed(
   if (action === 'urgent' || action === 'withdraw_review') return isQuoter && status === '老板审核'
   if (action === 'approve' || action === 'return') return isBoss && status === '老板审核'
   if (action === 'withdraw_approval') return isBoss && status === '审核通过'
-  if (action === 'update_labor' || action === 'increase_labor') return isAssignedQuoter && isQuoter && status === '审核通过'
+  if (action === 'update_labor') return false
+  if (action === 'increase_labor') return isAssignedQuoter && isQuoter && status === '审核通过'
   return false
 }
 

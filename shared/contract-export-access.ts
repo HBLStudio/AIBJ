@@ -24,3 +24,16 @@ export function contractExportDenial(laborStatus: string | null | undefined, con
   if (operation === 'issue' && !CONTRACT_ISSUE_STATUSES.has(status)) return 'contract_issue_status_forbidden'
   return null
 }
+
+export function contractUpdateLaborDenial(
+  laborStatus: string | null | undefined,
+  contractStatus: string | null | undefined,
+  hasLaborRecord = true,
+) {
+  if (!hasLaborRecord) return 'contract_update_labor_missing_labor'
+  const status = contractStatus?.trim() || '未下发'
+  if (status === '已作废') return 'contract_update_labor_not_allowed'
+  if (status === '已撤回') return 'contract_update_labor_status_forbidden'
+  if (laborStatus !== '审核通过') return 'contract_update_labor_status_forbidden'
+  return null
+}

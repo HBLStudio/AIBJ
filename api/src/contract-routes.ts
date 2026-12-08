@@ -6,6 +6,7 @@ import { registerContractExportDownloadRoute } from './contract-export-download.
 import { registerContractReadRoutes } from './contract-read.js'
 import { registerContractFieldSaveRoute } from './contract-field-save.js'
 import { registerContractReturnRoutes } from './contract-return.js'
+import { registerContractUpdateLaborRoutes } from './contract-update-labor.js'
 
 export async function registerContractRoutes(app: FastifyInstance, config: AppConfig, pool: Pool | null) {
   await registerContractExportRoute(app, config, pool)
@@ -13,4 +14,5 @@ export async function registerContractRoutes(app: FastifyInstance, config: AppCo
   await registerContractReadRoutes(app, config, pool)
   await registerContractFieldSaveRoute(app, config, pool)
   await registerContractReturnRoutes(app, config, pool)
+  await registerContractUpdateLaborRoutes(app, config, pool)
 }

@@ -356,7 +356,7 @@ export async function notifyLaborContractStatusChange(
       : '原合同尚未下发，请暂勿下发供应商，待工费重新审核通过后再处理。'
   } else if (input.action === 'update_labor') {
     title = issuedBefore ? '已下发合同发起更新工费' : '合同发起更新工费并撤回'
-    operationContent = `报价员发起更新工费并撤回原审核结果，合同下发状态由「${beforeLabel}」变更为「${afterLabel}」${reasonSuffix}`
+    operationContent = `采购员发起更新工费并撤回原审核结果，合同下发状态由「${beforeLabel}」变更为「${afterLabel}」${reasonSuffix}`
     nextStep = issuedBefore
       ? '原合同已下发供应商，当前工费正在重新确认，请及时通知供应商暂缓或等待最新合同下发。'
       : '当前工费正在重新确认，请暂勿下发供应商，待重新审核通过后再处理。'

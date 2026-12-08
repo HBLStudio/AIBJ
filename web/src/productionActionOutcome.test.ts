@@ -11,6 +11,7 @@ test('decision outcomes use the shared flow and identify who handles the next st
   assert.match(productionActionOutcome(detail, 'submit_cad'), /确认CAD.*业务员/)
   assert.match(productionActionOutcome(detail, 'confirm_sample', '重新做'), /重做.*跟单员.*影像清空.*视频可选/)
   assert.match(productionActionOutcome(detail, 'confirm_sample', '确认做大货'), /样品单完成.*另建大货单.*跟单员/)
+  assert.match(productionActionOutcome(detail, 'confirm_sample', '退回重交影像'), /跟单提交产品影像.*跟单员.*影像清空.*历史记录/)
   assert.match(productionActionOutcome(detail, 'confirm_remake', '确认退货'), /作废.*工费和合同记录保留/)
   assert.match(productionActionOutcome(detail, 'submit_mold_photos'), /确认.*业务员/)
 })
@@ -21,11 +22,13 @@ test('mold submission hands off to business confirmation and confirmation hands 
   assert.equal(productionActionOutcome({ ...mold, status: '待确认模具影像' }, 'confirm_mold'), '本单进入「跟单提交产品影像」，由本单跟单员接手。')
 })
 
-test('skipping product images is reflected in mold and sample remake outcomes', () => {
+test('skipping product images is reflected in mold, follower submission and sample remake outcomes', () => {
   const withoutImages = { ...detail, needsProductImages: false }
-  assert.equal(productionActionOutcome({ ...withoutImages, orderType: '大货' }, 'confirm_mold'), '本单进入「业务确认大货」，由本单业务员接手。')
-  assert.equal(productionActionOutcome(withoutImages, 'confirm_remake', '可以重新提供样品'), '本单进入「业务确认样品」，由本单业务员接手。')
-  assert.match(productionActionOutcome(withoutImages, 'confirm_sample', '重新做'), /不需要提供产品影像.*直接回到业务确认样品/)
+  assert.equal(productionActionOutcome({ ...withoutImages, orderType: '大货' }, 'confirm_mold'), '本单进入「跟单直接入库」，由本单跟单员接手，无需上传产品影像。')
+  assert.equal(productionActionOutcome({ ...withoutImages, orderType: '大货' }, 'submit_sample_photos'), '本单不需要提供产品影像，确认后直接入库发货，流程结束。')
+  assert.equal(productionActionOutcome(withoutImages, 'submit_sample_photos'), '本单进入「业务确认样品」，无需上传产品影像，由本单业务员接手。')
+  assert.equal(productionActionOutcome(withoutImages, 'confirm_remake', '可以重新提供样品'), '本单进入「跟单提交产品影像」，由本单跟单员接手。')
+  assert.match(productionActionOutcome(withoutImages, 'confirm_sample', '重新做'), /不需要提供产品影像.*免影像提交确认/)
 })
 
 test('no unselected result is described as an already confirmed transition', () => {

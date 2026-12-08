@@ -383,6 +383,7 @@ export async function registerLaborListRoutes(app: FastifyInstance, config: AppC
         ...(testTotal === undefined ? {} : { testTotal }),
         records: rows.rows.map((row) => mapContractList(row, row.workspace_contract_status)),
         canIssueContracts: roles.has('super_admin') || roles.has('purchaser'),
+        canUpdateLabor: roles.has('super_admin') || roles.has('purchaser'),
         canReturnContracts: roles.has('order_follower') || roles.has('super_admin'),
         canViewUnassignedPurchaser,
         total,

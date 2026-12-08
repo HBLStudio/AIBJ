@@ -77,9 +77,9 @@ export function AppHeader(props: AppHeaderProps) {
           ) : (
             <>
               <div className={`shrink-0 items-center gap-2.5 px-1 py-1 ${activeWorkspaceName ? 'hidden sm:flex' : 'flex'}`}>
-                <img src="/brand/pcm-app-icon.svg" alt="" aria-hidden="true" className="size-9 shadow-sm" />
+                <img src="/brand/pcm-app-icon.svg" alt="" aria-hidden="true" className="size-9 rounded-[9px]" />
                 <div className="hidden sm:block">
-                  <p className="font-serif text-lg leading-none">尚达 PCM</p>
+                  <p className="text-lg font-bold leading-none tracking-tight text-ink-strong">尚达 PCM</p>
                   <p className="mt-1 text-[9px] tracking-[0.12em] text-muted">PRODUCT &amp; COST MANAGEMENT</p>
                 </div>
               </div>
@@ -91,7 +91,7 @@ export function AppHeader(props: AppHeaderProps) {
                   aria-haspopup="dialog"
                   aria-expanded={mobileNavOpen}
                   onClick={() => setMobileNavOpen(true)}
-                  className={`inline-flex h-9 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-control px-1.5 text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 sm:px-2 ${compactNavVisibility} ${activeWorkspaceName ? 'bg-brand-deep text-white hover:bg-brand-deep-hover' : 'w-9 border border-border-strong bg-surface text-text'}`}
+                  className={`inline-flex h-9 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-control px-1.5 text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 sm:px-2 ${compactNavVisibility} ${activeWorkspaceName ? 'bg-brand-surface text-brand-ink hover:bg-brand-surface-hover' : 'w-9 border border-border-strong bg-surface text-text'}`}
                 >
                   {activeWorkspaceName ? <>{activeWorkspaceName}<ChevronDown size={14} aria-hidden="true" /></> : <Menu size={18} aria-hidden="true" />}
                 </button>
@@ -123,7 +123,7 @@ export function AppHeader(props: AppHeaderProps) {
           {currentUser?.roles.some((role) => role.code === 'super_admin') && <Suspense fallback={null}><AdminUserSwitcher currentUser={currentUser} previewUser={previewUser} onSelect={props.onActingRoleSelect} /></Suspense>}
           <Suspense fallback={<span aria-hidden="true" className="size-10" />}><HeaderInbox /></Suspense>
           <div className="hidden h-8 w-px bg-border sm:block" />
-          {!mobileProduction && visibleWorkspaces.some((item) => item.id === 'settings') && <Link to="/settings" aria-label="个人设置" title="个人设置" aria-current={settingsActive ? 'page' : undefined} className={`grid size-10 place-items-center rounded-control border transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus ${settingsActive ? 'border-brand-deep bg-brand-deep text-white' : 'border-border-strong bg-surface text-muted hover:border-brand/50 hover:text-brand'}`}><Settings size={18} /></Link>}
+          {!mobileProduction && visibleWorkspaces.some((item) => item.id === 'settings') && <Link to="/settings" aria-label="个人设置" title="个人设置" aria-current={settingsActive ? 'page' : undefined} className={`grid size-10 place-items-center rounded-control border transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus ${settingsActive ? 'border-brand-surface-hover bg-brand-surface text-brand' : 'border-border-strong bg-surface text-muted hover:border-brand/50 hover:text-brand'}`}><Settings size={18} /></Link>}
           <HeaderIdentitySummary user={currentUser} preview={previewUser} />
         </div>
       </div>

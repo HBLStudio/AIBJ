@@ -149,7 +149,7 @@ test('update_labor notifies purchaser with pre-withdrawal status and operation d
   assert.equal(parsed.afterStatus, '撤回工费审核')
   assert.equal(parsed.operatorName, '黄晴晴')
   assert.equal(parsed.actedAtText, '2026-11-23 17:59:58')
-  assert.match(parsed.operationContent, /报价员发起更新工费/)
+  assert.match(parsed.operationContent, /采购员发起更新工费/)
 })
 
 test('re-approval from withdrawn sends contract.status_changed without duplicating labor.supplier_contract', async () => {
@@ -397,11 +397,10 @@ test('notifyLaborContractStatusChange falls back to labor entity if no contract 
   assert.equal(inserted?.values?.[6], 'https://aibj.example/labor-fee/labor-legacy')
 })
 
-test('HTTP routes enqueue purchaser Feishu notifications on withdraw_approval, update_labor and confirm_void (and skip void request)', async (t) => {
-  // 1. Labor action routes: withdraw_approval & update_labor
+test('HTTP routes enqueue purchaser Feishu notifications on withdraw_approval and confirm_void (and skip void request)', async (t) => {
+  // 1. Labor action routes: withdraw_approval
   for (const scenario of [
     { action: 'withdraw_approval', role: 'boss', unionId: 'on-boss', name: '吴缺', expectedText: /老板撤回工费审核通过/ },
-    { action: 'update_labor', role: 'quoter', unionId: 'on-quoter', name: '黄晴晴', expectedText: /报价员发起更新工费/ },
   ] as const) {
     const calls: Array<{ sql: string; values?: unknown[] }> = []
     let seq = 0

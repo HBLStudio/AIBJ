@@ -16,6 +16,7 @@ const nextSteps: Record<string, string> = {
   'labor.approve': '请查看审核结果，后续由采购员在合同下单工作台下发合同。',
   'labor.return': '请查看退回原因，完善工费资料后重新提交审核；抄送跟单可查看原因并协助补充资料。',
   'labor.return_to_follower': '请查看退回原因，补充跟单资料并按当前流程重新提交。',
+  'labor.update_labor': '请核对最新情况并重新核算工费，完成后提交老板审核。',
   'labor.supplier_contract': '请核对合同资料并下发供应商合同。',
   'labor.contract_changed': '请核对本次工费变更清单；如关联合同已下发供应商，请采购员重新导出 Excel 发送给供应商。',
   'production.contract_changed': '请核对本次变更清单；如关联合同已下发供应商，请采购员重新导出 Excel 发送给供应商。',
@@ -43,10 +44,10 @@ export function businessNotificationCopy(type: string, title: string, body: stri
   if (['quote.approve', 'quote.recognition_success', 'labor.approve'].includes(type)) tone = 'success'
   if (type === 'production.confirm_sample' && /已完成/.test(title)) tone = 'success'
   if (['quote.approve', 'production.approve_close'].includes(type)) tone = 'success'
-  if (['quote.return', 'quote.recognition_timeout', 'alert.aggregate.summary', 'labor.return', 'labor.return_to_follower', 'labor.contract_changed', 'labor.return_modification', 'production.void', 'production.contract_changed', 'production.request_close', 'production.reject_close', 'supplier.roster.duplicates', 'supplier.roster.purchaser_departed', 'contract.status_changed', 'contract.return_modification'].includes(type)) tone = 'warning'
+  if (['quote.return', 'quote.recognition_timeout', 'alert.aggregate.summary', 'labor.return', 'labor.return_to_follower', 'labor.contract_changed', 'labor.return_modification', 'labor.update_labor', 'production.void', 'production.contract_changed', 'production.request_close', 'production.reject_close', 'supplier.roster.duplicates', 'supplier.roster.purchaser_departed', 'contract.status_changed', 'contract.return_modification'].includes(type)) tone = 'warning'
   if (type === 'contract.voided') tone = 'danger'
   if (type === 'production.confirm_cad' && /重画|作废/.test(title)) tone = 'warning'
-  if (type === 'production.confirm_sample' && /重做|重新/.test(title)) tone = 'warning'
+  if (type === 'production.confirm_sample' && /重做|重新|退回/.test(title)) tone = 'warning'
   if (type === 'production.confirm_remake') tone = /退货/.test(title) ? 'danger' : 'info'
   if (type === 'production.confirm_void') tone = 'danger'
   if (type === 'production.void' && /已作废/.test(title)) tone = 'danger'

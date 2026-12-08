@@ -22,7 +22,7 @@ export const PRODUCTION_WORKFLOW_STATUSES = [
   '已作废',
 ] as const
 export const PRODUCTION_CAD_RESULTS = ['可生产', '重画', '作废'] as const
-export const PRODUCTION_SAMPLE_RESULTS = ['入库发货', '确认做大货', '重新做'] as const
+export const PRODUCTION_SAMPLE_RESULTS = ['入库发货', '确认做大货', '重新做', '退回重交影像'] as const
 export const PRODUCTION_REMAKE_RESULTS = ['可以重新提供样品', '确认退货'] as const
 export const PRODUCTION_ORDER_TYPES = ['样品', '大货', '串珠款'] as const
 export const PRODUCTION_URGENCY = ['紧急', '正常交期'] as const
@@ -87,6 +87,7 @@ export type ProductionWorkflowState = {
   needsCadConfirmation?: boolean | null
   needsProductImages?: boolean | null
   sampleReturnedAt?: Date | string | null
+  samplePhotosSubmittedAt?: Date | string | null
   cadSubmittedAt?: Date | string | null
   closeStatus?: string | null
 }
@@ -231,7 +232,10 @@ export function inferProductionWorkflowStatus(state: ProductionWorkflowState): P
       return hasStamp(state.moldPhotosSubmittedAt) ? '待确认模具影像' : '待提交模具影像'
     }
     if ((state.orderType === '样品' || state.orderType === '大货') && hasStamp(state.contractExportedAt) && !state.sampleResult) {
-      if (state.needsProductImages === false) return '待确认样品'
+      if (state.needsProductImages === false) {
+        if (state.orderType === '样品' && (hasStamp(state.sampleReturnedAt) || hasStamp(state.samplePhotosSubmittedAt))) return '待确认样品'
+        return '待提交样品图'
+      }
       if (hasStamp(state.sampleReturnedAt) && state.hasSampleImages) return '待确认样品'
       return '待提交样品图'
     }
@@ -262,9 +266,8 @@ export function productionProductImagesChoiceEditable(status: string | null | un
   return status === '待指派跟单员' || status === '待提交CAD' || status === '待确认CAD' || status === '待确认供应商'
 }
 
-export function productionStatusAfterContractExport(orderType: string | null | undefined, needsMold = false, needsProductImages = true): ProductionWorkflowStatus {
+export function productionStatusAfterContractExport(orderType: string | null | undefined, needsMold = false, _needsProductImages = true): ProductionWorkflowStatus {
   if (orderType === '大货' && needsMold) return '待提交模具影像'
-  if ((orderType === '样品' || orderType === '大货') && !needsProductImages) return '待确认样品'
   return orderType === '样品' || orderType === '大货' ? '待提交样品图' : '已完成'
 }
 

@@ -68,6 +68,7 @@ export function commentApprovalLabel(action: string | null | undefined, source: 
       confirm_void: '跟单确认是否作废 · 确认作废',
       confirm_supplier: '跟单确认供应商 · 确认供应商',
       confirm_sample: '业务确认样品 · 确认样品',
+      'confirm_sample:退回重交影像': '业务确认产品 · 退回重交影像',
       confirm_mold: '业务确认版种影像 · 确认版种',
       confirm_remake: '跟单确认是否重做 · 重新做判断',
       submit_sample_photos: '跟单提交产品影像 · 提交影像',

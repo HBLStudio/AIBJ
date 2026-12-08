@@ -72,10 +72,19 @@ function expandSampleCycles(
   phase?: 'sample' | 'bulk',
 ) {
   const phaseEvents = events.filter((event) => eventInPhase(event, phase))
-  const reworkEvents = phaseEvents.filter((event) => event.action.replace(/^production_order\./, '').split(':')[0] === 'confirm_sample' && event.sampleResult === '重新做')
-  const approvedReworkCount = phaseEvents.filter((event) => event.action.replace(/^production_order\./, '').split(':')[0] === 'confirm_remake' && event.remakeResult === '可以重新提供样品').length
-  const cycleCount = Math.max(1, approvedReworkCount + 1)
-  const showCycleLabels = reworkEvents.length > 0
+  const rounds: Array<{ outcome: string | null }> = [{ outcome: null }]
+  for (const event of phaseEvents) {
+    const action = event.action.replace(/^production_order\./, '').split(':')[0]
+    if (action === 'confirm_sample') {
+      if (rounds[rounds.length - 1]!.outcome !== null) rounds.push({ outcome: null })
+      rounds[rounds.length - 1]!.outcome = event.sampleResult ?? null
+      if (event.sampleResult === '退回重交影像') rounds.push({ outcome: null })
+    } else if (action === 'confirm_remake' && event.remakeResult === '可以重新提供样品') {
+      rounds.push({ outcome: null })
+    }
+  }
+  const cycleCount = rounds.length
+  const showCycleLabels = cycleCount > 1 || rounds.some((round) => round.outcome === '重新做')
   const expanded: WorkflowDefinition[] = []
   for (let index = 0; index < definitions.length; index += 1) {
     const definition = definitions[index]
@@ -87,13 +96,14 @@ function expandSampleCycles(
     }
     const review = definitions[index + 1]
     for (let cycle = 1; cycle <= cycleCount; cycle += 1) {
+      const round = rounds[cycle - 1]
       expanded.push({
         ...definition,
         key: cycle === 1 ? definition.key : `${definition.key}-${cycle}`,
         ...(showCycleLabels ? { label: `${definition.label}（第${cycle}轮）` } : {}),
         ...(cycle > 1 ? { cycle } : {}),
       })
-      if (review && reworkEvents[cycle - 1]) {
+      if (review && round?.outcome === '重新做') {
         expanded.push({
           ...review,
           key: cycle === 1 ? review.key : `${review.key}-${cycle}`,
@@ -199,8 +209,18 @@ export function productionWorkflowSteps(status: string, orderType: string | null
   const sampleToBulk = options.createMethod === 'sample_to_bulk'
   const expandProductSteps = (steps: readonly WorkflowDefinition[], needsImages: boolean | null | undefined, product: string, phase?: 'sample' | 'bulk') => {
     if (needsImages !== false) return expandSampleCycles(steps, events, phase)
-    const resultSteps = steps.map(step => baseStepKey(step.key) === 'sample-review' ? { ...step, label: `业务办理${product}结果` } : step)
-    return expandSampleCycles(resultSteps, events, phase).filter(step => baseStepKey(step.key) !== 'sample-media')
+    const mediaLabel = product === '大货' ? '跟单直接入库' : '跟单免影像提交'
+    const hasLegacyBulkReview = product === '大货' && (
+      ((!phase || phase === 'bulk') && status === '待确认样品')
+      || events.some((event) => eventInPhase(event, phase) && productionEventAction(event) === 'confirm_sample')
+    )
+    const renamedSteps = steps.map((step) => {
+      if (baseStepKey(step.key) === 'sample-media') return { ...step, label: mediaLabel }
+      if (baseStepKey(step.key) === 'sample-review' && product === '大货' && hasLegacyBulkReview) return { ...step, label: '业务办理大货结果' }
+      return step
+    })
+    return expandSampleCycles(renamedSteps, events, phase)
+      .filter((step) => !(product === '大货' && !hasLegacyBulkReview && baseStepKey(step.key) === 'sample-review'))
   }
   const sampleSteps = expandProductSteps(phaseSteps('sample', { skipLaborConfirmation: options.sourceSkipLaborConfirmation === true }), options.sourceNeedsProductImages, '样品', 'sample')
   const bulkSteps = expandProductSteps(withMoldHistory(phaseSteps('bulk', options)), options.needsProductImages, '大货', 'bulk')
@@ -245,7 +265,9 @@ export function productionWorkflowSteps(status: string, orderType: string | null
     }
     if (step.key.endsWith('sample-review')) {
       const event = productionWorkflowStepEvent(completed, events)
-      const result = phase === 'sample' ? event?.sampleResult ?? event?.remakeResult : options.sampleResult ?? options.remakeResult
+      const hasReviewHistory = events.some((candidate) => eventInPhase(candidate, phase) && productionEventAction(candidate) === 'confirm_sample')
+      const result = event?.sampleResult ?? event?.remakeResult
+        ?? (hasReviewHistory ? null : options.sampleResult ?? options.remakeResult)
       if (productionSampleWasReturned(event, result)) {
         const pendingRemakeDecision = state === 'current'
         return { ...completed, state: pendingRemakeDecision ? 'current' as const : 'done' as const, tone: 'warning' as const, marker: 'x' as const }
@@ -303,14 +325,19 @@ export function productionWorkflowReturnTargets(status: string, orderType: strin
 export function productionStepDescription(status: string, orderType?: string | null, options: { skipLaborConfirmation?: boolean; needsProductImages?: boolean } = {}): string {
   status = normalizeProductionStatus(status)
   if (status === '待合同下单' && options.skipLaborConfirmation) return '已跳过工费审核，请在合同下单工作台完成下单。'
+  if (options.needsProductImages === false && status === '待提交样品图') {
+    return orderType === '大货'
+      ? '本单不需要提供产品影像，跟单确认大货就绪后可直接入库并完成生产单，无需上传影像。'
+      : '本单不需要提供产品影像，跟单确认样品就绪后可直接提交业务员确认结果，无需上传影像。'
+  }
   if (options.needsProductImages === false && status === '待确认样品') return `本单不需要提供产品影像，请业务员继续办理${orderType === '大货' ? '大货' : '样品'}结果。`
-  if (options.needsProductImages === false && status === '待确认模具影像') return '查看跟单提交的版种照片；如有视频一并查看，确认后由业务员继续办理大货结果。'
+  if (options.needsProductImages === false && status === '待确认模具影像') return '查看跟单提交的版种照片；如有视频一并查看，确认后由跟单直接办理大货入库，本单不需要提供产品影像。'
   if (orderType === '大货') {
     const bulkDescriptions: Record<string, string> = {
       待提交模具影像: '使用手机拍摄版种照片，视频可选，并提交给业务员确认。',
       待确认模具影像: '查看跟单提交的版种照片；如有视频一并查看，确认后由跟单提交产品影像。',
       待提交样品图: '使用手机拍摄大货照片，视频可选，并提交给业务员确认。',
-      待确认样品: '查看大货影像并确认入库发货。',
+      待确认样品: '查看大货影像并确认入库发货；影像有误时可退回跟单重新提交。',
       待重新做判断: '确认大货是否重新制作或退货。',
     }
     if (bulkDescriptions[status]) return bulkDescriptions[status]

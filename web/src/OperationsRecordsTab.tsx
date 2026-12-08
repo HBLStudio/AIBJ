@@ -89,7 +89,7 @@ function kindClass(kind: string) {
   if (kind === 'notification') return 'bg-[#edf7f5] text-[#0f6f62]'
   if (kind === 'export') return 'bg-[#eef6fb] text-[#1d5c86]'
   if (kind === 'job' || kind === 'sync') return 'bg-[#fff6e8] text-[#9a6700]'
-  return 'bg-[#f2f5f6] text-muted'
+  return 'bg-surface-muted text-muted'
 }
 
 function recordKey(record: Pick<OpsDossierRecord, 'kind' | 'id'>) {
@@ -378,7 +378,7 @@ export function OperationsRecordsTab({ refreshSeq }: { refreshSeq: number }) {
                 <div className="flex flex-wrap items-center gap-2">
                   <span className={`rounded px-1.5 py-0.5 text-[11px] font-semibold ${KIND_BADGE_CLASS[record.kind]}`}>{record.kindLabel}</span>
                   <h3 className="font-mono text-sm font-semibold text-ink-strong">{displayRecordTitle(record)}</h3>
-                  {record.sku && <span className="rounded bg-[#f4f7f8] px-1.5 py-0.5 text-xs text-text">SKU: {record.sku}</span>}
+                  {record.sku && <span className="rounded bg-surface-muted px-1.5 py-0.5 text-xs text-text">SKU: {record.sku}</span>}
                 </div>
                 <p className="mt-1.5 text-xs text-muted">
                   {record.status}
@@ -420,9 +420,9 @@ export function OperationsRecordsTab({ refreshSeq }: { refreshSeq: number }) {
             ) : (
               <div>
                 {timelineKindOptions.length > 1 && <div className="mb-3 flex flex-wrap gap-1" role="group" aria-label="履历事件类型筛选">
-                  <button type="button" onClick={() => setTimelineKindFilter('')} className={`rounded px-2 py-0.5 text-xs font-medium ${timelineKindFilter === '' ? 'bg-brand text-white' : 'bg-[#f4f7f8] text-muted hover:text-brand'}`}>全部 ({events.length})</button>
+                  <button type="button" onClick={() => setTimelineKindFilter('')} className={`rounded px-2 py-0.5 text-xs font-medium ${timelineKindFilter === '' ? 'bg-brand text-white' : 'bg-surface-muted text-muted hover:text-brand'}`}>全部 ({events.length})</button>
                   {timelineKindOptions.map((item) => (
-                    <button key={item.id} type="button" onClick={() => setTimelineKindFilter(item.id)} className={`rounded px-2 py-0.5 text-xs font-medium ${timelineKindFilter === item.id ? 'bg-brand text-white' : 'bg-[#f4f7f8] text-muted hover:text-brand'}`}>{item.label} ({item.count})</button>
+                    <button key={item.id} type="button" onClick={() => setTimelineKindFilter(item.id)} className={`rounded px-2 py-0.5 text-xs font-medium ${timelineKindFilter === item.id ? 'bg-brand text-white' : 'bg-surface-muted text-muted hover:text-brand'}`}>{item.label} ({item.count})</button>
                   ))}
                 </div>}
                 {timelineLoading && events.length === 0 ? <p className="text-sm text-muted"><LoadingStatus>正在加载履历...</LoadingStatus></p>

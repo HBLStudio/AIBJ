@@ -24,6 +24,17 @@ test('follower on 待提交样品图 submits sample media', () => {
   assert.equal(task.needsFiles, 'sample')
 })
 
+test('follower on 待提交样品图 without product images acts directly without files', () => {
+  const bulk = productionCurrentTask({ status: '待提交样品图', orderType: '大货', needsProductImages: false, canSales: false, canFollow: true })
+  assert.equal(bulk.primaryAction, 'submit_sample_photos')
+  assert.equal(bulk.primaryLabel, '跟单直接入库')
+  assert.equal(bulk.needsFiles, null)
+  const sample = productionCurrentTask({ status: '待提交样品图', orderType: '样品', needsProductImages: false, canSales: false, canFollow: true })
+  assert.equal(sample.primaryAction, 'submit_sample_photos')
+  assert.equal(sample.primaryLabel, '免影像提交确认')
+  assert.equal(sample.needsFiles, null)
+})
+
 test('bulk follow-up tasks use bulk labels', () => {
   assert.equal(productionCurrentTask({ status: '待寄回样品', orderType: '大货', canSales: false, canFollow: true }).primaryLabel, '跟单提交产品影像')
   assert.equal(productionCurrentTask({ status: '待提交样品图', orderType: '大货', canSales: false, canFollow: true }).primaryLabel, '跟单提交产品影像')

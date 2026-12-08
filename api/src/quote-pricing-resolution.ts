@@ -42,6 +42,16 @@ async function latestCalculationField(pool: Queryable, quoteId: string, field: "
   return numericText(parseStoredCalculation(storedResult.rows[0]?.inputs)?.inputs.fields[field]);
 }
 
+export async function freezeAutoSilverPriceAtApproval(pool: Queryable, quoteId: string, fields: Record<string, unknown>) {
+  if (fields.银价来源 === "manual") return null;
+  if (!isSilverMaterial(String(fields.材质 ?? ""))) return null;
+  const active = await getActiveSilverPrice(pool);
+  if (!active?.price) return null;
+  const lastCalculationPrice = await latestCalculationField(pool, quoteId, "银价");
+  fields.银价 = active.price;
+  return { price: active.price, amountChanged: lastCalculationPrice !== active.price };
+}
+
 export async function snapshotGoldPriceIfNeeded(pool: Queryable, quoteId: string, fields: Record<string, unknown>) {
   if (!isGoldMaterial(String(fields.材质 ?? ""))) return;
   if (numericText(fields.足金金价)) return;

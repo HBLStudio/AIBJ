@@ -84,6 +84,18 @@ test('CAD keeps attachment limits while mobile media only requires valid photos 
   assert.match(validate({ action: 'submit_cad' }, {}, [Object.defineProperty(new File(['x'], 'large.pdf', { type: 'application/pdf' }), 'size', { value: 1024 * 1024 * 1024 + 1 })])!, /1024MB/)
 })
 
+test('no-media product step validates on desktop and mobile without files while mold media stays mobile-only', () => {
+  const bulkNoMedia = { status: '待提交样品图', orderType: '大货', needsProductImages: false, payload: { needsProductImages: false } }
+  const sampleNoMedia = { status: '待提交样品图', orderType: '样品', needsProductImages: false, payload: { needsProductImages: false } }
+  assert.equal(validate({ action: 'submit_sample_photos' }, bulkNoMedia, [], false), null)
+  assert.equal(validate({ action: 'submit_sample_photos' }, bulkNoMedia, [], true), null)
+  assert.equal(validate({ action: 'submit_sample_photos' }, sampleNoMedia, [], false), null)
+  assert.match(validate({ action: 'submit_mold_photos' }, bulkNoMedia, [], false)!, /手机/)
+  assert.match(productionListActionSummary({ action: 'submit_sample_photos' }, bulkNoMedia as unknown as ProductionDetail), /直接入库发货/)
+  assert.match(productionListActionSummary({ action: 'submit_sample_photos' }, sampleNoMedia as unknown as ProductionDetail), /免影像提交/)
+  assert.match(productionListActionSummary({ action: 'confirm_mold' }, bulkNoMedia as unknown as ProductionDetail), /跟单直接入库/)
+})
+
 test('decisions validate reasons, quantities and sample versus bulk outcomes', () => {
   assert.match(validate({ action: 'confirm_cad', cadResult: '重画' })!, /原因/)
   assert.equal(validate({ action: 'confirm_cad', cadResult: '重画', reason: '修正尺寸' }), null)
@@ -97,6 +109,10 @@ test('decisions validate reasons, quantities and sample versus bulk outcomes', (
     assert.match(productionListActionSummary(input), new RegExp(needsMold ? '需要确认版种' : '无需确认版种'))
   }
   assert.match(validate({ action: 'confirm_sample', sampleResult: '重新做' }, { orderType: '大货' })!, /确认结果/)
+  assert.match(validate({ action: 'confirm_sample', sampleResult: '退回重交影像' }, { orderType: '大货' })!, /原因/)
+  assert.equal(validate({ action: 'confirm_sample', sampleResult: '退回重交影像', reason: '影像不是本单' }, { orderType: '大货' }), null)
+  assert.match(validate({ action: 'confirm_sample', sampleResult: '退回重交影像', reason: '影像不是本单' }, { orderType: '大货', needsProductImages: false })!, /确认结果/)
+  assert.match(productionListActionSummary({ action: 'confirm_sample', sampleResult: '退回重交影像', reason: '影像不是本单' }), /重新提交产品影像.*原提交保留.*影像不是本单/)
   assert.match(validate({ action: 'confirm_order', orderType: '大货', handlerId: 'follower', orderQuantity: 0, needsCadConfirmation: false, needsProductImages: false })!, /版种/)
   assert.equal(validate({ action: 'confirm_order', orderType: '大货', handlerId: 'follower', orderQuantity: 0, needsCadConfirmation: false, needsProductImages: false, needsMold: false }), null)
 })

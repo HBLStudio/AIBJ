@@ -43,6 +43,15 @@ test('mold confirmation history records the business confirmation and next produ
   assert.deepEqual(result.changes, [{ label: '流程状态', before: '待确认版种影像', after: '待提交样品图' }])
 })
 
+test('no-media follower product submission history labels bulk direct inbound and sample submission clearly', () => {
+  const bulk = mapProductionHistoryEntry(entry({ workflow_status: '待提交样品图' }, { workflow_status: '已完成', sample_result: '入库发货', shipped: '已发货', needsProductImages: false }, 'production_order.submit_sample_photos'), access)
+  assert.equal(bulk.label, '跟单直接入库（免影像）')
+  const sample = mapProductionHistoryEntry(entry({ workflow_status: '待提交样品图' }, { workflow_status: '待确认样品', needsProductImages: false }, 'production_order.submit_sample_photos'), access)
+  assert.equal(sample.label, '跟单免影像提交确认')
+  const normal = mapProductionHistoryEntry(entry({ workflow_status: '待提交样品图' }, { workflow_status: '待确认样品', needsProductImages: true }, 'production_order.submit_sample_photos'), access)
+  assert.equal(normal.label, '跟单提交样品/大货影像')
+})
+
 test('history hides creation labor fee for non-quoter roles even when other supplier fields are visible', () => {
   const row = entry({ confirmedLaborFee: 1, supplier: '甲' }, { confirmedLaborFee: 9, supplier: '乙' })
   assert.deepEqual(mapProductionHistoryEntry(row, { ...access, canSeeConfirmedLaborFee: false }).changes.map(({ label }) => label), ['供应商'])

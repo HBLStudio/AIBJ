@@ -69,6 +69,7 @@ export function WorkspaceStatusBar({
         disabled={disabled}
         title={title}
         onClick={() => {
+          if (!disabled && primarySelected === value) return
           if (value === 'scope:test') testScope?.onChange(true)
           else if (testScope?.active) testScope.onChange(false, () => onChange(value))
           else onChange(value)
@@ -95,7 +96,7 @@ export function WorkspaceStatusBar({
           <button
             type="button"
             aria-pressed={selected === value}
-            onClick={() => onChange(value)}
+            onClick={() => { if (selected !== value) onChange(value) }}
             className={`inline-flex h-8 shrink-0 items-center gap-2 whitespace-nowrap rounded-control border px-2.5 text-[13px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 ${selected === value ? tone === 'danger' ? 'border-danger bg-danger-surface font-medium text-danger' : tone === 'warning' ? 'border-warning-border bg-warning-surface font-medium text-warning' : 'border-brand bg-brand-surface font-medium text-brand' : 'border-transparent bg-surface-muted text-text hover:border-border-strong hover:bg-brand-surface'} ${tabClassName ?? ''}`}
           >
             <span>{tabLabel}</span>

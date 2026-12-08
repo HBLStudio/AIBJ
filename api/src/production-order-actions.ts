@@ -38,6 +38,7 @@ export { applyProductionContractExportStatus, enqueueProductionOrderFieldUpdate,
 
 function productionCommentApprovalAction(action: ProductionAction, extra?: string) {
   if (action === 'confirm_cad' && extra) return `${action}:${extra}`
+  if (action === 'confirm_sample' && extra === '退回重交影像') return `${action}:${extra}`
   return action
 }
 
@@ -79,6 +80,7 @@ export async function applyProductionAction(
     needLaborConfirmation?: boolean
     returnToStatus?: string
     closeReviewCard?: boolean
+    isMobileRequest?: boolean
   },
   testOnly = false,
   notificationConfig?: Pick<AppConfig, 'PUBLIC_BASE_URL' | 'WEB_BASE_URL'>,
@@ -216,6 +218,7 @@ export async function applyProductionAction(
       needsCadConfirmation: productionNeedsCadConfirmation(payload),
       needsProductImages: payload.needsProductImages !== false,
       sampleReturnedAt: null as Date | string | null,
+      samplePhotosSubmittedAt: typeof payload.samplePhotosSubmittedAt === 'string' ? payload.samplePhotosSubmittedAt : null,
       cadSubmittedAt: typeof payload.cadSubmittedAt === 'string' ? payload.cadSubmittedAt : null,
     }
     const extra = action === 'confirm_cad'
@@ -241,6 +244,9 @@ export async function applyProductionAction(
     }
     if ((action === 'approve_close' || action === 'reject_close') && input.closeReviewCard !== true) {
       throw Object.assign(new Error('production_order_close_review_feishu_required'), { statusCode: 403 })
+    }
+    if (action === 'submit_sample_photos' && state.needsProductImages !== false && input.isMobileRequest === false) {
+      throw Object.assign(new Error('production_order_mobile_required'), { statusCode: 403 })
     }
     if (!productionActionAllowed(state, action)) throw Object.assign(new Error(action === 'withdraw_submission' ? 'production_order_withdrawal_not_allowed' : 'production_order_action_forbidden'), { statusCode: 409 })
     if (action === 'return_to_step') assertProductionReturnTarget(row, input.returnToStatus)
@@ -268,20 +274,29 @@ export async function applyProductionAction(
       if (input.sampleResult === '确认做大货' && row.order_type !== '样品') {
         throw Object.assign(new Error('production_order_bulk_conversion_sample_only'), { statusCode: 409 })
       }
-      if (row.order_type === '大货' && input.sampleResult !== '入库发货') {
+      if (row.order_type === '大货' && !['入库发货', '退回重交影像'].includes(input.sampleResult)) {
         throw Object.assign(new Error('production_order_sample_result_invalid'), { statusCode: 400 })
       }
-      column.sample_result = input.sampleResult
-      column.sample_confirmed_at = now
-      Object.assign(patch, productionUpdateFields({ sampleResult: input.sampleResult }))
-      if (input.sampleResult === '入库发货') {
-        column.shipped = '已发货'
-        Object.assign(patch, productionUpdateFields({ shipped: '已发货' }))
+      if (input.sampleResult === '退回重交影像' && state.needsProductImages === false) {
+        throw Object.assign(new Error('production_order_sample_result_invalid'), { statusCode: 400 })
       }
-      if (input.sampleResult === '确认做大货') {
-        copiedOrderId = await createProductionBulkCopy(client, row, payload, session, input, now)
+      if (input.sampleResult === '退回重交影像') {
+        column.sample_result = null
+        column.sample_confirmed_at = null
+        clearProductionSampleMedia(payload, patch)
+      } else {
+        column.sample_result = input.sampleResult
+        column.sample_confirmed_at = now
+        Object.assign(patch, productionUpdateFields({ sampleResult: input.sampleResult }))
+        if (input.sampleResult === '入库发货') {
+          column.shipped = '已发货'
+          Object.assign(patch, productionUpdateFields({ shipped: '已发货' }))
+        }
+        if (input.sampleResult === '确认做大货') {
+          copiedOrderId = await createProductionBulkCopy(client, row, payload, session, input, now)
+        }
+        if (input.sampleResult === '重新做') clearProductionSampleMedia(payload, patch)
       }
-      if (input.sampleResult === '重新做') clearProductionSampleMedia(payload, patch)
     } else if (action === 'void') {
       if (state.designSalesperson) {
         column.void_status = '作废'
@@ -318,7 +333,13 @@ export async function applyProductionAction(
       }
       payload.cadSubmittedAt = now.toISOString()
     } else if (action === 'submit_sample_photos' || action === 'submit_mold_photos' || action === 'confirm_mold') {
-      applyProductionMediaAction(payload, action, now)
+      applyProductionMediaAction(payload, action, now, state.needsProductImages)
+      if (action === 'submit_sample_photos' && state.needsProductImages === false && row.order_type === '大货') {
+        column.sample_result = '入库发货'
+        column.sample_confirmed_at = now
+        column.shipped = '已发货'
+        Object.assign(patch, productionUpdateFields({ sampleResult: '入库发货', shipped: '已发货' }))
+      }
     } else if (action === 'confirm_supplier') {
       Object.assign(patch, syncProductionDesignSources(payload, productionDesignSyncActive(payload, row.salesperson_union_id, state.handlerUnionId)))
       Object.assign(patch, syncProductionFinalCad(payload, productionFinalCadActive(row, payload)))
@@ -417,7 +438,8 @@ export async function applyProductionAction(
         `production_order.${action}`,
         orderId,
         historyBefore,
-        { ...payload, ...column, reason, skipLaborConfirmation: payload[SKIP_LABOR_CONFIRMATION_KEY] === true },
+        { ...payload, ...column, reason, skipLaborConfirmation: payload[SKIP_LABOR_CONFIRMATION_KEY] === true,
+          ...(action === 'confirm_sample' && input.sampleResult === '退回重交影像' ? { sampleResult: input.sampleResult } : {}) },
       ],
     )
     await enqueueProductionUpdate(client, orderId, row.feishu_record_id, patch)

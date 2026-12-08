@@ -238,8 +238,8 @@ test('hides batch review from sales', async ({ page }) => {
   await expect(page.getByRole('button', { name: '复制报价' })).toBeVisible()
   await expect(page.getByRole('button', { name: '删除报价' })).toBeVisible()
   await expect(page.getByLabel('批量报价操作').getByRole('button')).toHaveText(['导出Excel', '批量下单', '提交审核', '加急提交', '加急', '复制报价', '删除报价'])
-  await expect(page.getByLabel('批量报价操作').getByRole('button', { name: '删除报价' })).toHaveCSS('color', 'rgb(92, 104, 98)')
-  await expect(page.getByRole('button', { name: '新建报价' })).toHaveCSS('background-color', 'rgb(29, 107, 88)')
+  await expect(page.getByLabel('批量报价操作').getByRole('button', { name: '删除报价' })).toHaveCSS('color', 'rgb(100, 106, 115)')
+  await expect(page.getByRole('button', { name: '新建报价' })).toHaveCSS('background-color', 'rgb(18, 122, 95)')
 })
 
 test('lets a salesperson export selected quotes as excel', async ({ page }) => {

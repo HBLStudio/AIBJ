@@ -4,26 +4,26 @@
   --font-sans: "Inter", "PingFang SC", "Microsoft YaHei", sans-serif;
   --font-serif: "Iowan Old Style", "Songti SC", "STSong", serif;
 
-  /* Brand: deep jade with a champagne-gold accent, shared by login and workspaces. */
-  --color-brand: #1d6b58;
-  --color-brand-hover: #165846;
-  --color-brand-surface: #eef4f0;
-  --color-brand-surface-hover: #dce9e1;
-  --color-brand-soft: #86ad9c;
-  --color-brand-ink: #173d33;
-  --color-brand-deep: #172a24;
-  --color-brand-deep-hover: #243f36;
+  /* Brand: clear jade for actions and selection; gold is reserved for the logo and login. */
+  --color-brand: #127a5f;
+  --color-brand-hover: #0e6650;
+  --color-brand-surface: #edf7f3;
+  --color-brand-surface-hover: #d7eee5;
+  --color-brand-soft: #7fbfa9;
+  --color-brand-ink: #0e4f3e;
+  --color-brand-deep: #1f2329;
+  --color-brand-deep-hover: #373c43;
   --color-brand-accent: #d9b77a;
-  --color-brand-canvas: #f6f4ef;
+  --color-brand-canvas: #ffffff;
   --color-gold: #9a7440;
   --color-gold-surface: #f6efe2;
 
-  /* Text: warm green-greys that sit on the ivory canvas without a blue cast. */
-  --color-ink-strong: #1b2622;
-  --color-ink: #26332e;
-  --color-text: #3b4843;
-  --color-muted: #5c6862;
-  --color-subtle: #7b847f;
+  /* Text and surfaces follow Feishu-style neutrals so the workspace stays quiet. */
+  --color-ink-strong: #1f2329;
+  --color-ink: #2b2f36;
+  --color-text: #373c43;
+  --color-muted: #646a73;
+  --color-subtle: #80868f;
 
   /* Status */
   --color-danger: #a94a36;
@@ -35,13 +35,13 @@
   --color-warning-surface: #fffaf2;
 
   /* Surfaces & borders */
-  --color-canvas: #f3f1ec;
+  --color-canvas: #f5f6f7;
   --color-surface: #ffffff;
-  --color-surface-muted: #f8f7f3;
-  --color-border: #e0e1d9;
-  --color-border-subtle: #ecebe5;
-  --color-border-strong: #c6d6cc;
-  --color-focus: #8eb3a3;
+  --color-surface-muted: #f8f9fa;
+  --color-border: #e1e4e8;
+  --color-border-subtle: #eef0f2;
+  --color-border-strong: #d0d5db;
+  --color-focus: #6fb59c;
 
   /* Spacing */
   --spacing-workspace: 12px;
@@ -54,9 +54,9 @@
   --radius-panel: 12px;
 
   /* Shadows */
-  --shadow-card: 0 1px 2px rgb(27 38 34 / 0.06);
-  --shadow-popover: 0 8px 24px rgb(27 38 34 / 0.14);
-  --shadow-panel: 0 10px 30px rgb(27 38 34 / 0.12);
+  --shadow-card: 0 1px 2px rgb(31 35 41 / 0.06);
+  --shadow-popover: 0 8px 24px rgb(31 35 41 / 0.14);
+  --shadow-panel: 0 10px 30px rgb(31 35 41 / 0.12);
 }
 * { box-sizing: border-box; }
 
@@ -67,28 +67,7 @@ body { margin: 0; min-width: 320px; }
 .app-shell-root {
   min-height: 100%;
   isolation: isolate;
-  background:
-    radial-gradient(ellipse at 100% 100%, #e9e1d2, transparent 60%) fixed,
-    var(--color-brand-canvas);
-}
-
-.app-shell-root::before {
-  content: '';
-  position: fixed;
-  right: 0;
-  bottom: 0;
-  z-index: -1;
-  width: min(100vw, 70rem);
-  height: min(62vh, 43rem);
-  background: url('./aibj-jewelry-art.svg') right 60% / cover no-repeat;
-  mask-image: radial-gradient(ellipse at 88% 88%, #000 18%, transparent 73%);
-  opacity: 0.11;
-  pointer-events: none;
-}
-
-@media (prefers-contrast: more), (forced-colors: active) {
-  .app-shell-root { background: var(--color-canvas); }
-  .app-shell-root::before { content: none; }
+  background: var(--color-canvas);
 }
 
 .app-shell-fill { min-height: 100vh; height: 100vh; }
@@ -164,7 +143,7 @@ img { display: block; }
 
 .workspace-table-h-scroll::-webkit-scrollbar-thumb,
 .workspace-table-top-scroll::-webkit-scrollbar-thumb {
-  background: #b3bab4;
+  background: #c4c9cf;
   border-radius: 6px;
 }
 
@@ -200,7 +179,7 @@ img { display: block; }
 }
 
 .workspace-table-body-scroll-y::-webkit-scrollbar-thumb {
-  background: #b3bab4;
+  background: #c4c9cf;
   border-radius: 6px;
 }
 
@@ -211,7 +190,7 @@ img { display: block; }
 }
 
 .ui-overlay {
-  background: rgb(27 38 34 / 0.45);
+  background: rgb(31 35 41 / 0.45);
   animation: ui-fade-in 160ms ease-out;
 }
 
@@ -242,7 +221,7 @@ img { display: block; }
   border: 1px solid var(--color-border);
   border-radius: 10px;
   background: #fff;
-  box-shadow: 0 12px 32px rgb(27 38 34 / 0.16), 0 2px 6px rgb(27 38 34 / 0.06);
+  box-shadow: 0 12px 32px rgb(31 35 41 / 0.16), 0 2px 6px rgb(31 35 41 / 0.06);
   outline: none;
 }
 
@@ -931,10 +910,10 @@ img { display: block; }
 }
 
 @keyframes production-column-navigation-flash {
-  0%, 100% { background-color: rgb(29 107 88 / 0); }
-  24% { background-color: rgb(29 107 88 / 0.055); }
-  48% { background-color: rgb(29 107 88 / 0.12); }
-  72% { background-color: rgb(29 107 88 / 0.035); }
+  0%, 100% { background-color: rgb(18 122 95 / 0); }
+  24% { background-color: rgb(18 122 95 / 0.055); }
+  48% { background-color: rgb(18 122 95 / 0.12); }
+  72% { background-color: rgb(18 122 95 / 0.035); }
 }
 
 @keyframes formula-chip-in {

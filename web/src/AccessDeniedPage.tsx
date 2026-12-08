@@ -149,9 +149,9 @@ export function AccessDeniedPage({ userName, previewing, onAccessGranted }: Acce
         </div>
       </div>
 
-      <div className="mt-6 rounded-md border border-[#e7eee8] bg-[#f7faf8] px-4 py-3">
+      <div className="mt-6 rounded-md border border-border bg-surface-muted px-4 py-3">
         <p className="text-xs font-semibold tracking-wide text-[#6d7c74]">开通方式</p>
-        <p className="mt-2 text-sm leading-6 text-[#405049]">
+        <p className="mt-2 text-sm leading-6 text-text">
           请在飞书联系 <span className="font-semibold text-ink-strong">{contacts.join('、')}</span> 开通权限，
           或在本页提交申请。申请会发给黄彬琳，她在飞书卡片里同意后会自动开通。
           如需「仅阅读」或「可编辑」，请联系管理员配置具体工作台范围。
@@ -161,12 +161,12 @@ export function AccessDeniedPage({ userName, previewing, onAccessGranted }: Acce
       {loadError && <p role="alert" className="mt-4 rounded-md bg-danger-surface px-3 py-2 text-sm text-danger">{loadError}</p>}
 
       {waiting && (
-        <p className="mt-4 rounded-md border border-[#d7e8df] bg-[#f3faf6] px-3 py-2 text-sm text-[#215c45]">
+        <p className="mt-4 rounded-md border border-brand-surface-hover bg-brand-surface px-3 py-2 text-sm text-brand-ink">
           已提交「{latest.roleName}」申请，正在等待处理。请留意飞书消息，也可点击刷新。
         </p>
       )}
       {approved && (
-        <p className="mt-4 rounded-md border border-[#d7e8df] bg-[#f3faf6] px-3 py-2 text-sm text-[#215c45]">
+        <p className="mt-4 rounded-md border border-brand-surface-hover bg-brand-surface px-3 py-2 text-sm text-brand-ink">
           「{latest.roleName}」已同意开通{latest.grantStatus === 'succeeded' ? '，请刷新页面进入工作台。' : '，系统正在写入权限，请稍候刷新。'}
         </p>
       )}
@@ -193,7 +193,7 @@ export function AccessDeniedPage({ userName, previewing, onAccessGranted }: Acce
               return (
                 <label
                   key={role.code}
-                  className={`flex cursor-pointer items-start gap-3 rounded-md border px-3 py-2.5 ${checked ? 'border-focus bg-[#f3faf6]' : 'border-[#e3ebe6] hover:bg-[#f7faf8]'}`}
+                  className={`flex cursor-pointer items-start gap-3 rounded-md border px-3 py-2.5 ${checked ? 'border-focus bg-brand-surface' : 'border-border hover:bg-surface-muted'}`}
                 >
                   <input
                     type="radio"
@@ -215,7 +215,7 @@ export function AccessDeniedPage({ userName, previewing, onAccessGranted }: Acce
             <button
               type="submit"
               disabled={submitting}
-              className="inline-flex h-10 items-center justify-center gap-2 rounded-md bg-[#163128] px-4 text-sm font-semibold text-white hover:bg-[#214d3d] disabled:opacity-50"
+              className="inline-flex h-10 items-center justify-center gap-2 rounded-md bg-brand px-4 text-sm font-semibold text-white hover:bg-brand-hover disabled:opacity-50"
             >
               <Send size={15} />
               {submitting ? '提交中…' : '提交申请'}
@@ -224,7 +224,7 @@ export function AccessDeniedPage({ userName, previewing, onAccessGranted }: Acce
               type="button"
               disabled={submitting}
               onClick={() => { setApplying(false); setSubmitError(null) }}
-              className="inline-flex h-10 items-center justify-center rounded-md px-4 text-sm font-semibold text-[#405049] hover:bg-[#f4f6f2]"
+              className="inline-flex h-10 items-center justify-center rounded-md px-4 text-sm font-semibold text-text hover:bg-surface-muted"
             >
               取消
             </button>
@@ -237,7 +237,7 @@ export function AccessDeniedPage({ userName, previewing, onAccessGranted }: Acce
           <button
             type="button"
             onClick={() => { setApplying(true); setSubmitError(null) }}
-            className="inline-flex h-10 items-center justify-center gap-2 rounded-md bg-[#163128] px-4 text-sm font-semibold text-white hover:bg-[#214d3d]"
+            className="inline-flex h-10 items-center justify-center gap-2 rounded-md bg-brand px-4 text-sm font-semibold text-white hover:bg-brand-hover"
           >
             <Send size={15} />申请权限
           </button>
@@ -246,7 +246,7 @@ export function AccessDeniedPage({ userName, previewing, onAccessGranted }: Acce
           type="button"
           onClick={() => void refresh()}
           disabled={refreshing}
-          className="inline-flex h-10 items-center justify-center gap-2 rounded-md border border-[#d7ddd5] bg-white px-4 text-sm font-semibold text-[#405049] hover:bg-[#f4f6f2] disabled:opacity-50"
+          className="inline-flex h-10 items-center justify-center gap-2 rounded-md border border-border-strong bg-white px-4 text-sm font-semibold text-text hover:bg-surface-muted disabled:opacity-50"
         >
           <RefreshCw size={15} />
           {refreshing ? '刷新中…' : '刷新页面'}

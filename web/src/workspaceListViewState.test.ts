@@ -285,6 +285,15 @@ test('workspaceListFilterKey ignores page and scroll so remount does not reset p
   assert.notEqual(workspaceListFilterKey(sample), workspaceListFilterKey(differentStatus))
 })
 
+test('workspaceListFilterKey ignores search scope until a search term exists', () => {
+  const idleRequirements = { ...sample, query: '', searchScope: 'requirements' }
+  const idleSupplier = { ...sample, query: '   ', searchScope: 'supplier' }
+  assert.equal(workspaceListFilterKey(idleRequirements), workspaceListFilterKey(idleSupplier))
+  const searchingRequirements = { ...sample, searchScope: 'requirements' }
+  const searchingSupplier = { ...sample, searchScope: 'supplier' }
+  assert.notEqual(workspaceListFilterKey(searchingRequirements), workspaceListFilterKey(searchingSupplier))
+})
+
 test('read and write round-trip through the in-memory store', () => {
   clearWorkspaceListViewStore()
   writeWorkspaceListView('labor', sample)

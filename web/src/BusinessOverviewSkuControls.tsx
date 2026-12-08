@@ -134,7 +134,7 @@ function SkuDateRangePicker({
       aria-expanded={open}
       aria-label="时间跨度"
       onClick={() => setOpen((current) => !current)}
-      className={`inline-flex h-8 max-w-[16rem] items-center gap-1.5 rounded-md border px-2 text-left text-xs ${open ? 'border-brand-soft bg-[#f4fcf8] ring-2 ring-brand-surface-hover' : 'border-border bg-white text-text hover:border-focus'}`}
+      className={`inline-flex h-8 max-w-[16rem] items-center gap-1.5 rounded-md border px-2 text-left text-xs ${open ? 'border-brand-soft bg-brand-surface ring-2 ring-brand-surface-hover' : 'border-border bg-white text-text hover:border-focus'}`}
     >
       <CalendarDays size={14} className="shrink-0 text-[#6d9389]" />
       <span className="min-w-0 truncate tabular-nums">{skuRangeLabel(value.start, value.end, today)}</span>

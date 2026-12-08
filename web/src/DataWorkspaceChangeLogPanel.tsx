@@ -193,7 +193,7 @@ function DataWorkspaceChangeLogBody({
         {scoped ? (
           <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
             <span className="inline-flex h-8 min-w-0 items-center truncate rounded-md border border-border bg-[#f7faf9] px-2.5 text-xs text-ink">仅看 {businessId || idField}</span>
-            <button type="button" onClick={() => { setRecordId(''); setBusinessId(''); setSearchInput(''); setSearch('') }} className="shrink-0 text-xs font-medium text-brand hover:text-[#056a57]">查看整表</button>
+            <button type="button" onClick={() => { setRecordId(''); setBusinessId(''); setSearchInput(''); setSearch('') }} className="shrink-0 text-xs font-medium text-brand hover:text-brand-hover">查看整表</button>
           </div>
         ) : (
           <label className="relative min-w-0 flex-1">

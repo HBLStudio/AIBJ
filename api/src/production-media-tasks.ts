@@ -102,10 +102,11 @@ export async function registerProductionMediaTaskRoutes(app: FastifyInstance, co
       END`
       orderBySql = `(${rankSql}) ASC, ${orderBySql}`
     }
-    const result = await pool.query<{ id: string; business_id: string | null; sku: string; business_sku: string; follower_sku: string; mabang_order: string; order_type: string; status: string; product_images: unknown; production_requirements: string; follower_requirements: string; created_at: string }>(
+    const result = await pool.query<{ id: string; business_id: string | null; sku: string; business_sku: string; follower_sku: string; mabang_order: string; order_type: string; status: string; needs_product_images: boolean; product_images: unknown; production_requirements: string; follower_requirements: string; created_at: string }>(
       `SELECT po.id, production_business.business_id AS business_id,
         ${skuSql} AS sku, ${productionBusinessSkuSql} AS business_sku, ${followerSkuSql} AS follower_sku,
         ${productionListMabangOrderSql} AS mabang_order, ${productionListOrderTypeSql} AS order_type, (${productionStatusSql()}) AS status,
+        (po.payload->'needsProductImages' IS DISTINCT FROM 'false'::jsonb) AS needs_product_images,
         po.payload->'productImages' AS product_images,
         ${productionBusinessRequirementsSql} AS production_requirements, ${productionFollowerRequirementsSql} AS follower_requirements, po.created_at::text
         FROM ${productionListFromSql}
@@ -114,6 +115,6 @@ export async function registerProductionMediaTaskRoutes(app: FastifyInstance, co
         ORDER BY ${orderBySql} LIMIT $${listValues.length + 1} OFFSET $${listValues.length + 2}`,
       [...listValues, pageSize, (page - 1) * pageSize],
     )
-    return { records: result.rows.map((row) => ({ id: row.id, businessId: row.business_id, sku: row.sku || null, businessSku: row.business_sku || null, followerSku: row.follower_sku || null, mabangOrder: row.mabang_order || null, orderType: row.order_type || null, kind: row.status === '待提交模具影像' ? 'mold' : 'product', image: firstProductionImage(row.id, row.product_images)?.url || null, productionRequirements: row.production_requirements || null, followerRequirements: row.follower_requirements || null, createdAt: row.created_at })), total, page, pageSize }
+    return { records: result.rows.map((row) => ({ id: row.id, businessId: row.business_id, sku: row.sku || null, businessSku: row.business_sku || null, followerSku: row.follower_sku || null, mabangOrder: row.mabang_order || null, orderType: row.order_type || null, kind: row.status === '待提交模具影像' ? 'mold' : 'product', needsProductImages: row.needs_product_images !== false, image: firstProductionImage(row.id, row.product_images)?.url || null, productionRequirements: row.production_requirements || null, followerRequirements: row.follower_requirements || null, createdAt: row.created_at })), total, page, pageSize }
   })
 }

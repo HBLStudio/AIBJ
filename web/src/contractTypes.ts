@@ -44,6 +44,7 @@ export type ContractListRecord = Omit<LaborListRecord, 'laborStatus' | 'finalAmo
   ownerConfirmedAt: string | null
   exportedAt: string | null
   voidedAt?: string | null
+  hasLaborRecord?: boolean
 }
 
 function contractField(id: string, label: string, type: WorkspaceField['type'], width: number, extra?: Partial<WorkspaceField>): WorkspaceField {

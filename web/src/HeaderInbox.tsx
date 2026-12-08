@@ -40,7 +40,7 @@ export function HeaderInbox({ open, onOpenChange }: { open?: boolean; onOpenChan
         : '全部已读'
 
   return <div data-header-popover className="relative">
-    <button type="button" aria-label="通知" aria-expanded={visible} title="通知" onClick={() => setVisible(!visible)} className="relative grid size-10 place-items-center rounded-lg border border-[#d7ddd5] bg-white text-[#52605a] hover:border-focus hover:text-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">
+    <button type="button" aria-label="通知" aria-expanded={visible} title="通知" onClick={() => setVisible(!visible)} className="relative grid size-10 place-items-center rounded-lg border border-border-strong bg-white text-[#52605a] hover:border-focus hover:text-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">
       <Bell size={18} className={running ? 'animate-pulse' : undefined} />
       {badge ? <span aria-label={badge.label} className={`absolute right-1.5 top-1.5 min-w-4 rounded-full px-1 text-center text-[9px] font-bold leading-4 text-white ${badge.className}`}>{badge.value}</span> : null}
     </button>

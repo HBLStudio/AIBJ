@@ -30,9 +30,18 @@ test('batch rejects unavailable stages, denied actions, deleted outcomes and mob
   for (const change of [{ actions: [] }, { complete: true }, { voided: true }, { status: '待确认作废', actions: ['confirm_void'] }, { status: '工费确认中', actions: ['withdraw_submission'] }]) {
     assert.throws(() => productionBatchSubmitPlan({ ...detail, ...change }), /没有/)
   }
+  const mediaRequired = { ...detail, payload: { ...detail.payload as Record<string, unknown>, needsProductImages: true } }
   for (const [status, action] of [['待提交样品图', 'submit_sample_photos'], ['待提交模具影像', 'submit_mold_photos']]) {
-    assert.throws(() => productionBatchSubmitPlan({ ...detail, status, actions: [action] }), /手机/)
+    assert.throws(() => productionBatchSubmitPlan({ ...mediaRequired, status, actions: [action] }), /手机/)
   }
+  const bulkNoMedia = productionBatchSubmitPlan({ ...detail, orderType: '大货', status: '待提交样品图', actions: ['submit_sample_photos'] })
+  assert.equal(bulkNoMedia.task.action, 'submit_sample_photos')
+  assert.equal(bulkNoMedia.task.label, '跟单直接入库')
+  assert.equal(validateProductionBatchSubmit(bulkNoMedia, productionBatchSubmitInput(bulkNoMedia)), null)
+  const sampleNoMedia = productionBatchSubmitPlan({ ...detail, orderType: '样品', status: '待提交样品图', actions: ['submit_sample_photos'] })
+  assert.equal(sampleNoMedia.task.action, 'submit_sample_photos')
+  assert.equal(sampleNoMedia.task.label, '免影像提交确认')
+  assert.equal(validateProductionBatchSubmit(sampleNoMedia, productionBatchSubmitInput(sampleNoMedia)), null)
 })
 
 test('batch decisions require explicit results, reasons and sample-to-bulk quantities', () => {
@@ -51,6 +60,12 @@ test('batch decisions require explicit results, reasons and sample-to-bulk quant
     assert.equal(validateProductionBatchSubmit(sample, selected), null)
     assert.equal(productionBatchSubmitInput(sample, '入库发货', '', '', needsMold).needsMold, undefined)
   }
+  const bulk = productionBatchSubmitPlan({ ...detail, orderType: '大货', status: '待确认样品', actions: ['confirm_sample'], payload: { needsProductImages: true } })
+  assert.deepEqual(bulk.options, ['入库发货', '退回重交影像'])
+  assert.match(validateProductionBatchSubmit(bulk, productionBatchSubmitInput(bulk, '退回重交影像'))!, /原因/)
+  assert.equal(validateProductionBatchSubmit(bulk, productionBatchSubmitInput(bulk, '退回重交影像', '影像不是本单')), null)
+  const noMediaBulk = productionBatchSubmitPlan({ ...detail, orderType: '大货', status: '待确认样品', actions: ['confirm_sample'], needsProductImages: false, payload: { needsProductImages: false } })
+  assert.deepEqual(noMediaBulk.options, ['入库发货'])
 })
 
 test('supplier confirmation uses saved per-order supplier, quoter, follower data and final image validation', () => {

@@ -72,6 +72,7 @@ export const QUOTE_OPERATION_AUDIT_ACTIONS = [
   'quote.approve',
   'quote.return',
   'quote.transfer',
+  'quote.silver_price.backfill',
 ] as const
 
 const CREATE_OPERATION_ACTIONS = new Set([
@@ -122,6 +123,7 @@ const MAINTENANCE_ACTIONS = new Set([
   'quote.assignment_scope.correct',
   'quote.detail.auto_repair',
   'quote.detail.reference.restore',
+  'quote.silver_price.backfill',
   'quote.status.sync',
   'quote.sync.repair_create_enqueue',
   'labor.requirements.restore',
@@ -155,6 +157,7 @@ const actionLabels: Record<string, string> = {
   'quote.images.save': '保存产品图片',
   'quote.pricing.save': '保存报价计价信息',
   'quote.detail.save': '保存报价明细',
+  'quote.silver_price.backfill': '更正历史报价银价',
   'quote.product.update': '更新报价产品资料',
   'quote.detail.auto_repair': '自动修复报价明细',
   'quote.detail.reference.restore': '恢复报价明细参考关联',
@@ -231,6 +234,8 @@ const actionLabels: Record<string, string> = {
   'contract.legacy_backfill': '补建历史供应商合同',
   'contract.export': '导出供应商合同',
   'contract.export.save': '导出供应商合同并留档',
+  'contract.return_modification': '合同退回修改',
+  'contract.update_labor': '发起更新工费',
   'ops.production_workspace.clear': '清理生产工作台',
   'ops.record.test_scope': '标记测试记录范围',
   'ops.contract.clear_unassigned': '清理未分配采购员合同',

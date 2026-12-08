@@ -242,7 +242,7 @@ export function QuoteOrderGridDialog({ onClose, onSubmit }: { onClose: () => voi
         <QuoteCreationFeedback result={result} />
         <fieldset disabled={busy} className="min-w-0 space-y-3">
         <div className="flex flex-wrap items-center gap-2">
-          <label className="flex items-center gap-2 text-sm text-[#42645a]">添加行数
+          <label className="flex items-center gap-2 text-sm text-text">添加行数
             <input aria-label="添加行数" type="number" min={1} max={100 - rows.length} step={1} inputMode="numeric" disabled={busy || rows.length >= 100}
               value={rowCount} onChange={(event) => setRowCount(event.target.value)} onPaste={(event) => event.stopPropagation()}
               onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); const count = Number(rowCount); if (Number.isInteger(count) && count > 0 && count <= 100 - rows.length) { setRows((current) => [...current, ...Array.from({ length: count }, blank)]); setError('') } else setError(`请输入 1 到 ${100 - rows.length} 之间的行数。`) } }}
@@ -251,7 +251,7 @@ export function QuoteOrderGridDialog({ onClose, onSubmit }: { onClose: () => voi
           </label>
           <UiButton icon={Plus} disabled={busy || rows.length >= 100} onClick={() => { const count = Number(rowCount); if (!Number.isInteger(count) || count < 1 || count > 100 - rows.length) { setError(`请输入 1 到 ${100 - rows.length} 之间的行数。`); return } setRows((current) => [...current, ...Array.from({ length: count }, blank)]); setError('') }}>添加</UiButton>
           <span className="text-xs text-muted">共 {rows.length} 行 / 最多 100 行</span>
-          <div className="ml-auto flex items-center gap-2 text-sm text-[#42645a]">
+          <div className="ml-auto flex items-center gap-2 text-sm text-text">
             <span>行高</span>
             <div role="group" aria-label="行高" className="flex overflow-hidden rounded-md border border-border">
               {([{ label: '低', height: 41 }, { label: '中', height: 81 }, { label: '高', height: 121 }]).map((option) => <button key={option.label} type="button" aria-pressed={rowHeight === option.height} disabled={busy}
@@ -264,7 +264,7 @@ export function QuoteOrderGridDialog({ onClose, onSubmit }: { onClose: () => voi
             </label>
           </div>
         </div>
-        <div className="rounded-lg border border-[#cce9df] bg-brand-surface px-3 py-2 text-xs leading-6 text-[#42645a]">
+        <div className="rounded-lg border border-[#cce9df] bg-brand-surface px-3 py-2 text-xs leading-6 text-text">
           <p>每行一款产品，可粘贴 Excel 区域或添加图片。</p>
           <details><summary tabIndex={0} className="w-fit cursor-pointer rounded font-medium text-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">粘贴、填充与图片说明</summary>
             <p className="mt-1">选中起始单元格后按 Ctrl+V，可粘贴 Excel 单元格区域；按当前列顺序匹配。选中单元格后可拖动右下角填充柄向下复制，双击可填充到最后一行。{canUploadCad ? '产品图片和CAD图单元格支持粘贴剪贴板图片，也可选择图片文件；CAD图选填。' : '产品图片单元格支持粘贴剪贴板图片，也可选择图片文件。'}右上角可切换低、中、高行高，或输入 41–200 px 的自定义行高。</p>
@@ -275,7 +275,7 @@ export function QuoteOrderGridDialog({ onClose, onSubmit }: { onClose: () => voi
           <table ref={table} className="w-full min-w-[1450px] table-fixed border-separate border-spacing-0 text-left text-[12px] text-text">
             <colgroup><col style={{ width: 44 }} />{columns.map(({ key, width }) => <col key={key} style={{ width }} />)}{imageSlots.map((slot) => <col key={slot} style={{ width: 270 }} />)}<col style={{ width: 64 }} /></colgroup>
             <thead className="sticky top-0 z-20 bg-surface-muted text-text"><tr>
-              {['行号', ...columns.map(({ label }) => label), '产品图片 *', ...(canUploadCad ? ['CAD图（选填）'] : []), '操作'].map((label) => <th key={label} scope="col" className={`border-b border-r border-[#dce5e5] bg-surface-muted px-2 py-2 font-semibold ${label === '产品图片 *' ? 'text-danger' : ''} ${label === '操作' ? 'sticky right-0 z-30 shadow-[-1px_0_0_var(--color-border)]' : ''}`}>{label}</th>)}
+              {['行号', ...columns.map(({ label }) => label), '产品图片 *', ...(canUploadCad ? ['CAD图（选填）'] : []), '操作'].map((label) => <th key={label} scope="col" className={`border-b border-r border-border bg-surface-muted px-2 py-2 font-semibold ${label === '产品图片 *' ? 'text-danger' : ''} ${label === '操作' ? 'sticky right-0 z-30 shadow-[-1px_0_0_var(--color-border)]' : ''}`}>{label}</th>)}
             </tr></thead>
             <tbody>{rows.map((row, index) => <tr key={row.id} data-product-id={row.id} style={{ height: rowHeight }}>
               <td className="border-b border-r border-border-subtle px-3 text-muted">{index + 1}</td>

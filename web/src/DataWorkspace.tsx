@@ -37,7 +37,7 @@ import { WorkspaceFilterSortControl } from './WorkspaceFilterSortControl'
 import { applyWorkspaceHeaderFilter, applyWorkspaceHeaderSort } from './workspaceFilterSort'
 import { handleSearchInputEscape, useFocusSearchOnFind } from './focusSearchShortcut'
 import { referenceColumnFilterType } from '../../shared/reference-field-types'
-import type { WorkspaceColumnFilter, WorkspaceColumnFilterMeta } from './workspaceListModel'
+import { activeWorkspaceSearchScope, type WorkspaceColumnFilter, type WorkspaceColumnFilterMeta } from './workspaceListModel'
 import type { WorkspaceHeaderFilterConfig } from './WorkspaceListControls'
 import { DataTablePermissions } from './DataTablePermissions'
 import { referenceColumnDisplayLabel, referenceTableDisplayName, SUPPLIER_ROSTER_TABLE } from '../../shared/reference-config'
@@ -71,7 +71,7 @@ export function DataWorkspace() {
   viewStateRef.current = viewState
   const listQueryKey = JSON.stringify({
     search: viewState.search,
-    searchScope: viewState.searchScope ?? '',
+    searchScope: activeWorkspaceSearchScope(viewState.search, viewState.searchScope) ?? '',
     columnFilters: viewState.columnFilters,
     filterLogic: viewState.filterLogic,
     sorts: viewState.sorts,

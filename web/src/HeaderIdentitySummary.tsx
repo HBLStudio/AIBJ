@@ -62,7 +62,7 @@ export function HeaderIdentitySummary({ user, preview }: { user: IdentityUser | 
       </div>
       <p className="mt-2 break-words leading-6">{user?.name ?? '未登录'}{preview ? ' · 实际操作者' : ''}</p>
       {preview && <p className="mt-2 break-words leading-6 text-[#975a16]">{preview.previewRoleCode ? '当前身份' : '他人权限预览'}：{preview.name}</p>}
-      <div className="mt-3 flex flex-wrap gap-2">{roles.length ? roles.map((role) => <span key={role.code} className="rounded-md bg-[#e8f4ef] px-2 py-1 text-brand">{role.name}</span>) : '未分配角色'}</div>
+      <div className="mt-3 flex flex-wrap gap-2">{roles.length ? roles.map((role) => <span key={role.code} className="rounded-md bg-brand-surface px-2 py-1 text-brand">{role.name}</span>) : '未分配角色'}</div>
       {roles.some((role) => role.code === 'workspace_reader' || role.code === 'workspace_editor') && <div className="mt-3 space-y-1 border-t border-border-subtle pt-3 leading-6 text-muted">
         {BUSINESS_WORKSPACES.map((workspace) => {
           const editing = roles.some((role) => role.code === 'workspace_editor') && scopes.edit.includes(workspace.id)

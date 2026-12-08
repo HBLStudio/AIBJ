@@ -249,7 +249,7 @@ export function WorkspaceFilterSortControl({
   const filterPanel = panel === 'filter' && (
     <WorkspaceFilterPanel mode="filter" anchorRef={rootRef} width={filterGeometry.width} onClear={filterCount > 0 ? clearFilters : undefined}>
         {scopeFilters?.content}
-        {draft.filters.length > 1 && <div className="mb-2 flex items-center gap-1 text-[13px] text-[#52645c]">{scopeFilters?.count ? '并符合以下' : '符合以下'} <button type="button" aria-label="选择筛选条件关系" onClick={() => { const currentDraft = draftRef.current; commitDraft({ ...currentDraft, filterLogic: currentDraft.filterLogic === 'and' ? 'or' : 'and' }) }} className="inline-flex h-6 items-center gap-1 rounded border border-[#dce5e6] bg-white px-1.5 text-[13px] text-[#40525b] hover:border-[#9acabc]">{draft.filterLogic === 'and' ? '所有' : '任一'}<ChevronDown size={12} className="text-[#8a989d]" aria-hidden="true" /></button> 条件</div>}
+        {draft.filters.length > 1 && <div className="mb-2 flex items-center gap-1 text-[13px] text-text">{scopeFilters?.count ? '并符合以下' : '符合以下'} <button type="button" aria-label="选择筛选条件关系" onClick={() => { const currentDraft = draftRef.current; commitDraft({ ...currentDraft, filterLogic: currentDraft.filterLogic === 'and' ? 'or' : 'and' }) }} className="inline-flex h-6 items-center gap-1 rounded border border-border bg-white px-1.5 text-[13px] text-text hover:border-[#9acabc]">{draft.filterLogic === 'and' ? '所有' : '任一'}<ChevronDown size={12} className="text-[#8a989d]" aria-hidden="true" /></button> 条件</div>}
         <div className="space-y-2">
           {draftFields.map((field, index) => {
             const occurrence = field ? draftFields.slice(0, index + 1).filter((item) => item === field).length - 1 : 0
@@ -268,7 +268,7 @@ export function WorkspaceFilterSortControl({
             />
           })}
         </div>
-        <button type="button" onClick={addCondition} disabled={!fields.length || draftFields.length >= 12} className={`${draftFields.length ? 'mt-2' : ''} inline-flex h-7 items-center gap-1 rounded px-1 text-[13px] font-medium text-[#087f68] hover:bg-[#eef8f5] disabled:cursor-not-allowed disabled:opacity-40`}><Plus size={13} aria-hidden="true" />添加条件</button>
+        <button type="button" onClick={addCondition} disabled={!fields.length || draftFields.length >= 12} className={`${draftFields.length ? 'mt-2' : ''} inline-flex h-7 items-center gap-1 rounded px-1 text-[13px] font-medium text-brand hover:bg-brand-surface disabled:cursor-not-allowed disabled:opacity-40`}><Plus size={13} aria-hidden="true" />添加条件</button>
     </WorkspaceFilterPanel>
   )
 
@@ -290,18 +290,18 @@ export function WorkspaceFilterSortControl({
             canMoveDown={index < draft.sorts.length - 1}
           />)}
         </div>
-        <button type="button" onClick={addSort} disabled={!fields.length || draft.sorts.length >= 3} className={`${draft.sorts.length ? 'mt-2' : ''} inline-flex h-7 items-center gap-1 rounded px-1 text-[13px] font-medium text-[#087f68] hover:bg-[#eef8f5] disabled:cursor-not-allowed disabled:opacity-40`}><Plus size={13} aria-hidden="true" />添加排序</button>
+        <button type="button" onClick={addSort} disabled={!fields.length || draft.sorts.length >= 3} className={`${draft.sorts.length ? 'mt-2' : ''} inline-flex h-7 items-center gap-1 rounded px-1 text-[13px] font-medium text-brand hover:bg-brand-surface disabled:cursor-not-allowed disabled:opacity-40`}><Plus size={13} aria-hidden="true" />添加排序</button>
     </WorkspaceFilterPanel>
   )
 
   return (
     <WorkspaceFilterPopoverOwner value={popoverOwner}>
     <div ref={rootRef} data-workspace-filter-sort-control className={`relative flex min-w-0 items-center gap-1 ${className ?? ''}`}>
-        <button ref={triggerRef} type="button" data-workspace-filter-sort-trigger data-workspace-filter-trigger aria-haspopup="dialog" aria-expanded={panel === 'filter'} onClick={() => openPanel('filter')} className={`inline-flex ${compact ? 'h-8 px-2' : 'h-9 px-2.5'} shrink-0 items-center gap-1.5 rounded-control border text-[13px] transition-colors ${panel === 'filter' || filterCount ? 'border-[#8fc8b9] bg-[#f4fcf8] text-[#087f68]' : 'border-border bg-surface text-muted hover:border-border-strong hover:text-brand'}`}>
-          <Filter size={14} className="shrink-0" aria-hidden="true" /><span>筛选</span>{filterCount > 0 && <span data-workspace-filter-count className="rounded-full bg-[#087f68] px-1.5 text-[10px] font-semibold leading-4 text-white">{filterCount}</span>}
+        <button ref={triggerRef} type="button" data-workspace-filter-sort-trigger data-workspace-filter-trigger aria-haspopup="dialog" aria-expanded={panel === 'filter'} onClick={() => openPanel('filter')} className={`inline-flex ${compact ? 'h-8 px-2' : 'h-9 px-2.5'} shrink-0 items-center gap-1.5 rounded-control border text-[13px] transition-colors ${panel === 'filter' || filterCount ? 'border-[#8fc8b9] bg-brand-surface text-brand' : 'border-border bg-surface text-muted hover:border-border-strong hover:text-brand'}`}>
+          <Filter size={14} className="shrink-0" aria-hidden="true" /><span>筛选</span>{filterCount > 0 && <span data-workspace-filter-count className="rounded-full bg-brand px-1.5 text-[10px] font-semibold leading-4 text-white">{filterCount}</span>}
         </button>
-        <button ref={sortTriggerRef} type="button" data-workspace-sort-trigger aria-haspopup="dialog" aria-expanded={panel === 'sort'} onClick={() => openPanel('sort')} className={`inline-flex ${compact ? 'h-8 px-2' : 'h-9 px-2.5'} shrink-0 items-center gap-1.5 rounded-control border text-[13px] transition-colors ${panel === 'sort' || sortCount ? 'border-[#8fc8b9] bg-[#f4fcf8] text-[#087f68]' : 'border-border bg-surface text-muted hover:border-border-strong hover:text-brand'}`}>
-          <ArrowDownWideNarrow size={14} className="shrink-0" aria-hidden="true" /><span>排序</span>{sortCount > 0 && <span data-workspace-sort-count className="rounded-full bg-[#087f68] px-1.5 text-[10px] font-semibold leading-4 text-white">{sortCount}</span>}
+        <button ref={sortTriggerRef} type="button" data-workspace-sort-trigger aria-haspopup="dialog" aria-expanded={panel === 'sort'} onClick={() => openPanel('sort')} className={`inline-flex ${compact ? 'h-8 px-2' : 'h-9 px-2.5'} shrink-0 items-center gap-1.5 rounded-control border text-[13px] transition-colors ${panel === 'sort' || sortCount ? 'border-[#8fc8b9] bg-brand-surface text-brand' : 'border-border bg-surface text-muted hover:border-border-strong hover:text-brand'}`}>
+          <ArrowDownWideNarrow size={14} className="shrink-0" aria-hidden="true" /><span>排序</span>{sortCount > 0 && <span data-workspace-sort-count className="rounded-full bg-brand px-1.5 text-[10px] font-semibold leading-4 text-white">{sortCount}</span>}
         </button>
       {filterPanel}
       {sortPanel}

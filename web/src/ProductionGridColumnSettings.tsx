@@ -32,7 +32,7 @@ export function ProductionGridColumnSettings({ role, order, disabled, onChange, 
   }, [open])
   return <>
     <button ref={trigger} type="button" disabled={disabled} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}
-      className="inline-flex h-9 items-center gap-1.5 rounded-md border border-border bg-white px-3 text-sm text-[#42645a] hover:bg-brand-surface disabled:opacity-50">
+      className="inline-flex h-9 items-center gap-1.5 rounded-md border border-border bg-white px-3 text-sm text-text hover:bg-brand-surface disabled:opacity-50">
       <Columns3 size={15} />字段顺序
     </button>
     {open && createPortal(<div className="ui-overlay fixed inset-0 z-[70] grid place-items-center p-4"

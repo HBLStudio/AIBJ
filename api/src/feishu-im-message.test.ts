@@ -46,6 +46,7 @@ test('text notification uuids stay within 50 characters', () => {
     'supplier.roster.duplicates',
     'contract.return_modification',
     'labor.return_modification',
+    'labor.update_labor',
   ]
   assert.equal(feishuTextNotificationUuid('quote.comment', notificationId), `aibj-comment-${notificationId}`)
   for (const type of types) {
@@ -56,6 +57,7 @@ test('text notification uuids stay within 50 characters', () => {
   assert.equal(feishuTextNotificationUuid('production.confirm_order', notificationId).startsWith('aibj-po-'), true)
   assert.equal(feishuTextNotificationUuid('contract.return_modification', notificationId).startsWith('aibj-crm-'), true)
   assert.equal(feishuTextNotificationUuid('labor.return_modification', notificationId).startsWith('aibj-lrm-'), true)
+  assert.equal(feishuTextNotificationUuid('labor.update_labor', notificationId).startsWith('aibj-lul-'), true)
   assert.throws(() => feishuTextNotificationUuid('quote.unknown', notificationId), /feishu_notification_uuid_prefix_missing/)
   assert.throws(() => feishuTextNotificationUuid('quote.comment', '   '), /feishu_message_uuid_invalid/)
 })

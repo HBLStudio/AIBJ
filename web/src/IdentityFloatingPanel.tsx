@@ -30,7 +30,7 @@ export function IdentityFloatingPanel({ anchorRef, panelRef, label, width, class
     }
   }, [anchorRef, width])
   return createPortal(<div ref={panelRef} data-floating-window role="dialog" aria-modal="true" aria-label={label}
-    style={style} className={`ui-menu fixed z-[80] rounded-xl border border-[#d7ddd5] bg-white text-sm shadow-xl shadow-[#15241e]/10 ${className}`}>
+    style={style} className={`ui-menu fixed z-[80] rounded-xl border border-border-strong bg-white text-sm shadow-xl shadow-[#15241e]/10 ${className}`}>
     {children}
   </div>, document.body)
 }

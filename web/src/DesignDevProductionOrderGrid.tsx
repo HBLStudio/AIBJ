@@ -115,7 +115,7 @@ export function DesignDevProductionOrderGrid({ allowedOrigins, roleCodes, onSubm
   return <>
     <div className="min-h-0 min-w-0 flex-1 space-y-3 overflow-auto p-5" onPaste={(event) => paste(event)}>
       <div className="flex flex-wrap items-center gap-2">
-        <label className="flex items-center gap-2 text-sm text-[#42645a]">添加行数
+        <label className="flex items-center gap-2 text-sm text-text">添加行数
           <input aria-label="添加行数" type="number" min={1} max={remaining} step={1} disabled={busy || !remaining} value={rowsToAdd}
             onChange={(event) => setRowsToAdd(event.target.value)} onPaste={(event) => event.stopPropagation()}
             onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); addRows() } }}
@@ -129,7 +129,7 @@ export function DesignDevProductionOrderGrid({ allowedOrigins, roleCodes, onSubm
           onChange={(event) => { const file = event.currentTarget.files?.[0]; event.currentTarget.value = ''; if (file) void importFile(file) }} />
         <ProductionGridColumnSettings role={origin} order={columnOrder} displayColumns={columns} defaultColumns={laborEntryColumns(origin)} disabled={busy}
           onChange={(order) => { setColumnOrder(order); if (!saveLaborEntryColumnOrder(origin, order)) setWarning('字段顺序已生效，但浏览器未能保存。') }} />
-        <div className="ml-auto flex flex-wrap items-center justify-end gap-2 text-sm text-[#42645a]">
+        <div className="ml-auto flex flex-wrap items-center justify-end gap-2 text-sm text-text">
           <span>行高</span><div role="group" aria-label="行高" className="flex overflow-hidden rounded-md border border-border">
             {([{ label: '低', height: 41 }, { label: '中', height: 81 }, { label: '高', height: 121 }]).map((option) => <button key={option.label} type="button" aria-pressed={rowHeight === option.height} disabled={busy}
               onClick={() => setHeight(option.height)} className={`h-9 w-11 border-r border-border last:border-r-0 disabled:opacity-50 ${rowHeight === option.height ? 'bg-[#e5f4ef] font-semibold text-brand' : 'bg-white hover:bg-surface-muted'}`}>{option.label}</button>)}

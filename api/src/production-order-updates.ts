@@ -82,7 +82,6 @@ export async function applyProductionContractExportStatus(client: QueryClient, r
     `UPDATE production_orders
         SET workflow_status = CASE
           WHEN order_type = '大货' AND payload->>'needsMold' = 'true' THEN '待提交模具影像'
-          WHEN order_type IN ('样品', '大货') AND payload->'needsProductImages' = 'false'::jsonb THEN '待确认样品'
           WHEN order_type IN ('样品', '大货') THEN '待提交样品图'
           ELSE '已完成'
         END

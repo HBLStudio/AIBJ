@@ -38,13 +38,13 @@ export function LaborLocalDeleteButton({ record, roleCodes, currentUnionId, onDe
     }
   }
   return <>
-    <WorkspaceIconAction menuLabel="删除工费单" danger aria-label={`删除工费单 ${record.sku || record.businessId || '未命名'}`} title="删除工费单"
+    <WorkspaceIconAction menuLabel="彻底删除工费单" danger aria-label={`彻底删除工费单 ${record.sku || record.businessId || '未命名'}`} title="彻底删除工费单"
       onClick={(event) => { event.stopPropagation(); setError(null); setOpen(true) }}
       onDoubleClick={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()}
       className="grid size-8 place-items-center rounded-md text-danger hover:bg-[#fff0ec] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-danger">
       <Trash2 size={16} />
     </WorkspaceIconAction>
-    {open && <ConfirmDialog title="删除工费单" message={`确认删除「${record.sku || record.businessId || '当前工费单'}」？删除后将从工费审核列表移除，关联的未下发合同资料一并停用，历史操作记录保留。`}
-      confirmLabel="确认删除" variant="danger" busy={busy} error={error} onCancel={() => { if (!running.current) setOpen(false) }} onConfirm={() => { void remove() }} />}
+    {open && <ConfirmDialog title="彻底删除工费单" message={`确认彻底删除「${record.sku || record.businessId || '当前工费单'}」？此操作不可恢复，将彻底清除本工费单、关联的未下发合同资料、附件图片及建单幂等记录，仅保留一条删除审计日志。`}
+      confirmLabel="确认彻底删除" variant="danger" busy={busy} error={error} onCancel={() => { if (!running.current) setOpen(false) }} onConfirm={() => { void remove() }} />}
   </>
 }

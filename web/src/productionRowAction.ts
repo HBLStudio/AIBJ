@@ -3,16 +3,20 @@ import { isProductionWorkflowStatus } from '../../shared/production-order-workfl
 import { normalizeProductionStatus } from '../../shared/production-workspace-views'
 import type { ProductionListRecord } from './productionWorkspaceTypes'
 
-type ProductionActionRecord = Pick<ProductionListRecord, 'status' | 'orderType' | 'complete' | 'voided' | 'actions' | 'designSalesperson' | 'canResubmit' | 'closeStatus'>
+type ProductionActionRecord = Pick<ProductionListRecord, 'status' | 'orderType' | 'complete' | 'voided' | 'actions' | 'designSalesperson' | 'canResubmit' | 'closeStatus'> & { needsProductImages?: boolean | null; payload?: unknown }
 export type ProductionRowTask = { action: string; label: string }
 
-export function productionRowAction(record: Pick<ProductionListRecord, 'status' | 'orderType' | 'complete' | 'voided' | 'actions'>) {
+function recordNeedsProductImages(record: { needsProductImages?: boolean | null; payload?: unknown }) {
+  return record.needsProductImages !== false && (record.payload as Record<string, unknown> | null | undefined)?.needsProductImages !== false
+}
+
+export function productionRowAction(record: Pick<ProductionListRecord, 'status' | 'orderType' | 'complete' | 'voided' | 'actions'> & { needsProductImages?: boolean | null; payload?: unknown }) {
   if (record.complete || record.voided || !isProductionWorkflowStatus(normalizeProductionStatus(record.status))) return null
-  const task = productionCurrentTask({ status: record.status, orderType: record.orderType, canSales: true, canFollow: true })
+  const task = productionCurrentTask({ status: record.status, orderType: record.orderType, needsProductImages: recordNeedsProductImages(record), canSales: true, canFollow: true })
   return task.primaryAction && record.actions?.includes(task.primaryAction) && task.primaryLabel ? { action: task.primaryAction, label: task.primaryLabel } : null
 }
 
-export function productionRowActionLabel(record: Pick<ProductionListRecord, 'status' | 'orderType' | 'complete' | 'voided' | 'actions'>) {
+export function productionRowActionLabel(record: Pick<ProductionListRecord, 'status' | 'orderType' | 'complete' | 'voided' | 'actions'> & { needsProductImages?: boolean | null; payload?: unknown }) {
   return productionRowAction(record)?.label ?? '查看详情'
 }
 

@@ -33,9 +33,9 @@ function NavSection({ title, icon, items, activeId, onClose }: { title: string; 
 
 function NavLink({ item, active, onClose }: { item: WorkspaceItem; active: boolean; onClose: () => void }) {
   return (
-    <Link to={workspacePaths[item.id]} aria-current={active ? 'page' : undefined} onClick={onClose} className={`${linkClass} justify-between ${active ? 'bg-brand-deep text-white' : 'text-text hover:bg-surface-muted hover:text-brand-ink'}`}>
+    <Link to={workspacePaths[item.id]} aria-current={active ? 'page' : undefined} onClick={onClose} className={`${linkClass} justify-between ${active ? 'bg-brand-surface font-semibold text-brand-ink' : 'text-text hover:bg-surface-muted hover:text-ink-strong'}`}>
       {item.name}
-      {active && <Check size={16} aria-hidden="true" className="shrink-0 text-brand-accent" />}
+      {active && <Check size={16} aria-hidden="true" className="shrink-0 text-brand" />}
     </Link>
   )
 }

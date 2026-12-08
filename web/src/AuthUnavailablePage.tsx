@@ -12,12 +12,12 @@ export function AuthUnavailablePage({ error, requestId, onRetry }: { error: stri
         <div role="alert" className="flex items-start gap-3">
           <CircleAlert size={22} className="mt-0.5 shrink-0 text-danger" aria-hidden="true" />
           <div className="min-w-0">
-            <h1 id="auth-unavailable-title" className="text-xl font-semibold text-ink-strong sm:text-2xl">登录服务暂不可用</h1>
+            <h1 id="auth-unavailable-title" className="text-lg font-bold text-ink-strong">登录服务暂不可用</h1>
             <p className="mt-2 text-sm leading-6 text-muted">{detailError || '暂时无法确认当前登录状态。'}</p>
           </div>
         </div>
         <p className="mt-5 text-sm leading-6 text-muted">重新检查会核对登录状态，必要时显示飞书登录入口。</p>
-        <button type="button" className={`${loginActionClass} mt-3 bg-brand-deep text-white shadow-panel hover:bg-brand-deep-hover`} onClick={onRetry}>
+        <button type="button" className={`${loginActionClass} mt-3 bg-brand text-white shadow-card hover:bg-brand-hover`} onClick={onRetry}>
           <RotateCcw size={16} aria-hidden="true" />重新检查
         </button>
         {requestId ? (

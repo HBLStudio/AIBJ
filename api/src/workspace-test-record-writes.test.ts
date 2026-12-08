@@ -81,7 +81,7 @@ for (const operation of ['action', 'increase', 'batch-final'] as const) {
     const f = fixture({ ...source })
     const row = { ...source, fields: {} } as never
     const promise = operation === 'action'
-      ? applyLaborAction(f.pool, row, actor, 'update_labor', '', { roles: ['super_admin'] })
+      ? applyLaborAction(f.pool, row, actor, 'withdraw_approval', '', { roles: ['super_admin'] })
       : operation === 'increase'
         ? increaseLaborFee(f.pool, row, actor, ['super_admin'])
         : applyLaborBatchFinalResult(f.pool, row, actor, { finalPrice: 2 }, 'set', ['super_admin'])
@@ -127,7 +127,7 @@ test('labor action route reports a row newly hidden by test isolation without se
   await registerLaborWorkspaceActionRoutes(app, config, { query, connect: async () => ({ query, release() {} }) } as never)
   const response = await app.inject({
     method: 'POST', url: `/api/labor-fee-confirmations/${id}/actions`,
-    headers: { cookie: 'test_session=test' }, payload: { action: 'update_labor' },
+    headers: { cookie: 'test_session=test' }, payload: { action: 'withdraw_approval' },
   })
   assert.equal(response.statusCode, 404, response.body)
   assert.ok(calls.some(sql => sql.includes('FOR UPDATE OF pq, l')))

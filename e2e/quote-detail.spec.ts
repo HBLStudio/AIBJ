@@ -625,7 +625,7 @@ test('lets the salesperson edit casting weight and quote quantity but not silver
   await expect(page.getByRole('button', { name: '从其他报价同步' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: '保存', exact: true })).toBeVisible()
   await expect(page.locator('#quote-product-info [data-workspace-action-bar]').getByRole('button')).toHaveText(['保存', '提交审核', '加急提交'])
-  await expect(page.locator('#quote-product-info [data-workspace-action-bar]').getByRole('button', { name: '提交审核' })).toHaveCSS('background-color', 'rgb(29, 107, 88)')
+  await expect(page.locator('#quote-product-info [data-workspace-action-bar]').getByRole('button', { name: '提交审核' })).toHaveCSS('background-color', 'rgb(18, 122, 95)')
   await expect(page.locator('#quote-product-info [data-workspace-action-bar]').getByRole('button', { name: '保存', exact: true })).toHaveClass(/border-border-strong/)
 
   await productInfo.getByLabel('倒模重量', { exact: true }).fill('5')

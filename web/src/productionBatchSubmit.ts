@@ -9,8 +9,11 @@ export function productionBatchSubmitPlan(detail: ProductionDetail, mode: Produc
   const actions = productionRowActions(detail)
   const task = mode === 'resubmit' ? actions.void?.action === 'resubmit' ? actions.void : null : actions.submit
   if (!task) throw new Error(mode === 'resubmit' ? '当前没有可执行的再次提交操作，或你没有本单办理权限。' : '当前环节没有可执行的提交操作，或你没有本单办理权限。')
-  if (['submit_sample_photos', 'submit_mold_photos'].includes(task.action)) throw new Error('产品影像和版种影像须使用手机逐单提交。')
   const payload = detail.payload && typeof detail.payload === 'object' ? detail.payload as Record<string, unknown> : {}
+  const needsProductImages = detail.needsProductImages !== false && payload.needsProductImages !== false
+  if (task.action === 'submit_mold_photos' || (task.action === 'submit_sample_photos' && needsProductImages)) {
+    throw new Error('产品影像和版种影像须使用手机逐单提交。')
+  }
   const input: ProductionListActionInput = { action: task.action }
   if (task.action === 'confirm_order') {
     const quantity = productionPayloadText(payload, 'orderQuantity') || detail.orderQuantity
@@ -24,7 +27,7 @@ export function productionBatchSubmitPlan(detail: ProductionDetail, mode: Produc
     ...(typeof payload.skipLaborConfirmation === 'boolean' ? { needLaborConfirmation: !payload.skipLaborConfirmation } : {}),
   })
   const options = task.action === 'confirm_cad' ? ['可生产', '重画']
-    : task.action === 'confirm_sample' ? detail.orderType === '大货' ? ['入库发货'] : ['入库发货', '确认做大货', '重新做']
+    : task.action === 'confirm_sample' ? detail.orderType === '大货' ? needsProductImages ? ['入库发货', '退回重交影像'] : ['入库发货'] : ['入库发货', '确认做大货', '重新做']
     : task.action === 'confirm_remake' ? ['可以重新提供样品', '确认退货'] : []
   const follower = { followerSku: productionFollowerValue(detail, 'followerSku'), followerRequirements: productionFollowerValue(detail, 'followerRequirements') }
   return { detail, mode, task, input, options, follower }
@@ -38,7 +41,7 @@ export function productionBatchSubmitInput(plan: ProductionBatchSubmitPlan, resu
   if (plan.options.length) {
     const key = plan.task.action === 'confirm_cad' ? 'cadResult' : plan.task.action === 'confirm_remake' ? 'remakeResult' : 'sampleResult'
     input[key] = result
-    if (result === '重画' || result === '确认退货') input.reason = reason.trim()
+    if (result === '重画' || result === '确认退货' || result === '退回重交影像') input.reason = reason.trim()
     if (result === '确认做大货') {
       input.orderQuantity = quantity.trim() ? Number(quantity) : undefined
       input.needsMold = needsMold

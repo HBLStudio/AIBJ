@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict'
+import fs from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
 import test from 'node:test'
 import Fastify from 'fastify'
 import cookie from '@fastify/cookie'
@@ -9,10 +12,14 @@ import type { LaborQueryRow } from './labor-workspace-access.js'
 
 const id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
 const quoteId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
+const assetId = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc'
+const commentAssetId = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd'
 const baseRow = {
   id, production_quote_id: quoteId, production_source_origin: 'local_labor_entry',
   feishu_record_id: null, legacy_labor_id: null, production_record_id: null,
-  fields: { 建单身份: 'design_dev', SKU: 'TEST-1' }, labor_type: '原始工费',
+  fields: { 建单身份: 'design_dev', SKU: 'TEST-1', 产品图: [{ asset_id: assetId, name: 'p.png' }] },
+  snapshot: { fields: { 产品图: [{ asset_id: assetId, name: 'p.png' }] } },
+  labor_type: '原始工费',
   labor_status: '报价处理', status: '报价处理', contract_status: '未下发', quoter_union_id: 'on-self', version: 1,
 }
 
@@ -25,7 +32,20 @@ test('list flags only direct original design-development entries, never a missin
   ]) assert.equal(mapLaborList({ ...baseRow, ...changed } as unknown as LaborQueryRow).isDirectDesignDevEntry, false)
 })
 
-async function fixture(options: { role?: string; row?: Record<string, unknown>; locked?: Record<string, unknown> | null; contractStatus?: string; failWrite?: boolean; session?: boolean } = {}) {
+async function fixture(options: {
+  role?: string
+  row?: Record<string, unknown>
+  locked?: Record<string, unknown> | null
+  contractStatus?: string
+  contractInUse?: boolean
+  hasDependents?: boolean
+  commentAssets?: string[]
+  designDevRequests?: Array<{ idempotency_key: string; order_ids: string[] }>
+  removedAssets?: Array<{ id: string; storage_path: string }>
+  businessDataDir?: string
+  failWrite?: boolean
+  session?: boolean
+} = {}) {
   const calls: Array<{ sql: string; params: unknown[] }> = []
   const row = { ...baseRow, ...options.row }
   const locked = options.locked === null ? null : { ...row, ...options.locked }
@@ -35,29 +55,69 @@ async function fixture(options: { role?: string; row?: Record<string, unknown>; 
     if (sql.includes('FROM role_assignments')) return { rows: [{ code: options.role ?? 'design_dev' }] }
     if (sql.includes('FOR UPDATE OF pq, l')) return { rows: locked ? [locked] : [] }
     if (sql.includes('FROM labor_fee_confirmations l')) return { rows: [row] }
-    if (sql.includes('FROM supplier_contracts') && sql.includes('FOR UPDATE')) return { rows: [{ id: 'contract-1', status: options.contractStatus ?? '未下发' }] }
-    if (sql.startsWith('UPDATE') && options.failWrite) throw new Error('database unavailable')
+    if (sql.includes('FROM supplier_contracts') && sql.includes('FOR UPDATE')) return { rows: [{ id: 'contract-1', status: options.contractStatus ?? '未下发', payload: {} }] }
+    if (sql.includes('AS in_use')) return { rows: [{ in_use: Boolean(options.contractInUse) }] }
+    if (sql.includes('AS has_dependents')) return { rows: [{ has_dependents: Boolean(options.hasDependents) }] }
+    if (sql.includes('DELETE FROM file_assets')) return { rows: options.removedAssets ?? [] }
+    if (sql.includes('FROM labor_comment_attachments')) return { rows: (options.commentAssets ?? []).map((a) => ({ asset_id: a })) }
+    if (sql.includes('FROM design_dev_order_requests')) return { rows: options.designDevRequests ?? [] }
+    if (sql.startsWith('DELETE') && options.failWrite) throw new Error('database unavailable')
     return { rows: [], rowCount: 1 }
   }
   const pool = { query, connect: async () => ({ query, release() {} }) } as never
   const app = Fastify()
   await app.register(cookie)
-  await registerLaborLocalDeleteRoutes(app, loadConfig({ NODE_ENV: 'test', AUTH_SESSION_COOKIE: 'test_session' }), pool)
+  await registerLaborLocalDeleteRoutes(app, loadConfig({
+    NODE_ENV: 'test',
+    AUTH_SESSION_COOKIE: 'test_session',
+    ...(options.businessDataDir ? { BUSINESS_DATA_DIR: options.businessDataDir } : {}),
+  }), pool)
   return { app, calls, send: () => app.inject({ method: 'DELETE', url: `/api/labor-fee-confirmations/${id}`, headers: { cookie: 'test_session=test' } }) }
 }
 
-for (const role of ['design_dev', 'quoter', 'super_admin']) test(`${role} can delete own direct design-development entry`, async () => {
-  const { app, calls, send } = await fixture({ role, ...(role === 'super_admin' ? { row: { quoter_union_id: 'on-other' } } : {}) })
+for (const role of ['design_dev', 'quoter', 'super_admin']) test(`${role} can hard-delete own direct design-development entry with assets and idempotency cleanup`, async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'labor-hard-delete-'))
+  const relProduct = path.posix.join('labor-fee-assets', id, `${assetId}-p.png`)
+  const relComment = path.posix.join('comment-assets', id, `${commentAssetId}-c.png`)
+  await fs.mkdir(path.dirname(path.resolve(dir, relProduct)), { recursive: true })
+  await fs.mkdir(path.dirname(path.resolve(dir, relComment)), { recursive: true })
+  await fs.writeFile(path.resolve(dir, relProduct), 'img')
+  await fs.writeFile(path.resolve(dir, relComment), 'comment-img')
+  const { app, calls, send } = await fixture({
+    role,
+    ...(role === 'super_admin' ? { row: { quoter_union_id: 'on-other' } } : {}),
+    commentAssets: [commentAssetId],
+    designDevRequests: [
+      { idempotency_key: 'single-key', order_ids: [id] },
+      { idempotency_key: 'batch-key', order_ids: [id, 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee'] },
+    ],
+    removedAssets: [
+      { id: assetId, storage_path: relProduct },
+      { id: commentAssetId, storage_path: relComment },
+    ],
+    businessDataDir: dir,
+  })
   try {
     const res = await send()
     assert.equal(res.statusCode, 200, res.body)
     assert.equal(res.json().deleted, true)
-    for (const table of ['production_quotes', 'labor_fee_confirmations', 'supplier_contracts']) assert.ok(calls.some(c => c.sql.startsWith(`UPDATE ${table}`) && c.sql.includes('deleted_at')))
+    assert.equal(res.json().hardDeleted, true)
+    for (const table of ['labor_comment_requests', 'supplier_contracts', 'labor_fee_confirmations', 'production_quotes', 'notifications', 'public_business_creations', 'file_assets']) {
+      assert.ok(calls.some(c => c.sql.includes(`DELETE FROM ${table}`)), `expected DELETE FROM ${table}`)
+    }
+    assert.ok(calls.some(c => c.sql.includes("set_config('aibj.allow_deleted_labor_registry_cleanup', 'on', true)")))
+    assert.ok(calls.some(c => c.sql.includes('DELETE FROM design_dev_order_requests') && c.params[0] === 'single-key'))
+    assert.ok(calls.some(c => c.sql.includes('UPDATE design_dev_order_requests SET order_ids') && c.params[0] === 'batch-key'))
     assert.ok(calls.some(c => c.sql.includes('FOR UPDATE OF pq, l')))
     assert.ok(calls.some(c => c.sql.includes('INSERT INTO audit_logs') && c.params.includes('labor.local_entry.delete')))
     assert.ok(calls.some(c => c.sql === 'COMMIT'))
-    assert.ok(!calls.some(c => /DELETE FROM|outbox_messages|UPDATE quotes\b|UPDATE production_orders\b|UPDATE file_assets\b/.test(c.sql)))
-  } finally { await app.close() }
+    assert.ok(!calls.some(c => /outbox_messages|UPDATE quotes\b|UPDATE production_orders\b|DELETE FROM business_record_ids/.test(c.sql)))
+    await assert.rejects(fs.access(path.resolve(dir, relProduct)))
+    await assert.rejects(fs.access(path.resolve(dir, relComment)))
+  } finally {
+    await app.close()
+    await fs.rm(dir, { recursive: true, force: true })
+  }
 })
 
 for (const [name, options, status] of [
@@ -77,15 +137,29 @@ for (const [name, options, status] of [
   ['source changed while locking', { locked: { production_source_origin: 'local_production_order' } }, 409],
   ['deleted while locking', { locked: null }, 409],
   ['issued contract', { contractStatus: '已下发' }, 409],
+  ['contract already exported or synced', { contractInUse: true }, 409],
+  ['derived downstream records exist', { hasDependents: true }, 409],
   ['write failure', { failWrite: true }, 500],
   ['expired login', { session: false }, 401],
 ] as const) test(`reject ${name} without committing`, async () => {
-  const { app, calls, send } = await fixture(options as Parameters<typeof fixture>[0])
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'labor-hard-delete-keep-'))
+  const relProduct = path.posix.join('labor-fee-assets', id, `${assetId}-p.png`)
+  await fs.mkdir(path.dirname(path.resolve(dir, relProduct)), { recursive: true })
+  await fs.writeFile(path.resolve(dir, relProduct), 'img')
+  const { app, calls, send } = await fixture({
+    ...(options as Parameters<typeof fixture>[0]),
+    removedAssets: [{ id: assetId, storage_path: relProduct }],
+    businessDataDir: dir,
+  })
   try {
     const res = await send()
     assert.equal(res.statusCode, status, res.body)
     assert.ok(!calls.some(c => c.sql === 'COMMIT'))
-    if (!('failWrite' in options)) assert.ok(!calls.some(c => c.sql.startsWith('UPDATE')))
+    if (!('failWrite' in options)) assert.ok(!calls.some(c => c.sql.startsWith('DELETE') || c.sql.startsWith('UPDATE')))
     if (status === 409 || status === 500) assert.ok(calls.some(c => c.sql === 'ROLLBACK'))
-  } finally { await app.close() }
+    await fs.access(path.resolve(dir, relProduct))
+  } finally {
+    await app.close()
+    await fs.rm(dir, { recursive: true, force: true })
+  }
 })

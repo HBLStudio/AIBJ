@@ -36,3 +36,10 @@ test('ignores saved supplier roster sync filters and retains sync filters for ot
     assert.equal(chain.get('syncStatus'), syncStatus)
   }
 })
+
+test('data workspace search scope is only sent when a search term exists', () => {
+  const idle = { ...emptyDataWorkspaceViewState(), search: '   ', searchScope: 'SKU' }
+  const searching = { ...idle, search: 'ABC' }
+  assert.equal(new URL(buildRecordsUrl('链条表', 1, idle), 'http://localhost').searchParams.has('searchScope'), false)
+  assert.equal(new URL(buildRecordsUrl('链条表', 1, searching), 'http://localhost').searchParams.get('searchScope'), 'SKU')
+})

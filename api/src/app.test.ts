@@ -1670,6 +1670,50 @@ test('quote workflow approves an assigned quote in one transaction', async () =>
   await app.close()
 })
 
+test('quote approval freezes the live silver price and saves the matching amount', async () => {
+  const clientQueries: { sql: string; values?: unknown[] }[] = []
+  const quote = {
+    id: 'quote-id', owner_id: null, feishu_record_id: 'rec_quote', status: 'quote_review',
+    payload: { fields: { 材质: 'S925', 款式: '戒指', 报价数量: '1', 银价: '13.000000', 银价来源: 'auto', 报价员: [{ id: 'on_quoter', name: '报价员' }] } },
+    updated_at: new Date(), created_at: new Date(), final_amount: '100', version: 3,
+  }
+  const pool = {
+    query: async (sql: string) => {
+      if (sql.includes('FROM auth_sessions')) return { rows: [{ union_id: 'on_quoter', name: '报价员', avatar_url: null, acting_as_role: null, user_id: 'quoter-id' }] }
+      if (sql.includes('FROM role_assignments')) return { rows: [{ code: 'quoter' }] }
+      if (sql.includes('FROM permission_policies')) return { rows: [{ '?column?': 1 }] }
+      if (sql.includes('SELECT q.id, q.owner_id')) return { rows: [quote] }
+      throw new Error(`Unexpected query: ${sql}`)
+    },
+    connect: async () => ({
+      query: async (sql: string, values?: unknown[]) => {
+        clientQueries.push({ sql, values })
+        if (/FROM (auth_sessions|role_assignments|permission_policies)/.test(sql)) return pool.query(sql)
+        if (sql.includes('FROM silver_price_periods')) return { rows: [{ id: 'p1', price: '11.500000', effective_at: '2026-11-16T01:40:30.000Z', ended_at: null }], rowCount: 1 }
+        if (sql.includes('SELECT status, payload, version')) return { rows: [{ status: quote.status, payload: quote.payload, version: quote.version, urgent_at: null }] }
+        if (sql.includes('SELECT rows, version FROM quote_detail_sets')) return { rows: [], rowCount: 0 }
+        if (sql.includes('SELECT feishu_record_id FROM quotes')) return { rows: [{ feishu_record_id: quote.feishu_record_id }], rowCount: 1 }
+        if (sql.includes('RETURNING id')) return { rows: [{ id: 'outbox-id' }], rowCount: 1 }
+        return { rows: [], rowCount: 1 }
+      },
+      release: () => undefined,
+    }),
+  } as never
+  const app = await buildApp(loadConfig({ NODE_ENV: 'test', API_HOST: '127.0.0.1', API_PORT: '8791', AUTH_SESSION_COOKIE: 'test_session' }), pool)
+  const response = await app.inject({ method: 'POST', url: '/api/quotes/quote-id/actions', headers: { cookie: 'test_session=session-test' }, payload: { action: 'approve' } })
+  assert.equal(response.statusCode, 200, response.body)
+  const statusUpdate = clientQueries.find(({ sql }) => sql.includes('UPDATE quotes SET status = $2'))
+  assert.ok(statusUpdate)
+  const payload = statusUpdate!.values![2] as { fields: Record<string, unknown> }
+  assert.equal(payload.fields.银价, '11.500000')
+  const calculationInsert = clientQueries.find(({ sql }) => sql.includes('INSERT INTO quote_calculations'))
+  assert.ok(calculationInsert, 'approval must persist the recalculated amount')
+  const savedCalculation = calculationInsert!.values![3] as { inputs: { fields: Record<string, unknown> } }
+  assert.equal(savedCalculation.inputs.fields.银价, '11.500000')
+  assert.equal(statusUpdate!.values![4], Number(calculationInsert!.values![2]).toFixed(2))
+  await app.close()
+})
+
 test('quote workflow rolls back when the locked quote status changes', async () => {
   const clientQueries: string[] = []
   const quote = {

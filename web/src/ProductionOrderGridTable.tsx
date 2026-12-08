@@ -133,17 +133,17 @@ export function ProductionOrderGridTable({ creationRole = 'sales', columnOrder, 
     <table ref={table} className="w-full min-w-[1790px] table-fixed border-separate border-spacing-0 text-left text-[12px] text-text">
       <colgroup><col style={{ width: 44 }} />{columns.map((col) => <col key={gridColumnId(col)} style={{ width: 'key' in col ? fieldWidths[col.key] : 160 }} />)}<col style={{ width: 48 }} /></colgroup>
       <thead className="sticky top-0 z-20 bg-surface-muted text-text"><tr>
-        <th scope="col" className="sticky left-0 z-20 border-b border-r border-[#dce5e5] bg-surface-muted px-2 py-2">行号</th>
+        <th scope="col" className="sticky left-0 z-20 border-b border-r border-border bg-surface-muted px-2 py-2">行号</th>
         {columns.map((col, index) => {
           const required = 'key' in col ? requiredFields.has(col.key) : requireProductImage && col.slot === 'productImages'
           const pinned = index === 0 && 'key' in col && col.key === 'sku'
           return <th scope="col" key={gridColumnId(col)} aria-label={`${col.label}${required ? ' *' : ''}`}
             style={pinned ? { position: 'sticky', left: pinnedColumns[0]!.left } : undefined}
-            className={`${pinned ? 'z-20' : 'z-10'} ${required ? 'text-danger' : ''} border-b border-r border-[#dce5e5] bg-surface-muted px-2 py-2 font-semibold`}>
+            className={`${pinned ? 'z-20' : 'z-10'} ${required ? 'text-danger' : ''} border-b border-r border-border bg-surface-muted px-2 py-2 font-semibold`}>
             {col.label}{required ? ' *' : ''}
           </th>
         })}
-        <th scope="col" className="sticky right-0 z-30 border-b border-[#dce5e5] bg-surface-muted px-2 py-2 shadow-[-1px_0_0_var(--color-border)]">操作</th>
+        <th scope="col" className="sticky right-0 z-30 border-b border-border bg-surface-muted px-2 py-2 shadow-[-1px_0_0_var(--color-border)]">操作</th>
       </tr></thead>
       <tbody>{rows.map((row, index) => {
         const rowHeight = defaultRowHeight

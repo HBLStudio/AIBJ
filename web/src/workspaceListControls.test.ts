@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { applyWorkspaceColumnFilter, columnFilterMenuPosition, mergeWorkspaceFilterMeta, parseWorkspaceListPageInput, parseWorkspaceListTimeCursor, rememberWorkspaceListPageCursor, workspaceColumnFilterMeta, workspaceColumnHeaderMinWidth, workspaceListSearchParams, workspaceSearchCommitDelayMs, WORKSPACE_COLUMN_HEADER_CHROME, WORKSPACE_LIST_DATETIME_COLUMN_MIN_WIDTH, WORKSPACE_PAGE_SIZES, WORKSPACE_SEARCH_DEBOUNCE_MS, type WorkspaceField } from './workspaceListModel'
+import { activeWorkspaceSearchScope, applyWorkspaceColumnFilter, columnFilterMenuPosition, mergeWorkspaceFilterMeta, parseWorkspaceListPageInput, parseWorkspaceListTimeCursor, rememberWorkspaceListPageCursor, workspaceColumnFilterMeta, workspaceColumnHeaderMinWidth, workspaceListSearchParams, workspaceSearchCommitDelayMs, WORKSPACE_COLUMN_HEADER_CHROME, WORKSPACE_LIST_DATETIME_COLUMN_MIN_WIDTH, WORKSPACE_PAGE_SIZES, WORKSPACE_SEARCH_DEBOUNCE_MS, type WorkspaceField } from './workspaceListModel'
 
 test('keeps the column filter menu under the trigger when there is room', () => {
   assert.deepEqual(
@@ -135,6 +135,12 @@ test('workspaceListSearchParams always sends page and pageSize', () => {
   assert.equal(params.get('columnFilters'), JSON.stringify([{ field: 'laborType', values: ['原始工费'] }]))
   assert.equal(params.get('afterCreatedAt'), null)
   assert.equal(params.get('afterId'), null)
+})
+
+test('workspace search scope only applies once a search term exists', () => {
+  assert.equal(activeWorkspaceSearchScope('', 'requirements'), undefined)
+  assert.equal(activeWorkspaceSearchScope('   ', 'requirements'), undefined)
+  assert.equal(activeWorkspaceSearchScope('金色项链', 'requirements'), 'requirements')
 })
 
 test('workspaceListSearchParams sends a time cursor only when both values are present', () => {

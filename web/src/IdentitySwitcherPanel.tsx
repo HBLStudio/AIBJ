@@ -84,7 +84,7 @@ export function IdentitySwitcherPanel({
           const roleName = user.roles[0]?.name ?? ''
           return <button type="button" disabled={selecting} key={user.previewRoleCode}
             aria-label={`${currentUser.name} · ${roleName}`} aria-pressed={selected} onClick={() => onSelect(user)}
-            className={`flex min-h-10 items-center justify-between gap-2 rounded-md border px-3 py-2 text-left text-sm disabled:opacity-50 ${selected ? 'border-focus bg-[#e8f4ef] text-brand' : 'border-border bg-white text-text hover:bg-surface-muted'}`}>
+            className={`flex min-h-10 items-center justify-between gap-2 rounded-md border px-3 py-2 text-left text-sm disabled:opacity-50 ${selected ? 'border-focus bg-brand-surface text-brand' : 'border-border bg-white text-text hover:bg-surface-muted'}`}>
             {roleName}{selected && <Check size={14} />}
           </button>
         })}</div>
@@ -101,7 +101,7 @@ export function IdentitySwitcherPanel({
         {!loading && !error && <div className="mt-2 space-y-1">{otherUsers.map((user) => {
           const selected = previewUser?.unionId === user.unionId && !previewUser.previewRoleCode
           return <button type="button" disabled={selecting || !user.isActive} key={user.unionId} onClick={() => onSelect(user)}
-            className={`flex w-full items-center gap-2.5 rounded-md px-2 py-2.5 text-left disabled:opacity-50 ${selected ? 'bg-[#e8f4ef] text-brand' : 'text-text hover:bg-[#f4f6f2]'}`}>
+            className={`flex w-full items-center gap-2.5 rounded-md px-2 py-2.5 text-left disabled:opacity-50 ${selected ? 'bg-brand-surface text-brand' : 'text-text hover:bg-surface-muted'}`}>
             <PersonAvatar person={user} size="sm" />
             <span className="min-w-0 flex-1">
               <span className="block truncate font-medium">{user.name}</span>

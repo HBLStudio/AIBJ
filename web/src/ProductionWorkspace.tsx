@@ -76,7 +76,7 @@ import {
   type WorkspaceHeaderFilterConfig,
   type WorkspaceColumnFilter,
 } from './WorkspaceListControls'
-import type { WorkspaceFilterLogic, WorkspaceSortRule } from './workspaceListModel'
+import { activeWorkspaceSearchScope, type WorkspaceFilterLogic, type WorkspaceSortRule } from './workspaceListModel'
 import {
   emptyWorkspaceListView,
   resolveWorkspaceListView,
@@ -154,7 +154,7 @@ function DesktopProductionWorkspace({
     const conditions = productionListConditions(storedFilters, storedFilterLogic, storedSorts, previous?.permissions, roleCodes)
     const canSearchSupplier = previous ? (previous.permissions?.canSeeSupplier === true || previous.permissions?.canUseSameOwnerFields === true) : !roleCodes.includes('sales') || roleCodes.includes('super_admin')
     const effectiveScope = normalizeWorkspaceSearchScope('production', searchScope, { canSeeSupplier: canSearchSupplier })
-    const params = workspaceListSearchParams({ page, pageSize, query, searchScope: effectiveScope, scope, status: view, ...conditions })
+    const params = workspaceListSearchParams({ page, pageSize, query, searchScope: activeWorkspaceSearchScope(query, effectiveScope), scope, status: view, ...conditions })
     params.set('view', view)
     if (activePersonalViewId !== null) params.set('sortScope', 'personal')
     if (category) params.set('category', category)
@@ -310,7 +310,10 @@ function DesktopProductionWorkspace({
             query={query}
             searchScope={effectiveSearchScope}
             searchScopeOptions={workspaceSearchScopeOptions('production', { canSeeSupplier: canSearchSupplier })}
-            onSearchScopeChange={(nextScope) => { setSearchScope(nextScope); setPage(1) }}
+            onSearchScopeChange={(nextScope) => {
+              setSearchScope(nextScope)
+              if (query.trim()) setPage(1)
+            }}
             commitSearchOnBlur
             onboardingTarget="search"
             onQueryChange={(value) => { setQuery(value); setPage(1) }}
@@ -361,7 +364,7 @@ function DesktopProductionWorkspace({
               <ProductionTableBody records={records} visibleColumns={visibleColumns} editAccess={editAccess} rowHeights={rowHeights} cellSelection={cellSelection} editing={editing} fill={fill} frozenColumns={frozenColumns} selectedIds={selectedIds} focusedRow={focusedCell?.record.id} focusedField={focusedCell?.field} page={page} pageSize={pageSize} selectOnlyFromCheckboxColumn={selectOnlyFromCheckboxColumn} selectCommentRecord={selectCommentRecord} toggleOne={toggleOne} showManualCreate={showManualCreate} roleCodes={roleCodes} currentUnionId={currentUnionId} actionsExpanded={actionColumn.expanded} onCopy={(id) => transition.request(() => setCopyId(id), 'action')} onAction={(record, task) => transition.request(() => setActionRecord({ record, task }), 'action')} />
               </SearchHighlightProvider>
             </table>
-            {!records.length && !error && <p className="px-4 py-14 text-center text-sm text-[#607078]">{loading ? <LoadingStatus>正在加载生产单...</LoadingStatus> : '当前没有符合条件的生产单。'}</p>}
+            {!records.length && !error && <p className="px-4 py-14 text-center text-sm text-muted">{loading ? <LoadingStatus>正在加载生产单...</LoadingStatus> : '当前没有符合条件的生产单。'}</p>}
           </WorkspaceTableScroller>
           <WorkspacePagination page={page} pageSize={pageSize} total={total} loading={loading} error={error} unavailable={!listQuery.hasCurrentResult} disabled={!listQuery.hasCurrentResult} onPageChange={setPage} onPageSizeChange={(next) => { setPageSize(next); setPage(1) }} />
         </div>

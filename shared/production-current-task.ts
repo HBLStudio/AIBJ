@@ -11,6 +11,7 @@ export type ProductionCurrentTask = {
 export function productionCurrentTask(input: {
   status: string | null | undefined
   orderType?: string | null
+  needsProductImages?: boolean | null
   canSales: boolean
   canFollow: boolean
 }): ProductionCurrentTask {
@@ -46,7 +47,12 @@ export function productionCurrentTask(input: {
     return wait()
   }
   if (status === '待提交样品图') {
-    if (input.canFollow) return act('submit_sample_photos', '跟单提交产品影像', 'sample')
+    if (input.canFollow) {
+      if (input.needsProductImages === false) {
+        return act('submit_sample_photos', input.orderType === '大货' ? '跟单直接入库' : '免影像提交确认')
+      }
+      return act('submit_sample_photos', '跟单提交产品影像', 'sample')
+    }
     return wait()
   }
   if (status === '待确认样品') {

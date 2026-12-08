@@ -24,6 +24,8 @@ test('current action labels match the shared workflow for every actionable stage
     ['待确认作废', 'confirm_void', '跟单确认是否作废'],
   ]) assert.equal(productionRowActionLabel({ ...record, status, actions: [action] }), label)
   assert.equal(productionRowActionLabel({ ...record, status: '待确认样品', orderType: '大货', actions: ['confirm_sample'] }), '业务确认大货')
+  assert.equal(productionRowActionLabel({ ...record, status: '待提交样品图', orderType: '大货', needsProductImages: false, actions: ['submit_sample_photos'] }), '跟单直接入库')
+  assert.equal(productionRowActionLabel({ ...record, status: '待提交样品图', orderType: '样品', needsProductImages: false, actions: ['submit_sample_photos'] }), '免影像提交确认')
 })
 
 test('mold confirmation only continues with an independent void action', () => {

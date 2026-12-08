@@ -92,7 +92,7 @@ export function DataWorkspaceKanban({
       <div className="mt-2 flex shrink-0 items-center justify-between gap-3 text-sm text-muted">
         <span>已加载 {records.length} / {total} 条</span>
         {hasMore && (
-          <button type="button" disabled={loadingMore} onClick={onLoadMore} className="font-medium text-brand hover:text-[#056a57] disabled:opacity-50">
+          <button type="button" disabled={loadingMore} onClick={onLoadMore} className="font-medium text-brand hover:text-brand-hover disabled:opacity-50">
             {loadingMore ? <LoadingStatus>正在加载...</LoadingStatus> : '加载更多'}
           </button>
         )}

@@ -4,7 +4,7 @@ import { readableApiError } from './errorMessages'
 import { createLaborListRequest } from './laborListRequest'
 import type { LaborListRecord, LaborQueueResponse } from './laborTypes'
 import {
-  parseWorkspaceListTimeCursor, rememberWorkspaceListPageCursor, workspaceListSearchParams,
+  activeWorkspaceSearchScope, parseWorkspaceListTimeCursor, rememberWorkspaceListPageCursor, workspaceListSearchParams,
   type WorkspaceColumnFilter, type WorkspaceFilterLogic, type WorkspaceListTimeCursor, type WorkspaceSortRule,
 } from './workspaceListModel'
 
@@ -32,10 +32,11 @@ const emptySummary: LaborQueueResponse['summary'] = { total: 0, byStatus: {} }
 export function useLaborListQuery(options: Options) {
   const sorts = options.sorts ?? (options.sort ? [options.sort] : [])
   const filterLogic = options.filterLogic ?? 'and'
-  const filterKey = workspaceListSearchParams({ ...options, page: 1, filterLogic, sorts }).toString()
+  const requestOptions = { ...options, searchScope: activeWorkspaceSearchScope(options.query, options.searchScope) }
+  const filterKey = workspaceListSearchParams({ ...requestOptions, page: 1, filterLogic, sorts }).toString()
   const [cursors, setCursors] = useState<{ filterKey: string; pages: Record<number, WorkspaceListTimeCursor> }>({ filterKey, pages: {} })
   const cursor = !sorts.length && options.page > 1 && cursors.filterKey === filterKey ? cursors.pages[options.page] ?? null : null
-  const url = `/api/labor-fee-confirmations?${workspaceListSearchParams({ ...options, filterLogic, sorts, cursor })}`
+  const url = `/api/labor-fee-confirmations?${workspaceListSearchParams({ ...requestOptions, filterLogic, sorts, cursor })}`
   const latest = useRef({ ...options, url, filterKey })
   latest.current = { ...options, url, filterKey }
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null)

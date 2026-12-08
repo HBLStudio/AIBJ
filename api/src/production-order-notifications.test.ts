@@ -76,6 +76,9 @@ test('production notifications cover CAD void sample remake and supplier branche
   assert.equal(productionNotifyCopy('confirm_sample', '入库发货', undefined, '大货')?.title, '大货流程已完成')
   assert.equal(productionNotifyCopy('confirm_sample', '确认做大货')?.title, '样品已转大货，待确认供应商')
   assert.equal(productionNotifyCopy('confirm_sample', '重新做')?.title, '待确认产品能否重做')
+  assert.equal(productionNotifyCopy('confirm_sample', '退回重交影像', '影像不是本单', '大货')?.title, '大货影像已退回重交')
+  assert.equal(productionNotifyCopy('confirm_sample', '退回重交影像')?.recipient, 'follower')
+  assert.match(productionNotifyCopy('confirm_sample', '退回重交影像', '影像不是本单')?.body ?? '', /影像不是本单/)
   assert.equal(productionNotifyCopy('confirm_remake', '可以重新提供样品')?.recipient, 'salesperson')
   assert.equal(productionNotifyCopy('confirm_remake', '确认退货')?.title, '生产单已确认退货')
   assert.equal(productionNotifyCopy('confirm_supplier')?.recipient, 'quoter')
@@ -180,18 +183,28 @@ test('procurement ordered notifications split sample and bulk recipients', () =>
   assert.equal(productionProcurementNotifyCopy(null), null)
 })
 
-test('skipping product images does not skip mold or notify the follower to upload product photos', () => {
-  for (const orderType of ['样品', '大货']) {
-    const copy = productionProcurementNotifyCopy(orderType, false, false)!
-    assert.deepEqual(copy.roles, ['salesperson'])
-    assert.match(copy.body, new RegExp(`办理${orderType}结果`))
-  }
+test('skipping product images keeps follower handling: bulk directs to inbound and sample notifies follower then sales', () => {
+  const bulkProc = productionProcurementNotifyCopy('大货', false, false)!
+  assert.deepEqual(bulkProc.roles, ['follower'])
+  assert.equal(bulkProc.title, '大货待直接入库')
+  assert.match(bulkProc.body, /直接办理入库发货/)
+  const sampleProc = productionProcurementNotifyCopy('样品', false, false)!
+  assert.deepEqual(sampleProc.roles, ['follower'])
+  assert.equal(sampleProc.title, '样品待免影像提交')
+  assert.match(sampleProc.body, /免影像提交/)
   assert.deepEqual(productionProcurementNotifyCopy('大货', true, false)?.roles, ['follower'])
-  const confirmed = productionNotifyCopy('confirm_mold', undefined, undefined, '大货', '待确认样品', false)!
-  assert.equal(confirmed.recipient, 'salesperson')
+  const confirmed = productionNotifyCopy('confirm_mold', undefined, undefined, '大货', '待提交样品图', false)!
+  assert.equal(confirmed.recipient, 'follower')
+  assert.equal(confirmed.title, '大货待直接入库')
   assert.match(confirmed.body, /本单不需要提供产品影像/)
-  const remake = productionNotifyCopy('confirm_remake', '可以重新提供样品', undefined, '样品', '待确认样品', false)!
-  assert.doesNotMatch(remake.body, /等待跟单提交/)
+  const remake = productionNotifyCopy('confirm_remake', '可以重新提供样品', undefined, '样品', '待提交样品图', false)!
+  assert.match(remake.body, /等待跟单免影像提交/)
+  const bulkInbound = productionNotifyCopy('submit_sample_photos', undefined, undefined, '大货', '已完成', false)!
+  assert.equal(bulkInbound.recipient, 'salesperson')
+  assert.equal(bulkInbound.title, '大货已直接入库完成')
+  const sampleSubmit = productionNotifyCopy('submit_sample_photos', undefined, undefined, '样品', '待确认样品', false)!
+  assert.equal(sampleSubmit.recipient, 'salesperson')
+  assert.match(sampleSubmit.body, /免影像提交/)
 })
 
 test('follower production actions are distinct from salesperson actions', async () => {
@@ -229,6 +242,7 @@ test('assignment points to the current step and bulk notices do not offer sample
   assert.match(productionNotifyCopy('confirm_order', undefined, undefined, '样品', '待提交CAD')!.body, /上传CAD图/)
   assert.match(productionNotifyCopy('confirm_order', undefined, undefined, '大货', '待确认供应商')!.body, /工费审核路径/)
   assert.doesNotMatch(productionNotifyCopy('submit_sample_photos', undefined, undefined, '大货')!.body, /确认做大货/)
+  assert.match(productionNotifyCopy('submit_sample_photos', undefined, undefined, '大货')!.body, /退回重交影像/)
   assert.match(productionNotifyCopy('submit_sample_photos', undefined, undefined, '样品')!.body, /确认做大货/)
   assert.match(productionNotifyCopy('submit_mold_photos', undefined, undefined, '大货')!.body, /版种照片.*视频可选/)
 })

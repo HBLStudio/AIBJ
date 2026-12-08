@@ -99,7 +99,9 @@ export function productionCadWasVoided(event: ProductionWorkflowEventFacts | und
 
 export function productionSampleWasReturned(event: ProductionWorkflowEventFacts | undefined, fallbackResult?: string | null) {
   return event?.sampleResult === '重新做'
+    || event?.sampleResult === '退回重交影像'
     || event?.remakeResult === '可以重新提供样品'
     || fallbackResult === '重新做'
+    || fallbackResult === '退回重交影像'
     || fallbackResult === '可以重新提供样品'
 }

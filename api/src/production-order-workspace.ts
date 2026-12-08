@@ -196,6 +196,7 @@ export async function registerProductionWorkspaceRoutes(app: FastifyInstance, co
       laborReviewSubmitted: row.labor_review_submitted === true,
       needsCadConfirmation: productionNeedsCadConfirmation(payload),
       needsProductImages: payload.needsProductImages !== false,
+      samplePhotosSubmittedAt: typeof payload.samplePhotosSubmittedAt === 'string' ? payload.samplePhotosSubmittedAt : null,
     }
     const voided = productionIsVoid(state)
     const complete = productionIsComplete(state)
@@ -309,16 +310,23 @@ export async function registerProductionWorkspaceRoutes(app: FastifyInstance, co
     if (!hasProductionWorkspaceAccess(roles)) return reply.code(403).send({ error: 'production_workspace_forbidden' })
     const parsed = actionSchema.safeParse(request.body ?? {})
     if (!parsed.success || !isProductionAction(parsed.data.action)) return reply.code(400).send({ error: 'production_order_action_invalid' })
-    if (parsed.data.action === 'submit_sample_photos' || parsed.data.action === 'submit_mold_photos') {
-      const userAgent = request.headers['user-agent'] ?? ''
-      const mobileMarker = request.headers['x-aibj-mobile-production'] ?? ''
-      const mobileMarkerValue = Array.isArray(mobileMarker) ? mobileMarker[0] ?? '' : mobileMarker
-      if (!isMobileProductionRequest(userAgent, mobileMarkerValue)) {
-        return reply.code(403).send({ error: 'production_order_mobile_required' })
-      }
+    const userAgent = request.headers['user-agent'] ?? ''
+    const mobileMarker = request.headers['x-aibj-mobile-production'] ?? ''
+    const mobileMarkerValue = Array.isArray(mobileMarker) ? mobileMarker[0] ?? '' : mobileMarker
+    const mobileRequest = isMobileProductionRequest(userAgent, mobileMarkerValue)
+    if (parsed.data.action === 'submit_mold_photos' && !mobileRequest) {
+      return reply.code(403).send({ error: 'production_order_mobile_required' })
     }
     try {
-      const result = await applyProductionAction(pool, request.params.orderId, session, parsed.data.action, parsed.data, config.PRODUCTION_WORKSPACE_TEST_ONLY, config)
+      const result = await applyProductionAction(
+        pool,
+        request.params.orderId,
+        session,
+        parsed.data.action,
+        parsed.data.action === 'submit_sample_photos' ? { ...parsed.data, isMobileRequest: mobileRequest } : parsed.data,
+        config.PRODUCTION_WORKSPACE_TEST_ONLY,
+        config,
+      )
       const closeAction = parsed.data.action === 'request_close' || parsed.data.action === 'approve_close' || parsed.data.action === 'reject_close'
       if (closeAction) {
         const notificationError = await notifyProductionCloseAction(pool, config, {
@@ -384,7 +392,7 @@ export async function registerProductionWorkspaceRoutes(app: FastifyInstance, co
       needLaborConfirmation: z.boolean().optional(),
     }).safeParse(request.body ?? {})
     if (!parsed.success || !isProductionAction(parsed.data.action)) return reply.code(400).send({ error: 'production_order_action_invalid' })
-    if (parsed.data.action === 'submit_sample_photos' || parsed.data.action === 'submit_mold_photos') {
+    if (parsed.data.action === 'submit_mold_photos') {
       return reply.code(403).send({ error: 'production_order_mobile_required' })
     }
     if (parsed.data.action === 'withdraw_submission') {
@@ -399,7 +407,14 @@ export async function registerProductionWorkspaceRoutes(app: FastifyInstance, co
     const results: Array<{ id: string; ok: boolean; error?: string }> = []
     for (const id of parsed.data.ids) {
       try {
-        const result = await applyProductionAction(pool, id, session, parsed.data.action, parsed.data, config.PRODUCTION_WORKSPACE_TEST_ONLY)
+        const result = await applyProductionAction(
+          pool,
+          id,
+          session,
+          parsed.data.action,
+          parsed.data.action === 'submit_sample_photos' ? { ...parsed.data, isMobileRequest: false } : parsed.data,
+          config.PRODUCTION_WORKSPACE_TEST_ONLY,
+        )
         await notifyProductionAction(pool, config, {
           orderId: result.copiedOrderId ?? id,
           action: parsed.data.action,

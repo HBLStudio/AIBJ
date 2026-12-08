@@ -308,3 +308,99 @@ test('a bulk copy failure rolls back before completing the sample', async () => 
   assert.equal(fixture.orders.get(sourceId)?.workflow_status, '待确认样品')
   assert.equal(fixture.queries.some((item) => item.sql === 'COMMIT'), false)
 })
+
+test('bulk confirmation returns wrong media to the follower, requires a reason and clears the round', async () => {
+  const fixture = localSampleFixture('super_admin')
+  const order = fixture.orders.get(sourceId)!
+  order.order_type = '大货'
+  order.payload = {
+    ...(order.payload as Record<string, unknown>),
+    needsProductImages: true,
+    sampleImages: [{ asset_id: 'wrong', name: 'wrong.jpg', content_type: 'image/jpeg' }],
+    samplePhotosSubmittedAt: '2026-12-08T03:00:00.000Z',
+    fields: { 样品实物图: [{ file_token: 'wrong' }], 备注: '保留' },
+  }
+  await assert.rejects(
+    applyProductionAction(fixture.pool, sourceId, actor, 'confirm_sample', { sampleResult: '退回重交影像' }, true),
+    { message: 'production_order_reason_required', statusCode: 400 },
+  )
+  assert.equal(order.workflow_status, '待确认样品')
+
+  const result = await applyProductionAction(fixture.pool, sourceId, actor, 'confirm_sample', { sampleResult: '退回重交影像', reason: '影像不是本单' }, true)
+  assert.equal(result.workflow_status, '待提交样品图')
+  assert.equal(result.sample_result, null)
+  const saved = order.payload as Record<string, unknown>
+  assert.equal(saved.sampleImages, undefined)
+  assert.equal(saved.samplePhotosSubmittedAt, undefined)
+  assert.deepEqual(saved.fields, { 样品实物图: [], 备注: '保留' })
+  const comment = fixture.queries.find(({ sql }) => sql.includes('INSERT INTO production_order_comments'))
+  assert.equal(comment?.params[3], '影像不是本单')
+  const audit = fixture.queries.find(({ sql }) => sql.includes('INSERT INTO audit_logs'))
+  assert.equal((audit?.params[5] as Record<string, unknown>).sampleResult, '退回重交影像')
+})
+
+test('bulk confirmation rejects image returns when the order does not require product images or uses another sample result', async () => {
+  for (const change of [
+    { payload: { needsProductImages: false }, sampleResult: '退回重交影像' },
+    { payload: { needsProductImages: true }, sampleResult: '重新做' },
+  ]) {
+    const fixture = localSampleFixture('super_admin')
+    const order = fixture.orders.get(sourceId)!
+    order.order_type = '大货'
+    order.payload = { ...(order.payload as Record<string, unknown>), ...change.payload }
+    await assert.rejects(
+      applyProductionAction(fixture.pool, sourceId, actor, 'confirm_sample', { sampleResult: change.sampleResult, reason: '影像不是本单' }, true),
+      { message: 'production_order_sample_result_invalid', statusCode: 400 },
+    )
+    assert.equal(order.workflow_status, '待确认样品')
+  }
+})
+
+test('HTTP single and batch routes allow desktop direct inbound for no-media bulk and reject media-required without mobile headers', async () => {
+  const fixture = localSampleFixture('super_admin')
+  const order = fixture.orders.get(sourceId)!
+  order.order_type = '大货'
+  order.workflow_status = '待提交样品图'
+  order.payload = { ...(order.payload as Record<string, unknown>), needsProductImages: false }
+  const app = Fastify()
+  await app.register(cookie)
+  await registerProductionWorkspaceRoutes(app, loadConfig({ NODE_ENV: 'test', AUTH_SESSION_COOKIE: 'test_session', PRODUCTION_WORKSPACE_TEST_ONLY: 'true' }), fixture.pool)
+  try {
+    const desktopAction = await app.inject({
+      method: 'POST',
+      url: `/api/production-workspace/${sourceId}/actions`,
+      headers: { cookie: 'test_session=test' },
+      payload: { action: 'submit_sample_photos' },
+    })
+    assert.equal(desktopAction.statusCode, 200, desktopAction.body)
+    assert.equal(desktopAction.json().workflow_status, '已完成')
+    assert.equal(desktopAction.json().sample_result, '入库发货')
+
+    order.workflow_status = '待提交样品图'
+    order.sample_result = null
+    order.shipped = null
+    const batchRes = await app.inject({
+      method: 'POST',
+      url: '/api/production-workspace/batch',
+      headers: { cookie: 'test_session=test' },
+      payload: { ids: [sourceId], action: 'submit_sample_photos' },
+    })
+    assert.equal(batchRes.statusCode, 200, batchRes.body)
+    assert.deepEqual(batchRes.json().results, [{ id: sourceId, ok: true }])
+
+    order.workflow_status = '待提交样品图'
+    order.sample_result = null
+    order.shipped = null
+    order.payload = { ...(order.payload as Record<string, unknown>), needsProductImages: true }
+    const blockedSingle = await app.inject({
+      method: 'POST',
+      url: `/api/production-workspace/${sourceId}/actions`,
+      headers: { cookie: 'test_session=test' },
+      payload: { action: 'submit_sample_photos' },
+    })
+    assert.equal(blockedSingle.statusCode, 403)
+    assert.equal(blockedSingle.json().error, 'production_order_mobile_required')
+  } finally {
+    await app.close()
+  }
+})

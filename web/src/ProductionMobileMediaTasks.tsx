@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Camera, ChevronRight, Gem, RefreshCw, Search, X } from 'lucide-react'
+import { Camera, CheckCircle2, ChevronRight, Gem, RefreshCw, Search, X } from 'lucide-react'
 import { Link, useLocation } from 'react-router'
 import { PRODUCTION_MEDIA_KINDS, type ProductionMediaKind, type ProductionMediaTask, type ProductionMediaTaskResponse } from '../../shared/production-media-tasks'
 import { requestJson } from './apiClient'
@@ -13,15 +13,18 @@ const labels: Record<ProductionMediaKind, string> = { all: '全部影像', produ
 
 function MediaTaskCard({ task, returnTo, scope }: { task: ProductionMediaTask; returnTo: string; scope: string }) {
   const product = task.kind === 'mold' ? '版种' : task.orderType === '大货' ? '大货' : task.orderType === '样品' ? '样品' : '产品'
+  const skipMedia = task.kind === 'product' && task.needsProductImages === false
+  const actionText = skipMedia ? (task.orderType === '大货' ? '直接入库（免影像）' : '免影像提交确认') : `提交${product}影像`
+  const badgeText = skipMedia ? (task.orderType === '大货' ? '免影像入库' : '免影像提交') : `${product}影像`
   const [imageFailed, setImageFailed] = useState(false)
   return <li className="overflow-hidden rounded-panel border border-border bg-surface shadow-card">
-    <Link to={withWorkspaceRecordScope('/production-orders/' + encodeURIComponent(task.businessId || task.id), scope)} state={{ returnTo }} aria-label={'提交' + product + '影像 ' + (task.sku || task.businessId || task.id)} className="block p-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus active:bg-brand-surface">
+    <Link to={withWorkspaceRecordScope('/production-orders/' + encodeURIComponent(task.businessId || task.id), scope)} state={{ returnTo }} aria-label={actionText + ' ' + (task.sku || task.businessId || task.id)} className="block p-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus active:bg-brand-surface">
       <div className="flex min-w-0 items-start gap-3">
         <div className="grid size-20 shrink-0 place-items-center overflow-hidden rounded-card bg-brand-surface text-brand">
           {task.image && !imageFailed ? <img src={task.image} alt="产品图" loading="lazy" decoding="async" onError={() => setImageFailed(true)} className="size-full object-contain" /> : <Gem size={28} aria-hidden="true" />}
         </div>
         <div className="min-w-0 flex-1">
-          <div className="mb-1.5 flex flex-wrap gap-1.5 text-xs"><span className="rounded bg-brand-surface px-2 py-0.5 font-medium text-brand">{product}影像</span>{task.orderType && task.kind === 'mold' && <span className="rounded bg-surface-muted px-2 py-0.5 text-muted">{task.orderType}</span>}</div>
+          <div className="mb-1.5 flex flex-wrap gap-1.5 text-xs"><span className="rounded bg-brand-surface px-2 py-0.5 font-medium text-brand">{badgeText}</span>{task.orderType && (task.kind === 'mold' || skipMedia) && <span className="rounded bg-surface-muted px-2 py-0.5 text-muted">{task.orderType}</span>}</div>
           <h2 className="break-all text-base font-semibold leading-6 text-ink">{task.sku ? <HighlightedText text={task.sku} field="sku" /> : '未填写 SKU'}</h2>
           <p className="mt-1 break-all font-mono text-xs text-muted"><HighlightedText text={task.businessId || task.id} field="recordId" /></p>
         </div>
@@ -31,7 +34,7 @@ function MediaTaskCard({ task, returnTo, scope }: { task: ProductionMediaTask; r
         {task.mabangOrder && <div className="flex gap-2"><dt className="shrink-0">马帮单号</dt><dd className="min-w-0 break-all text-text"><HighlightedText text={task.mabangOrder} field="mabangOrder" /></dd></div>}
         {(task.followerRequirements || task.productionRequirements) && <div><dt className="sr-only">生产要求</dt><dd className="line-clamp-2 whitespace-pre-wrap break-words text-text"><HighlightedText text={task.followerRequirements || task.productionRequirements} field="productionRequirements" snippet /></dd></div>}
       </dl>
-      <div className="mt-3 flex min-h-11 items-center justify-between rounded-control bg-brand-surface px-3 font-semibold text-brand"><span className="inline-flex items-center gap-2 text-sm"><Camera size={18} aria-hidden="true" />提交{product}影像</span><ChevronRight size={18} aria-hidden="true" /></div>
+      <div className="mt-3 flex min-h-11 items-center justify-between rounded-control bg-brand-surface px-3 font-semibold text-brand"><span className="inline-flex items-center gap-2 text-sm">{skipMedia ? <CheckCircle2 size={18} aria-hidden="true" /> : <Camera size={18} aria-hidden="true" />}{actionText}</span><ChevronRight size={18} aria-hidden="true" /></div>
     </Link>
   </li>
 }
@@ -87,7 +90,7 @@ export function ProductionMobileMediaTasks({ canViewTestRecords = false }: { can
         <input ref={input} type="search" aria-label="搜索影像任务" placeholder="搜索 SKU、生产编号、马帮单号…" value={query} onChange={(event) => changeSearch(event.target.value)} onCompositionStart={() => setComposing(true)} onCompositionEnd={() => setComposing(false)} className="h-12 w-full min-w-0 rounded-control border border-border-strong bg-surface pl-10 pr-12 text-base text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/15" />
         {query && <button type="button" aria-label="清空搜索" className="absolute right-0 top-0 grid size-12 place-items-center text-muted" onClick={() => { changeSearch(''); input.current?.focus() }}><X size={18} /></button>}
       </form>
-      <div aria-label="影像类型" className="mt-3 grid grid-cols-3 gap-1 rounded-control bg-surface-muted p-1">{PRODUCTION_MEDIA_KINDS.map((value) => <button key={value} type="button" aria-pressed={value === kind} onClick={() => { setKind(value); setPage(1) }} className={'min-h-11 rounded-control px-1 text-sm font-medium ' + (value === kind ? 'bg-surface text-brand shadow-sm' : 'text-muted')}>{labels[value]}</button>)}</div>
+      <div aria-label="影像类型" className="mt-3 grid grid-cols-3 gap-1 rounded-control bg-surface-muted p-1">{PRODUCTION_MEDIA_KINDS.map((value) => <button key={value} type="button" aria-pressed={value === kind} onClick={() => { if (value === kind) return; setKind(value); setPage(1) }} className={'min-h-11 rounded-control px-1 text-sm font-medium ' + (value === kind ? 'bg-surface text-brand shadow-sm' : 'text-muted')}>{labels[value]}</button>)}</div>
     </div>
     {error && <div role="alert" className="mb-3 rounded-control border border-danger-border bg-danger-surface p-3 text-sm text-danger"><p>{error}</p><UiButton className="mt-2 min-h-11" onClick={() => setRetry((value) => value + 1)}>重试</UiButton></div>}
     <p role="status" aria-live="polite" className="mb-3 text-xs text-muted">{loading ? <LoadingStatus>正在加载影像任务…</LoadingStatus> : '共 ' + (currentData?.total || 0) + ' 条待提交影像'}</p>

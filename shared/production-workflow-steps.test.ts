@@ -91,18 +91,36 @@ test('orders that do not need CAD hide both CAD workflow steps', () => {
   assert.equal(steps.find((step) => step.key === 'supplier')?.state, 'current')
 })
 
-test('orders that do not need product images skip upload but retain business outcome handling', () => {
-  for (const status of ['待提交样品图', '待确认样品']) {
-    const steps = productionWorkflowSteps(status, '样品', { needsProductImages: false })
-    assert.equal(steps.some(step => step.key === 'sample-media'), false)
-    assert.equal(steps.find(step => step.key === 'sample-review')?.label, '业务办理样品结果')
-  }
-  assert.equal(productionWorkflowSteps('待提交样品图', '大货', { needsProductImages: false }).some(step => step.key === 'sample-media'), false)
-  for (const sourceNeedsProductImages of [true, false]) {
-    const steps = productionWorkflowSteps('待确认样品', '大货', { createMethod: 'sample_to_bulk', sourceNeedsProductImages, needsProductImages: !sourceNeedsProductImages })
-    assert.equal(steps.some(step => step.key === 'sample-media'), sourceNeedsProductImages)
-    assert.equal(steps.some(step => step.key === 'bulk-sample-media'), !sourceNeedsProductImages)
-  }
+test('orders that do not need product images keep the follower step: bulk directly completes inbound, sample continues to business review', () => {
+  const samplePending = productionWorkflowSteps('待提交样品图', '样品', { needsProductImages: false })
+  assert.equal(samplePending.find(step => step.key === 'sample-media')?.label, '跟单免影像提交')
+  assert.equal(samplePending.find(step => step.key === 'sample-media')?.state, 'current')
+  assert.equal(samplePending.find(step => step.key === 'sample-review')?.label, '业务确认样品')
+  assert.equal(samplePending.find(step => step.key === 'sample-review')?.state, 'upcoming')
+
+  const sampleReview = productionWorkflowSteps('待确认样品', '样品', { needsProductImages: false })
+  assert.equal(sampleReview.find(step => step.key === 'sample-media')?.state, 'done')
+  assert.equal(sampleReview.find(step => step.key === 'sample-review')?.state, 'current')
+
+  const bulkPending = productionWorkflowSteps('待提交样品图', '大货', { needsProductImages: false })
+  assert.equal(bulkPending.find(step => step.key === 'sample-media')?.label, '跟单直接入库')
+  assert.equal(bulkPending.find(step => step.key === 'sample-media')?.state, 'current')
+  assert.equal(bulkPending.some(step => step.key === 'sample-review'), false)
+
+  const bulkLegacyReview = productionWorkflowSteps('待确认样品', '大货', { needsProductImages: false })
+  assert.equal(bulkLegacyReview.find(step => step.key === 'sample-review')?.label, '业务办理大货结果')
+  assert.equal(bulkLegacyReview.find(step => step.key === 'sample-review')?.state, 'current')
+
+  const sampleToBulk = productionWorkflowSteps('待提交样品图', '大货', { createMethod: 'sample_to_bulk', sourceNeedsProductImages: false, needsProductImages: false })
+  assert.equal(sampleToBulk.find(step => step.key === 'sample-media')?.label, '跟单免影像提交')
+  assert.equal(sampleToBulk.find(step => step.key === 'sample-review')?.label, '业务确认样品')
+  assert.equal(sampleToBulk.find(step => step.key === 'bulk-sample-media')?.label, '跟单直接入库')
+  assert.equal(sampleToBulk.find(step => step.key === 'bulk-sample-media')?.state, 'current')
+  assert.equal(sampleToBulk.some(step => step.key === 'bulk-sample-review'), false)
+
+  assert.match(productionStepDescription('待提交样品图', '大货', { needsProductImages: false }), /直接入库/)
+  assert.match(productionStepDescription('待提交样品图', '样品', { needsProductImages: false }), /无需上传影像/)
+  assert.match(productionStepDescription('待确认模具影像', '大货', { needsProductImages: false }), /直接办理大货入库/)
 })
 
 test('sample-to-bulk copies keep the CAD path skipped', () => {
@@ -152,7 +170,27 @@ test('bulk orders continue directly through media and confirmation', () => {
   assert.equal(bulk.find((step) => step.key === 'sample-review')?.label, '业务确认大货')
   assert.deepEqual(bulk.map((step) => step.key), ['handler-assign', 'cad-submit', 'cad-review', 'supplier', 'labor', 'contract', 'sample-media', 'sample-review', 'complete'])
   assert.match(productionStepDescription('待提交样品图', '大货'), /大货照片.*视频可选/)
-  assert.equal(productionStepDescription('待确认样品', '大货'), '查看大货影像并确认入库发货。')
+  assert.equal(productionStepDescription('待确认样品', '大货'), '查看大货影像并确认入库发货；影像有误时可退回跟单重新提交。')
+})
+
+test('bulk image return restarts media submission without a remake decision', () => {
+  const events = [
+    { action: 'production_order.submit_sample_photos', afterStatus: '待确认样品' },
+    { action: 'production_order.confirm_sample', sampleResult: '退回重交影像', afterStatus: '待提交样品图' },
+    { action: 'production_order.submit_sample_photos', afterStatus: '待确认样品' },
+  ]
+  const steps = productionWorkflowSteps('待确认样品', '大货', { workflowEvents: events })
+  assert.deepEqual(steps.map((step) => step.key), [
+    'handler-assign', 'cad-submit', 'cad-review', 'supplier', 'labor', 'contract',
+    'sample-media', 'sample-review', 'sample-media-2', 'sample-review-2', 'complete',
+  ])
+  assert.equal(steps.some((step) => step.key.startsWith('sample-remake')), false)
+  assert.equal(steps.find((step) => step.key === 'sample-review')?.label, '业务确认大货（第1轮）')
+  assert.equal(steps.find((step) => step.key === 'sample-review')?.state, 'done')
+  assert.equal(steps.find((step) => step.key === 'sample-review')?.tone, 'warning')
+  assert.equal(steps.find((step) => step.key === 'sample-review')?.marker, 'x')
+  assert.equal(steps.find((step) => step.key === 'sample-media-2')?.state, 'done')
+  assert.equal(steps.find((step) => step.key === 'sample-review-2')?.state, 'current')
 })
 
 test('bulk orders needing mold include follower submission then business review', () => {

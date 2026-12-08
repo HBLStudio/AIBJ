@@ -10,7 +10,7 @@ import { enqueueJob } from './job-enqueue.js'
 import { hasPolicyAction } from './permission-policies.js'
 import { getQuoteScope, quoteBelongsToScope, quoteCanWrite, quoteWorkflowScope } from './quote-access.js'
 import { parseQuotePayload } from './quote-payload.js'
-import { snapshotAutoSilverPriceIfNeeded, snapshotGoldPriceIfNeeded } from './quote-pricing.js'
+import { freezeAutoSilverPriceAtApproval, resolveQuotePricing, snapshotGoldPriceIfNeeded } from './quote-pricing.js'
 import { enqueueQuoteStatusUpdate, insertQuoteSaveRecord } from './quote-save-records.js'
 import { personUnionId, quoteHasReturnMarker, quoteReturnMarker, quoteStatusLabels } from './quote-store-records.js'
 import { getQuoteByIdOrFeishu } from './quote-store.js'
@@ -216,8 +216,12 @@ export async function registerQuoteWorkflowRoutes(app: FastifyInstance, config: 
         payload.fields = { ...payload.fields, 退回标记: '退回业务' }
         await client.query('UPDATE quote_quoter_access SET can_write = false, updated_at = now() WHERE quote_id = $1', [quote.id])
       }
+      let approvedPricing: Awaited<ReturnType<typeof resolveQuotePricing>> | null = null
       if (action === 'approve') {
-        await snapshotAutoSilverPriceIfNeeded(client, payload.fields)
+        const frozenSilver = await freezeAutoSilverPriceAtApproval(client, quote.id, payload.fields)
+        if (frozenSilver?.amountChanged) {
+          approvedPricing = await resolveQuotePricing(client, { ...currentQuote, payload, version: nextVersion })
+        }
         await snapshotGoldPriceIfNeeded(client, quote.id, payload.fields)
       }
       // Return/transfer deliberately revoke the actor's old write grant. Its row
@@ -226,10 +230,22 @@ export async function registerQuoteWorkflowRoutes(app: FastifyInstance, config: 
       session = await authorizeLockedWorkflow(client, request, config, session, currentQuote, action, transition.policy, false)
       payload.fields = { ...payload.fields, 业务状态: quoteStatusLabels[transition.to] ?? '业务确认' }
       const reviewSubmittedSql = action === 'submit_review' ? ', review_submitted_at = now()' : ''
-      await client.query(
-        `UPDATE quotes SET status = $2, payload = $3, version = version + 1, updated_at = now(), sync_status = 'pending'${reviewSubmittedSql}, urgent_at = CASE WHEN $4::text = 'set' THEN now() WHEN $4::text = 'clear' THEN NULL ELSE urgent_at END WHERE id = $1`,
-        [quote.id, transition.to, payload, urgentMode],
-      )
+      if (approvedPricing) {
+        await client.query(
+          `UPDATE quotes SET status = $2, payload = $3, version = version + 1, updated_at = now(), sync_status = 'pending', final_amount = $5, urgent_at = CASE WHEN $4::text = 'set' THEN now() WHEN $4::text = 'clear' THEN NULL ELSE urgent_at END WHERE id = $1`,
+          [quote.id, transition.to, payload, urgentMode, approvedPricing.calculation.result.toFixed(2)],
+        )
+        await client.query(
+          `INSERT INTO quote_calculations (quote_id, version, result_amount, inputs, rule_version)
+           VALUES ($1, $2, $3, $4, $5)`,
+          [quote.id, nextVersion, approvedPricing.calculation.result.toFixed(2), approvedPricing.calculation, approvedPricing.calculation.ruleVersion],
+        )
+      } else {
+        await client.query(
+          `UPDATE quotes SET status = $2, payload = $3, version = version + 1, updated_at = now(), sync_status = 'pending'${reviewSubmittedSql}, urgent_at = CASE WHEN $4::text = 'set' THEN now() WHEN $4::text = 'clear' THEN NULL ELSE urgent_at END WHERE id = $1`,
+          [quote.id, transition.to, payload, urgentMode],
+        )
+      }
       if (commentId) await client.query(
         `INSERT INTO quote_comments (id, quote_id, author_union_id, author_name, body, approval_action) VALUES ($1, $2, $3, $4, $5, $6)`,
         [commentId, quote.id, session.unionId, session.name, reason, action],

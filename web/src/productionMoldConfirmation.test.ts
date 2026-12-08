@@ -58,3 +58,23 @@ test('mobile media submission enables with a photo even when no video is selecte
     assert.doesNotMatch(html, / disabled=""/)
   }
 })
+
+test('no-media product step renders desktop and mobile action buttons without requiring photos', () => {
+  for (const [orderType, label] of [['大货', '直接入库'], ['样品', '免影像提交确认']] as const) {
+    for (const mobileClient of [false, true]) {
+      const html = renderToStaticMarkup(h(ProductionDetailActions, {
+        detail: { ...detail, orderType, status: '待提交样品图', needsProductImages: false, actions: ['submit_sample_photos'] },
+        action: 'submit_sample_photos',
+        locked: false,
+        error: null,
+        mobileClient,
+        hasUnsavedChanges: false,
+        ready: { cad: false, samplePhoto: false, sampleVideo: false, moldPhoto: false, moldVideo: false },
+        onAction: async () => true,
+        onOpen: () => {},
+      }))
+      assert.match(html, new RegExp(`>${label}</button>`))
+      assert.doesNotMatch(html, / disabled=""/)
+    }
+  }
+})

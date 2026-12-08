@@ -11,11 +11,11 @@ import { useLocation, useNavigate } from 'react-router'
 import { openAppRecord } from './openAppTab'
 import { useListPageVerticalScroll, useOpenRecordsInNewTab, useWorkspaceListDensity } from './operationSettings'
 import { workspaceListRowHeight } from './workspaceListDensity'
-import { Ban, CheckCircle2, CircleAlert, Clock3, FileOutput, FileText, History, PackageCheck, Send, Undo2, UserRoundX } from 'lucide-react'
+import { Ban, CheckCircle2, CircleAlert, Clock3, FileOutput, FileText, History, PackageCheck, RefreshCw, Send, Undo2, UserRoundX } from 'lucide-react'
 import { WorkspaceActionButton as UiButton } from './WorkspaceActionButton'
 import { WorkspaceActionMenu } from './WorkspaceActionMenu'
 import { workspaceRefreshMessage } from './workspaceRefreshMessage'
-import { CONTRACT_PENDING_CHANGE_LABEL, contractExportDenial, normalizeContractStatusFilterValue, type ContractFileOperation } from '../../shared/contract-export-access'
+import { CONTRACT_PENDING_CHANGE_LABEL, contractExportDenial, contractUpdateLaborDenial, normalizeContractStatusFilterValue, type ContractFileOperation } from '../../shared/contract-export-access'
 import { ApiError, RequestConnectionError, RequestTimeoutError, requestBlob, requestJson } from './apiClient'
 import { downloadBlob } from './downloadFile'
 import {
@@ -46,7 +46,7 @@ import {
   type WorkspaceColumnFilter,
   type WorkspaceListTimeCursor,
 } from './WorkspaceListControls'
-import type { WorkspaceFilterLogic, WorkspaceSortRule } from './workspaceListModel'
+import { activeWorkspaceSearchScope, type WorkspaceFilterLogic, type WorkspaceSortRule } from './workspaceListModel'
 import { WorkspaceFilterSortControl } from './WorkspaceFilterSortControl'
 import { applyWorkspaceHeaderFilter, applyWorkspaceHeaderSort } from './workspaceFilterSort'
 import { WorkspaceTableScroller } from './WorkspaceTableScroller'
@@ -65,6 +65,7 @@ import { useDocumentDetailAccess } from './documentDetailAccessContext'
 
 type QueueResponse = {
   canIssueContracts?: boolean
+  canUpdateLabor?: boolean
   canReturnContracts?: boolean
   canViewUnassignedPurchaser?: boolean
   testTotal?: number
@@ -79,6 +80,7 @@ type QueueResponse = {
 export function ContractWorkspace({ canViewUnassignedPurchaser: initialCanViewUnassigned = false, canViewTestRecords = false }: { canViewUnassignedPurchaser?: boolean; canViewTestRecords?: boolean }) {
   const { previewUser } = useDocumentDetailAccess()
   const [canIssueContracts, setCanIssueContracts] = useState(false)
+  const [canUpdateLabor, setCanUpdateLabor] = useState(false)
   const [canReturnContracts, setCanReturnContracts] = useState(false)
   const [canViewUnassignedPurchaser, setCanViewUnassignedPurchaser] = useState(initialCanViewUnassigned)
   const location = useLocation()
@@ -135,7 +137,7 @@ export function ContractWorkspace({ canViewUnassignedPurchaser: initialCanViewUn
   useResetPageWhenFiltersChange({ query, searchScope, status, category, filters, filterLogic, sorts, sort: sorts[0] ?? null, pageSize }, resetListPage)
 
   const listCursor = !sorts.length && !query.trim() && page > 1 ? pageCursors[page] ?? null : null
-  const listUrl = `${CONTRACT_LIST_ENDPOINT}?${workspaceListSearchParams({ page, pageSize, query, searchScope, status, category, scope, filters, filterLogic, sorts, cursor: listCursor })}`
+  const listUrl = `${CONTRACT_LIST_ENDPOINT}?${workspaceListSearchParams({ page, pageSize, query, searchScope: activeWorkspaceSearchScope(query, searchScope), status, category, scope, filters, filterLogic, sorts, cursor: listCursor })}`
   const records = useMemo(() => resultUrl === listUrl ? storedRecords : [], [resultUrl, listUrl, storedRecords])
   const columnFilterFields = useMemo(() => resultUrl === listUrl ? storedColumnFilterFields : [], [resultUrl, listUrl, storedColumnFilterFields])
   const summary = resultUrl === listUrl ? storedSummary : { total: 0, byStatus: {} as Record<string, number>, byCategory: undefined }
@@ -152,10 +154,12 @@ export function ContractWorkspace({ canViewUnassignedPurchaser: initialCanViewUn
       setSelectedIds(new Set())
       setTestTotal(undefined)
       setCanIssueContracts(false)
+      setCanUpdateLabor(false)
       setCanReturnContracts(false)
     },
     onData(next) {
       setCanIssueContracts(next.canIssueContracts === true)
+      setCanUpdateLabor(next.canUpdateLabor === true)
       setCanReturnContracts(next.canReturnContracts === true)
       setCanViewUnassignedPurchaser(next.canViewUnassignedPurchaser ?? initialCanViewUnassigned)
       setRecords(next.records)
@@ -202,6 +206,10 @@ export function ContractWorkspace({ canViewUnassignedPurchaser: initialCanViewUn
   const [returnConfirmOpen, setReturnConfirmOpen] = useState(false)
   const [returnBusy, setReturnBusy] = useState(false)
   const [returnError, setReturnError] = useState<string | null>(null)
+  const [updateLaborTargets, setUpdateLaborTargets] = useState<string[] | null>(null)
+  const [updateLaborReason, setUpdateLaborReason] = useState('')
+  const [updateLaborBusy, setUpdateLaborBusy] = useState(false)
+  const [updateLaborError, setUpdateLaborError] = useState<string | null>(null)
   const exportTooMany = selectedIds.size > MAX_CONTRACT_EXPORT_RECORDS
   const selectedRecords = records.filter((record) => selectedIds.has(record.id))
   const disabledReason = (operation: ContractFileOperation) => {
@@ -210,16 +218,26 @@ export function ContractWorkspace({ canViewUnassignedPurchaser: initialCanViewUn
   }
   const exportDisabledReason = disabledReason('export')
   const issueDisabledReason = disabledReason('issue')
+  const updateLaborDenial = selectedRecords
+    .map((record) => contractUpdateLaborDenial(record.laborStatus, record.contractStatus, record.hasLaborRecord !== false))
+    .find(Boolean)
+  const updateLaborDisabledReason = updateLaborDenial
+    ? readableApiError(new ApiError(updateLaborDenial, 409, updateLaborDenial, null), '所选合同当前不能发起更新工费。')
+    : undefined
   const previewPermissions: AdminPreviewPermission[] | undefined = previewUser && !previewUser.previewRoleCode
     ? previewUser.permissions
     : undefined
   const canIssueFromCurrentContext = previewPermissions
     ? previewHasPermission(previewPermissions, 'contract', 'contract.export')
     : canIssueContracts
+  const canUpdateLaborFromCurrentContext = previewPermissions
+    ? previewHasPermission(previewPermissions, 'contract', 'contract.update_labor')
+    : canUpdateLabor
   const canReturnFromCurrentContext = previewPermissions
     ? previewHasPermission(previewPermissions, 'contract', 'contract.return_modification')
     : canReturnContracts
   const canGenerateFile = canIssueFromCurrentContext && selectedIds.size > 0 && !exportTooMany && !fileOperationBusy && !issueImageBusy
+  const canBatchUpdateLabor = canUpdateLaborFromCurrentContext && selectedIds.size > 0 && !exportTooMany && !updateLaborBusy && !updateLaborDisabledReason
   const toggleOne = (id: string) => setSelectedIds((current) => { const next = new Set(current); if (next.has(id)) next.delete(id); else next.add(id); return next })
   const openDetail = (recordId: string) => {
     persistNow()
@@ -342,6 +360,47 @@ export function ContractWorkspace({ canViewUnassignedPurchaser: initialCanViewUn
     })
   }
 
+  const openUpdateLaborConfirm = (ids: string[]) => {
+    if (!canUpdateLaborFromCurrentContext || !ids.length || updateLaborBusy) return
+    setUpdateLaborError(null)
+    setUpdateLaborReason('')
+    setUpdateLaborTargets(ids)
+  }
+  const runUpdateLabor = () => {
+    const ids = updateLaborTargets
+    if (!canUpdateLaborFromCurrentContext || !ids?.length || updateLaborBusy) return
+    const reason = updateLaborReason.trim()
+    setUpdateLaborError(null)
+    setUpdateLaborBusy(true)
+    startOperation({
+      label: ids.length === 1 ? '更新工费' : `更新工费（${ids.length} 条）`,
+      recordIds: ids,
+      entityPath: 'supplier-contracts',
+      successDetail: '已发起更新工费，工费已退回核算中并通知报价员，合同变为待提交变更。',
+      execute: async ({ setStage }) => {
+        try {
+          setStage('process')
+          await requestJson('/api/supplier-contracts/update-labor', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ recordIds: ids, ...(reason ? { reason } : {}) }),
+          })
+          setStage('finish')
+          setSelectedIds((current) => new Set([...current].filter((id) => !ids.includes(id))))
+          setListReloadKey((value) => value + 1)
+          setUpdateLaborTargets(null)
+          setUpdateLaborReason('')
+          return ids[0]
+        } catch (reasonError) {
+          setUpdateLaborError(readableApiError(reasonError, '更新工费发起失败，请稍后重试。'))
+          throw reasonError
+        } finally {
+          setUpdateLaborBusy(false)
+        }
+      },
+    })
+  }
+
   return <WorkspaceActionMenu>
     <div className={listLayout.root}>
     <WorkspaceStatusBar
@@ -393,13 +452,14 @@ export function ContractWorkspace({ canViewUnassignedPurchaser: initialCanViewUn
           <UiButton variant="primary" disabled={!canGenerateFile || Boolean(issueDisabledReason)} title={issueDisabledReason} icon={Send} onClick={() => runFileOperation('issue')}>下发供应商（导出文件）</UiButton>
           <UiButton disabled={!canGenerateFile || Boolean(exportDisabledReason)} title={exportDisabledReason} icon={FileOutput} onClick={() => runFileOperation('export')}>导出合同（不变更状态）</UiButton>
         </>}
+        {canUpdateLaborFromCurrentContext && <UiButton icon={RefreshCw} disabled={!canBatchUpdateLabor} title={updateLaborDisabledReason} onClick={() => openUpdateLaborConfirm([...selectedIds])}>更新工费</UiButton>}
 
       </WorkspaceBatchBar>
       {issueImageBusy && <p role="status" className="mt-3 rounded-md border border-[#cfe0dc] bg-[#f4faf8] px-3 py-2 text-sm text-[#3d5c54]">正在准备本次下发…</p>}
       {issueImageError && <p role="alert" className="mt-3 rounded-md border border-[#f4c8be] bg-[#fff7f5] px-3 py-2 text-sm text-[#a94a36]">{issueImageError}</p>}
       {error && <div role="alert" className="mt-4 flex items-center justify-between gap-3 rounded-md border border-[#f4c8be] bg-[#fff7f5] px-3 py-2 text-sm text-[#a94a36]"><span className="inline-flex min-w-0 items-center gap-2"><CircleAlert size={15} />{workspaceRefreshMessage(error, records.length > 0)}</span><button type="button" onClick={() => { setError(null); setListReloadKey((value) => value + 1) }} className="shrink-0 rounded-md border border-[#e6aa9c] bg-white px-3 py-1 text-xs font-semibold hover:bg-[#fff7f5]">重试</button></div>}
       </div>
-      <div className={`${error ? 'mt-4 ' : ''}${listLayout.tableCard}`}><SearchHighlightProvider query={query} scope={searchScope} module="contract"><WorkspaceTableScroller scrollerRef={tableRef} pageVerticalScroll={listPageVerticalScroll} onScroll={onTableScroll}><ContractReadOnlyTable records={records} fields={visibleColumns} columns={columns} viewport={tableRef} frozenColumns={frozenColumns} renderHeaderFilter={renderContractHeaderFilter} selectedIds={selectedIds} page={page} pageSize={pageSize} rowHeight={rowHeight} checkbox={<WorkspaceSelectAllCheckbox snapshot={headerSelection.snapshot} noun="合同记录" disabled={loading || !records.length} workspace="contract" checkboxName="选择当前合同记录" onToggle={headerSelection.cycle} />} onToggle={toggleOne} onClearRows={headerSelection.clear} onOpenDetail={(record) => openDetail(laborRecordKey(record))} onHistory={(record, relationships) => setHistoryTarget({ record, relationships })} />{!records.length && !error && <p className="px-4 py-14 text-center text-sm text-[#607078]">{loading ? <LoadingStatus>正在加载合同队列...</LoadingStatus> : '当前没有符合条件的合同记录。'}</p>}</WorkspaceTableScroller></SearchHighlightProvider><WorkspacePagination page={page} pageSize={pageSize} total={total} loading={loading} error={error} onPageChange={setPage} onPageSizeChange={setPageSize} /></div>
+      <div className={`${error ? 'mt-4 ' : ''}${listLayout.tableCard}`}><SearchHighlightProvider query={query} scope={searchScope} module="contract"><WorkspaceTableScroller scrollerRef={tableRef} pageVerticalScroll={listPageVerticalScroll} onScroll={onTableScroll}><ContractReadOnlyTable records={records} fields={visibleColumns} columns={columns} viewport={tableRef} frozenColumns={frozenColumns} renderHeaderFilter={renderContractHeaderFilter} selectedIds={selectedIds} page={page} pageSize={pageSize} rowHeight={rowHeight} checkbox={<WorkspaceSelectAllCheckbox snapshot={headerSelection.snapshot} noun="合同记录" disabled={loading || !records.length} workspace="contract" checkboxName="选择当前合同记录" onToggle={headerSelection.cycle} />} onToggle={toggleOne} onClearRows={headerSelection.clear} onOpenDetail={(record) => openDetail(laborRecordKey(record))} onHistory={(record, relationships) => setHistoryTarget({ record, relationships })} canUpdateLabor={canUpdateLaborFromCurrentContext} onUpdateLabor={(record) => openUpdateLaborConfirm([record.id])} />{!records.length && !error && <p className="px-4 py-14 text-center text-sm text-muted">{loading ? <LoadingStatus>正在加载合同队列...</LoadingStatus> : '当前没有符合条件的合同记录。'}</p>}</WorkspaceTableScroller></SearchHighlightProvider><WorkspacePagination page={page} pageSize={pageSize} total={total} loading={loading} error={error} onPageChange={setPage} onPageSizeChange={setPageSize} /></div>
     </section>
     </div>
     {historyRecord && <ContractHistoryDialog recordId={laborRecordKey(historyRecord)} recordLabel={[historyRecord.sku, historyRecord.supplierName].filter(Boolean).join(' · ') || historyRecord.businessId || historyRecord.feishuRecordId || historyRecord.id} record={{ kind: 'contract', id: historyRecord.id, businessId: historyRecord.businessId ?? null }} initialRelationships={historyTarget.relationships} onClose={() => setHistoryTarget(null)} />}
@@ -425,6 +485,32 @@ export function ContractWorkspace({ canViewUnassignedPurchaser: initialCanViewUn
       onConfirm={runReturnModification}
       onCancel={() => { if (!returnBusy) { setReturnConfirmOpen(false); setReturnError(null) } }}
     />}
+    {updateLaborTargets && <ConfirmDialog
+      title="更新工费"
+      message={`将为所选 ${updateLaborTargets.length} 份合同发起更新工费。\n工费将退回「工费核算中」并通知本单报价员重新核算，合同状态变为「${CONTRACT_PENDING_CHANGE_LABEL}」。`}
+      detailsLabel="本次发起后"
+      details={['合同状态：待提交变更', '工费状态：退回工费核算中（更新工费）', '本单报价员收到飞书通知', '重新审核通过后，原已下发合同进入「变更待下发」']}
+      confirmLabel="确认更新工费"
+      variant="warning"
+      busy={updateLaborBusy}
+      error={updateLaborError}
+      onConfirm={runUpdateLabor}
+      onCancel={() => { if (!updateLaborBusy) { setUpdateLaborTargets(null); setUpdateLaborError(null); setUpdateLaborReason('') } }}
+    >
+      <label className="block">
+        <span className="mb-1.5 block text-sm font-medium text-text">更新说明（选填）</span>
+        <textarea
+          aria-label="更新说明（选填）"
+          placeholder="可补充需要更新工费的原因，将同步通知报价员"
+          value={updateLaborReason}
+          onChange={(event) => setUpdateLaborReason(event.target.value)}
+          rows={3}
+          maxLength={2000}
+          disabled={updateLaborBusy}
+          className="w-full resize-y rounded-control border border-border bg-surface px-3 py-2 text-sm text-ink outline-none transition-colors focus:border-brand focus:ring-2 focus:ring-brand-surface-hover"
+        />
+      </label>
+    </ConfirmDialog>}
   </WorkspaceActionMenu>
 }
 

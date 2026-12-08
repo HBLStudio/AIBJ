@@ -117,7 +117,7 @@ test('signs out from the actual account menu, retries failed requests and update
   const secondTab = await context.newPage()
   await secondTab.goto('/')
   await expect(secondTab.getByRole('button', { name: '查看完整身份' })).toBeVisible()
-  await expect.poll(() => page.locator('.app-shell-root').evaluate((shell) => getComputedStyle(shell, '::before').backgroundImage)).toContain('aibj-jewelry-art.svg')
+  await expect.poll(() => page.locator('.app-shell-root').evaluate((shell) => getComputedStyle(shell).backgroundColor)).toBe('rgb(245, 246, 247)')
   await page.setViewportSize({ width: 320, height: 568 })
   await identity.focus()
   await page.keyboard.press('Enter')

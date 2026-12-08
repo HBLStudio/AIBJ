@@ -892,7 +892,7 @@ test('opens a production order detail page with inline production details visibl
     const steps = progress.getByRole('list', { name: '生产流程时间线' }).getByRole('listitem')
     await expect(steps.first().locator('svg.lucide-check')).toHaveCount(1)
     await expect(steps.first().locator('.border-solid')).toHaveCSS('border-left-style', 'solid')
-    await expect(steps.first().locator('.border-solid')).toHaveCSS('border-left-color', 'rgb(29, 107, 88)')
+    await expect(steps.first().locator('.border-solid')).toHaveCSS('border-left-color', 'rgb(18, 122, 95)')
     await expect(steps.nth(2)).toHaveAttribute('aria-current', 'step')
     await expect(steps.nth(2).locator('.border-dashed')).toHaveCSS('border-left-style', 'dashed')
     await expect(steps.nth(3).locator('svg.lucide-check')).toHaveCount(0)

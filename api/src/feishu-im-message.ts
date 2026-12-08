@@ -22,6 +22,7 @@ const TEXT_NOTIFICATION_UUID_PREFIX: Record<string, string> = {
   'contract.voided': 'aibj-cvd-',
   'contract.return_modification': 'aibj-crm-',
   'labor.return_modification': 'aibj-lrm-',
+  'labor.update_labor': 'aibj-lul-',
 }
 
 export function feishuTextNotificationUuid(notificationType: string, notificationId: string): string {

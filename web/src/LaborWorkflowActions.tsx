@@ -83,7 +83,7 @@ export function LaborWorkflowActions({
     if (action === 'save') return (allowed('save') || allowSaveOverride) && Boolean(onSave)
     return allowed(action)
   })
-  const rowActions = (['update_labor', 'increase_labor'] as const).filter((action) => variant === 'row' && allowed(action))
+  const rowActions = (['increase_labor'] as const).filter((action) => variant === 'row' && allowed(action))
   const run = (action: Exclude<LaborWorkspaceAction, 'save'>, reason?: string, actionOptions?: { urgent?: boolean }) => {
     setPending(null)
     void onAction(action, reason, actionOptions)

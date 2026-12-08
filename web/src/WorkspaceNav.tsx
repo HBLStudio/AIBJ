@@ -4,8 +4,8 @@ import { managementWorkspaceSections, splitWorkspaceNav, workspacePaths, type Wo
 const focusRing = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2'
 
 function navLinkClass(active: boolean) {
-  return `inline-flex h-9 shrink-0 items-center rounded-md px-2.5 text-sm font-semibold transition ${
-    active ? 'bg-brand-deep text-white underline decoration-brand-accent decoration-2 underline-offset-4' : 'text-text hover:bg-surface hover:text-brand-ink'
+  return `inline-flex h-9 shrink-0 items-center rounded-md px-2.5 text-sm transition ${
+    active ? 'bg-brand-surface font-semibold text-brand-ink' : 'font-medium text-text hover:bg-surface-muted hover:text-ink-strong'
   } ${focusRing}`
 }
 

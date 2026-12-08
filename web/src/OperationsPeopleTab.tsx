@@ -212,7 +212,7 @@ export function OperationsPeopleTab({
           className={`inline-flex h-9 items-center gap-1.5 rounded-md px-3 text-sm font-semibold ${subTab === 'roster' ? 'bg-brand text-white' : 'border border-border bg-white text-muted hover:border-focus hover:text-brand'}`}
         >
           <span>人员与角色</span>
-          <span className={`rounded-full px-1.5 py-0.5 text-[11px] tabular-nums leading-none ${subTab === 'roster' ? 'bg-white/20 text-white' : 'bg-[#f2f5f6] text-muted'}`}>{userTotal}</span>
+          <span className={`rounded-full px-1.5 py-0.5 text-[11px] tabular-nums leading-none ${subTab === 'roster' ? 'bg-white/20 text-white' : 'bg-surface-muted text-muted'}`}>{userTotal}</span>
         </button>
         <button
           type="button"
@@ -338,7 +338,7 @@ export function OperationsPeopleTab({
               />}
               {hasScopedRole && <button type="button" aria-label={`${user.name}的工作台范围`} disabled={saving}
                 onClick={() => setScopeUser(user)}
-                className="mt-1.5 max-w-60 rounded px-1.5 py-0.5 text-left text-xs font-medium text-brand hover:bg-[#e8f4ef] focus-visible:outline-2 focus-visible:outline-brand disabled:opacity-50">
+                className="mt-1.5 max-w-60 rounded px-1.5 py-0.5 text-left text-xs font-medium text-brand hover:bg-brand-surface focus-visible:outline-2 focus-visible:outline-brand disabled:opacity-50">
                 {workspaceScopeSummary({ read: hasReader ? scopes.read : [], edit: hasEditor ? scopes.edit : [] })}
               </button>}
             </td>

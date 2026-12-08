@@ -31,7 +31,7 @@ function operationKindClass(kind: OperationRecord['kind']) {
   if (kind === 'maintenance') return 'bg-[#edf1f5] text-[#536176]'
   if (kind === 'create') return 'bg-[#edf3f8] text-[#35627a]'
   if (kind === 'approval') return 'bg-brand-surface text-brand'
-  return 'bg-[#f2f5f6] text-muted'
+  return 'bg-surface-muted text-muted'
 }
 
 function operationYear(value: string) {
@@ -138,8 +138,8 @@ export function QuoteOperationRecords({ recordId, refreshKey = 0, endpointBase =
             </li>
           })}
         </ol>
-        {!expanded && total > 4 && <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-dashed border-border pt-4 text-sm"><span className="text-muted">已展示最早 2 次和最近 2 次，中间省略 {hiddenCount} 次</span><button type="button" onClick={expandTimeline} className="inline-flex items-center gap-1.5 font-medium text-brand hover:text-[#056a57]"><span>查看更多操作记录</span><ChevronDown size={16} /></button></div>}
-        {expanded && nextCursor && <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-dashed border-border pt-4 text-sm"><span className="text-muted">已显示 {records.length} / {total} 次操作</span><button type="button" disabled={isLoadingMore} onClick={() => setCursor(nextCursor)} className="inline-flex items-center gap-1.5 font-medium text-brand hover:text-[#056a57] disabled:cursor-wait disabled:opacity-50"><span>{isLoadingMore ? <LoadingStatus>正在加载...</LoadingStatus> : '继续查看更多'}</span><ChevronDown size={16} /></button></div>}
+        {!expanded && total > 4 && <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-dashed border-border pt-4 text-sm"><span className="text-muted">已展示最早 2 次和最近 2 次，中间省略 {hiddenCount} 次</span><button type="button" onClick={expandTimeline} className="inline-flex items-center gap-1.5 font-medium text-brand hover:text-brand-hover"><span>查看更多操作记录</span><ChevronDown size={16} /></button></div>}
+        {expanded && nextCursor && <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-dashed border-border pt-4 text-sm"><span className="text-muted">已显示 {records.length} / {total} 次操作</span><button type="button" disabled={isLoadingMore} onClick={() => setCursor(nextCursor)} className="inline-flex items-center gap-1.5 font-medium text-brand hover:text-brand-hover disabled:cursor-wait disabled:opacity-50"><span>{isLoadingMore ? <LoadingStatus>正在加载...</LoadingStatus> : '继续查看更多'}</span><ChevronDown size={16} /></button></div>}
       </div>}
     </div>
   </section>

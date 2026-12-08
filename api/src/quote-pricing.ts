@@ -3,7 +3,7 @@ import type { Pool, PoolClient } from "pg";
 import type { AppConfig } from "../../shared/config.js";
 import { isGoldMaterial, isSilverMaterial, validateQuoteCalculationInputs } from "../../shared/quote-calculation.js";
 import { getActiveSilverPrice, resolveQuotePricing, snapshotAutoSilverPriceIfNeeded } from "./quote-pricing-resolution.js";
-export { getActiveSilverPrice, resolveQuotePricing, snapshotAutoSilverPriceIfNeeded, snapshotGoldPriceIfNeeded } from "./quote-pricing-resolution.js";
+export { freezeAutoSilverPriceAtApproval, getActiveSilverPrice, resolveQuotePricing, snapshotAutoSilverPriceIfNeeded, snapshotGoldPriceIfNeeded } from "./quote-pricing-resolution.js";
 import { getSessionUser } from "./feishu-auth.js";
 import { getQuoteScope, quoteBelongsToScope, quoteCanWrite } from "./quote-access.js";
 import { parseQuotePayload } from "./quote-payload.js";

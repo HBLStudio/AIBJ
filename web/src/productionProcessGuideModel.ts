@@ -89,15 +89,15 @@ export const productionGuideSteps: ProductionGuideStep[] = [
     fields: [], check: ['版种影像（照片必填，视频可选）'], tip: '直接确认，无需另填处理结果或文字。',
   },
   {
-    id: 'product-submit', role: 'follower', title: '跟单提交产品影像', icon: 'camera', where: '手机 → 生产数据 → 本单影像办理',
-    action: '使用手机提交本单样品或大货的照片，视频可选。', condition: '业务员选择需要提供产品影像时',
-    fields: [required('产品照片'), optional('产品视频（可选）')], tip: '照片必填，视频可选；桌面端可查看，提交影像请使用手机。',
+    id: 'product-submit', role: 'follower', title: '跟单提交产品影像', icon: 'camera', where: '手机或电脑 → 生产数据 → 本单办理',
+    action: '需要提供产品影像时用手机提交照片（视频可选）；不需要产品影像时无需上传，大货直接入库完结，样品免影像提交业务确认。',
+    fields: [required('产品照片', '需要提供产品影像'), optional('产品视频（可选）')], tip: '需要产品影像时照片必填、视频可选，须使用手机提交；不需要产品影像时电脑端、手机端和列表批量均可直接办理。',
   },
   {
     id: 'product-review', role: 'sales', title: '业务确认产品', icon: 'package', where: '生产数据 → 操作 → 确认样品／确认大货',
     action: '选择后续处理结果；选择需要提供产品影像时，同时查看本轮产品影像。',
     fields: [required('处理结果'), required('大货数量', '样品选择确认做大货'), required('需要确认版种', '样品选择确认做大货'), required('是否需要提供产品影像', '样品选择确认做大货')], check: ['产品影像（仅选择需要时）'],
-    tip: '选择不需要提供产品影像时，跳过跟单提交和业务确认产品影像，直接办理结果。样品：入库发货 → 完成；确认做大货 → 重新选择是否需要确认版种及提供产品影像，创建大货单；重新做 → 跟单判断。大货数量须为大于 0 的整数。',
+    tip: '样品不需要提供产品影像时，由跟单免影像提交后进入本步骤办理结果。样品：入库发货 → 完成；确认做大货 → 重新选择是否需要确认版种及提供产品影像，创建大货单；重新做 → 跟单判断。大货数量须为大于 0 的整数。',
   },
 ]
 
@@ -106,7 +106,7 @@ export function productionGuidePath(orderType: '样品' | '大货') {
     .map((step, index) => ({ ...step, number: index + 1,
       ...(step.id === 'product-review' ? {
         title: `业务确认${orderType}`,
-        ...(orderType === '大货' ? { fields: [required('处理结果')], tip: '选择不需要提供产品影像时，跳过跟单提交和业务确认产品影像，直接办理大货结果。选择「入库发货」后完成当前生产单。' } : {}),
+        ...(orderType === '大货' ? { fields: [required('处理结果')], tip: '大货选择不需要提供产品影像时，由跟单在「跟单提交产品影像」步骤免传影像直接入库完结，无需再经业务确认大货。需要产品影像时，选择「入库发货」完成当前生产单；影像有误可选择「退回重交影像」。' } : {}),
       } : {}),
     }))
 }

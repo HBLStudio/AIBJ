@@ -180,6 +180,7 @@ export function mapContractList(row: LaborQueryRow, workspaceStatus = row.contra
       : fieldDisplayTime(row.owner_confirmed_at),
     exportedAt: fieldDisplayTime(fields.合同导出时间),
     voidedAt: row.voided_at instanceof Date ? row.voided_at.toISOString() : fieldDisplayTime(row.voided_at),
+    hasLaborRecord: Boolean(row.labor_id) && row.skip_labor_confirmation !== true,
   }
 }
 

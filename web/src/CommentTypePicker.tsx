@@ -105,7 +105,7 @@ export function CommentTypePicker({
         className={`flex h-8 items-center gap-1 rounded-md px-2 text-xs font-medium leading-4 whitespace-nowrap disabled:opacity-50 ${
           selected.value === 'quoter_note' ? 'bg-[#f6f1ff] text-[#6844a3]'
             : selected.value === 'supplier_note' ? 'bg-[#eef8f3] text-[#1f6f5a]'
-              : selected.value === 'private' ? 'bg-[#f4f6f7] text-[#5b6f78]'
+              : selected.value === 'private' ? 'bg-[#f4f6f7] text-muted'
                 : 'text-muted hover:bg-brand-surface hover:text-brand'
         }`}
       >

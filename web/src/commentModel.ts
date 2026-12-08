@@ -9,7 +9,7 @@ export type QuoteComment = {
   commentType?: 'general' | 'quoter_note' | 'supplier_note' | 'private' | 'business_note' | 'follower_note'
   sourceKey?: string | null
   source?: 'labor' | 'quote'
-  approvalAction?: 'submit_review' | 'withdraw_review' | 'withdraw_approval' | 'approve' | 'return' | 'transfer' | 'return_to_follower' | 'update_labor' | 'increase_labor' | 'confirm_cad' | `confirm_cad:${string}` | 'void' | 'void:direct' | 'confirm_void' | 'confirm_sample' | 'confirm_remake' | null
+  approvalAction?: 'submit_review' | 'withdraw_review' | 'withdraw_approval' | 'approve' | 'return' | 'transfer' | 'return_to_follower' | 'update_labor' | 'increase_labor' | 'confirm_cad' | `confirm_cad:${string}` | 'void' | 'void:direct' | 'confirm_void' | 'confirm_sample' | `confirm_sample:${string}` | 'confirm_remake' | null
   approvalLabel?: string | null
   createdAt: string
   withdrawnAt?: string | null

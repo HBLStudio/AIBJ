@@ -62,6 +62,7 @@ export type LaborListRecord = {
 export type LaborDetail = Omit<LaborListRecord, 'purchaseCost' | 'plateFee' | 'finalPlateFee'> & {
   recordScope?: 'regular' | 'test'
   fieldSaveToken?: string
+  canUpdateLabor?: boolean
   canCompleteProductionSupplier?: boolean
   recognitionResult?: string | null
   recognitionDetails?: Array<{ key: string; label: string; value: string; itemIndex?: number; itemCount?: number; imageUrl?: string }>

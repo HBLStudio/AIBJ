@@ -185,6 +185,8 @@ export function mapProductionHistoryEntry(row: HistoryAuditRow, access: Access, 
   const label = row.action === 'production_order.submit_mold_photos'
     ? moldSubmissionStatus === '待确认模具影像' ? '跟单提交版种影像'
       : moldSubmissionStatus === '待确认样品' ? '业务提交版种影像' : '提交版种影像（历史记录）'
+    : row.action === 'production_order.submit_sample_photos' && after.needsProductImages === false
+      ? (after.workflow_status === '已完成' || after.sample_result === '入库发货' ? '跟单直接入库（免影像）' : '跟单免影像提交确认')
     : row.action === 'production_order.void' && after.workflow_status === '已作废' ? '确认作废'
     : labels[row.action] ?? '历史操作'
   return {

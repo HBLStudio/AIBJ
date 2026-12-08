@@ -17,6 +17,15 @@ export type WorkspaceDateOperator = QuoteListColumnDateOperator
 export type WorkspaceColumnFilter = { field: string; values: string[]; secondaryValues?: string[]; empty?: 'empty' | 'not_empty'; operator?: WorkspaceDateOperator | QuoteListColumnNumberOperator | QuoteListColumnTextOperator }
 export type WorkspaceColumnFilterMeta = { field: string; type: 'select' | 'text' | 'date' | 'number' | 'image' | 'materialStyle' | 'dualSelect'; options: string[]; secondaryOptions?: string[] }
 
+/**
+ * A search scope only narrows results when there is a search term. Keeping it
+ * out of the request while the box is empty avoids reloading the whole list
+ * just because the user picked a scope before typing.
+ */
+export function activeWorkspaceSearchScope(query: string | undefined, searchScope: string | undefined) {
+  return query?.trim() ? searchScope : undefined
+}
+
 /** th padding + type icon + label gap */
 export const WORKSPACE_COLUMN_HEADER_CHROME = 16 + 14 + 5
 export const WORKSPACE_LIST_DATETIME_COLUMN_MIN_WIDTH = 168

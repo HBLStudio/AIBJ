@@ -463,7 +463,7 @@ test('opens the business overview from the workspace menu and switches the range
   await expect(orders.getByRole('img', { name: '贺俊俊头像' })).toBeVisible()
   await expect(orders.locator('[data-unassigned="true"]')).toContainText('未分配')
   await expect(orders.locator('[data-unassigned="true"]')).toContainText('1')
-  await expect(orders.locator('[data-unassigned="true"]').getByText('未分配', { exact: true })).toHaveCSS('color', 'rgb(92, 104, 98)')
+  await expect(orders.locator('[data-unassigned="true"]').getByText('未分配', { exact: true })).toHaveCSS('color', 'rgb(100, 106, 115)')
   await expect(orders.getByRole('img', { name: /未分配/ })).toHaveCount(0)
   await page.getByRole('button', { name: '查看全部业务员下单' }).click()
   const ordersDialog = page.getByRole('dialog', { name: '业务员下单' })

@@ -127,7 +127,7 @@ export function CommentMessage({
           {isHistoricalLaborNote
             ? <span>历史工费单报价员备注</span>
             : <PersonBadge person={{ name: comment.authorName, unionId: comment.authorUnionId, avatarUrl: comment.authorAvatarUrl }} size="xs" />}
-          {comment.source === 'quote' && <span className="inline-flex shrink-0 items-center rounded border border-border bg-[#f4f7f8] px-1.5 py-0.5 text-[11px] font-semibold text-[#5b6f78]">关联报价</span>}
+          {comment.source === 'quote' && <span className="inline-flex shrink-0 items-center rounded border border-border bg-surface-muted px-1.5 py-0.5 text-[11px] font-semibold text-muted">关联报价</span>}
           {comment.approvalLabel && <span className={`inline-flex shrink-0 items-center gap-1 rounded border px-1.5 py-0.5 text-[11px] font-semibold ${commentApprovalTone(comment) === 'danger' ? 'border-danger/30 bg-danger-surface text-danger' : commentApprovalTone(comment) === 'warning' ? 'border-warning-border bg-warning-surface text-warning' : 'border-[#9bd1c1] bg-[#edf8f3] text-brand'}`}><BadgeCheck size={12} aria-hidden="true" />{comment.approvalLabel}</span>}
           <CommentTypeTag commentType={comment.commentType} sourceKey={comment.sourceKey} />
           {comment.withdrawnAt && <span className="inline-flex shrink-0 items-center rounded border border-warning-border bg-warning-surface px-1.5 py-0.5 text-[11px] font-semibold text-warning">已撤回</span>}
@@ -137,7 +137,7 @@ export function CommentMessage({
           {isHistoricalLaborNote && !comment.createdAt
             ? <span>原填写时间未记录</span>
             : <time>{formatBeijingDateTime(comment.createdAt)}</time>}
-          {canPrivatize && <button type="button" aria-label="设为仅自己可见" title="设为仅自己可见" disabled={updating} onClick={() => onPrivatize(comment)} className="grid size-6 place-items-center rounded text-subtle hover:bg-[#f4f6f7] hover:text-[#5b6f78] disabled:opacity-50"><Lock size={13} /></button>}
+          {canPrivatize && <button type="button" aria-label="设为仅自己可见" title="设为仅自己可见" disabled={updating} onClick={() => onPrivatize(comment)} className="grid size-6 place-items-center rounded text-subtle hover:bg-[#f4f6f7] hover:text-muted disabled:opacity-50"><Lock size={13} /></button>}
           {canMutate && <button type="button" aria-label="更多评论操作" title="编辑或撤回评论（也可右键点击）" aria-haspopup="menu" aria-expanded={Boolean(menu)} disabled={updating} onClick={openMenuFromButton} className="grid size-6 place-items-center rounded text-subtle opacity-80 transition hover:bg-brand-surface hover:text-brand focus-visible:opacity-100 group-hover/comment:opacity-100 disabled:opacity-50"><MoreHorizontal size={14} aria-hidden="true" /></button>}
         </div>
       </div>

@@ -22,6 +22,7 @@ export const NOTIFICATION_TYPE_LABELS: Record<string, string> = {
   'labor.approve': '工费审核通过',
   'labor.return': '工费退回报价',
   'labor.return_to_follower': '工费退回跟单',
+  'labor.update_labor': '合同发起更新工费通知',
   'labor.supplier_contract': '工费进入合同下单',
   'contract.status_changed': '合同状态变更通知',
   'contract.voided': '供应商合同作废通知',

@@ -102,23 +102,14 @@ test('real local and external increases retain their routes, full records, updat
       assert.equal(afterCallback.quote.production_record_id, external ? 'rec-new-production' : null)
       tasks = (await db.query(`SELECT job_type FROM jobs WHERE payload->>'productionQuoteId'=$1`,[result.productionQuoteId])).rows
       assert.deepEqual(tasks.map(r => r.job_type).sort(), external ? ['feishu.new_quote.create','feishu.production_order.create'] : [])
-      const updated = await applyLaborAction(db, f.row, actor, 'update_labor', '', { roles: ['quoter'] })
-      assert.equal(updated.laborType, '更新工费')
-      const afterUpdate = await snapshot(f.row.production_quote_id)
-      assert.equal(afterUpdate.quote.labor_status, '报价处理')
-      assert.equal(afterUpdate.quote.labor_type, '更新工费')
-      assert.equal(afterUpdate.quote.contract_status, '已撤回')
-      assert.equal(afterUpdate.contract.status, '已撤回')
-      if (hasOrder) {
-        assert.equal(afterUpdate.production.workflow_status, '工费确认中')
-        assert.equal(afterUpdate.production.payload.fields['采购下单完成的时间'], null)
-      }
-      const updateJobs = (await db.query(`SELECT job_type FROM jobs WHERE payload->>'laborId'=$1`,[f.row.id])).rows
-      assert.deepEqual(updateJobs.map(r=>r.job_type), external ? ['feishu.new_quote.update'] : [])
+      await assert.rejects(
+        applyLaborAction(db, f.row, actor, 'update_labor', '', { roles: ['quoter'] }),
+        /invalid_labor_action|labor_action_forbidden/,
+      )
       assert.equal((await snapshot(f.row.production_quote_id)).quote.production_order_id, f.orderId)
     })
   }
-  for (const action of ['increase_labor', 'update_labor']) await t.test(`${action} rejects an actual lock-wait reassignment`, async () => {
+  await t.test('increase_labor rejects an actual lock-wait reassignment', async () => {
     const f = await seed(false, true, 'local_production_order')
     const blocker = await db.connect()
     const blockerPid = (await blocker.query<{ pid: number }>('SELECT pg_backend_pid() AS pid')).rows[0].pid
@@ -126,9 +117,7 @@ test('real local and external increases retain their routes, full records, updat
     try {
       await blocker.query('BEGIN')
       await blocker.query('UPDATE production_quotes SET effective_quoter_union_id=$2 WHERE id=$1', [f.row.production_quote_id, 'new-quoter'])
-      completion = (action === 'increase_labor'
-        ? increaseLaborFee(db, f.row, actor, ['quoter'])
-        : applyLaborAction(db, f.row, actor, action, '', { roles: ['quoter'] }))
+      completion = increaseLaborFee(db, f.row, actor, ['quoter'])
         .then(() => null, (error: unknown) => error)
       let waiting = false
       const deadline = Date.now() + 5000

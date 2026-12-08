@@ -22,11 +22,15 @@ import { contractDetailPath, detailPublicRecordId, shouldCanonicalizeDetailId, u
 import { looksLikeLocalUuid } from '../../shared/job-labels'
 import { laborCalculationFieldOverrides } from './laborDetailDraft'
 import { UiButton } from './UiButton'
+import { ConfirmDialog } from './ConfirmDialog'
 import { UnsavedChangesDialog } from './UnsavedChangesDialog'
 import { useUnsavedChangesWarning } from './useUnsavedChangesWarning'
 import { useDetailSaveShortcut } from './detailSaveShortcut'
 import { DetailSaveFeedback } from './DetailSaveFeedback'
 import { useDetailSaveFeedback } from './useDetailSaveFeedback'
+import { CONTRACT_PENDING_CHANGE_LABEL } from '../../shared/contract-export-access'
+import { previewHasPermission, type AdminPreviewPermission } from './adminUserSwitcherModel'
+import { useDocumentDetailAccess } from './documentDetailAccessContext'
 import { CircleAlert, RefreshCw } from 'lucide-react'
 
 function contractDraft(detail: LaborDetail): Record<string, string> {
@@ -74,6 +78,7 @@ export function ContractDetailPage({
   onSkuChange?: (sku: string | null) => void
   onDirtyChange?: (dirty: boolean) => void
 }) {
+  const { previewUser } = useDocumentDetailAccess()
   const location = useLocation()
   const navigate = useNavigate()
   const notify = useOperationNotify()
@@ -93,7 +98,16 @@ export function ContractDetailPage({
   const [saving, setSaving] = useState(false)
   const [savedRevision, setSavedRevision] = useState(0)
   const [reloadTick, setReloadTick] = useState(0)
+  const [updateLaborOpen, setUpdateLaborOpen] = useState(false)
+  const [updateLaborReason, setUpdateLaborReason] = useState('')
+  const [updateLaborBusy, setUpdateLaborBusy] = useState(false)
+  const [updateLaborError, setUpdateLaborError] = useState<string | null>(null)
   const saveFeedback = useDetailSaveFeedback(contractId)
+  const previewPermissions: AdminPreviewPermission[] | undefined = previewUser && !previewUser.previewRoleCode
+    ? previewUser.permissions
+    : undefined
+  const canUpdateLabor = Boolean(detail?.canUpdateLabor)
+    && (!previewPermissions || previewHasPermission(previewPermissions, 'contract', 'contract.update_labor'))
   const canSaveFields = Boolean(detail?.fieldSaveToken && detail.editableFields?.includes('最终价格'))
   const changes = Object.fromEntries(['生产要求', '最终价格', '最终版费']
     .filter(key => detail?.editableFields?.includes(key) && draft[key] !== originalDraft.current[key])
@@ -248,6 +262,29 @@ export function ContractDetailPage({
     } finally { setSaving(false) }
   }
 
+  const runUpdateLabor = async () => {
+    if (!detail || !canUpdateLabor || updateLaborBusy) return
+    const reason = updateLaborReason.trim()
+    setUpdateLaborBusy(true)
+    setUpdateLaborError(null)
+    try {
+      await requestJson('/api/supplier-contracts/update-labor', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ recordIds: [detail.id], ...(reason ? { reason } : {}) }),
+      })
+      setUpdateLaborOpen(false)
+      setUpdateLaborReason('')
+      setReloadTick((value) => value + 1)
+      setSavedRevision((value) => value + 1)
+      notify('success', '已发起更新工费，工费已退回核算中并通知报价员，合同变为待提交变更。')
+    } catch (reasonError) {
+      setUpdateLaborError(readableApiError(reasonError, '更新工费发起失败，请稍后重试。'))
+    } finally {
+      setUpdateLaborBusy(false)
+    }
+  }
+
   return (
     <>
     <section data-detail-page className="flex h-full min-h-0 flex-1 flex-col items-stretch gap-4 overflow-y-auto xl:flex-row xl:overflow-hidden">
@@ -266,10 +303,13 @@ export function ContractDetailPage({
             imageIndex={imageIndex}
             onSelectTab={handleSelectTab}
             onSelectImage={setSelectedImageIndex}
-            actions={canSaveFields ? <div className="flex flex-wrap items-center gap-3">
-              <DetailSaveFeedback dirty={dirty} saving={saving} outcome={saveFeedback.outcome} />
-              <span className="hidden text-xs text-muted sm:inline">保存至关联工费，归档文件保持</span>
-              <UiButton variant="primary" disabled={!dirty || saving} onClick={() => void save()}>{saving ? '正在保存…' : '保存'}</UiButton>
+            actions={(canSaveFields || canUpdateLabor) ? <div className="flex flex-wrap items-center gap-3">
+              {canUpdateLabor && <UiButton icon={RefreshCw} disabled={saving || updateLaborBusy} onClick={() => { setUpdateLaborError(null); setUpdateLaborReason(''); setUpdateLaborOpen(true) }}>更新工费</UiButton>}
+              {canSaveFields && <>
+                <DetailSaveFeedback dirty={dirty} saving={saving} outcome={saveFeedback.outcome} />
+                <span className="hidden text-xs text-muted sm:inline">保存至关联工费，归档文件保持</span>
+                <UiButton variant="primary" disabled={!dirty || saving} onClick={() => void save()}>{saving ? '正在保存…' : '保存'}</UiButton>
+              </>}
             </div> : null}
             canEdit={false}
             canEditProductionRequirements={canSaveFields}
@@ -297,6 +337,32 @@ export function ContractDetailPage({
       </div>
       {!loading && detail && <QuoteCommentPanel recordId={laborRecordKey(detail)} canEdit={false} canMarkQuoterComment={false} endpointPrefix="/api/supplier-contracts" />}
     </section>
+    {updateLaborOpen && <ConfirmDialog
+      title="更新工费"
+      message={`将为当前合同发起更新工费。\n工费将退回「工费核算中」并通知本单报价员重新核算，合同状态变为「${CONTRACT_PENDING_CHANGE_LABEL}」。`}
+      detailsLabel="本次发起后"
+      details={['合同状态：待提交变更', '工费状态：退回工费核算中（更新工费）', '本单报价员收到飞书通知', '重新审核通过后，原已下发合同进入「变更待下发」']}
+      confirmLabel="确认更新工费"
+      variant="warning"
+      busy={updateLaborBusy}
+      error={updateLaborError}
+      onConfirm={() => { void runUpdateLabor() }}
+      onCancel={() => { if (!updateLaborBusy) { setUpdateLaborOpen(false); setUpdateLaborError(null); setUpdateLaborReason('') } }}
+    >
+      <label className="block">
+        <span className="mb-1.5 block text-sm font-medium text-text">更新说明（选填）</span>
+        <textarea
+          aria-label="更新说明（选填）"
+          placeholder="可补充需要更新工费的原因，将同步通知报价员"
+          value={updateLaborReason}
+          onChange={(event) => setUpdateLaborReason(event.target.value)}
+          rows={3}
+          maxLength={2000}
+          disabled={updateLaborBusy}
+          className="w-full resize-y rounded-control border border-border bg-surface px-3 py-2 text-sm text-ink outline-none transition-colors focus:border-brand focus:ring-2 focus:ring-brand-surface-hover"
+        />
+      </label>
+    </ConfirmDialog>}
     {leaveWarning && <UnsavedChangesDialog warning={leaveWarning} />}
     </>
   )

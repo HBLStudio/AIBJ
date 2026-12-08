@@ -9,7 +9,9 @@ import { sendAuthorizedImage } from './authorized-image-response.js'
 import { ResponseBodyTooLargeError } from './response-body.js'
 import { readStoredFileAsset } from './stored-file-asset.js'
 import { getSessionUser } from './feishu-auth.js'
+import { contractUpdateLaborDenial } from '../../shared/contract-export-access.js'
 import { hasContractWorkspaceAccess, loadVisibleContractRow } from './contract-access.js'
+import { supplierMatchesExtraContractNotify } from './supplier-contract-extra-notify.js'
 import { canReadPrivateCommentsAcrossScope } from './comment-privacy.js'
 import { commentListVisibleSql } from './comment-lifecycle.js'
 import { listLaborWorkspaceComments } from './labor-comment-list.js'
@@ -112,8 +114,22 @@ export async function registerContractReadRoutes(app: FastifyInstance, config: A
     detail.recognitionResult = recognitionResultText(relatedFields.识别结果)
     detail.recognitionDetails = await resolveRecognitionDetails(loaded.pool, detail.recognitionResult, detail.material, detail.style)
     await resolveLocalPeople(loaded.pool, [detail.salesperson, detail.follower, detail.purchaser, detail.quoter])
+    const inPurchaserScope = loaded.roles.has('super_admin')
+      || (loaded.roles.has('purchaser') && (
+        !loaded.roles.has('order_follower')
+        || loaded.row.purchaser_union_id === loaded.session.unionId
+        || supplierMatchesExtraContractNotify(loaded.row.supplier_name)
+      ))
+    const canUpdateLabor = inPurchaserScope
+      && !contractUpdateLaborDenial(
+        loaded.row.labor_status,
+        loaded.row.contract_status,
+        Boolean(loaded.row.labor_id) && loaded.row.skip_labor_confirmation !== true,
+      )
+      && await hasPolicyAction(loaded.pool, loaded.session, 'contract', 'contract.update_labor')
     return {
       ...detail,
+      canUpdateLabor,
       editableFields: loaded.roles.has('workspace_editor') && await hasPolicyAction(loaded.pool, loaded.session, 'contract', 'contract.save')
         ? [...CONTRACT_MAINTAINABLE_FIELDS] : [],
       fieldSaveToken: contractFieldSaveToken(loaded.row),

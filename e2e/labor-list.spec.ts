@@ -278,7 +278,7 @@ test('keeps labor status card totals after selecting a status', async ({ page })
   await expect(stats.getByRole('button', { name: /审核通过/ })).toContainText('1')
 })
 
-test('shows update and increase labor icons on approved rows for the assigned quoter', async ({ page }) => {
+test('shows increase labor icon and hides update labor on approved rows for the assigned quoter', async ({ page }) => {
   await page.route('**/api/auth/me', async (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(quoterPayload) }))
   await page.route('**/api/labor-fee-confirmations**', async (route) => {
     if (route.request().url().includes('/actions')) return route.fallback()
@@ -288,20 +288,11 @@ test('shows update and increase labor icons on approved rows for the assigned qu
       body: JSON.stringify({ records: [processingRecord, approvedRecord], summary: mixedSummary }),
     })
   })
-  await page.route('**/api/labor-fee-confirmations/recvLaborApproved/actions', async (route) => {
-    if (route.request().method() !== 'POST') return route.fallback()
-    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, status: '报价处理', laborType: '更新工费' }) })
-  })
 
   await page.goto('/labor-fee')
   await expect(page.getByRole('columnheader', { name: '操作' })).toBeVisible()
-  await expect(page.getByRole('button', { name: '更新工费' })).toHaveCount(1)
+  await expect(page.getByRole('button', { name: '更新工费' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: '涨价工费' })).toHaveCount(1)
-  await page.getByRole('button', { name: '更新工费' }).click()
-  const dialog = page.getByRole('dialog', { name: '更新工费' })
-  await expect(dialog).toBeVisible()
-  await dialog.getByRole('button', { name: '更新工费' }).click()
-  await expect(page.getByRole('status').filter({ hasText: '更新工费已完成' })).toBeVisible()
 })
 
 test('cancelling 涨价工费 from a list row does not open the record', async ({ page }) => {
@@ -359,7 +350,7 @@ test('hides labor row actions from boss', async ({ page }) => {
   await expect(page.getByLabel('批量工费操作').getByRole('button', { name: '批量导出' })).toHaveCount(0)
   await expect(page.getByLabel('批量工费操作').getByRole('button')).toHaveText(['批量修改', '审核通过', '退回报价', '撤回审核'])
   await expect(page.getByLabel('批量工费操作').getByRole('button', { name: '审核通过' })).toHaveClass(/border-border-strong/)
-  await expect(page.getByLabel('批量工费操作').getByRole('button', { name: '退回报价' })).toHaveCSS('color', 'rgb(92, 104, 98)')
+  await expect(page.getByLabel('批量工费操作').getByRole('button', { name: '退回报价' })).toHaveCSS('color', 'rgb(100, 106, 115)')
 })
 
 test('hides labor row actions from labor fee readers', async ({ page }) => {

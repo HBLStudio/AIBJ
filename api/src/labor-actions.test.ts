@@ -47,13 +47,13 @@ test('labor action matrix follows role, status and assigned quoter', () => {
   assert.equal(laborActionAllowed(['boss'], 'return', '老板审核'), true)
   assert.equal(laborActionAllowed(['quoter'], 'approve', '老板审核'), false)
 
-  assert.equal(laborActionAllowed(['quoter'], 'update_labor', '审核通过', assigned), true)
+  assert.equal(laborActionAllowed(['quoter'], 'update_labor', '审核通过', assigned), false)
   assert.equal(laborActionAllowed(['quoter'], 'increase_labor', '审核通过', assigned), true)
   assert.equal(laborActionAllowed(['quoter'], 'update_labor', '审核通过', otherQuoter), false)
   assert.equal(laborActionAllowed(['quoter'], 'increase_labor', '审核通过', otherQuoter), false)
   assert.equal(laborActionAllowed(['boss'], 'update_labor', '审核通过', assigned), false)
   assert.equal(laborActionAllowed(['boss'], 'increase_labor', '审核通过', assigned), false)
-  assert.equal(laborActionAllowed(['super_admin'], 'update_labor', '审核通过', otherQuoter), true)
+  assert.equal(laborActionAllowed(['super_admin'], 'update_labor', '审核通过', otherQuoter), false)
   assert.equal(laborActionAllowed(['super_admin'], 'increase_labor', '审核通过', otherQuoter), true)
   assert.equal(laborActionAllowed(['quoter'], 'update_labor', '老板审核', assigned), false)
   assert.equal(laborActionAllowed(['quoter'], 'increase_labor', '报价处理', assigned), false)
@@ -63,16 +63,16 @@ test('labor action matrix follows role, status and assigned quoter', () => {
   assert.equal(laborActionAllowed(new Set(['quoter', 'boss']), 'approve', '老板审核'), true)
 })
 
-test('acting as quoter is not treated as super admin for update_labor', () => {
+test('acting as quoter is not treated as super admin for increase_labor', () => {
   assert.equal(
-    laborActionAllowed(['quoter'], 'update_labor', '审核通过', {
+    laborActionAllowed(['quoter'], 'increase_labor', '审核通过', {
       actorUnionId: 'on-super',
       assignedQuoterUnionId: 'on-quoter',
     }),
     false,
   )
   assert.equal(
-    laborActionAllowed(['quoter'], 'update_labor', '审核通过', {
+    laborActionAllowed(['quoter'], 'increase_labor', '审核通过', {
       actorUnionId: 'on-quoter',
       assignedQuoterUnionId: 'on-quoter',
     }),
@@ -320,35 +320,21 @@ test('approve of a dispatched contract marks 已变更', async () => {
   assert.equal(typeof fields['老板已确认的时间'], 'number')
 })
 
-test('update_labor returns the original record to 报价处理 as 更新工费 and marks the contract withdrawn', async () => {
+test('update_labor is rejected from labor workspace actions', async () => {
   const row = laborRow({ labor_status: '审核通过', labor_type: '原始工费' })
-  const { pool, queries } = mockPool(row)
-  const result = await applyLaborAction(
-    pool,
-    row,
-    { userId: 'user-quoter', unionId: 'on-quoter', name: '报价员' },
-    'update_labor',
-    '',
-    { roles: ['quoter'] },
+  const { pool, queries } = mockPool(row, { currentRoles: ['quoter'] })
+  await assert.rejects(
+    applyLaborAction(
+      pool,
+      row,
+      { userId: 'user-quoter', unionId: 'on-quoter', name: '报价员' },
+      'update_labor',
+      '',
+      { roles: ['quoter'] },
+    ),
+    /invalid_labor_action|labor_action_forbidden/,
   )
-  assert.deepEqual(result, { status: '报价处理', laborType: '更新工费', contractStatus: '已撤回', urgentAt: null })
-  const productionUpdate = queries.find(({ sql }) => sql.includes('UPDATE production_quotes'))
-  assert.equal(productionUpdate?.params?.[1], '报价处理')
-  assert.equal(productionUpdate?.params?.[2], '更新工费')
-  const fields = JSON.parse(String(productionUpdate?.params?.[4] ?? '{}')) as Record<string, string | number>
-  assert.deepEqual(fields, { 确认工费状态: '报价处理', 工费类型: '更新工费', 合同状态: '已撤回', 合同导出时间: null })
-  assert.equal('老板已确认的时间' in fields, false)
-  assert.equal(queries.some(({ sql, params }) => sql.includes('UPDATE supplier_contracts') && params?.[1] === '已撤回'), true)
-  assert.equal(
-    queries.some(({ sql, params }) => sql.includes('UPDATE production_orders') && sql.includes('SET workflow_status = $2') && params?.[1] === '工费确认中'),
-    true,
-  )
-  assert.equal(
-    JSON.parse(String(queries.find(({ sql }) => sql.includes('UPDATE production_orders') && sql.includes("'{fields}'"))?.params?.[1] ?? '{}'))['采购下单完成的时间'],
-    null,
-  )
-  const outbox = queries.find(({ sql }) => sql.includes('INSERT INTO outbox_messages'))
-  assert.match(String(outbox?.params?.[3]), /^feishu\.new_quote\.status:labor-1:update_labor:审核通过:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/)
+  assert.equal(queries.some(({ sql }) => sql.startsWith('UPDATE') || sql.includes('INSERT INTO')), false)
 })
 
 test('approve after update_labor of an issued contract marks it 已变更', async () => {
@@ -368,31 +354,19 @@ test('approve after update_labor of an issued contract marks it 已变更', asyn
   )
 })
 
-for (const externalId of [null, '', '   ']) test(`updating local labor with ${JSON.stringify(externalId)} external link reuses the original record without external work`, async () => {
-  const row = laborRow({ feishu_record_id: externalId, production_record_id: null, labor_status: '审核通过' })
-  const { pool, queries } = mockPool(row)
-  const result = await applyLaborAction(pool, row, { userId: 'quoter', unionId: 'on-quoter', name: '报价员' }, 'update_labor', '', { roles: ['quoter'] })
-  assert.equal(result.status, '报价处理')
-  assert.equal(result.laborType, '更新工费')
-  assert.equal(queries.some(q => /INSERT INTO (production_orders|production_quotes|labor_fee_confirmations)\b/.test(q.sql)), false)
-  assert.equal(queries.some(q => q.sql.includes('INSERT INTO outbox_messages') || q.sql.includes('INSERT INTO jobs')), false)
-  assert.equal(queries.find(q => q.sql.includes('UPDATE production_quotes'))?.params?.[0], row.production_quote_id)
-  assert.equal(queries.find(q => q.sql.includes('UPDATE labor_fee_confirmations'))?.params?.[3], false)
-})
-
-test('updating labor rechecks current assignment after locking and retains the effective super admin exception', async () => {
-  const row = laborRow({ labor_status: '审核通过' })
+test('submit_review rechecks current assignment after locking and retains the effective super admin exception', async () => {
+  const row = laborRow({ labor_status: '报价处理' })
   const missingRoles = mockPool(row, { currentRoles: [] })
   await assert.rejects(applyLaborAction(missingRoles.pool, row, {
     userId: 'quoter', unionId: 'on-quoter', name: '报价员',
-  }, 'update_labor', ''), /labor_action_forbidden/)
+  }, 'submit_review', ''), /labor_action_forbidden/)
   assert.equal(missingRoles.queries.some(q => q.sql.startsWith('UPDATE') || q.sql.includes('INSERT INTO')), false)
   for (const roles of [['quoter'], ['design_dev'], ['super_admin']]) {
-    const { pool, queries } = mockPool(row, { lockedQuoterUnionId: 'new-quoter' })
+    const { pool, queries } = mockPool(row, { lockedQuoterUnionId: 'new-quoter', currentRoles: roles })
     const run = () => applyLaborAction(pool, row, {
       userId: 'quoter', unionId: 'on-quoter', name: '报价员', actingAsRole: roles[0],
-    }, 'update_labor', '', { roles })
-    if (roles[0] === 'super_admin') assert.equal((await run()).laborType, '更新工费')
+    }, 'submit_review', '', { roles })
+    if (roles[0] === 'super_admin') assert.equal((await run()).status, '老板审核')
     else {
       await assert.rejects(run(), /labor_action_forbidden/)
       assert.equal(queries.some(q => q.sql.startsWith('UPDATE') || q.sql.includes('INSERT INTO')), false)

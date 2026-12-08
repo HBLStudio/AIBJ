@@ -4,8 +4,10 @@ import type { AppConfig } from '../../shared/config.js'
 import { getSessionUser } from './feishu-auth.js'
 import { getQuoteByIdOrFeishu, quoteRowFromDb } from './quote-store.js'
 import { getQuoteScope, quoteBelongsToScope, quoteCanCopy, quoteCanDelete } from './quote-access.js'
+import { isSilverMaterial } from '../../shared/quote-calculation.js'
 import { stripLegacyQuoteFields } from '../../shared/legacy-quote.js'
 import { quotePayloadFields } from './quote-payload.js'
+import { getActiveSilverPrice } from './quote-pricing-resolution.js'
 import { enqueueJob } from './job-enqueue.js'
 import { insertQuoteSaveRecord } from './quote-save-records.js'
 import { cancelRecognitionTimeout } from './recognition-watch.js'
@@ -159,6 +161,11 @@ async function copyQuote(pool: Pool, source: QuoteSource, session: { userId: str
     delete sourcePayload.fields.识别开始时间
     delete sourcePayload.fields.识别完成时间
     stripLegacyQuoteFields(sourcePayload.fields)
+    if (sourcePayload.fields.银价来源 !== 'manual' && isSilverMaterial(String(sourcePayload.fields.材质 ?? ''))) {
+      const activeSilver = await getActiveSilverPrice(client)
+      if (activeSilver?.price) sourcePayload.fields.银价 = activeSilver.price
+      else delete sourcePayload.fields.银价
+    }
     if (copiedImages) sourcePayload.fields.产品图片 = copiedImages
     const result = await client.query<{ id: string }>(
       `INSERT INTO quotes (id, owner_id, status, payload, sync_status, final_amount)

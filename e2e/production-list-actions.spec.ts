@@ -453,6 +453,26 @@ test('sample confirmation requires a valid bulk quantity before creating bulk', 
   expect(JSON.parse(f.writes[0].body)).toMatchObject({ action: 'confirm_sample', sampleResult: '确认做大货', orderQuantity: 30, needsMold: false })
 })
 
+test('bulk confirmation returns wrong media to the follower and requires a reason', async ({ page }) => {
+  const f = await actionFixture(page, 'confirm_sample', '待确认样品')
+  Object.assign(f.record, { orderType: '大货', needsProductImages: true })
+  Object.assign(f.payload, { needsProductImages: true })
+  await page.reload()
+  await collapseComments(page)
+  await page.getByRole('button', { name: '提交 ' + f.record.businessId, exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: '列表办理：业务确认大货', exact: true })
+  const outcomes = dialog.getByRole('group', { name: '处理结果', exact: true })
+  await expect(outcomes.getByRole('button')).toHaveCount(2)
+  await outcomes.getByRole('button', { name: '退回重交影像', exact: true }).click()
+  await dialog.getByRole('button', { name: '提交：退回重交影像', exact: true }).click()
+  await expect(dialog.getByRole('alert')).toContainText('原因')
+  expect(f.writes).toHaveLength(0)
+  await dialog.getByRole('textbox', { name: '退回原因', exact: true }).fill('影像不是本单产品')
+  await dialog.getByRole('button', { name: '提交：退回重交影像', exact: true }).click()
+  await expect(dialog).toHaveCount(0)
+  expect(JSON.parse(f.writes[0]!.body)).toMatchObject({ action: 'confirm_sample', sampleResult: '退回重交影像', reason: '影像不是本单产品' })
+})
+
 test('remake return requires a reason and confirms the irreversible outcome', async ({ page }) => {
   const f = await actionFixture(page, 'confirm_remake', '待重新做判断')
   await page.getByRole('button', { name: '提交 ' + f.record.businessId, exact: true }).click()

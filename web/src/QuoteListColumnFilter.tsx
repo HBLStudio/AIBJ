@@ -141,7 +141,7 @@ function DateRangePicker({ value, onChange }: { value: DateRange; onChange: (val
 
   return <div className="relative">
     <div className="grid grid-cols-2 gap-2">
-      {(['start', 'end'] as const).map((field) => <button key={field} type="button" aria-label={field === 'start' ? '选择开始日期' : '选择结束日期'} aria-expanded={openField === field} onClick={() => setOpenField((current) => current === field ? null : field)} className={`flex h-10 min-w-0 items-center gap-2 rounded-md border px-2.5 text-left transition ${openField === field ? 'border-[#42aa93] bg-[#f4fcf8] ring-2 ring-brand-surface-hover' : 'border-border bg-white hover:border-brand-soft'}`}>
+      {(['start', 'end'] as const).map((field) => <button key={field} type="button" aria-label={field === 'start' ? '选择开始日期' : '选择结束日期'} aria-expanded={openField === field} onClick={() => setOpenField((current) => current === field ? null : field)} className={`flex h-10 min-w-0 items-center gap-2 rounded-md border px-2.5 text-left transition ${openField === field ? 'border-[#42aa93] bg-brand-surface ring-2 ring-brand-surface-hover' : 'border-border bg-white hover:border-brand-soft'}`}>
         <CalendarDays size={14} className="shrink-0 text-[#6d9389]" />
         <span className="min-w-0"><span className="block text-[10px] leading-3 text-subtle">{field === 'start' ? '开始日期' : '结束日期'}</span><span className={`block truncate text-xs leading-4 ${value[field] ? 'text-ink' : 'text-muted'}`}>{value[field] || '不限'}</span></span>
       </button>)}

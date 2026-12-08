@@ -209,7 +209,7 @@ export function ProductionOrderGridDialog({ creationRole = 'sales', initialRows,
       </header>
       <div hidden={!creationRole} className="min-h-0 flex-1 space-y-3 overflow-auto p-5">
         <div className="flex flex-wrap items-center gap-2">
-          <label className="flex items-center gap-2 text-sm text-[#42645a]">
+          <label className="flex items-center gap-2 text-sm text-text">
             添加行数
             <input aria-label="添加行数" type="number" min={1} max={remainingRows} step={1} inputMode="numeric"
               disabled={busy || rows.length >= GRID_MAX_ROWS} value={rowsToAdd} onChange={(event) => {
@@ -234,7 +234,7 @@ export function ProductionOrderGridDialog({ creationRole = 'sales', initialRows,
             setColumnOrder(next)
             setOrderWarning(saveProductionGridColumnOrder(role, next) ? '' : '字段顺序已在本次弹窗生效，但浏览器未能保存；下次打开可能恢复默认。')
           }} />
-          <div className="ml-auto flex flex-wrap items-center justify-end gap-2 text-sm text-[#42645a]">
+          <div className="ml-auto flex flex-wrap items-center justify-end gap-2 text-sm text-text">
             <span>行高</span>
             <div role="group" aria-label="行高" className="flex overflow-hidden rounded-md border border-border">
               {([{ label: '低', height: 41 }, { label: '中', height: 81 }, { label: '高', height: 121 }]).map((option) => (

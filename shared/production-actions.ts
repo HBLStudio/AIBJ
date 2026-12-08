@@ -16,6 +16,7 @@ export const FOLLOWER_PRODUCTION_ACTIONS = new Set<ProductionAction>([
 
 export function productionActionReasonRequired(action: ProductionAction, extra?: string) {
   if (action === 'confirm_cad') return extra === '重画' || extra === '作废'
+  if (action === 'confirm_sample') return extra === '退回重交影像'
   if (action === 'confirm_remake') return extra === '确认退货'
   if (action === 'void') return true
   if (action === 'return_to_step') return true
@@ -84,7 +85,7 @@ export function productionCanConfirmVoid(state: ProductionWorkflowState) {
 }
 
 export function productionCanSubmitSamplePhotos(state: ProductionWorkflowState) {
-  return state.needsProductImages !== false && resolvedStatus(state) === '待提交样品图'
+  return resolvedStatus(state) === '待提交样品图'
 }
 
 export function productionCanSubmitMoldPhotos(state: ProductionWorkflowState) {
@@ -117,15 +118,16 @@ export function productionNextStatus(action: ProductionAction, extra?: string, o
   if (action === 'void') return '待确认作废'
   if (action === 'confirm_void') return '已作废'
   if (action === 'submit_mold_photos') return '待确认模具影像'
-  if (action === 'confirm_mold') return needsProductImages ? '待提交样品图' : '待确认样品'
-  if (action === 'submit_sample_photos') return '待确认样品'
+  if (action === 'confirm_mold') return '待提交样品图'
+  if (action === 'submit_sample_photos') return !needsProductImages && orderType === '大货' ? '已完成' : '待确认样品'
   if (action === 'confirm_sample') {
     if (extra === '入库发货') return '已完成'
     if (extra === '确认做大货') return '已完成'
     if (extra === '重新做') return '待重新做判断'
+    if (extra === '退回重交影像') return needsProductImages ? '待提交样品图' : null
   }
   if (action === 'confirm_remake') {
-    if (extra === '可以重新提供样品') return needsProductImages ? '待提交样品图' : '待确认样品'
+    if (extra === '可以重新提供样品') return '待提交样品图'
     if (extra === '确认退货') return '已作废'
   }
   if (action === 'mark_shipped') return '已完成'

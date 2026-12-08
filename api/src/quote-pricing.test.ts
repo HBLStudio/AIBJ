@@ -3,7 +3,7 @@ import test from 'node:test'
 import type { Pool } from 'pg'
 import { loadConfig } from '../../shared/config.js'
 import { buildApp } from './app.js'
-import { applyMaterialStylePreview, getPricingPermissions, readSilverPriceIdempotencyKey, resolveQuotePricing, snapshotAutoSilverPriceIfNeeded, snapshotGoldPriceIfNeeded } from './quote-pricing.js'
+import { applyMaterialStylePreview, freezeAutoSilverPriceAtApproval, getPricingPermissions, readSilverPriceIdempotencyKey, resolveQuotePricing, snapshotAutoSilverPriceIfNeeded, snapshotGoldPriceIfNeeded } from './quote-pricing.js'
 import type { QuoteScope } from './quote-access.js'
 import { calculateQuoteCost } from '../../shared/quote-calculation.js'
 
@@ -513,6 +513,51 @@ test('does not overwrite a stored auto silver price when snapshotting', async ()
   } as unknown as Pick<Pool, 'query'>
   await snapshotAutoSilverPriceIfNeeded(pool, fields)
   assert.equal(fields.银价, '16')
+})
+
+test('approval freezes the current silver price and reports whether the saved calculation is stale', async () => {
+  const fields: Record<string, unknown> = { 材质: 'S925', 银价来源: 'auto', 银价: '13.000000' }
+  const stored = calculateQuoteCost('S925', { 材质: 'S925', 款式: '戒指', 银价: '11.500000', 报价数量: '1' }, [])
+  const pool = {
+    query: async (sql: string) => {
+      if (sql.includes('FROM silver_price_periods')) {
+        return { rows: [{ id: 'p1', price: '11.500000', effective_at: '2026-11-16T01:40:30.000Z', ended_at: null }], rowCount: 1 }
+      }
+      if (sql.includes('FROM quote_calculations')) return { rows: [{ inputs: stored }], rowCount: 1 }
+      throw new Error(`Unexpected query: ${sql}`)
+    },
+  } as unknown as Pick<Pool, 'query'>
+  const frozen = await freezeAutoSilverPriceAtApproval(pool, 'quote-id', fields)
+  assert.deepEqual(frozen, { price: '11.500000', amountChanged: false })
+  assert.equal(fields.银价, '11.500000')
+})
+
+test('approval marks the saved amount stale when the active silver price changed', async () => {
+  const fields: Record<string, unknown> = { 材质: 'S925', 银价来源: 'auto', 银价: '11.500000' }
+  const stored = calculateQuoteCost('S925', { 材质: 'S925', 款式: '戒指', 银价: '11.500000', 报价数量: '1' }, [])
+  const pool = {
+    query: async (sql: string) => {
+      if (sql.includes('FROM silver_price_periods')) {
+        return { rows: [{ id: 'p1', price: '12.000000', effective_at: '2026-12-08T01:40:30.000Z', ended_at: null }], rowCount: 1 }
+      }
+      if (sql.includes('FROM quote_calculations')) return { rows: [{ inputs: stored }], rowCount: 1 }
+      throw new Error(`Unexpected query: ${sql}`)
+    },
+  } as unknown as Pick<Pool, 'query'>
+  const frozen = await freezeAutoSilverPriceAtApproval(pool, 'quote-id', fields)
+  assert.deepEqual(frozen, { price: '12.000000', amountChanged: true })
+  assert.equal(fields.银价, '12.000000')
+})
+
+test('approval keeps a manual silver price unchanged', async () => {
+  const fields: Record<string, unknown> = { 材质: 'S925', 银价来源: 'manual', 银价: '13' }
+  const pool = {
+    query: async () => {
+      throw new Error('manual silver prices must not query the live period')
+    },
+  } as unknown as Pick<Pool, 'query'>
+  assert.equal(await freezeAutoSilverPriceAtApproval(pool, 'quote-id', fields), null)
+  assert.equal(fields.银价, '13')
 })
 
 test('sales cannot write silver price on a writable quote', async () => {

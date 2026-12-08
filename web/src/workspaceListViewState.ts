@@ -369,8 +369,8 @@ export function clearWorkspaceListViewStore() {
 
 export function workspaceListFilterKey(view: Pick<WorkspaceListViewState, 'query' | 'searchScope' | 'status' | 'category' | 'scope' | 'filters' | 'filterLogic' | 'sorts' | 'sort' | 'pageSize'>) {
   return JSON.stringify({
-    query: view.query,
-    ...(view.searchScope && view.searchScope !== 'all' ? { searchScope: view.searchScope } : {}),
+    query: view.query.trim(),
+    ...(view.query.trim() && view.searchScope && view.searchScope !== 'all' ? { searchScope: view.searchScope } : {}),
     status: view.status,
     category: view.category,
     ...(view.scope ? { scope: view.scope } : {}),

@@ -35,6 +35,7 @@ async function fixture(t: TestContext) {
   await db.query('INSERT INTO role_assignments (user_id, role_id, is_active) VALUES ($1, $2, true)', [user, role])
   await db.query(`INSERT INTO permission_policies (role_code, workspace, action_key, effect, is_published)
     VALUES ('super_admin', 'production', 'workspace.access', 'allow', true),
+           ('super_admin', 'production', 'production.submit_sample_photos', 'allow', true),
            ('super_admin', 'production', 'production.confirm_sample', 'allow', true),
            ('super_admin', 'production', 'production.confirm_mold', 'allow', true),
            ('super_admin', 'production', 'production.confirm_remake', 'allow', true),
@@ -70,22 +71,22 @@ for (const needsMold of [true, false]) for (const needsProductImages of [true, f
   assert.deepEqual(source.payload, f.payload)
   await applyProductionContractExportStatus(f.db, bulk.id)
   const status = (await f.db.query('SELECT workflow_status FROM production_orders WHERE id=$1', [bulk.id])).rows[0].workflow_status
-  assert.equal(status, needsMold ? '待提交模具影像' : needsProductImages ? '待提交样品图' : '待确认样品')
+  assert.equal(status, needsMold ? '待提交模具影像' : '待提交样品图')
   const steps = productionWorkflowSteps(status, '大货', { createMethod: 'sample_to_bulk', needsMold: bulk.payload.needsMold, needsProductImages })
   assert.equal(steps.some(step => step.key === 'bulk-mold-media'), needsMold)
   assert.equal(steps.some(step => step.key === 'bulk-mold-review'), needsMold)
   assert.ok(steps.some(step => step.key === 'sample-media'), 'the original sample media history remains visible')
-  assert.equal(steps.find(step => step.state === 'current')?.key, needsMold ? 'bulk-mold-media' : needsProductImages ? 'bulk-sample-media' : 'bulk-sample-review')
+  assert.equal(steps.find(step => step.state === 'current')?.key, needsMold ? 'bulk-mold-media' : 'bulk-sample-media')
   assert.equal((await f.db.query('SELECT count(*)::int AS n FROM outbox_messages')).rows[0].n, 0)
   if (needsMold) {
     await f.db.query(`UPDATE production_orders SET workflow_status='待确认模具影像', payload=payload || $2::jsonb WHERE id=$1`, [bulk.id, { moldImages: [{ asset_id: 'current-mold', name: '版种.jpg', content_type: 'image/jpeg' }] }])
     await applyProductionAction(f.pool, bulk.id, f.actor, 'confirm_mold', {}, true)
-    assert.equal((await f.db.query('SELECT workflow_status FROM production_orders WHERE id=$1', [bulk.id])).rows[0].workflow_status, needsProductImages ? '待提交样品图' : '待确认样品')
+    assert.equal((await f.db.query('SELECT workflow_status FROM production_orders WHERE id=$1', [bulk.id])).rows[0].workflow_status, '待提交样品图')
   }
   if (!needsProductImages) {
-    await applyProductionAction(f.pool, bulk.id, f.actor, 'confirm_sample', { sampleResult: '入库发货' }, true)
-    const handled = (await f.db.query('SELECT workflow_status, shipped, sample_returned_at FROM production_orders WHERE id=$1', [bulk.id])).rows[0]
-    assert.deepEqual(handled, { workflow_status: '已完成', shipped: '已发货', sample_returned_at: null })
+    await applyProductionAction(f.pool, bulk.id, f.actor, 'submit_sample_photos', { isMobileRequest: false }, true)
+    const handled = (await f.db.query('SELECT workflow_status, shipped, sample_result, sample_returned_at FROM production_orders WHERE id=$1', [bulk.id])).rows[0]
+    assert.deepEqual(handled, { workflow_status: '已完成', shipped: '已发货', sample_result: '入库发货', sample_returned_at: null })
   }
 })
 
@@ -122,8 +123,11 @@ test('shipment can only finish product review and rejected shipment leaves no ch
   }
   await f.db.query("UPDATE production_orders SET workflow_status='待合同下单', payload=payload || '{\"needsProductImages\":false}'::jsonb WHERE id=$1", [f.source])
   await applyProductionContractExportStatus(f.db, f.source)
+  assert.equal((await f.db.query('SELECT workflow_status FROM production_orders WHERE id=$1', [f.source])).rows[0].workflow_status, '待提交样品图')
+  await applyProductionAction(f.pool, f.source, f.actor, 'submit_sample_photos', { isMobileRequest: false }, true)
+  assert.equal((await f.db.query('SELECT workflow_status FROM production_orders WHERE id=$1', [f.source])).rows[0].workflow_status, '待确认样品')
   await assert.rejects(applyProductionAction(f.pool, f.source, f.actor, 'mark_shipped', { shipped: '未发货' }, true), { statusCode: 400 })
-  assert.equal((await f.db.query('SELECT count(*)::int AS n FROM audit_logs')).rows[0].n, 0)
+  assert.equal((await f.db.query('SELECT count(*)::int AS n FROM audit_logs')).rows[0].n, 1)
   await applyProductionAction(f.pool, f.source, f.actor, 'mark_shipped', { shipped: '已发货' }, true)
   assert.deepEqual((await f.db.query('SELECT workflow_status, shipped FROM production_orders WHERE id=$1', [f.source])).rows[0], { workflow_status: '已完成', shipped: '已发货' })
 })
@@ -146,12 +150,13 @@ test('real lists, selection and Excel separate converted and bead completion fro
   const f = await fixture(t)
   await f.db.query(`UPDATE production_orders SET workflow_status='待合同下单', payload=payload || '{"needsProductImages":false}'::jsonb WHERE id=$1`, [f.source])
   await applyProductionContractExportStatus(f.db, f.source)
+  await applyProductionAction(f.pool, f.source, f.actor, 'submit_sample_photos', { isMobileRequest: false }, true)
   await applyProductionAction(f.pool, f.source, f.actor, 'confirm_sample', { sampleResult: '重新做' }, true)
   await applyProductionAction(f.pool, f.source, f.actor, 'confirm_remake', { remakeResult: '可以重新提供样品' }, true)
+  await applyProductionAction(f.pool, f.source, f.actor, 'submit_sample_photos', { isMobileRequest: false }, true)
   const conversion = await applyProductionAction(f.pool, f.source, f.actor, 'confirm_sample', { sampleResult: '确认做大货', orderQuantity: 20, needsMold: false, needsProductImages: false }, true)
   await applyProductionContractExportStatus(f.db, conversion.copiedOrderId)
-  await assert.rejects(applyProductionAction(f.pool, conversion.copiedOrderId!, f.actor, 'confirm_sample', { sampleResult: '重新做' }, true), { message: 'production_order_sample_result_invalid', statusCode: 400 })
-  await applyProductionAction(f.pool, conversion.copiedOrderId!, f.actor, 'confirm_sample', { sampleResult: '入库发货' }, true)
+  await applyProductionAction(f.pool, conversion.copiedOrderId!, f.actor, 'submit_sample_photos', { isMobileRequest: false }, true)
 
   const beadId = randomUUID(), issuedBulkId = randomUUID(), returnedId = randomUUID()
   await f.db.query(`INSERT INTO production_orders (id, created_by, create_method, order_type, workflow_status, feishu_record_id, remake_result, payload)

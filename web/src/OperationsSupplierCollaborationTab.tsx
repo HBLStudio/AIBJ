@@ -329,7 +329,7 @@ export function OperationsSupplierCollaborationTab({ refreshSeq = 0 }: { refresh
             <th className="px-4 py-3 font-medium">回执 / 异常</th>
             <th className="px-4 py-3 text-right font-medium">操作</th>
           </tr></thead><tbody>{outboxItems.map((item) => {
-            const meta = OUTBOX_STATUS_META[item.status] ?? { label: item.status, cls: 'bg-[#f2f5f6] text-muted' }
+            const meta = OUTBOX_STATUS_META[item.status] ?? { label: item.status, cls: 'bg-surface-muted text-muted' }
             const canResend = item.status === 'failed' || item.status === 'dead'
             return <tr key={item.event_id} className="border-t border-border-subtle align-top">
               <td className="whitespace-nowrap px-4 py-3 text-xs text-muted">{formatDateTime(item.sent_at ?? item.created_at)}</td>

@@ -3,6 +3,7 @@ import { ApiError, requestJson } from './apiClient'
 import { readableApiError } from './errorMessages'
 import { applyQuoteListSseEvent, parseQuoteListSseEvent } from './quoteListEventPatch'
 import { connectQuoteEventStream } from './quoteEvents'
+import { activeWorkspaceSearchScope } from './workspaceListModel'
 import { withWorkspaceRecordScope } from './workspaceRecordScope'
 import type { QuoteRow } from './quoteTypes'
 import type { QuoteListColumnFilter, QuoteListColumnFilterField, QuoteListColumnFilterMeta } from './QuoteListColumnFilter'
@@ -92,7 +93,8 @@ export function useQuoteWorkspaceListData({
 
   const listUrl = useMemo(() => {
     const params = new URLSearchParams({ page: String(page), pageSize: String(pageSize), query, status })
-    if (searchScope && searchScope !== 'all') params.set('searchScope', searchScope)
+    const appliedScope = activeWorkspaceSearchScope(query, searchScope)
+    if (appliedScope && appliedScope !== 'all') params.set('searchScope', appliedScope)
     if (scope === 'test') params.set('scope', 'test')
     if (columnFilters.length) params.set('columnFilters', JSON.stringify(columnFilters))
     if (filterLogic === 'or' && columnFilters.length) params.set('columnFilterLogic', 'or')

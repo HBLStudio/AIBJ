@@ -16,12 +16,13 @@ export function ProductionDetailActions({ detail, action, locked, error, mobileC
   onAction: (body: Record<string, unknown>, headers?: HeadersInit) => Promise<boolean>
   onOpen: () => void
 }) {
-  const [dialog, setDialog] = useState<'remake' | 'return' | 'void' | 'confirm-void' | 'withdraw-submission' | 'bulk' | 'close-request' | null>(null)
+  const [dialog, setDialog] = useState<'remake' | 'return' | 'return-media' | 'void' | 'confirm-void' | 'withdraw-submission' | 'bulk' | 'close-request' | null>(null)
   const [bulkQuantity, setBulkQuantity] = useState('')
   const [bulkNeedsMold, setBulkNeedsMold] = useState<boolean | null>(null)
   const [bulkNeedsProductImages, setBulkNeedsProductImages] = useState<boolean | null>(null)
   const designVoid = detail.designSalesperson === true
   const directVoid = !designVoid && detail.status === '待指派跟单员'
+  const needsProductImages = detail.needsProductImages !== false && (detail.payload as Record<string, unknown> | null | undefined)?.needsProductImages !== false
   const canVoid = Boolean(detail.actions?.includes('void')) && !detail.complete && !detail.voided && !['待确认作废', '已完成', '已作废'].includes(detail.status)
   const canWithdrawSubmission = Boolean(detail.actions?.includes('withdraw_submission'))
   const canRequestClose = Boolean(detail.actions?.includes('request_close'))
@@ -37,7 +38,12 @@ export function ProductionDetailActions({ detail, action, locked, error, mobileC
     />}
     {action === 'confirm_sample' && <div role="group" aria-label="样品确认操作" className="flex flex-wrap items-center justify-end gap-2">
       {detail.orderType === '大货'
-        ? <UiButton variant="primary" disabled={locked} onClick={() => { void onAction({ action: 'confirm_sample', sampleResult: '入库发货' }) }}>确认入库发货</UiButton>
+        ? needsProductImages
+          ? <UiSplitButton variant="primary" label="确认入库发货" menuAriaLabel="大货确认其他操作" disabled={locked}
+            onClick={() => { void onAction({ action: 'confirm_sample', sampleResult: '入库发货' }) }}
+            items={[{ label: '退回重交影像', variant: 'warning', onSelect: () => open('return-media') }]}
+          />
+          : <UiButton variant="primary" disabled={locked} onClick={() => { void onAction({ action: 'confirm_sample', sampleResult: '入库发货' }) }}>确认入库发货</UiButton>
         : <UiSplitButton variant="primary" label="确认入库发货" menuAriaLabel="样品确认其他操作" disabled={locked}
           onClick={() => { void onAction({ action: 'confirm_sample', sampleResult: '入库发货' }) }}
           items={[
@@ -47,7 +53,8 @@ export function ProductionDetailActions({ detail, action, locked, error, mobileC
         />}
     </div>}
     {action === 'submit_cad' && <UiButton variant="primary" title={ready.cad ? '提交已上传的CAD图' : '还需上传CAD图'} disabled={locked || !ready.cad} onClick={() => { void onAction({ action: 'submit_cad' }) }}>提交</UiButton>}
-    {action === 'submit_sample_photos' && mobileClient && <UiButton variant="primary" title={ready.samplePhoto ? '提交产品影像，视频可选' : '还需上传照片'} disabled={locked || !ready.samplePhoto} onClick={() => { void onAction({ action: 'submit_sample_photos' }, { 'x-aibj-mobile-production': '1' }) }}>提交</UiButton>}
+    {action === 'submit_sample_photos' && !needsProductImages && <UiButton variant="primary" disabled={locked} onClick={() => { void onAction({ action: 'submit_sample_photos' }, mobileClient ? { 'x-aibj-mobile-production': '1' } : undefined) }}>{detail.orderType === '大货' ? '直接入库' : '免影像提交确认'}</UiButton>}
+    {action === 'submit_sample_photos' && needsProductImages && mobileClient && <UiButton variant="primary" title={ready.samplePhoto ? '提交产品影像，视频可选' : '还需上传照片'} disabled={locked || !ready.samplePhoto} onClick={() => { void onAction({ action: 'submit_sample_photos' }, { 'x-aibj-mobile-production': '1' }) }}>提交</UiButton>}
     {action === 'submit_mold_photos' && mobileClient && <UiButton variant="primary" title={ready.moldPhoto ? '提交版种影像，视频可选' : '还需上传照片'} disabled={locked || !ready.moldPhoto} onClick={() => { void onAction({ action: 'submit_mold_photos' }, { 'x-aibj-mobile-production': '1' }) }}>提交</UiButton>}
     {action === 'confirm_remake' && <>
       <UiButton variant="warning" disabled={locked} onClick={() => { void onAction({ action: 'confirm_remake', remakeResult: '可以重新提供样品' }) }}>同意重做</UiButton>
@@ -87,6 +94,11 @@ export function ProductionDetailActions({ detail, action, locked, error, mobileC
       title="确认退货" message="确认后该生产单将作废并结束流程，请填写退货原因。" confirmLabel="确认退货"
       reasonRequired reasonLabel="退货原因" busy={locked} error={error} variant="danger" onCancel={close}
       onConfirm={(reason) => { void confirm({ action: 'confirm_remake', remakeResult: '确认退货', reason }) }}
+    />}
+    {dialog === 'return-media' && <ConfirmDialog
+      title="退回重交影像" message="退回后由本单跟单员重新上传产品影像，本轮影像清空，原提交保留在历史记录中。请填写退回原因。"
+      confirmLabel="退回重交影像" reasonRequired reasonLabel="退回原因" busy={locked} error={error} variant="warning" onCancel={close}
+      onConfirm={(reason) => { void confirm({ action: 'confirm_sample', sampleResult: '退回重交影像', reason }) }}
     />}
     {dialog === 'bulk' && <ProductionBulkQuantityDialog
       value={bulkQuantity} busy={locked} error={error} onChange={setBulkQuantity} onCancel={close}

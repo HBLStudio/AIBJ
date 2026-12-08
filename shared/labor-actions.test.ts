@@ -33,7 +33,7 @@ test('labor action expected statuses cover batch and increase actions', () => {
   assert.deepEqual(laborActionExpectedStatuses('approve'), ['老板审核'])
   assert.deepEqual(laborActionExpectedStatuses('return'), ['老板审核'])
   assert.deepEqual(laborActionExpectedStatuses('withdraw_approval'), ['审核通过'])
-  assert.deepEqual(laborActionExpectedStatuses('update_labor'), ['审核通过'])
+  assert.deepEqual(laborActionExpectedStatuses('update_labor'), [])
   assert.deepEqual(laborActionExpectedStatuses('increase_labor'), ['审核通过'])
   assert.deepEqual(laborActionExpectedStatuses('save'), [])
 })
@@ -103,7 +103,8 @@ test('design_dev has the same labor quoter powers as quoter', () => {
   assert.equal(laborActionDenial(['design_dev'], 'return_to_follower', '退回报价'), null)
   assert.equal(laborActionDenial(['design_dev'], 'withdraw_review', '老板审核'), null)
   assert.equal(laborActionDenial(['design_dev'], 'approve', '老板审核'), 'labor_action_forbidden')
-  assert.equal(laborActionAllowed(['design_dev'], 'update_labor', '审核通过', { actorUnionId: 'on-dev', assignedQuoterUnionId: 'on-dev' }), true)
+  assert.equal(laborActionAllowed(['design_dev'], 'update_labor', '审核通过', { actorUnionId: 'on-dev', assignedQuoterUnionId: 'on-dev' }), false)
+  assert.equal(laborActionAllowed(['design_dev'], 'increase_labor', '审核通过', { actorUnionId: 'on-dev', assignedQuoterUnionId: 'on-dev' }), true)
   assert.equal(laborActionDenial(['design_dev'], 'urgent', '老板审核'), null)
 })
 
