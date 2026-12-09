@@ -142,7 +142,15 @@ export async function registerProductionWorkspaceRoutes(app: FastifyInstance, co
                   FROM production_quotes pq
                   JOIN supplier_contracts c ON c.production_quote_id = pq.id AND c.deleted_at IS NULL
                  WHERE pq.id = current_pq.id AND pq.contract_status IN ('已下发', '已变更')
-              ) AS contract_exported_at
+              ) AS contract_exported_at,
+              EXISTS (
+                SELECT 1
+                  FROM production_quotes pq
+                  JOIN supplier_contracts c ON c.production_quote_id = pq.id AND c.deleted_at IS NULL
+                 WHERE pq.deleted_at IS NULL
+                   AND (pq.production_order_id = po.id OR (po.feishu_record_id IS NOT NULL AND pq.production_record_id = po.feishu_record_id))
+                   AND COALESCE(NULLIF(BTRIM(pq.contract_status), ''), NULLIF(BTRIM(c.status), ''), '未下发') <> '已作废'
+              ) AS has_linked_contract
          FROM production_orders po
          LEFT JOIN quotes sku_quote ON sku_quote.id = po.quote_id
          LEFT JOIN users follower ON follower.feishu_union_id = po.handler_union_id
@@ -240,6 +248,8 @@ export async function registerProductionWorkspaceRoutes(app: FastifyInstance, co
       status: productionListStatus(statusInput),
       outcome: productionListOutcome({ ...statusInput, shipped: row.shipped }),
       laborStatus: row.labor_status,
+      hasLinkedContract: row.has_linked_contract === true,
+      contractExportedAt: row.contract_exported_at ?? null,
       actions: allowedActions,
       canReviewCloseInFeishu,
       canSeeSupplier,

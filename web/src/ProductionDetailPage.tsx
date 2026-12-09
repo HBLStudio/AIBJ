@@ -43,6 +43,7 @@ import { shouldCanonicalizeDetailId } from './detailRecordId'
 import { useProductionDetailAttachments } from './useProductionDetailAttachments'
 import { productionFinalConfirmationImagesError } from './productionFinalConfirmationImages'
 import { ProductionScopedFields, type ProductionScopedFieldsHandle } from './ProductionScopedFields'
+import { SrmDeliveryProgressCard } from './SrmDeliveryProgressCard'
 
 export function ProductionDetailPage({
   recordId,
@@ -451,7 +452,7 @@ export function ProductionDetailPage({
       {!detailQuery.isPending && pageError && !detail && <div role="alert" className="min-w-0 flex-1 self-start rounded-panel border border-danger bg-danger-surface p-5 text-sm text-danger"><p>{pageError}</p><div className="mt-4 flex flex-wrap gap-2"><UiButton icon={RefreshCw} onClick={() => { void detailQuery.refetch() }}>重试</UiButton><UiButton icon={ArrowLeft} onClick={() => embedded ? onCloseEmbedded?.() : navigate(workspaceListReturnPath(location.state, '/production-orders'))}>{embedded ? '返回单据关系' : '返回列表'}</UiButton></div></div>}
       {!detailQuery.isPending && detail && <ProductionWorkflowPreviewProvider key={`${detail.id}:${detail.status}`}>
         {!isMobileSampleWorkspace && <ProductionDetailWorkflowProgress detail={detail} />}
-        <WorkflowWorkspace detail={detail} content={taskContent} actions={workflowActions || closeReviewNotice || saveAction || (allowed.has('confirm_order') && action !== 'confirm_order') ? <>{workflowActions}{closeReviewNotice}{saveAction}{allowed.has('confirm_order') && action !== 'confirm_order' && <ProductionSupplementaryAssignment busy={locked} error={actionError} onAssign={(handlerId) => runAction({ action: 'confirm_order', handlerId })} />}</> : null} onActionHostReady={setActionHost} error={actionError} details={<>{action !== 'submit_cad' && cadUpload}{productInfo}</>} />
+        <WorkflowWorkspace detail={detail} content={taskContent} actions={workflowActions || closeReviewNotice || saveAction || (allowed.has('confirm_order') && action !== 'confirm_order') ? <>{workflowActions}{closeReviewNotice}{saveAction}{allowed.has('confirm_order') && action !== 'confirm_order' && <ProductionSupplementaryAssignment busy={locked} error={actionError} onAssign={(handlerId) => runAction({ action: 'confirm_order', handlerId })} />}</> : null} onActionHostReady={setActionHost} error={actionError} details={<>{action !== 'submit_cad' && cadUpload}{(detail.hasLinkedContract || Boolean(detail.contractExportedAt)) && <SrmDeliveryProgressCard key={`srm-${detail.id}`} endpoint={`/api/production-orders/${encodeURIComponent(detail.id)}/srm-delivery-progress`} />}{productInfo}</>} />
       </ProductionWorkflowPreviewProvider>}
       {!detailQuery.isPending && detail && (
         <QuoteCommentPanel

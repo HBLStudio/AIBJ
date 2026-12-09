@@ -13,6 +13,7 @@ import type { BatchQuoteReviewAction, BatchQuoteReviewAssignee, BatchQuoteReview
 import type { BatchSyncResult, BatchSyncTarget } from './QuoteBatchSyncConfirmDialog'
 import type { QuoteSyncSourceType } from './QuoteSyncSourceModal'
 import { withWorkspaceRecordScope } from './workspaceRecordScope'
+import { requestBatchPreflight, type BatchPreflightResult } from './batchPreflight'
 
 export function useQuoteWorkspaceActions({
   scope,
@@ -50,6 +51,12 @@ export function useQuoteWorkspaceActions({
   const [batchMutationBusy, setBatchMutationBusy] = useState(false)
   const [productionOrderQuote, setProductionOrderQuote] = useState<QuoteRow | null>(null)
   const [batchProductionOrderPreview, setBatchProductionOrderPreview] = useState<{ eligible: string[]; excludedCount: number; selectedCount: number } | null>(null)
+  const [batchPreflightState, setBatchPreflightState] = useState<{
+    title: string
+    actionLabel: string
+    result: BatchPreflightResult
+    onProceed: (eligibleIds: string[]) => Promise<void> | void
+  } | null>(null)
   const [confirmation, setConfirmation] = useState<{ message: string; details?: string[]; confirmLabel?: string; variant?: 'primary' | 'danger'; action: () => Promise<void> | void } | null>(null)
   const [confirmationBusy, setConfirmationBusy] = useState(false)
 
@@ -68,32 +75,59 @@ export function useQuoteWorkspaceActions({
     return () => controller.abort()
   }, [canSubmitReview])
 
+  const loadSubmitReviewDialog = async (recordIds: string[], urgent: boolean, single: boolean) => {
+    const [preview, assigneeResult] = await Promise.all([
+      requestJson<{ eligible?: BatchSubmitReviewItem[]; excludedCount?: number }>('/api/quotes/batch-submit-review/preview', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ recordIds }),
+      }),
+      requestJson<{ users?: BatchSubmitReviewAssignee[] }>('/api/quote-assignees'),
+    ])
+    const items = preview.eligible ?? []
+    if (!items.length) {
+      setBatchSubmitError(`${single ? '本单不可提交审核' : '已选记录中没有可提交审核的报价'}。请检查识别进度、流程状态、操作权限及可用报价员。`)
+      return
+    }
+    const assignees = assigneeResult.users ?? []
+    const defaultUnionId = items.find((item) => assignees.some((user) => user.unionId === item.targetUnionId))?.targetUnionId ?? assignees[0]?.unionId ?? ''
+    if (!defaultUnionId) {
+      setBatchSubmitError('当前没有可用报价员，暂时无法提交审核。')
+      return
+    }
+    setBatchSubmitPreview({ items, assignees, defaultUnionId, excludedCount: preview.excludedCount ?? Math.max(0, recordIds.length - items.length), urgent, single })
+  }
+
   const openQuoteSubmitReview = async (urgent = false, recordId?: string) => {
     const recordIds = recordId ? [recordId] : [...selectedQuoteIds]
     if (!recordIds.length || !canSubmitReview || batchSubmitPreviewing || (urgent && (urgentQuota?.remaining ?? 1) <= 0)) return
     setBatchSubmitError(null)
     setBatchSubmitPreviewing(true)
     try {
-      const [preview, assigneeResult] = await Promise.all([
-        requestJson<{ eligible?: BatchSubmitReviewItem[]; excludedCount?: number }>('/api/quotes/batch-submit-review/preview', {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ recordIds }),
-        }),
-        requestJson<{ users?: BatchSubmitReviewAssignee[] }>('/api/quote-assignees'),
-      ])
-      const items = preview.eligible ?? []
-      if (!items.length) {
-        setBatchSubmitError(`${recordId ? '本单不可提交审核' : '已选记录中没有可提交审核的报价'}。请检查识别进度、流程状态、操作权限及可用报价员。`)
+      if (recordId) {
+        await loadSubmitReviewDialog(recordIds, urgent, true)
         return
       }
-      const assignees = assigneeResult.users ?? []
-      const defaultUnionId = items.find((item) => assignees.some((user) => user.unionId === item.targetUnionId))?.targetUnionId ?? assignees[0]?.unionId ?? ''
-      if (!defaultUnionId) {
-        setBatchSubmitError('当前没有可用报价员，暂时无法提交审核。')
+      const preflight = await requestBatchPreflight(urgent ? 'quote.urgent_submit' : 'quote.submit', recordIds)
+      if (preflight.ineligible.length === 0) {
+        await loadSubmitReviewDialog(preflight.eligible.map((item) => item.id), urgent, false)
         return
       }
-      setBatchSubmitPreview({ items, assignees, defaultUnionId, excludedCount: preview.excludedCount ?? Math.max(0, recordIds.length - items.length), urgent, single: Boolean(recordId) })
+      setBatchPreflightState({
+        title: urgent ? '批量加急提交审核' : '批量提交审核',
+        actionLabel: urgent ? '加急提交' : '提交',
+        result: preflight,
+        onProceed: async (eligibleIds) => {
+          setBatchSubmitPreviewing(true)
+          try {
+            await loadSubmitReviewDialog(eligibleIds, urgent, false)
+          } catch (cause) {
+            setBatchSubmitError(readableApiError(cause, '批量提交审核检查失败，请稍后重试。'))
+          } finally {
+            setBatchSubmitPreviewing(false)
+          }
+        },
+      })
     } catch (cause) {
       setBatchSubmitError(readableApiError(cause, `${recordId ? '本单' : '批量'}提交审核检查失败，请稍后重试。`))
     } finally {
@@ -298,11 +332,27 @@ export function useQuoteWorkspaceActions({
     setBatchMutationBusy(true)
     setBatchSubmitError(null)
     try {
-      const preview = await requestJson<{ eligible?: string[]; excludedCount?: number }>('/api/production-orders/batch/preview', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ recordIds: [...selectedQuoteIds] }) })
-      const eligible = preview.eligible ?? []
-      if (!eligible.length) { setBatchSubmitError('已选报价中没有符合创建生产单条件的记录。'); return }
-      setBatchProductionOrderPreview({ eligible, excludedCount: preview.excludedCount ?? 0, selectedCount: selectedQuoteIds.size })
-    } catch (cause) { setBatchSubmitError(readableApiError(cause, '批量下单失败，请稍后重试。')) } finally { setBatchMutationBusy(false) }
+      const recordIds = [...selectedQuoteIds]
+      const preflight = await requestBatchPreflight('quote.create_production', recordIds)
+      if (preflight.ineligible.length === 0) {
+        const eligible = preflight.eligible.map((item) => item.id)
+        if (!eligible.length) { setBatchSubmitError('已选报价中没有符合创建生产单条件的记录。'); return }
+        setBatchProductionOrderPreview({ eligible, excludedCount: 0, selectedCount: recordIds.length })
+        return
+      }
+      setBatchPreflightState({
+        title: '批量转生产单',
+        actionLabel: '转生产单',
+        result: preflight,
+        onProceed: (eligibleIds) => {
+          setBatchProductionOrderPreview({
+            eligible: eligibleIds,
+            excludedCount: 0,
+            selectedCount: eligibleIds.length,
+          })
+        },
+      })
+    } catch (cause) { setBatchSubmitError(readableApiError(cause, '批量下单预检失败，请稍后重试。')) } finally { setBatchMutationBusy(false) }
   }
   const batchProductionOrder = async () => {
     if (!batchProductionOrderPreview) return
@@ -368,7 +418,7 @@ export function useQuoteWorkspaceActions({
     batchSubmitPreviewing, batchSyncPreview, setBatchSyncPreview, batchSyncCandidatesOpen,
     setBatchSyncCandidatesOpen, batchSyncSourceRecordId, setBatchSyncSourceRecordId, batchSyncSourceType, setBatchSyncSourceType, batchSyncPreviewing,
     batchMutationBusy, productionOrderQuote, setProductionOrderQuote,
-    batchProductionOrderPreview, setBatchProductionOrderPreview, confirmation, setConfirmation,
+    batchProductionOrderPreview, setBatchProductionOrderPreview, batchPreflightState, setBatchPreflightState, confirmation, setConfirmation,
     confirmationBusy, setConfirmationBusy, openQuoteSubmitReview, submitBatchReview, runQuoteUrgent,
     openBatchQuoteReview, submitBatchQuoteReview, openBatchSync, submitBatchSync, closeBatchSync,
     copyQuote, deleteQuote, openProductionOrder, createProductionOrder, openBatchProductionOrder,

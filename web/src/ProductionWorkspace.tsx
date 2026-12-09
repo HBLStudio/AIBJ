@@ -335,7 +335,7 @@ function DesktopProductionWorkspace({
             <ProductionToolbarActions selectedCount={selectedIds.size}>
             {canUseProductionCustomExport(roleCodes) && <div data-production-onboarding="custom-export"><ProductionCustomExportButton ready={Boolean(data)} selectedIds={selectedIds} visibleFieldIds={visibleColumns.map((field) => field.id)} canSeeSupplier={canSeeSupplier} canSeeConfirmedLaborFee={canSeeConfirmedLaborFee} listOrder={{ sorts, personalView: activePersonalViewId !== null }} /></div>}
             {canSeeSupplier && canExportProductionInventory(roleCodes) && <ProductionInventoryExportButton selectedIds={selectedIds} listOrder={{ sorts, personalView: activePersonalViewId !== null }} />}
-            <ProductionBatchSubmitButton selectedIds={selectedIds} disabled={loading || editing.batchSaving || editing.saving > 0} onRequestOpen={run => transition.request(run, 'action')} onSaved={async () => { setCommentsRefreshKey(value => value + 1); await reload() }} />
+            <ProductionBatchSubmitButton selectedIds={selectedIds} disabled={loading || editing.batchSaving || editing.saving > 0} supplierPreflightDefault={view === 'supplier'} onUnselectIds={(ids) => setSelectedIds((current) => new Set([...current].filter((id) => !ids.includes(id))))} onRequestOpen={run => transition.request(run, 'action')} onSaved={async () => { setCommentsRefreshKey(value => value + 1); await reload() }} />
             <ProductionBatchVoidButton selectedIds={selectedIds} disabled={loading || editing.batchSaving || editing.saving > 0} onRequestOpen={run => transition.request(run, 'action')} onSaved={async () => { setCommentsRefreshKey(value => value + 1); await reload() }} />
 
             </ProductionToolbarActions>

@@ -121,6 +121,8 @@ export type ProductionDetail = ProductionListRecord & {
   workflowEvents?: ProductionWorkflowEvent[]
   sourceSkipLaborConfirmation?: boolean | null
   sourceNeedsProductImages?: boolean | null
+  hasLinkedContract?: boolean
+  contractExportedAt?: string | null
 }
 
 export type ProductionListResponse = {

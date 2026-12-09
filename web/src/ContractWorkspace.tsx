@@ -29,6 +29,8 @@ import {
 import { readableApiError } from './errorMessages'
 import { ContractHistoryDialog } from './ContractHistoryDialog'
 import { ConfirmDialog } from './ConfirmDialog'
+import { BatchPreflightDialog } from './BatchPreflightDialog'
+import { requestBatchPreflight, type BatchPreflightResult } from './batchPreflight'
 import { planContractIssue, type ContractIssueImageReview } from './contractIssueReview'
 import { WorkspaceSelectAllCheckbox, WorkspaceSelectionStatus, useWorkspaceHeaderSelection } from './WorkspaceSelectAllCheckbox'
 import { useOperationCenter } from './OperationCenter'
@@ -203,7 +205,14 @@ export function ContractWorkspace({ canViewUnassignedPurchaser: initialCanViewUn
   const [issueImageFallback, setIssueImageFallback] = useState<{ ids: string[]; unavailable: number } | null>(null)
   const [issueImageError, setIssueImageError] = useState<string | null>(null)
   const [issueImageBusy, setIssueImageBusy] = useState(false)
-  const [returnConfirmOpen, setReturnConfirmOpen] = useState(false)
+  const [preflightBusy, setPreflightBusy] = useState(false)
+  const [preflightState, setPreflightState] = useState<{
+    title: string
+    actionLabel: string
+    result: BatchPreflightResult
+    onProceed: (eligibleIds: string[]) => void
+  } | null>(null)
+  const [returnTargets, setReturnTargets] = useState<string[] | null>(null)
   const [returnBusy, setReturnBusy] = useState(false)
   const [returnError, setReturnError] = useState<string | null>(null)
   const [updateLaborTargets, setUpdateLaborTargets] = useState<string[] | null>(null)
@@ -212,15 +221,22 @@ export function ContractWorkspace({ canViewUnassignedPurchaser: initialCanViewUn
   const [updateLaborError, setUpdateLaborError] = useState<string | null>(null)
   const exportTooMany = selectedIds.size > MAX_CONTRACT_EXPORT_RECORDS
   const selectedRecords = records.filter((record) => selectedIds.has(record.id))
+  const allSelectedOnPage = selectedIds.size > 0 && selectedRecords.length === selectedIds.size
   const disabledReason = (operation: ContractFileOperation) => {
-    const denial = selectedRecords.map((record) => contractExportDenial(record.laborStatus, record.contractStatus, operation)).find(Boolean)
+    const denials = selectedRecords.map((record) => contractExportDenial(record.laborStatus, record.contractStatus, operation))
+    if (operation === 'issue') {
+      // Allow clicking when mixed statuses are selected so preflight can split eligible vs ineligible.
+      if (!allSelectedOnPage || denials.some((denial) => !denial)) return undefined
+    }
+    const denial = denials.find(Boolean)
     return denial ? readableApiError(new ApiError(denial, 403, denial, null), '所选合同当前不能办理。') : undefined
   }
   const exportDisabledReason = disabledReason('export')
   const issueDisabledReason = disabledReason('issue')
-  const updateLaborDenial = selectedRecords
-    .map((record) => contractUpdateLaborDenial(record.laborStatus, record.contractStatus, record.hasLaborRecord !== false))
-    .find(Boolean)
+  const updateLaborDenials = selectedRecords.map((record) =>
+    contractUpdateLaborDenial(record.laborStatus, record.contractStatus, record.hasLaborRecord !== false),
+  )
+  const updateLaborDenial = allSelectedOnPage && updateLaborDenials.every(Boolean) ? updateLaborDenials[0] : undefined
   const updateLaborDisabledReason = updateLaborDenial
     ? readableApiError(new ApiError(updateLaborDenial, 409, updateLaborDenial, null), '所选合同当前不能发起更新工费。')
     : undefined
@@ -236,8 +252,8 @@ export function ContractWorkspace({ canViewUnassignedPurchaser: initialCanViewUn
   const canReturnFromCurrentContext = previewPermissions
     ? previewHasPermission(previewPermissions, 'contract', 'contract.return_modification')
     : canReturnContracts
-  const canGenerateFile = canIssueFromCurrentContext && selectedIds.size > 0 && !exportTooMany && !fileOperationBusy && !issueImageBusy
-  const canBatchUpdateLabor = canUpdateLaborFromCurrentContext && selectedIds.size > 0 && !exportTooMany && !updateLaborBusy && !updateLaborDisabledReason
+  const canGenerateFile = canIssueFromCurrentContext && selectedIds.size > 0 && !exportTooMany && !fileOperationBusy && !issueImageBusy && !preflightBusy
+  const canBatchUpdateLabor = canUpdateLaborFromCurrentContext && selectedIds.size > 0 && !exportTooMany && !updateLaborBusy && !preflightBusy && !updateLaborDisabledReason
   const toggleOne = (id: string) => setSelectedIds((current) => { const next = new Set(current); if (next.has(id)) next.delete(id); else next.add(id); return next })
   const openDetail = (recordId: string) => {
     persistNow()
@@ -301,13 +317,7 @@ export function ContractWorkspace({ canViewUnassignedPurchaser: initialCanViewUn
       },
     })
   }
-  const runFileOperation = (operation: ContractFileOperation) => {
-    if (!canGenerateFile || activeFileOperation.current || (operation === 'issue' ? issueDisabledReason : exportDisabledReason)) return
-    const ids = [...selectedIds]
-    if (operation === 'export') {
-      executeFileOperation('export', ids)
-      return
-    }
+  const proceedContractIssue = (ids: string[]) => {
     setIssueImageBusy(true)
     setIssueImageError(null)
     setIssueImageFallback(null)
@@ -327,9 +337,60 @@ export function ContractWorkspace({ canViewUnassignedPurchaser: initialCanViewUn
       .catch((reason) => setIssueImageError(readableApiError(reason, '下发准备失败，请稍后重试。')))
       .finally(() => setIssueImageBusy(false))
   }
-  const runReturnModification = () => {
-    if (!canReturnFromCurrentContext || !selectedIds.size || returnBusy) return
+  const runFileOperation = (operation: ContractFileOperation) => {
+    if (!canGenerateFile || activeFileOperation.current || (operation === 'issue' ? issueDisabledReason : exportDisabledReason)) return
     const ids = [...selectedIds]
+    if (operation === 'export') {
+      executeFileOperation('export', ids)
+      return
+    }
+    setPreflightBusy(true)
+    setIssueImageError(null)
+    setIssueImageFallback(null)
+    requestBatchPreflight('contract.export', ids)
+      .then((result) => {
+        if (result.ineligible.length === 0) {
+          proceedContractIssue(result.eligible.map((item) => item.id))
+          return
+        }
+        setPreflightState({
+          title: '下发供应商（导出文件）',
+          actionLabel: '下发',
+          result,
+          onProceed: (eligibleIds) => proceedContractIssue(eligibleIds),
+        })
+      })
+      .catch((reason) => setIssueImageError(readableApiError(reason, '下发预检失败，请稍后重试。')))
+      .finally(() => setPreflightBusy(false))
+  }
+  const openReturnConfirmWithPreflight = () => {
+    if (!canReturnFromCurrentContext || !selectedIds.size || returnBusy || preflightBusy) return
+    const ids = [...selectedIds]
+    setReturnError(null)
+    setIssueImageError(null)
+    setPreflightBusy(true)
+    requestBatchPreflight('contract.return', ids)
+      .then((result) => {
+        if (result.ineligible.length === 0) {
+          setReturnTargets(result.eligible.map((item) => item.id))
+          return
+        }
+        setPreflightState({
+          title: '合同退回修改',
+          actionLabel: '退回',
+          result,
+          onProceed: (eligibleIds) => {
+            setReturnError(null)
+            setReturnTargets(eligibleIds)
+          },
+        })
+      })
+      .catch((reason) => setIssueImageError(readableApiError(reason, '退回修改预检失败，请稍后重试。')))
+      .finally(() => setPreflightBusy(false))
+  }
+  const runReturnModification = () => {
+    const ids = returnTargets
+    if (!canReturnFromCurrentContext || !ids?.length || returnBusy) return
     setReturnError(null)
     setReturnBusy(true)
     startOperation({
@@ -346,9 +407,9 @@ export function ContractWorkspace({ canViewUnassignedPurchaser: initialCanViewUn
             body: JSON.stringify({ recordIds: ids }),
           })
           setStage('finish')
-          setSelectedIds(new Set())
+          setSelectedIds((current) => new Set([...current].filter((id) => !ids.includes(id))))
           setListReloadKey((value) => value + 1)
-          setReturnConfirmOpen(false)
+          setReturnTargets(null)
           return ids[0]
         } catch (reason) {
           setReturnError(readableApiError(reason, '退回修改失败，请稍后重试。'))
@@ -360,11 +421,37 @@ export function ContractWorkspace({ canViewUnassignedPurchaser: initialCanViewUn
     })
   }
 
-  const openUpdateLaborConfirm = (ids: string[]) => {
-    if (!canUpdateLaborFromCurrentContext || !ids.length || updateLaborBusy) return
-    setUpdateLaborError(null)
-    setUpdateLaborReason('')
-    setUpdateLaborTargets(ids)
+  const openUpdateLaborConfirm = (ids: string[], runPreflight = false) => {
+    if (!canUpdateLaborFromCurrentContext || !ids.length || updateLaborBusy || preflightBusy) return
+    if (!runPreflight) {
+      setUpdateLaborError(null)
+      setUpdateLaborReason('')
+      setUpdateLaborTargets(ids)
+      return
+    }
+    setIssueImageError(null)
+    setPreflightBusy(true)
+    requestBatchPreflight('contract.update_labor', ids)
+      .then((result) => {
+        if (result.ineligible.length === 0) {
+          setUpdateLaborError(null)
+          setUpdateLaborReason('')
+          setUpdateLaborTargets(result.eligible.map((item) => item.id))
+          return
+        }
+        setPreflightState({
+          title: '合同更新工费',
+          actionLabel: '发起更新',
+          result,
+          onProceed: (eligibleIds) => {
+            setUpdateLaborError(null)
+            setUpdateLaborReason('')
+            setUpdateLaborTargets(eligibleIds)
+          },
+        })
+      })
+      .catch((reason) => setIssueImageError(readableApiError(reason, '更新工费预检失败，请稍后重试。')))
+      .finally(() => setPreflightBusy(false))
   }
   const runUpdateLabor = () => {
     const ids = updateLaborTargets
@@ -447,15 +534,15 @@ export function ContractWorkspace({ canViewUnassignedPurchaser: initialCanViewUn
         />}
       />
       <WorkspaceBatchBar label="批量供应商合同操作" selection={<WorkspaceSelectionStatus snapshot={headerSelection.snapshot} extra={exportTooMany ? `，一次最多 ${MAX_CONTRACT_EXPORT_RECORDS} 条` : undefined} onClear={headerSelection.clear} />}>
-        {canReturnFromCurrentContext && <UiButton icon={Undo2} disabled={!selectedIds.size || returnBusy} onClick={() => { setReturnError(null); setReturnConfirmOpen(true) }}>退回修改</UiButton>}
+        {canReturnFromCurrentContext && <UiButton icon={Undo2} disabled={!selectedIds.size || returnBusy || preflightBusy} onClick={openReturnConfirmWithPreflight}>退回修改</UiButton>}
         {canIssueFromCurrentContext && <>
           <UiButton variant="primary" disabled={!canGenerateFile || Boolean(issueDisabledReason)} title={issueDisabledReason} icon={Send} onClick={() => runFileOperation('issue')}>下发供应商（导出文件）</UiButton>
           <UiButton disabled={!canGenerateFile || Boolean(exportDisabledReason)} title={exportDisabledReason} icon={FileOutput} onClick={() => runFileOperation('export')}>导出合同（不变更状态）</UiButton>
         </>}
-        {canUpdateLaborFromCurrentContext && <UiButton icon={RefreshCw} disabled={!canBatchUpdateLabor} title={updateLaborDisabledReason} onClick={() => openUpdateLaborConfirm([...selectedIds])}>更新工费</UiButton>}
+        {canUpdateLaborFromCurrentContext && <UiButton icon={RefreshCw} disabled={!canBatchUpdateLabor} title={updateLaborDisabledReason} onClick={() => openUpdateLaborConfirm([...selectedIds], true)}>更新工费</UiButton>}
 
       </WorkspaceBatchBar>
-      {issueImageBusy && <p role="status" className="mt-3 rounded-md border border-[#cfe0dc] bg-[#f4faf8] px-3 py-2 text-sm text-[#3d5c54]">正在准备本次下发…</p>}
+      {(issueImageBusy || preflightBusy) && <p role="status" className="mt-3 rounded-md border border-[#cfe0dc] bg-[#f4faf8] px-3 py-2 text-sm text-[#3d5c54]">{preflightBusy ? '正在预检所选合同状态与权限…' : '正在准备本次下发…'}</p>}
       {issueImageError && <p role="alert" className="mt-3 rounded-md border border-[#f4c8be] bg-[#fff7f5] px-3 py-2 text-sm text-[#a94a36]">{issueImageError}</p>}
       {error && <div role="alert" className="mt-4 flex items-center justify-between gap-3 rounded-md border border-[#f4c8be] bg-[#fff7f5] px-3 py-2 text-sm text-[#a94a36]"><span className="inline-flex min-w-0 items-center gap-2"><CircleAlert size={15} />{workspaceRefreshMessage(error, records.length > 0)}</span><button type="button" onClick={() => { setError(null); setListReloadKey((value) => value + 1) }} className="shrink-0 rounded-md border border-[#e6aa9c] bg-white px-3 py-1 text-xs font-semibold hover:bg-[#fff7f5]">重试</button></div>}
       </div>
@@ -474,16 +561,31 @@ export function ContractWorkspace({ canViewUnassignedPurchaser: initialCanViewUn
       }}
       onCancel={() => setIssueImageFallback(null)}
     />}
-    {returnConfirmOpen && <ConfirmDialog
+    {returnTargets && <ConfirmDialog
       title="退回修改"
-      message={`将所选 ${selectedIds.size} 份合同退回修改。\n合同将变为「${CONTRACT_PENDING_CHANGE_LABEL}」，生产流程回到「跟单提交供应商」。工费、合同资料、附件和历史记录都会保留，并通知采购员和报价员。`}
+      message={`将所选 ${returnTargets.length} 份合同退回修改。\n合同将变为「${CONTRACT_PENDING_CHANGE_LABEL}」，生产流程回到「跟单提交供应商」。工费、合同资料、附件和历史记录都会保留，并通知采购员和报价员。`}
       detailsLabel="本次退回后"
       details={['合同状态：待提交变更', '生产流程：跟单提交供应商', '采购员、报价员收到飞书通知', '跟单修改后重新提交，需重新走工费审核和合同流程']}
       confirmLabel="确认退回修改"
       busy={returnBusy}
       error={returnError}
       onConfirm={runReturnModification}
-      onCancel={() => { if (!returnBusy) { setReturnConfirmOpen(false); setReturnError(null) } }}
+      onCancel={() => { if (!returnBusy) { setReturnTargets(null); setReturnError(null) } }}
+    />}
+    {preflightState && <BatchPreflightDialog
+      title={preflightState.title}
+      actionLabel={preflightState.actionLabel}
+      result={preflightState.result}
+      onCancel={() => setPreflightState(null)}
+      onProceedEligible={(eligibleIds, unselectIneligible) => {
+        const nextAction = preflightState.onProceed
+        const ineligibleIds = new Set(preflightState.result.ineligible.map((item) => item.id))
+        setPreflightState(null)
+        if (unselectIneligible && ineligibleIds.size > 0) {
+          setSelectedIds((current) => new Set([...current].filter((id) => !ineligibleIds.has(id))))
+        }
+        nextAction(eligibleIds)
+      }}
     />}
     {updateLaborTargets && <ConfirmDialog
       title="更新工费"

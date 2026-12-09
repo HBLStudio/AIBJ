@@ -31,7 +31,18 @@ import { useDetailSaveFeedback } from './useDetailSaveFeedback'
 import { CONTRACT_PENDING_CHANGE_LABEL } from '../../shared/contract-export-access'
 import { previewHasPermission, type AdminPreviewPermission } from './adminUserSwitcherModel'
 import { useDocumentDetailAccess } from './documentDetailAccessContext'
+import { SrmDeliveryProgressCard } from './SrmDeliveryProgressCard'
 import { CircleAlert, RefreshCw } from 'lucide-react'
+
+const SRM_PROGRESS_CONTRACT_STATUSES = new Set([
+  '已下发',
+  '已变更',
+  '已变更已下发',
+  '变更待下发',
+  '变更已重发',
+  '已下发供应商',
+  '合同已变更',
+])
 
 function contractDraft(detail: LaborDetail): Record<string, string> {
   return {
@@ -317,6 +328,12 @@ export function ContractDetailPage({
             draft={draft}
             onDraftChange={(key, value) => setDraft(current => ({ ...current, [key]: value }))}
           /></fieldset>
+        )}
+        {!loading && detail && SRM_PROGRESS_CONTRACT_STATUSES.has((detail.contractStatus ?? '').trim()) && (
+          <SrmDeliveryProgressCard
+            key={`srm-${detail.id}-${savedRevision}`}
+            endpoint={`/api/supplier-contracts/${encodeURIComponent(laborRecordKey(detail))}/srm-delivery-progress`}
+          />
         )}
         {!loading && detail && <QuoteDetailRows
           quoteId={laborRecordKey(detail)}

@@ -44,6 +44,8 @@ import { registerLaborDetailExportRoute } from './labor-detail-export.js'
 import { registerContractRoutes } from './contract-routes.js'
 import { loadCollaborationConfig } from './supplier-collaboration-outbox.js'
 import { registerSupplierCollaborationRoutes } from './supplier-collaboration-routes.js'
+import { registerSrmDeliveryProgressRoutes } from './srm-delivery-progress.js'
+import { registerBatchPreflightRoutes } from './batch-preflight-routes.js'
 import { registerNewQuoteWorkspaceRoutes } from './new-quote-workspaces.js'
 import { registerLaborBatchFinalResultsRoutes } from './labor-batch-final-results.js'
 import { registerLaborBatchSupplierRoutes } from './labor-batch-suppliers.js'
@@ -275,6 +277,8 @@ export async function buildApp(config: AppConfig, pool: Pool | null, lifecycle: 
   await registerContractRoutes(app, config, pool)
   await registerDocumentRelationshipRoutes(app, config, pool)
   await registerSupplierCollaborationRoutes(app, config, pool, loadCollaborationConfig(config))
+  await registerSrmDeliveryProgressRoutes(app, config, pool)
+  await registerBatchPreflightRoutes(app, config, pool)
   await registerNewQuoteWorkspaceRoutes(app, config, pool)
   await registerLaborBatchFinalResultsRoutes(app, config, pool)
   await registerLaborBatchSupplierRoutes(app, config, pool)

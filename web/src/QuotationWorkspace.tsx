@@ -44,6 +44,7 @@ import { QuoteSyncSourceModal } from './QuoteSyncSourceModal'
 import { quoteSyncCandidatesDescription } from '../../shared/quote-sync'
 import { WorkspaceSelectionStatus, useWorkspaceHeaderSelection } from './WorkspaceSelectAllCheckbox'
 import { ConfirmDialog } from './ConfirmDialog'
+import { BatchPreflightDialog } from './BatchPreflightDialog'
 import { BatchProductionOrderDialog, ProductionOrderDialog } from './ProductionOrderDialog'
 import { useOperationNotify } from './OperationCenter'
 import { openAppRecord } from './openAppTab'
@@ -141,7 +142,7 @@ export function QuotationWorkspace({ canViewTestRecords = false, canCreateQuote 
     batchSubmitPreviewing, batchSyncPreview, batchSyncCandidatesOpen,
     setBatchSyncCandidatesOpen, batchSyncSourceRecordId, setBatchSyncSourceRecordId, batchSyncSourceType, setBatchSyncSourceType, batchSyncPreviewing,
     batchMutationBusy, productionOrderQuote, setProductionOrderQuote,
-    batchProductionOrderPreview, setBatchProductionOrderPreview, confirmation, setConfirmation, confirmationBusy, setConfirmationBusy,
+    batchProductionOrderPreview, setBatchProductionOrderPreview, batchPreflightState, setBatchPreflightState, confirmation, setConfirmation, confirmationBusy, setConfirmationBusy,
     openQuoteSubmitReview, submitBatchReview, runQuoteUrgent, openBatchQuoteReview, submitBatchQuoteReview,
     openBatchSync, submitBatchSync, closeBatchSync, copyQuote, deleteQuote, openProductionOrder,
     createProductionOrder, openBatchProductionOrder, batchProductionOrder, runQuoteExport, batchCopy, batchDelete,
@@ -369,6 +370,22 @@ export function QuotationWorkspace({ canViewTestRecords = false, canCreateQuote 
     {confirmation && <ConfirmDialog message={confirmation.message} details={confirmation.details} detailsLabel="请核对操作对象" detailsAriaLabel="操作对象" confirmLabel={confirmation.confirmLabel} variant={confirmation.variant} busy={confirmationBusy} onCancel={() => { if (!confirmationBusy) setConfirmation(null) }} onConfirm={() => { setConfirmationBusy(true); void Promise.resolve(confirmation.action()).finally(() => { setConfirmationBusy(false); setConfirmation(null) }) }} />}
     {productionOrderQuote && <ProductionOrderDialog quote={productionOrderQuote} grayEnabled={grayEnabled} onClose={() => setProductionOrderQuote(null)} onSubmit={createProductionOrder} />}
     {batchProductionOrderPreview && <BatchProductionOrderDialog selectedCount={batchProductionOrderPreview.selectedCount} eligibleCount={batchProductionOrderPreview.eligible.length} excludedCount={batchProductionOrderPreview.excludedCount} onClose={() => setBatchProductionOrderPreview(null)} onSubmit={batchProductionOrder} />}
+    {batchPreflightState && <BatchPreflightDialog
+      title={batchPreflightState.title}
+      actionLabel={batchPreflightState.actionLabel}
+      result={batchPreflightState.result}
+      busy={batchSubmitPreviewing || batchMutationBusy}
+      onCancel={() => setBatchPreflightState(null)}
+      onProceedEligible={(eligibleIds, unselectIneligible) => {
+        const nextAction = batchPreflightState.onProceed
+        const ineligibleIds = new Set(batchPreflightState.result.ineligible.map((item) => item.id))
+        setBatchPreflightState(null)
+        if (unselectIneligible && ineligibleIds.size > 0) {
+          setSelectedQuoteIds((current) => new Set([...current].filter((id) => !ineligibleIds.has(id))))
+        }
+        void nextAction(eligibleIds)
+      }}
+    />}
     {canCreateQuote && newQuoteOpen && <QuoteCreateDialog onClose={() => setNewQuoteOpen(false)} onCreated={reloadQuoteList} />}
   </WorkspaceActionMenu>
 }
