@@ -32,6 +32,8 @@ export type ContractFieldChangeSummary = {
   afterFinalPrice?: string | null
   beforeFinalPlateFee?: string | null
   afterFinalPlateFee?: string | null
+  beforeSampleFee?: string | null
+  afterSampleFee?: string | null
   beforeRequirements?: string | null
   afterRequirements?: string | null
   auditId?: string | null
@@ -76,6 +78,9 @@ export function describeContractFieldChanges(change: ContractFieldChangeSummary)
   }
   if (!sameText(change.beforeFinalPlateFee, change.afterFinalPlateFee)) {
     details.push(`最终版费：${formatMoneyDisplay(change.beforeFinalPlateFee)} → ${formatMoneyDisplay(change.afterFinalPlateFee)}`)
+  }
+  if (!sameText(change.beforeSampleFee, change.afterSampleFee)) {
+    details.push(`样品费：${formatMoneyDisplay(change.beforeSampleFee)} → ${formatMoneyDisplay(change.afterSampleFee)}`)
   }
   if (!sameText(change.beforeSupplierName, change.afterSupplierName)) {
     details.push(`供应商：${change.beforeSupplierName?.trim() || '未填写'} → ${change.afterSupplierName?.trim() || '未填写'}`)

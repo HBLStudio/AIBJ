@@ -9,6 +9,7 @@ import { applyContractExportPrintSetup } from './contract-export-print.js'
 import { fitContractExportDataRow } from './contract-export-row-height.js'
 import {
   CONTRACT_EXPORT_MATCH_CODE_HEADER,
+  SAMPLE_FEE_EXPORT_HEADER,
   SUPPLIER_NOTES_EXPORT_HEADER,
   cellText,
   ensureHiddenMatchCodeColumn,
@@ -30,6 +31,7 @@ export type PurchaseExportRecord = {
   quantity: number | ''
   silverPrice: number | ''
   laborFee: number | ''
+  sampleFee?: number | ''
   handler: string
   quoteNotes: string
   cadImages: ContractExportImageRef[]
@@ -174,6 +176,7 @@ async function fillSheet(
       setCell(worksheet, rowNumber, columns, '补口费', record.supplementFee)
       setCell(worksheet, rowNumber, columns, '单款总价', record.singleTotalPrice)
     }
+    setCell(worksheet, rowNumber, columns, SAMPLE_FEE_EXPORT_HEADER, record.sampleFee ?? '')
     setCell(worksheet, rowNumber, columns, CONTRACT_EXPORT_MATCH_CODE_HEADER, record.matchCode ?? '')
     const rowCount = fitContractExportDataRow(worksheet, rowNumber)
     nextRowNumber += rowCount

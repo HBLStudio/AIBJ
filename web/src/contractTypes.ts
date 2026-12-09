@@ -41,6 +41,7 @@ export type ContractListRecord = Omit<LaborListRecord, 'laborStatus' | 'finalAmo
   finalAmount?: number | null
   finalPrice: number | null
   finalPlateFee: number | null
+  sampleFee?: number | null
   ownerConfirmedAt: string | null
   exportedAt: string | null
   voidedAt?: string | null
@@ -63,6 +64,7 @@ export const contractFields: WorkspaceField[] = [
   contractField('quantity', '下单数量', 'number', 96),
   contractField('finalPrice', '核定工费', 'number', 128),
   contractField('finalPlateFee', '供应商版费', 'number', 148),
+  contractField('sampleFee', '样品费', 'number', 128),
   contractField('contractStatus', '流程状态', 'status', 128, { options: contractStatusOptions }),
   contractField('ownerConfirmedAt', '工费通过时间', 'time', WORKSPACE_LIST_DATETIME_COLUMN_MIN_WIDTH),
   contractField('exportedAt', '合同下发时间', 'time', WORKSPACE_LIST_DATETIME_COLUMN_MIN_WIDTH),
@@ -75,7 +77,7 @@ export const contractFields: WorkspaceField[] = [
 export const defaultContractColumnOrder = contractFields.map((field) => field.id)
 export const defaultContractVisibleFields = [
   'image', 'materialStyle', 'sku', 'productionRequirements', 'supplier', 'quoter', 'purchaser',
-  'laborType', 'quantity', 'finalPrice', 'finalPlateFee', 'contractStatus', 'ownerConfirmedAt', 'exportedAt', 'voidedAt',
+  'laborType', 'quantity', 'finalPrice', 'finalPlateFee', 'sampleFee', 'contractStatus', 'ownerConfirmedAt', 'exportedAt', 'voidedAt',
 ]
 export const contractColumnStorageKey = 'aibj.contract-table-columns.v2'
 export const contractFieldById = new Map(contractFields.map((field) => [field.id, field]))
@@ -111,6 +113,7 @@ export function contractFieldValue(field: string, record: ContractListRecord): s
   if (field === 'quantity') return record.quantity ?? ''
   if (field === 'finalPrice') return record.finalPrice == null ? '' : String(record.finalPrice)
   if (field === 'finalPlateFee') return record.finalPlateFee == null ? '' : String(record.finalPlateFee)
+  if (field === 'sampleFee') return record.sampleFee == null ? '' : String(record.sampleFee)
   if (field === 'contractStatus') return displayContractStatus(record.contractStatus)
   if (field === 'ownerConfirmedAt') return record.ownerConfirmedAt ?? ''
   if (field === 'exportedAt') return record.exportedAt ?? ''

@@ -51,7 +51,7 @@ export function moneyText(value: number | string | null | undefined) {
 }
 
 export function parseLaborConfirmationAmounts(fields: Record<string, string | number | null>) {
-  const result: { finalPrice?: number | null; finalPlateFee?: number | null } = {}
+  const result: { finalPrice?: number | null; finalPlateFee?: number | null; sampleFee?: number | null } = {}
   if (Object.prototype.hasOwnProperty.call(fields, '最终价格')) {
     const parsed = parseLaborMoney(fields.最终价格, 3)
     if (!parsed.ok) return { ok: false as const, error: 'labor_final_price_invalid' }
@@ -61,6 +61,11 @@ export function parseLaborConfirmationAmounts(fields: Record<string, string | nu
     const parsed = parseLaborMoney(fields.最终版费)
     if (!parsed.ok) return { ok: false as const, error: 'labor_final_plate_fee_invalid' }
     result.finalPlateFee = parsed.value
+  }
+  if (Object.prototype.hasOwnProperty.call(fields, '样品费')) {
+    const parsed = parseLaborMoney(fields.样品费)
+    if (!parsed.ok) return { ok: false as const, error: 'labor_sample_fee_invalid' }
+    result.sampleFee = parsed.value
   }
   return { ok: true as const, ...result }
 }

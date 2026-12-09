@@ -15,6 +15,7 @@ export type LaborTransition = {
 type LaborFinalAmounts = {
   finalPrice: string | number | null | undefined
   finalPlateFee: string | number | null | undefined
+  sampleFee?: string | number | null | undefined
 }
 
 function sameLaborAmount(left: LaborFinalAmounts[keyof LaborFinalAmounts], right: LaborFinalAmounts[keyof LaborFinalAmounts]) {
@@ -29,7 +30,9 @@ export function contractStatusAfterFinalAmountChange(
   after: LaborFinalAmounts,
 ) {
   if (contractStatus?.trim() !== '已下发') return contractStatus
-  return sameLaborAmount(before.finalPrice, after.finalPrice) && sameLaborAmount(before.finalPlateFee, after.finalPlateFee)
+  return sameLaborAmount(before.finalPrice, after.finalPrice)
+    && sameLaborAmount(before.finalPlateFee, after.finalPlateFee)
+    && sameLaborAmount(before.sampleFee, after.sampleFee)
     ? contractStatus
     : '已变更'
 }

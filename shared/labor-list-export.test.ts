@@ -7,7 +7,7 @@ test('full labor export covers every list field and keeps workflow and order sta
   const source = readFileSync(new URL('../web/src/laborTypes.ts', import.meta.url), 'utf8')
   const list = [...source.matchAll(/laborField\('([^']+)', '([^']+)'/g)].map((match) => [match[1], match[2]])
   const exported = LABOR_LIST_EXPORT_FIELDS.map(({ id, label }) => [id, label])
-  assert.equal(list.length, 23)
+  assert.equal(list.length, 24)
   assert.equal(exported.length, list.length + 1)
   assert.deepEqual(exported[0], ['sequence', '序号'])
   assert.deepEqual(exported.filter(([id]) => id === 'laborStatus' || id === 'orderStatus'), [

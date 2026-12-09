@@ -141,6 +141,7 @@ const laborQuantityNumeric = laborOrderQuantityNumericSql('pq.payload')
 export const laborConfirmedAmountSql = `CASE WHEN pq.payload->'fields' ? '最终价格' THEN l.final_price ELSE COALESCE(l.final_price, ${payloadNumericSql('pq.payload', '工费')}) END`
 export const laborPlateFeeSql = payloadNumericSql('pq.payload', '业务报给客户的版费')
 export const laborFinalPlateFeeSql = `CASE WHEN NULLIF(BTRIM(l.legacy_labor_id), '') IS NOT NULL OR pq.payload->'fields' ? '最终版费' THEN l.final_plate_fee ELSE COALESCE(l.final_plate_fee, ${payloadNumericSql('pq.payload', '给供应商的版费')}) END`
+export const laborSampleFeeSql = `l.sample_fee`
 export const laborQuoteInfoPurchaseCostSql = `NULLIF(substring(COALESCE(${payloadFieldTextSql('pq.payload', '报价信息')}, '') from '采购成本[:：][[:space:]]*([0-9]+(?:\\.[0-9]+)?)'), '')::numeric`
 export const laborPurchaseCostSql = `COALESCE(
   (
@@ -211,6 +212,7 @@ export const laborColumnFilterExpressions = {
   purchaseCost: { expression: laborPurchaseCostSql, type: 'number' },
   plateFee: { expression: laborPlateFeeSql, type: 'number' },
   finalPlateFee: { expression: laborFinalPlateFeeSql, type: 'number' },
+  sampleFee: { expression: laborSampleFeeSql, type: 'number' },
   createdAt: { expression: `(l.created_at AT TIME ZONE 'Asia/Shanghai')`, type: 'date' },
   updatedAt: { expression: `(l.updated_at AT TIME ZONE 'Asia/Shanghai')`, type: 'date' },
   recordId: { expression: `${businessRecordIdSql('labor', 'l.id')}`, type: 'text' },
@@ -239,6 +241,7 @@ export const laborSortExpressions: Record<keyof typeof laborColumnFilterExpressi
   purchaseCost: laborPurchaseCostSql,
   plateFee: laborPlateFeeSql,
   finalPlateFee: laborFinalPlateFeeSql,
+  sampleFee: laborSampleFeeSql,
   createdAt: 'l.created_at',
   updatedAt: 'l.updated_at',
   recordId: `${businessRecordIdSql('labor', 'l.id')}`,
@@ -276,6 +279,7 @@ export const contractColumnFilterExpressions = {
   quantity: { expression: laborQuantityNumeric, type: 'number' },
   finalPrice: { expression: laborConfirmedAmountSql, type: 'number' },
   finalPlateFee: { expression: laborFinalPlateFeeSql, type: 'number' },
+  sampleFee: { expression: laborSampleFeeSql, type: 'number' },
   contractStatus: { expression: contractListDisplayStatusSql, type: 'select', options: contractListStatusOptions },
   ownerConfirmedAt: { expression: `(${ownerConfirmedAtSql} AT TIME ZONE 'Asia/Shanghai')`, type: 'date' },
   exportedAt: { expression: `(${exportedAtSql} AT TIME ZONE 'Asia/Shanghai')`, type: 'date' },
@@ -299,6 +303,7 @@ export const contractSortExpressions: Record<keyof typeof contractColumnFilterEx
   quantity: laborQuantityNumeric,
   finalPrice: laborConfirmedAmountSql,
   finalPlateFee: laborFinalPlateFeeSql,
+  sampleFee: laborSampleFeeSql,
   contractStatus: contractListDisplayStatusSql,
   ownerConfirmedAt: ownerConfirmedAtSql,
   exportedAt: exportedAtSql,

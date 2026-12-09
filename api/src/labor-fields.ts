@@ -92,7 +92,7 @@ export const LABOR_LOCAL_PAYLOAD_FIELDS = [
   '半成品重量',
 ] as const
 
-export const LABOR_CONFIRMATION_AMOUNT_FIELDS = ['最终价格', '最终版费'] as const
+export const LABOR_CONFIRMATION_AMOUNT_FIELDS = ['最终价格', '最终版费', '样品费'] as const
 export const LABOR_REQUIREMENTS_FIELDS = ['生产要求'] as const
 
 export const LABOR_CLIENT_SAVE_FIELDS = [

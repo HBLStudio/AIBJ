@@ -312,7 +312,7 @@ test('workbook puts product on 50% and packaging on 50% of 图片', async () => 
   assert.ok(right - left > 1_000_000)
 })
 
-test('workbook puts supplier remark images in 供应商截图, not 图片', async () => {
+test('workbook uses Q3 for 样品费 and does not embed supplier remark images', async () => {
   const result = await createSupplierContractWorkbook(
     [{
       material: 'S925',
@@ -322,6 +322,7 @@ test('workbook puts supplier remark images in 供应商截图, not 图片', asyn
       quantity: 1,
       laborFee: 1,
       versionFee: 0,
+      sampleFee: 35.5,
       orderType: '大货',
       handler: '跟单',
       quoteNotes: '熙宗福电镀40元/条',
@@ -342,12 +343,12 @@ test('workbook puts supplier remark images in 供应商截图, not 图片', asyn
   const sheet = workbook.getWorksheet('银供应商-银')
   assert.ok(sheet)
   assert.equal(sheet.getCell('P3').value, '供应商备注汇总')
-  assert.equal(sheet.getCell('Q3').value, '供应商截图')
+  assert.equal(sheet.getCell('Q3').value, '样品费')
+  assert.equal(sheet.getCell('Q4').value, 35.5)
   const media = (sheet as ExcelJS.Worksheet & {
     _media?: Array<{ range?: { tl?: { nativeCol?: number } } }>
   })._media ?? []
-  assert.equal(media.length, 2)
-  assert.deepEqual([...new Set(media.map((item) => item.range?.tl?.nativeCol))], [16])
+  assert.equal(media.length, 0)
 })
 
 test('addContractExportImages no-ops without a column', () => {

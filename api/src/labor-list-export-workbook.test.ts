@@ -18,7 +18,7 @@ function record(patch: Partial<LaborListExportRecord> = {}): LaborListExportReco
     supplierNotes: '第一行\n第二行', orderType: '大货', laborType: '原始工费',
     laborStatus: '审核通过', contractStatus: '已下发',
     quoter: { unionId: 'quoter', name: '报价员甲' }, salesperson: { unionId: 'sales', name: '业务员甲' },
-    purchaser: null, finalAmount: 12.34, purchaseCost: 7.89, plateFee: 10, finalPlateFee: 6,
+    purchaser: null, finalAmount: 12.34, purchaseCost: 7.89, plateFee: 10, finalPlateFee: 6, sampleFee: 88.5,
     syncStatus: 'synced', createdAt: '2026-11-10T16:01:02Z',
     updatedAt: '2026-11-11 10:02:03+08', urgentAt: null, ...patch,
   }
@@ -38,17 +38,17 @@ test('full list export shows three-place final prices and keeps other money at t
   const { sheet } = await read(result.buffer)
   assert.deepEqual(['Q2', 'Q3', 'Q4'].map((address) => sheet.getCell(address).value), [12.345, 0, null])
   for (const address of ['Q2', 'Q3', 'Q4']) assert.equal(sheet.getCell(address).numFmt, '#,##0.000')
-  for (const address of ['R2', 'S2', 'T2']) assert.equal(sheet.getCell(address).numFmt, '#,##0.00')
+  for (const address of ['R2', 'S2', 'T2', 'U2']) assert.equal(sheet.getCell(address).numFmt, '#,##0.00')
 })
 
-test('real workbook roundtrip retains all 24 list fields, numeric values and Beijing seconds', async () => {
+test('real workbook roundtrip retains all 25 list fields, numeric values and Beijing seconds', async () => {
   const rows = [record(), record({
     id: 'local-2', businessId: null, feishuRecordId: null, quantity: '0', sku: '0',
-    finalAmount: 0, purchaseCost: 0, plateFee: 0, finalPlateFee: 0, syncStatus: 'pending',
+    finalAmount: 0, purchaseCost: 0, plateFee: 0, finalPlateFee: 0, sampleFee: 0, syncStatus: 'pending',
     relatedQuoteBusinessId: '', supplierNotes: '0', contractStatus: null,
     createdAt: null, updatedAt: '',
   }), record({
-    quantity: null, finalAmount: null, purchaseCost: null, plateFee: null, finalPlateFee: null,
+    quantity: null, finalAmount: null, purchaseCost: null, plateFee: null, finalPlateFee: null, sampleFee: null,
     syncStatus: 'failed', contractStatus: '已变更',
   })]
   const result = await createLaborListExportWorkbook(rows, { exportedAt, loadImage: async () => null })
@@ -59,7 +59,7 @@ test('real workbook roundtrip retains all 24 list fields, numeric values and Bei
     '序号', '产品图', '材质·款式', 'SKU', '生产要求', '关联报价', '原工费单号',
     '供应商', '供应商备注', '下单数量', '订单类型', '工费类型', '流程状态',
     '关联进度', '业务员', '报价员', '核定工费', '采购成本', '客户版费',
-    '供应商版费', '创建时间', '更新时间', '单据编号', '同步状态',
+    '供应商版费', '样品费', '创建时间', '更新时间', '单据编号', '同步状态',
   ])
   assert.equal(sheet.rowCount, 4)
   assert.equal(sheet.getCell('A2').value, 1)
@@ -77,23 +77,23 @@ test('real workbook roundtrip retains all 24 list fields, numeric values and Bei
   assert.equal(sheet.getCell('N2').value, '已下发供应商')
   assert.equal(sheet.getCell('O2').value, '业务员甲')
   assert.equal(sheet.getCell('P2').value, '报价员甲')
-  for (const [address, value] of [['Q2', 12.34], ['R2', 7.89], ['S2', 10], ['T2', 6]] as const) {
+  for (const [address, value] of [['Q2', 12.34], ['R2', 7.89], ['S2', 10], ['T2', 6], ['U2', 88.5]] as const) {
     assert.equal(sheet.getCell(address).value, value)
     assert.equal(sheet.getCell(address).type, ExcelJS.ValueType.Number)
   }
-  assert.equal((sheet.getCell('U2').value as Date).toISOString(), '2026-11-11T00:01:02.000Z')
-  assert.equal((sheet.getCell('V2').value as Date).toISOString(), '2026-11-11T10:02:03.000Z')
-  assert.equal(sheet.getCell('U2').numFmt, 'yyyy-mm-dd hh:mm:ss')
-  assert.equal(sheet.getCell('W2').value, '000123')
-  for (const address of ['D2', 'F2', 'G2', 'W2']) assert.equal(sheet.getCell(address).numFmt, '@')
-  for (const address of ['J3', 'Q3', 'R3', 'S3', 'T3']) assert.equal(sheet.getCell(address).value, 0)
-  for (const address of ['F3', 'U3', 'V3', 'J4', 'Q4', 'R4', 'S4', 'T4']) assert.equal(sheet.getCell(address).value, null)
+  assert.equal((sheet.getCell('V2').value as Date).toISOString(), '2026-11-11T00:01:02.000Z')
+  assert.equal((sheet.getCell('W2').value as Date).toISOString(), '2026-11-11T10:02:03.000Z')
+  assert.equal(sheet.getCell('V2').numFmt, 'yyyy-mm-dd hh:mm:ss')
+  assert.equal(sheet.getCell('X2').value, '000123')
+  for (const address of ['D2', 'F2', 'G2', 'X2']) assert.equal(sheet.getCell(address).numFmt, '@')
+  for (const address of ['J3', 'Q3', 'R3', 'S3', 'T3', 'U3']) assert.equal(sheet.getCell(address).value, 0)
+  for (const address of ['F3', 'V3', 'W3', 'J4', 'Q4', 'R4', 'S4', 'T4', 'U4']) assert.equal(sheet.getCell(address).value, null)
   assert.equal(sheet.getCell('I3').value, '0')
-  assert.equal(sheet.getCell('W3').value, 'local-2')
+  assert.equal(sheet.getCell('X3').value, 'local-2')
   assert.equal(sheet.getCell('N3').value, '未下发供应商')
   assert.equal(sheet.getCell('N4').value, '合同已变更')
-  assert.deepEqual(['X2', 'X3', 'X4'].map((address) => sheet.getCell(address).value), ['已同步', '待同步', '同步失败'])
-  assert.deepEqual(sheet.autoFilter, 'A1:X4')
+  assert.deepEqual(['Y2', 'Y3', 'Y4'].map((address) => sheet.getCell(address).value), ['已同步', '待同步', '同步失败'])
+  assert.deepEqual(sheet.autoFilter, 'A1:Y4')
   assert.equal(sheet.views[0]?.state, 'frozen')
   assert.equal(sheet.views[0]?.xSplit, 1)
   assert.equal(sheet.views[0]?.ySplit, 1)
@@ -240,7 +240,7 @@ test('BMP is embedded in the actual workbook and unknown sync status never expos
     exportedAt, loadImage: async () => ({ buffer: bmp, contentType: 'image/bmp' }),
   })
   const { workbook, sheet } = await read(result.buffer)
-  assert.equal(sheet.getCell('X2').value, '未知')
+  assert.equal(sheet.getCell('Y2').value, '未知')
   const image = workbook.getImage(Number(sheet.getImages()[0]!.imageId))
   const pixels = await sharp(Buffer.from(image.buffer!)).ensureAlpha().raw().toBuffer()
   assert.ok(pixels[0]! >= 245 && pixels[1]! <= 10 && pixels[2]! <= 10 && pixels[3] === 255)
@@ -252,7 +252,7 @@ test('naive Beijing timestamps, offsets and missing values preserve list meaning
     record({ createdAt: '2026-11-11T12:34:56+0800', contractStatus: '已下发供应商' }),
   ], { exportedAt, loadImage: async () => null })
   const { sheet } = await read(result.buffer)
-  for (const address of ['U2', 'V2', 'U3']) {
+  for (const address of ['V2', 'W2', 'V3']) {
     assert.equal((sheet.getCell(address).value as Date).toISOString().slice(0, 19), '2026-11-11T12:34:56')
   }
   assert.equal(sheet.getCell('N2').value, '撤回工费审核')

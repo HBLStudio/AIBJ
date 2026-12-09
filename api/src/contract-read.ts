@@ -223,8 +223,10 @@ export async function registerContractReadRoutes(app: FastifyInstance, config: A
           `SELECT s.id, s.action, u.name AS actor_name, u.feishu_union_id AS actor_union_id,
                   s.before_value #>> '{confirmation,最终价格}' AS before_final_price,
                   s.before_value #>> '{confirmation,最终版费}' AS before_final_plate_fee,
+                  s.before_value #>> '{confirmation,样品费}' AS before_sample_fee,
                   s.after_value #>> '{confirmation,最终价格}' AS after_final_price,
                   s.after_value #>> '{confirmation,最终版费}' AS after_final_plate_fee,
+                  s.after_value #>> '{confirmation,样品费}' AS after_sample_fee,
                   s.created_at::text AS changed_at
              FROM labor_save_records s LEFT JOIN users u ON u.id = s.actor_id
             WHERE s.labor_fee_confirmation_id = $1

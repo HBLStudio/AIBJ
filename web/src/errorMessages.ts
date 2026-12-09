@@ -152,6 +152,7 @@ const apiErrorMessages: Record<string, string> = {
   labor_not_found: '工费记录不存在。',
   labor_final_price_invalid: '最终价格必须是不小于 0 的数字。',
   labor_final_plate_fee_invalid: '最终版费必须是不小于 0 的数字。',
+  labor_sample_fee_invalid: '样品费必须是不小于 0 的数字。',
   labor_fields_empty: '请至少修改一项工费审核字段。',
   labor_batch_final_results_empty: '请至少填写最终价格或最终版费。',
   labor_batch_suppliers_load_failed: '有效供应商列表加载失败，请稍后重试。',

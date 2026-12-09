@@ -22,6 +22,7 @@ export const LABOR_LIST_EXPORT_FIELDS = [
   { id: 'purchaseCost', label: '采购成本', width: 18 },
   { id: 'plateFee', label: '客户版费', width: 20 },
   { id: 'finalPlateFee', label: '供应商版费', width: 18 },
+  { id: 'sampleFee', label: '样品费', width: 18 },
   { id: 'createdAt', label: '创建时间', width: 24 },
   { id: 'updatedAt', label: '更新时间', width: 24 },
   { id: 'recordId', label: '单据编号', width: 28 },

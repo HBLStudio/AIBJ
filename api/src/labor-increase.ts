@@ -73,7 +73,7 @@ export async function increaseLaborFee(pool: Pool, row: LaborQueryRow, session: 
     const syncToFeishu = laborIncreaseSyncsToFeishu(quote)
     const syncStatus = syncToFeishu ? 'pending' : 'synced'
     const labor = await client.query(
-      `SELECT owner_id, final_amount, final_price, final_plate_fee, snapshot, quote_id
+      `SELECT owner_id, final_amount, final_price, final_plate_fee, sample_fee, snapshot, quote_id
          FROM labor_fee_confirmations
         WHERE id = $1 AND production_quote_id = $2 AND deleted_at IS NULL
         FOR UPDATE`,
@@ -168,8 +168,8 @@ export async function increaseLaborFee(pool: Pool, row: LaborQueryRow, session: 
     )
     await client.query(
       `INSERT INTO labor_fee_confirmations
-        (id, production_quote_id, status, owner_id, final_amount, snapshot, sync_status, final_price, final_plate_fee, quote_id)
-       VALUES ($1, $2, $3, $4, $5, $6, $9, $7, $8, $10)`,
+        (id, production_quote_id, status, owner_id, final_amount, snapshot, sync_status, final_price, final_plate_fee, sample_fee, quote_id)
+       VALUES ($1, $2, $3, $4, $5, $6, $9, $7, $8, $11, $10)`,
       [
         laborId,
         quoteId,
@@ -181,6 +181,7 @@ export async function increaseLaborFee(pool: Pool, row: LaborQueryRow, session: 
         sourceLabor.final_plate_fee,
         syncStatus,
         sourceLabor.quote_id ?? null,
+        sourceLabor.sample_fee ?? null,
       ],
     )
     await client.query(

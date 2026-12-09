@@ -32,7 +32,7 @@ const preferredFieldOrder = [
   'productionRequirements', 'followerRequirements', 'supplierNotes',
   'orderType', 'urgency', 'orderQuantity', 'quantity',
   'salesperson', 'handler', 'quoter', 'purchaser', 'supplier',
-  'finalAmount', 'finalPrice', 'purchaseCost', 'plateFee', 'finalPlateFee',
+  'finalAmount', 'finalPrice', 'purchaseCost', 'plateFee', 'finalPlateFee', 'sampleFee',
   'createdAt', 'updatedAt', 'pushedAt',
 ]
 const preferredFieldOrderMap = new Map(preferredFieldOrder.map((field, index) => [field, index]))

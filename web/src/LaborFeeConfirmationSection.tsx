@@ -67,6 +67,7 @@ export function LaborFeeConfirmationSection({
           <Field label="客户版费"><ReadValue value={detail.customerPlateFee} /></Field>
           <Field label="核定工费">{canEdit ? <EditValue value={draft?.最终价格 ?? detail.finalPrice ?? ''} onChange={(value) => onDraftChange?.('最终价格', value)} /> : <ReadValue value={detail.finalPrice} />}</Field>
           <Field label="供应商版费">{canEdit ? <EditValue value={draft?.最终版费 ?? detail.finalPlateFee ?? ''} onChange={(value) => onDraftChange?.('最终版费', value)} /> : <ReadValue value={detail.finalPlateFee} />}</Field>
+          <Field label="样品费">{canEdit ? <EditValue value={draft?.样品费 ?? detail.sampleFee ?? ''} onChange={(value) => onDraftChange?.('样品费', value)} /> : <ReadValue value={detail.sampleFee} />}</Field>
         </div>
       </div>
     </section>

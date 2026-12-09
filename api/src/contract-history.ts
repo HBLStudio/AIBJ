@@ -6,6 +6,7 @@ export function contractFinalAmountChangedSql(alias: string) {
   return `(
     COALESCE(${alias}.before_value #>> '{confirmation,最终价格}', '') IS DISTINCT FROM COALESCE(${alias}.after_value #>> '{confirmation,最终价格}', '')
     OR COALESCE(${alias}.before_value #>> '{confirmation,最终版费}', '') IS DISTINCT FROM COALESCE(${alias}.after_value #>> '{confirmation,最终版费}', '')
+    OR COALESCE(${alias}.before_value #>> '{confirmation,样品费}', '') IS DISTINCT FROM COALESCE(${alias}.after_value #>> '{confirmation,样品费}', '')
   )`
 }
 
@@ -37,8 +38,10 @@ export type ContractChangeHistoryRow = {
   action: string
   before_final_price: string | null
   before_final_plate_fee: string | null
+  before_sample_fee?: string | null
   after_final_price: string | null
   after_final_plate_fee: string | null
+  after_sample_fee?: string | null
   changed_at: string
 }
 
@@ -76,8 +79,10 @@ export function mapContractHistory(
       action: row.action,
       beforeFinalPrice: row.before_final_price,
       beforeFinalPlateFee: row.before_final_plate_fee,
+      ...(row.before_sample_fee !== undefined ? { beforeSampleFee: row.before_sample_fee } : {}),
       afterFinalPrice: row.after_final_price,
       afterFinalPlateFee: row.after_final_plate_fee,
+      ...(row.after_sample_fee !== undefined ? { afterSampleFee: row.after_sample_fee } : {}),
       changedAt: row.changed_at,
     })),
   }

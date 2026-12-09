@@ -29,6 +29,7 @@ export type QueueRow = {
   final_amount: number | string | null
   final_price?: number | string | null
   final_plate_fee?: number | string | null
+  sample_fee?: number | string | null
   purchase_cost?: number | string | null
   sync_status: string
   updated_at: string
@@ -113,7 +114,7 @@ export const laborSelect = `l.id, labor_business.business_id AS business_id, pq.
               NULLIF(pq.supplier_name, '') AS supplier_name, pq.labor_type, pq.labor_status, pq.contract_status,
               pq.effective_quoter_union_id AS quoter_union_id, quoter.name AS quoter_name,
               pq.purchaser_union_id, purchaser.name AS purchaser_name, l.final_amount,
-              l.final_price, l.final_plate_fee, l.urgent_at::text AS urgent_at,
+              l.final_price, l.final_plate_fee, l.sample_fee, l.urgent_at::text AS urgent_at,
               COALESCE(l.sync_status, pq.sync_status) AS sync_status, l.updated_at::text, l.created_at::text`
 
 export const contractSelect = `c.id, contract_business.business_id AS business_id, pq.id AS production_quote_id, pq.feishu_record_id, l.legacy_labor_id,
@@ -129,7 +130,7 @@ export const contractSelect = `c.id, contract_business.business_id AS business_i
               pq.effective_quoter_union_id AS quoter_union_id, quoter.name AS quoter_name,
               pq.purchaser_union_id, purchaser.name AS purchaser_name,
               COALESCE(l.final_amount, c.final_amount) AS final_amount,
-              l.final_price, l.final_plate_fee,
+              l.final_price, l.final_plate_fee, l.sample_fee,
               COALESCE(c.sync_status, pq.sync_status) AS sync_status, c.updated_at::text, c.created_at::text,
               l.id AS labor_id, c.supplier_code`
 

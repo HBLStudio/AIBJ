@@ -105,6 +105,7 @@ export function headerColumns(worksheet: ExcelJS.Worksheet, headerRow: number) {
 }
 
 export const SUPPLIER_NOTES_EXPORT_HEADER = '供应商备注汇总'
+export const SAMPLE_FEE_EXPORT_HEADER = '样品费'
 export const CONTRACT_EXPORT_MATCH_CODE_HEADER = '匹配码'
 
 export function ensureHiddenMatchCodeColumn(
@@ -152,7 +153,9 @@ export function isContractExportMatchCodeSpacerColumn(worksheet: ExcelJS.Workshe
 
 export function supplierExportHeaderColumns(worksheet: ExcelJS.Worksheet, headerRow: number) {
   worksheet.getRow(headerRow).eachCell((cell) => {
-    if (cellText(cell.value) === '备注') cell.value = SUPPLIER_NOTES_EXPORT_HEADER
+    const text = cellText(cell.value)
+    if (text === '备注') cell.value = SUPPLIER_NOTES_EXPORT_HEADER
+    else if (text === '供应商截图') cell.value = SAMPLE_FEE_EXPORT_HEADER
   })
   return headerColumns(worksheet, headerRow)
 }

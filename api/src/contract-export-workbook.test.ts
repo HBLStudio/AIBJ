@@ -366,7 +366,7 @@ test('keeps the user template column widths, row heights and 17-column header', 
     '类型',
     '跟单',
     '供应商备注汇总',
-    '供应商截图',
+    '样品费',
   ])
   assert.equal(headers.includes('下单时间'), false)
   assert.equal(headers.includes('最晚交期'), false)

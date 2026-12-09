@@ -64,7 +64,7 @@ export async function registerContractFieldSaveRoute(app: FastifyInstance, confi
           await insertContractSaveRecord(client, {
             contractId: loaded.row.id, actorId: loaded.session.userId,
             action: 'contract.fields.save',
-            beforeValue: { fields: loaded.row.fields, confirmation: { 最终价格: loaded.row.final_price, 最终版费: loaded.row.final_plate_fee } },
+            beforeValue: { fields: loaded.row.fields, confirmation: { 最终价格: loaded.row.final_price, 最终版费: loaded.row.final_plate_fee, 样品费: loaded.row.sample_fee ?? null } },
             afterValue: { fields: parsed.data.fields, source: 'labor' },
           })
           const status = effectiveContractStatus(loaded.row.contract_status)
@@ -86,7 +86,7 @@ export async function registerContractFieldSaveRoute(app: FastifyInstance, confi
       const code = error instanceof Error ? error.message : ''
       if (code === 'contract_edit_forbidden') return reply.code(403).send({ error: code })
       if (['contract_source_changed', 'labor_status_changed'].includes(code)) return reply.code(409).send({ error: 'contract_source_changed' })
-      if (['labor_final_price_invalid', 'labor_final_plate_fee_invalid'].includes(code)) return reply.code(400).send({ error: code })
+      if (['labor_final_price_invalid', 'labor_final_plate_fee_invalid', 'labor_sample_fee_invalid'].includes(code)) return reply.code(400).send({ error: code })
       request.log.error({ err: error, recordId: loaded.recordId }, 'Contract field save failed')
       return reply.code(500).send({ error: 'contract_save_failed', requestId: request.id })
     }

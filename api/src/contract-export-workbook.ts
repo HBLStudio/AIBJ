@@ -11,7 +11,7 @@ supplierDueDate,
 import { addContractExportImages, type ContractExportImageKind } from './contract-export-images.js'
 import { applyContractExportPrintSetup } from './contract-export-print.js'
 import { fitContractExportDataRow } from './contract-export-row-height.js'
-import { CONTRACT_EXPORT_BODY_FONT_SIZE, CONTRACT_EXPORT_MATCH_CODE_HEADER, SUPPLIER_NOTES_EXPORT_HEADER, applyContractExportFont, applyContractExportThemeFont, cellText, cloneTemplateSheet, contractExportSheetName, ensureHiddenMatchCodeColumn, findTotalRowNumber, supplierExportHeaderColumns, resolveContractTemplatePath, templateLayout } from './contract-export-template.js'
+import { CONTRACT_EXPORT_BODY_FONT_SIZE, CONTRACT_EXPORT_MATCH_CODE_HEADER, SAMPLE_FEE_EXPORT_HEADER, SUPPLIER_NOTES_EXPORT_HEADER, applyContractExportFont, applyContractExportThemeFont, cellText, cloneTemplateSheet, contractExportSheetName, ensureHiddenMatchCodeColumn, findTotalRowNumber, supplierExportHeaderColumns, resolveContractTemplatePath, templateLayout } from './contract-export-template.js'
 import { toExcelEmbeddableImage } from './excel-export-image.js'
 import { compareContractExportSkus } from './contract-export-sku-order.js'
 import type { LaborImageDownloadRef } from './labor-image-download-context.js'
@@ -31,6 +31,7 @@ export type ContractExportRecord = {
   quantity: number | ''
   laborFee: number
   versionFee: number
+  sampleFee?: number | ''
   orderType: string
   handler: string
   quoteNotes: string
@@ -214,10 +215,7 @@ async function applySheetData(
   for (const [index, record] of records.entries()) {
     const rowNumber = nextRowNumber
     const rowDueDate = supplierDueDate(exportedAt, record.supplier, record.supplierDueDays)
-    const [designImages, remarkImages] = await Promise.all([
-      loadImages(record.cadImages, loadImage),
-      loadImages(record.supplierRemarkImages, loadImage),
-    ])
+    const designImages = await loadImages(record.cadImages, loadImage)
     setRowCell(worksheet, rowNumber, columns, '序号', index + 1)
     setRowCell(worksheet, rowNumber, columns, '采购单号', '')
     setRowCell(worksheet, rowNumber, columns, '下单时间', orderDate)
@@ -235,6 +233,7 @@ async function applySheetData(
     setRowCell(worksheet, rowNumber, columns, '类型', record.orderType)
     setRowCell(worksheet, rowNumber, columns, '跟单', record.handler)
     setRowCell(worksheet, rowNumber, columns, SUPPLIER_NOTES_EXPORT_HEADER, record.quoteNotes)
+    setRowCell(worksheet, rowNumber, columns, SAMPLE_FEE_EXPORT_HEADER, record.sampleFee ?? '')
     setRowCell(worksheet, rowNumber, columns, CONTRACT_EXPORT_MATCH_CODE_HEADER, record.matchCode ?? '')
     const quantityColumn = columns.get('数量')
     const laborFeeColumn = columns.get('工费')
@@ -255,7 +254,6 @@ async function applySheetData(
     nextRowNumber += rowCount
     totalRowNumber += rowCount - 1
     addContractExportImages(workbook, worksheet, designImages, columns.get('图片'), rowNumber, rowCount)
-    addContractExportImages(workbook, worksheet, remarkImages, columns.get('供应商截图'), rowNumber, rowCount)
   }
   const quantityColumn = columns.get('数量')
   const totalColumn = columns.get('合计')

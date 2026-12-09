@@ -73,6 +73,7 @@ export function toContractExportRecord(
     quantity,
     laborFee,
     versionFee,
+    sampleFee: numberOrEmpty(row.sample_fee),
     orderType: displayProductionOrderType(fields.订单类型),
     handler: contractExportFollowerName(row, 'supplier-contract', followerNames),
     quoteNotes: withSilverInventoryRemark(detail.productionRequirements, supplierNotes),
@@ -179,6 +180,7 @@ export function toPurchaseExportRecord(
     silverPrice: numberOrEmpty(detail.silverPrice, calculationFields.银价),
     // Purchase templates must distinguish an unpriced item from an explicitly free one.
     laborFee: numberOrEmpty(row.final_price, payloadNumber(laborConfirmationFallback(fields, '最终价格'))),
+    sampleFee: base.sampleFee,
     handler: contractExportFollowerName(row, 'purchase', followerNames),
     quoteNotes: withSilverInventoryRemark(
       row.labor_status === '审核通过' ? detail.productionRequirements : purchaseFollowerRequirements(fields, productionFields),

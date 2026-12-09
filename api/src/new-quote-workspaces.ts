@@ -86,8 +86,8 @@ export async function registerNewQuoteWorkspaceRoutes(app: FastifyInstance, conf
         onCommit: (change) => { contractChange = change },
       })
       const finalChanges = contractChange ? diffLaborFinalAmountChanges(
-        { finalPrice: contractChange.beforeFinalPrice, finalPlateFee: contractChange.beforeFinalPlateFee },
-        { finalPrice: contractChange.afterFinalPrice, finalPlateFee: contractChange.afterFinalPlateFee },
+        { finalPrice: contractChange.beforeFinalPrice, finalPlateFee: contractChange.beforeFinalPlateFee, sampleFee: contractChange.beforeSampleFee },
+        { finalPrice: contractChange.afterFinalPrice, finalPlateFee: contractChange.afterFinalPlateFee, sampleFee: contractChange.afterSampleFee },
       ) : []
       if (contractChange && finalChanges.length > 0) {
         let followerUnionId: string | null = null
@@ -137,7 +137,7 @@ export async function registerNewQuoteWorkspaceRoutes(app: FastifyInstance, conf
       request.log.error({ err: error }, 'Labor fields save failed')
       if (error instanceof Error && ['labor_edit_forbidden'].includes(error.message)) return reply.code(403).send({ error: error.message })
       if (error instanceof Error && error.message === 'labor_status_changed') return reply.code(409).send({ error: error.message })
-      if (error instanceof Error && ['labor_fields_empty', 'labor_final_price_invalid', 'labor_final_plate_fee_invalid', 'production_order_supplier_invalid', 'production_order_purchaser_missing', 'quote_links_invalid', 'quote_links_duplicate'].includes(error.message)) return reply.code(400).send({ error: error.message })
+      if (error instanceof Error && ['labor_fields_empty', 'labor_final_price_invalid', 'labor_final_plate_fee_invalid', 'labor_sample_fee_invalid', 'production_order_supplier_invalid', 'production_order_purchaser_missing', 'quote_links_invalid', 'quote_links_duplicate'].includes(error.message)) return reply.code(400).send({ error: error.message })
       await notifyLaborResult(pool, {
         operatorUnionId: session.unionId,
         action: 'save',

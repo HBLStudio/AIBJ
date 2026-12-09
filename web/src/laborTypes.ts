@@ -53,13 +53,14 @@ export type LaborListRecord = {
   purchaseCost: number | null
   plateFee: number | null
   finalPlateFee: number | null
+  sampleFee?: number | null
   syncStatus: string
   createdAt?: string | null
   updatedAt: string
   urgentAt?: string | null
 }
 
-export type LaborDetail = Omit<LaborListRecord, 'purchaseCost' | 'plateFee' | 'finalPlateFee'> & {
+export type LaborDetail = Omit<LaborListRecord, 'purchaseCost' | 'plateFee' | 'finalPlateFee' | 'sampleFee'> & {
   recordScope?: 'regular' | 'test'
   fieldSaveToken?: string
   canUpdateLabor?: boolean
@@ -72,6 +73,7 @@ export type LaborDetail = Omit<LaborListRecord, 'purchaseCost' | 'plateFee' | 'f
   customerPlateFee: string | null
   finalPrice?: string | null
   finalPlateFee?: string | null
+  sampleFee?: string | null
   modifiedSupplier?: string | null
   laborFee: string | null
   supplierPlateFee: string | null
@@ -125,6 +127,7 @@ export const laborFields: WorkspaceField[] = [
   laborField('purchaseCost', '采购成本', 'number', 128),
   laborField('plateFee', '客户版费', 'number', 128),
   laborField('finalPlateFee', '供应商版费', 'number', 128),
+  laborField('sampleFee', '样品费', 'number', 128),
   laborField('createdAt', '创建时间', 'time', WORKSPACE_LIST_DATETIME_COLUMN_MIN_WIDTH),
   laborField('updatedAt', '更新时间', 'time', WORKSPACE_LIST_DATETIME_COLUMN_MIN_WIDTH),
   laborField('recordId', '单据编号', 'text', 168),
@@ -132,7 +135,7 @@ export const laborFields: WorkspaceField[] = [
 ]
 
 export const defaultLaborColumnOrder = laborFields.map((field) => field.id)
-export const defaultLaborVisibleFields = ['laborStatus', 'image', 'materialStyle', 'sku', 'relatedQuoteId', 'legacyLaborId', 'productionRequirements', 'supplier', 'supplierNotes', 'orderType', 'laborType', 'salesperson', 'quoter', 'finalAmount', 'purchaseCost', 'plateFee', 'finalPlateFee', 'createdAt', 'updatedAt']
+export const defaultLaborVisibleFields = ['laborStatus', 'image', 'materialStyle', 'sku', 'relatedQuoteId', 'legacyLaborId', 'productionRequirements', 'supplier', 'supplierNotes', 'orderType', 'laborType', 'salesperson', 'quoter', 'finalAmount', 'purchaseCost', 'plateFee', 'finalPlateFee', 'sampleFee', 'createdAt', 'updatedAt']
 export const laborFilterFields = [...laborFields, laborField('orderStatus', '关联进度', 'status', 128, { options: orderStatusOptions })]
 export const laborColumnStorageKey = 'aibj.labor-table-columns.v2'
 export const laborFieldById = new Map(laborFields.map((field) => [field.id, field]))
@@ -161,6 +164,7 @@ export function laborFieldValue(field: string, record: LaborListRecord): string 
   if (field === 'purchaseCost') return record.purchaseCost === null ? '' : String(record.purchaseCost)
   if (field === 'plateFee') return record.plateFee === null ? '' : String(record.plateFee)
   if (field === 'finalPlateFee') return record.finalPlateFee === null ? '' : String(record.finalPlateFee)
+  if (field === 'sampleFee') return record.sampleFee == null ? '' : String(record.sampleFee)
   if (field === 'createdAt' || field === 'updatedAt') return record[field] ?? ''
   if (field === 'recordId') return record.businessId || record.feishuRecordId || record.id
   return record.syncStatus

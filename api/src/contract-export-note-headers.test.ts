@@ -94,8 +94,8 @@ test('real supplier exports rename P3 on every silver/non-silver and cloned supp
     assert.equal(sheet.getCell('C4').value, ['SKU-1', 'SKU-COPPER', 'SKU-OTHER'][index])
     assert.equal(sheet.getCell('F4').value, 2)
     assert.equal(sheet.getCell('D3').value, '图片')
-    assert.equal(sheet.getCell('Q3').value, '供应商截图')
-    assert.deepEqual(imageColumns(sheet), [3, 16])
+    assert.equal(sheet.getCell('Q3').value, '样品费')
+    assert.deepEqual(imageColumns(sheet), [3])
     assert.deepEqual(sheet.getCell('M4').value, { formula: 'F4*G4+L4', result: 21 })
   }
 })
@@ -155,7 +155,7 @@ for (const kind of ['supplier', 'purchase'] as const) {
       ]))
       assert.equal(notesBySku.get(kind === 'supplier' ? 'SKU-1' : 'SKU-2'), notes)
       assert.equal(notesBySku.get('EMPTY'), '')
-      assert.deepEqual(imageColumns(sheet), kind === 'supplier' ? [3, 3, 16, 16] : [2, 2])
+      assert.deepEqual(imageColumns(sheet), kind === 'supplier' ? [3, 3] : [2, 2])
     } finally {
       await rm(directory, { recursive: true, force: true })
     }

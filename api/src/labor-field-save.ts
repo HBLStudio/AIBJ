@@ -13,7 +13,7 @@ import { getWorkspaceRoles, type LaborQueryRow, type WorkspaceRole } from './lab
 import { hasPolicyAction } from './permission-policies.js'
 import { canAccessTestRecord, testRecordAccessibleSql } from './test-record-scope.js'
 
-type LockedLaborFields = { payload: Record<string, unknown>; labor_status: string | null; contract_status: string | null; quoter_union_id: string | null; purchaser_union_id?: string | null; supplier_name?: string | null; feishu_record_id?: string | null; legacy_labor_id: string | null; final_price: number | string | null; final_plate_fee: number | string | null; version: number | string }
+type LockedLaborFields = { payload: Record<string, unknown>; labor_status: string | null; contract_status: string | null; quoter_union_id: string | null; purchaser_union_id?: string | null; supplier_name?: string | null; feishu_record_id?: string | null; legacy_labor_id: string | null; final_price: number | string | null; final_plate_fee: number | string | null; sample_fee?: number | string | null; version: number | string }
 
 export function normalizeLaborLinksField(value: string | number | null): string {
   if (value === null) return ''
@@ -69,7 +69,7 @@ export async function saveLaborFields(pool: Pool, input: {
     const amounts = parseLaborConfirmationAmounts(localConfirmationFields)
     if (!amounts.ok) throw new Error(amounts.error)
     const payloadUpdates = { ...feishuFields, ...localPayloadFields }
-    if (!Object.keys(payloadUpdates).length && amounts.finalPrice === undefined && amounts.finalPlateFee === undefined) throw new Error('labor_fields_empty')
+    if (!Object.keys(payloadUpdates).length && amounts.finalPrice === undefined && amounts.finalPlateFee === undefined && amounts.sampleFee === undefined) throw new Error('labor_fields_empty')
     const client = await pool.connect()
     try {
       await client.query('BEGIN')
@@ -78,7 +78,7 @@ export async function saveLaborFields(pool: Pool, input: {
         `SELECT pq.payload, pq.labor_status, pq.contract_status, pq.effective_quoter_union_id AS quoter_union_id,
                 pq.purchaser_union_id, pq.supplier_name, pq.feishu_record_id,
                 l.legacy_labor_id,
-                l.final_price, l.final_plate_fee, l.version
+                l.final_price, l.final_plate_fee, l.sample_fee, l.version
            FROM production_quotes pq JOIN labor_fee_confirmations l ON l.production_quote_id = pq.id
           WHERE pq.id = $1 AND l.id = $2 AND pq.deleted_at IS NULL AND l.deleted_at IS NULL
             AND ${testRecordAccessibleSql('pq', session.unionId)}
@@ -98,21 +98,23 @@ export async function saveLaborFields(pool: Pool, input: {
       }
       const payload = lockedRow.payload && typeof lockedRow.payload === 'object' ? lockedRow.payload : {}
       const currentFields = payload.fields && typeof payload.fields === 'object' ? payload.fields : {}
-      const confirmationBefore = { 最终价格: moneyText(lockedRow.final_price), 最终版费: moneyText(lockedRow.final_plate_fee) }
+      const confirmationBefore = { 最终价格: moneyText(lockedRow.final_price), 最终版费: moneyText(lockedRow.final_plate_fee), 样品费: moneyText(lockedRow.sample_fee) }
       const confirmationAfter = {
         最终价格: amounts.finalPrice === undefined ? confirmationBefore.最终价格 : amounts.finalPrice === null ? null : String(amounts.finalPrice),
         最终版费: amounts.finalPlateFee === undefined ? confirmationBefore.最终版费 : amounts.finalPlateFee === null ? null : String(amounts.finalPlateFee),
+        样品费: amounts.sampleFee === undefined ? confirmationBefore.样品费 : amounts.sampleFee === null ? null : String(amounts.sampleFee),
       }
       const nextContractStatus = contractStatusAfterFinalAmountChange(
         lockedRow.contract_status,
-        { finalPrice: confirmationBefore.最终价格, finalPlateFee: confirmationBefore.最终版费 },
-        { finalPrice: confirmationAfter.最终价格, finalPlateFee: confirmationAfter.最终版费 },
+        { finalPrice: confirmationBefore.最终价格, finalPlateFee: confirmationBefore.最终版费, sampleFee: confirmationBefore.样品费 },
+        { finalPrice: confirmationAfter.最终价格, finalPlateFee: confirmationAfter.最终版费, sampleFee: confirmationAfter.样品费 },
       )
       const contractWasChanged = nextContractStatus === '已变更' && lockedRow.contract_status?.trim() === '已下发'
       const savedPayloadUpdates = {
         ...payloadUpdates,
         ...(amounts.finalPrice === undefined ? {} : { 最终价格: amounts.finalPrice }),
         ...(amounts.finalPlateFee === undefined ? {} : { 最终版费: amounts.finalPlateFee }),
+        ...(amounts.sampleFee === undefined ? {} : { 样品费: amounts.sampleFee }),
         ...(contractWasChanged ? { 合同状态: '已变更' } : {}),
       }
       if (Object.keys(savedPayloadUpdates).length) {
@@ -145,6 +147,9 @@ export async function saveLaborFields(pool: Pool, input: {
       }
       if (amounts.finalPlateFee !== undefined) {
         await client.query('UPDATE labor_fee_confirmations SET final_plate_fee = $2 WHERE id = $1', [row.id, amounts.finalPlateFee])
+      }
+      if (amounts.sampleFee !== undefined) {
+        await client.query('UPDATE labor_fee_confirmations SET sample_fee = $2 WHERE id = $1', [row.id, amounts.sampleFee])
       }
       await client.query('UPDATE labor_fee_confirmations SET version = version + 1 WHERE id = $1', [row.id])
       const supplierSync = await syncProductionLaborSupplier(client, row.production_quote_id, feishuFields)
@@ -180,6 +185,8 @@ export async function saveLaborFields(pool: Pool, input: {
         afterFinalPrice: confirmationAfter.最终价格,
         beforeFinalPlateFee: confirmationBefore.最终版费,
         afterFinalPlateFee: confirmationAfter.最终版费,
+        beforeSampleFee: confirmationBefore.样品费,
+        afterSampleFee: confirmationAfter.样品费,
         ...(hasReqUpdate ? {
           beforeRequirements: currentFieldMap.生产要求 == null ? '' : String(currentFieldMap.生产要求),
           afterRequirements: payloadUpdates.生产要求 == null ? '' : String(payloadUpdates.生产要求),

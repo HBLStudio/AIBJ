@@ -20,7 +20,7 @@ export type LaborListExportWorkbookResult = { buffer: Buffer; fileName: string; 
 
 const MAX_BYTES = 120 * 1024 * 1024
 const dateFormat = 'yyyy-mm-dd hh:mm:ss'
-const moneyFields = new Set(['finalAmount', 'purchaseCost', 'plateFee', 'finalPlateFee'])
+const moneyFields = new Set(['finalAmount', 'purchaseCost', 'plateFee', 'finalPlateFee', 'sampleFee'])
 const numberFields = new Set(['sequence', 'quantity', ...moneyFields])
 
 // Same business labels as the list, including historical stored status names.
@@ -68,7 +68,7 @@ function cellValue(record: LaborListExportRecord, field: LaborListExportFieldId,
     case 'salesperson': return record.salesperson?.name ?? null
     case 'quoter': return record.quoter?.name ?? null
     case 'quantity': return quantity(record.quantity)
-    case 'finalAmount': case 'purchaseCost': case 'plateFee': case 'finalPlateFee':
+    case 'finalAmount': case 'purchaseCost': case 'plateFee': case 'finalPlateFee': case 'sampleFee':
       return numeric(record[field], index)
     case 'createdAt': case 'updatedAt': return beijingExcelDate(record[field], index)
     case 'recordId': return record.businessId || record.feishuRecordId || record.id
@@ -117,7 +117,7 @@ export async function createLaborListExportWorkbook(
   header.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF334155' } }
   header.alignment = { wrapText: true, vertical: 'middle', horizontal: 'center' }
   header.height = 32
-  sheet.autoFilter = `A1:X${records.length + 1}`
+  sheet.autoFilter = `A1:${sheet.getColumn(LABOR_LIST_EXPORT_FIELDS.length).letter}${records.length + 1}`
   let contentBytes = 0
   for (const [index, record] of records.entries()) {
     let lines = 1

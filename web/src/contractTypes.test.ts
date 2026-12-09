@@ -53,7 +53,7 @@ test('hides updatedAt and record identity columns by default', () => {
   assert.equal(defaultContractVisibleFields.includes('recordId'), false)
   assert.equal(defaultContractVisibleFields.includes('syncStatus'), false)
   assert.deepEqual(
-    ['image', 'materialStyle', 'sku', 'productionRequirements', 'supplier', 'quoter', 'purchaser', 'laborType', 'quantity', 'finalPrice', 'finalPlateFee', 'contractStatus', 'ownerConfirmedAt', 'exportedAt', 'voidedAt'],
+    ['image', 'materialStyle', 'sku', 'productionRequirements', 'supplier', 'quoter', 'purchaser', 'laborType', 'quantity', 'finalPrice', 'finalPlateFee', 'sampleFee', 'contractStatus', 'ownerConfirmedAt', 'exportedAt', 'voidedAt'],
     defaultContractVisibleFields,
   )
   assert.equal(MAX_CONTRACT_EXPORT_RECORDS, 100)

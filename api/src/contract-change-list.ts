@@ -248,8 +248,8 @@ export function diffLaborDetailRowsChanges(
 }
 
 export function diffLaborFinalAmountChanges(
-  before: { finalPrice?: string | number | null; finalPlateFee?: string | number | null },
-  after: { finalPrice?: string | number | null; finalPlateFee?: string | number | null },
+  before: { finalPrice?: string | number | null; finalPlateFee?: string | number | null; sampleFee?: string | number | null },
+  after: { finalPrice?: string | number | null; finalPlateFee?: string | number | null; sampleFee?: string | number | null },
 ): ChangeListItem[] {
   const items: ChangeListItem[] = []
   const prevPrice = normalizeNumberText(before.finalPrice)
@@ -271,6 +271,17 @@ export function diffLaborFinalAmountChanges(
       fieldLabel: '最终版费',
       beforeText: formatMoneyText(prevPlate),
       afterText: formatMoneyText(nextPlate),
+      sensitiveForSales: true,
+    })
+  }
+  const prevSample = normalizeNumberText(before.sampleFee)
+  const nextSample = normalizeNumberText(after.sampleFee)
+  if (prevSample !== nextSample) {
+    items.push({
+      fieldKey: 'sampleFee',
+      fieldLabel: '样品费',
+      beforeText: formatMoneyText(prevSample),
+      afterText: formatMoneyText(nextSample),
       sensitiveForSales: true,
     })
   }

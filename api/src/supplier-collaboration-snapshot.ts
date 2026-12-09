@@ -64,6 +64,7 @@ export type CollaborationContractSnapshot = {
   跟单员飞书统一身份?: string | null
   工费: CollaborationField
   版费: CollaborationField
+  样品费: CollaborationField
   银价: CollaborationField
   石头重量: CollaborationField
   单个银重: CollaborationField
@@ -279,6 +280,7 @@ export function buildCollaborationContractSnapshot(input: {
     跟单员飞书统一身份: sourceFollowerIdentity(row, skipLabor),
     工费: numField(laborFeeNum === '' ? 0 : laborFeeNum),
     版费: isNormal ? numField(normalRecord.versionFee) : fieldNa,
+    样品费: numField(purchaseRecord ? purchaseRecord.sampleFee : normalRecord.sampleFee),
     银价: isAccessory ? numField(purchaseRecord?.silverPrice) : fieldNa,
     石头重量: isNormal ? numField(normalRecord.stoneWeight, 2) : fieldNa,
     单个银重: isSilver ? numField(normalRecord.singleSilverWeight, 2) : fieldNa,

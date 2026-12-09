@@ -43,7 +43,7 @@ test('sizes labor list columns so headers stay on one line', () => {
   assert.deepEqual(defaultLaborVisibleFields.slice(0, 3), ['laborStatus', 'image', 'materialStyle'])
   assert.deepEqual(
     defaultLaborVisibleFields.slice(defaultLaborVisibleFields.indexOf('finalAmount')),
-    ['finalAmount', 'purchaseCost', 'plateFee', 'finalPlateFee', 'createdAt', 'updatedAt'],
+    ['finalAmount', 'purchaseCost', 'plateFee', 'finalPlateFee', 'sampleFee', 'createdAt', 'updatedAt'],
   )
 })
 

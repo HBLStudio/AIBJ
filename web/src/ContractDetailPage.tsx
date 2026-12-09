@@ -65,6 +65,7 @@ function contractDraft(detail: LaborDetail): Record<string, string> {
     给供应商的版费: detail.supplierPlateFee ?? '',
     最终价格: detail.finalPrice ?? '',
     最终版费: detail.finalPlateFee ?? '',
+    样品费: detail.sampleFee ?? '',
     预计到仓库时间: detail.expectedWarehouseTime ?? '',
     修改供应商: detail.modifiedSupplier || detail.supplierName || '',
     材质: detail.material ?? '',
