@@ -7,7 +7,7 @@ loadNotificationProductImage,
 notificationText,
 sendInteractiveMessage,
 sendMessageUrgentApp,
-uploadMessageImage,
+uploadMessageImageBestEffort,
 } from './feishu-notifications.js'
 import type { LaborOutcomeNotificationType } from './labor-notification-cards.js'
 import { buildLaborOrderCreatedCard, buildLaborOutcomeCard, buildLaborReviewCard, laborOutcomeNotificationTypes } from './labor-notification-cards.js'
@@ -55,7 +55,12 @@ async function sendLaborReviewCard(
     ? { image: null, unavailable: false }
     : await loadLaborReviewImage(() => loadNotificationProductImage(pool, config, fields, notification), notificationId)
   const image = preview.image
-  const imageKey = notification.feishu_image_key ?? (image ? await uploadMessageImage(config, image) : null)
+  const uploaded = notification.feishu_image_key
+    ? { imageKey: notification.feishu_image_key, degraded: false }
+    : image
+      ? await uploadMessageImageBestEffort(config, image)
+      : { imageKey: null, degraded: false }
+  const imageKey = uploaded.imageKey
   if (imageKey && !notification.feishu_image_key) {
     await pool.query('UPDATE notifications SET feishu_image_key = $2 WHERE id = $1', [notificationId, imageKey])
   }
@@ -73,7 +78,7 @@ async function sendLaborReviewCard(
     submittedAt: notification.created_at,
     actionUrl,
     urgent,
-    imageUnavailable: preview.unavailable,
+    imageUnavailable: preview.unavailable || uploaded.degraded,
   }), `aibj-${notificationId}`)
 }
 
@@ -214,7 +219,7 @@ export async function sendLaborOrderCreatedNotification(pool: Pool, config: AppC
     ? null
     : await loadNotificationProductImage(pool, config, fields, notification)
       ?? await loadNotificationProductImage(pool, config, relatedFields)
-  const imageKey = notification.feishu_image_key ?? (image ? await uploadMessageImage(config, image) : null)
+  const imageKey = notification.feishu_image_key ?? (image ? (await uploadMessageImageBestEffort(config, image)).imageKey : null)
   if (imageKey && !notification.feishu_image_key) {
     await pool.query('UPDATE notifications SET feishu_image_key = $2 WHERE id = $1', [notificationId, imageKey])
   }
@@ -285,7 +290,7 @@ export async function sendLaborOutcomeNotification(pool: Pool, config: AppConfig
   const image = notification.feishu_image_key
     ? null
     : await loadNotificationProductImage(pool, config, fields, notification)
-  const imageKey = notification.feishu_image_key ?? (image ? await uploadMessageImage(config, image) : null)
+  const imageKey = notification.feishu_image_key ?? (image ? (await uploadMessageImageBestEffort(config, image)).imageKey : null)
   if (imageKey && !notification.feishu_image_key) {
     await pool.query('UPDATE notifications SET feishu_image_key = $2 WHERE id = $1', [notificationId, imageKey])
   }

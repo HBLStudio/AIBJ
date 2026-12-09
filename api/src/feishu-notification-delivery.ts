@@ -1,3 +1,4 @@
+import sharp from 'sharp'
 import type { AppConfig } from '../../shared/config.js'
 import { fetchWithTimeout } from '../../shared/http.js'
 import { getTenantAccessToken } from './feishu-auth.js'
@@ -6,9 +7,62 @@ import { parseFeishuJson } from './feishu-json.js'
 
 
 export const FEISHU_API = 'https://open.feishu.cn/open-apis'
+export const FEISHU_MESSAGE_IMAGE_SAFE_BYTES = 8 * 1024 * 1024
 
+type MessageImageInput = { filename: string; contentType: string; buffer: Buffer }
 
-export async function uploadMessageImage(config: AppConfig, image: { filename: string; contentType: string; buffer: Buffer }) {
+function isFeishuNativeImageType(contentType: string) {
+  const normalized = contentType.trim().toLowerCase().split(';')[0] ?? ''
+  return ['image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'image/gif'].includes(normalized)
+}
+
+function jpegFilename(filename: string) {
+  const trimmed = filename.trim() || 'image.jpg'
+  return /\.[a-z0-9]{2,5}$/i.test(trimmed) ? trimmed.replace(/\.[a-z0-9]{2,5}$/i, '.jpg') : `${trimmed}.jpg`
+}
+
+export function isFeishuImageSizeOrFormatError(error: unknown): boolean {
+  const text = error instanceof Error ? error.message : String(error ?? '')
+  return /file size exceed|size exceed|image.*too large|exceed the max value|invalid image|unsupported image|image format|not an image|234001|234007/i.test(text)
+}
+
+export async function prepareMessageImageForFeishu(
+  image: MessageImageInput,
+  options?: { forceCompress?: boolean; maxBytes?: number },
+): Promise<MessageImageInput> {
+  const maxBytes = options?.maxBytes ?? FEISHU_MESSAGE_IMAGE_SAFE_BYTES
+  const needsCompress = options?.forceCompress === true
+    || image.buffer.byteLength > maxBytes
+    || !isFeishuNativeImageType(image.contentType)
+  if (!needsCompress) return image
+
+  const tiers: Array<{ maxEdge: number; quality: number }> = [
+    { maxEdge: 2048, quality: 82 },
+    { maxEdge: 1600, quality: 74 },
+    { maxEdge: 1200, quality: 66 },
+    { maxEdge: 900, quality: 56 },
+  ]
+  let lastResult: Buffer | null = null
+  for (const tier of tiers) {
+    const compressed = await sharp(image.buffer, { failOn: 'none', limitInputPixels: false })
+      .rotate()
+      .resize({ width: tier.maxEdge, height: tier.maxEdge, fit: 'inside', withoutEnlargement: true })
+      .flatten({ background: '#ffffff' })
+      .jpeg({ quality: tier.quality, mozjpeg: true })
+      .toBuffer()
+    lastResult = compressed
+    if (compressed.byteLength <= maxBytes) {
+      return { filename: jpegFilename(image.filename), contentType: 'image/jpeg', buffer: compressed }
+    }
+  }
+  return {
+    filename: jpegFilename(image.filename),
+    contentType: 'image/jpeg',
+    buffer: lastResult ?? image.buffer,
+  }
+}
+
+async function postMessageImageRaw(config: AppConfig, image: MessageImageInput) {
   const { tenant_access_token } = await getTenantAccessToken(config)
   const form = new FormData()
   form.append('image_type', 'message')
@@ -19,6 +73,43 @@ export async function uploadMessageImage(config: AppConfig, image: { filename: s
   const data = await parseFeishuJson<{ image_key?: string }>(response, { dataObject: true, missingDataCode: 'feishu_message_image_key_missing', invalidResponseCode: `feishu_message_image_upload_invalid_${response.status}`, requestFailedCode: `feishu_message_image_upload_failed_${response.status}` })
   if (!data.image_key) throw new Error('feishu_message_image_key_missing')
   return data.image_key
+}
+
+export async function uploadMessageImage(config: AppConfig, image: MessageImageInput) {
+  let prepared = image
+  let compressed = false
+  if (image.buffer.byteLength > FEISHU_MESSAGE_IMAGE_SAFE_BYTES || !isFeishuNativeImageType(image.contentType)) {
+    try {
+      prepared = await prepareMessageImageForFeishu(image)
+      compressed = true
+    } catch {
+      prepared = image
+    }
+  }
+  try {
+    return await postMessageImageRaw(config, prepared)
+  } catch (error) {
+    if (!compressed && isFeishuImageSizeOrFormatError(error)) {
+      const retryImage = await prepareMessageImageForFeishu(image, { forceCompress: true, maxBytes: 4 * 1024 * 1024 })
+      return postMessageImageRaw(config, retryImage)
+    }
+    throw error
+  }
+}
+
+export async function uploadMessageImageBestEffort(
+  config: AppConfig,
+  image: MessageImageInput,
+): Promise<{ imageKey: string | null; degraded: boolean }> {
+  try {
+    const imageKey = await uploadMessageImage(config, image)
+    return { imageKey, degraded: false }
+  } catch (error) {
+    if (isFeishuImageSizeOrFormatError(error)) {
+      return { imageKey: null, degraded: true }
+    }
+    throw error
+  }
 }
 
 

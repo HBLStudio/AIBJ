@@ -7,7 +7,7 @@ import { MAX_IMAGE_UPLOAD_BYTES } from '../../shared/upload-limits.js'
 import { downloadQuoteImage } from './feishu-base.js'
 import { buildBusinessNotificationCard } from './business-notification-card.js'
 import { sendBusinessNotification } from './feishu-business-notifications.js'
-import { sendInteractiveMessage, sendMessageUrgentApp, uploadMessageImage } from './feishu-notification-delivery.js'
+import { sendInteractiveMessage, sendMessageUrgentApp, uploadMessageImageBestEffort } from './feishu-notification-delivery.js'
 import { quotePayloadFields } from './quote-payload.js'
 import { personUnionIdSql } from './quote-store-records.js'
 import { notificationImageExtra } from './notification-image-context.js'
@@ -15,7 +15,7 @@ import { laborImageAttachmentRefs, resolveLaborImageDownloadExtra } from './labo
 import { parseMaybeJson } from './new-quote-fields.js'
 import { readResponseBufferWithLimit } from './response-body.js'
 import { suppressTestRecordDelivery, testRecordNotificationDeliverySql } from './test-record-notification-delivery.js'
-export { sendInteractiveChatMessage, sendInteractiveMessage, sendMessageUrgentApp, sendTextMessage, uploadMessageImage } from './feishu-notification-delivery.js'
+export { sendInteractiveChatMessage, sendInteractiveMessage, sendMessageUrgentApp, sendTextMessage, uploadMessageImage, uploadMessageImageBestEffort } from './feishu-notification-delivery.js'
 export { projectNotificationToFeishu, syncNotificationTypesToFeishu } from './feishu-notification-projection.js'
 const MAX_NOTIFICATION_TEXT_DEPTH = 8
 const MAX_NOTIFICATION_TEXT_ITEMS = 100
@@ -149,7 +149,7 @@ async function sendQuoteReviewCard(
   const image = notification.feishu_image_key
     ? null
     : await loadNotificationProductImage(pool, config, fields)
-  const imageKey = notification.feishu_image_key ?? (image ? await uploadMessageImage(config, image) : null)
+  const imageKey = notification.feishu_image_key ?? (image ? (await uploadMessageImageBestEffort(config, image)).imageKey : null)
   if (imageKey && !notification.feishu_image_key) {
     await pool.query('UPDATE notifications SET feishu_image_key = $2 WHERE id = $1', [notificationId, imageKey])
   }
