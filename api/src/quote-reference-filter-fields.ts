@@ -4,6 +4,7 @@ import { isDataWorkspaceDuplicateColumn, referenceColumnFilterType, type Referen
 import { loadReferenceAuditFilterFields } from './reference-data-audit.js'
 import { referenceFilterKeys, type ReferenceColumnFilter } from './quote-reference-filters.js'
 import { referenceColumnFilterSql, type ReferenceColumnFilterLogic } from './reference-column-filter-sql.js'
+import { isSupplierRosterPurchaserColumn, supplierRosterPurchaserNameSql } from './reference-supplier-purchaser.js'
 
 export async function referenceTableFilterFields(
   pool: Pick<Pool, 'query'>,
@@ -57,9 +58,25 @@ async function loadBusinessFilterFields(
     [category, fieldKeys, ...filterValues],
   ) : { rows: [] as Array<{ field_key: string }> }
   const selectKeys = new Set(selectResult.rows.map((row) => row.field_key))
-  if (!selectKeys.size) return fields.map((field) => ({ label: field.label, type: field.type === 'select' ? 'text' as const : field.type, options: [] as string[] }))
+  const hasSupplierPurchaser = fields.some((field) => isSupplierRosterPurchaserColumn(category, field.label))
+  if (!selectKeys.size && !hasSupplierPurchaser) {
+    return fields.map((field) => ({ label: field.label, type: field.type === 'select' ? 'text' as const : field.type, options: [] as string[] }))
+  }
 
   return Promise.all(fields.map(async (field) => {
+    if (isSupplierRosterPurchaserColumn(category, field.label)) {
+      const result = await pool.query<{ options: string[] | null }>(
+        `SELECT array_agg(DISTINCT purchaser_name ORDER BY purchaser_name)
+                FILTER (WHERE COALESCE(purchaser_name, '') <> '') AS options
+           FROM (
+             SELECT ${supplierRosterPurchaserNameSql()} AS purchaser_name
+               FROM reference_records
+              WHERE category = $1 AND deleted_at IS NULL
+           ) AS roster_purchasers`,
+        [category],
+      )
+      return { label: field.label, type: 'select' as const, options: result.rows[0]?.options ?? [] }
+    }
     if (field.type === 'image' || field.type === 'number' || field.type === 'date') return { label: field.label, type: field.type, options: [] as string[] }
     if (!field.keys.some((fieldKey) => selectKeys.has(fieldKey))) return { label: field.label, type: 'text' as const, options: [] as string[] }
     const filterIndex = columnFilters.findIndex((filter) => filter.field === field.label)

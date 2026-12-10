@@ -31,6 +31,11 @@ import { ReferenceDataError } from './reference-data-error.js'
 import { overlayStoneListImages } from './stone-shape-catalog.js'
 import { stoneSpecificationDimensionNumberSql, stoneSpecificationDimensionTextSql } from './reference-stone-specification.js'
 import {
+  isSupplierRosterPurchaserColumn,
+  supplierRosterPurchaserNameSql,
+  supplierRosterPurchaserUnionIdSql,
+} from './reference-supplier-purchaser.js'
+import {
   REFERENCE_RECORD_COLUMNS,
   toPublicRecord,
   toPublicRecordWithNames,
@@ -102,6 +107,16 @@ function searchFilter(category: string, search: string | null | undefined, searc
   const escapedPatterns = terms.map((term) => `%${escapeLikePattern(term)}%`)
   const scope = searchScope?.trim()
   if (scope && scope !== 'all' && scope.length <= MAX_FILTER_FIELD) {
+    if (isSupplierRosterPurchaserColumn(category, scope)) {
+      return {
+        sql: escapedPatterns.map((_, index) => {
+          const param = `$${startIndex + index}`
+          return `\n         AND (${supplierRosterPurchaserNameSql()} ILIKE ${param} ESCAPE '\\' OR COALESCE(${supplierRosterPurchaserUnionIdSql()}, '') ILIKE ${param} ESCAPE '\\')`
+        }).join(''),
+        values: escapedPatterns as unknown[],
+        terms,
+      }
+    }
     const derivedStoneValue = category === STONE_TABLE ? stoneSpecificationDimensionTextSql(scope) : null
     if (derivedStoneValue) {
       return {
@@ -122,10 +137,13 @@ function searchFilter(category: string, search: string | null | undefined, searc
       terms,
     }
   }
+  const supplierPurchaserSearchClause = (param: string) => category === SUPPLIER_ROSTER_TABLE
+    ? ` OR ${supplierRosterPurchaserNameSql()} ILIKE ${param} ESCAPE '\\'`
+    : ''
   return {
     sql: escapedPatterns.map((_, index) => {
       const param = `$${startIndex + index}`
-      return `\n         AND (COALESCE(business_id, '') ILIKE ${param} ESCAPE '\\' OR EXISTS (SELECT 1 FROM jsonb_each(COALESCE(payload->'fields', '{}'::jsonb)) AS reference_field(field_key, field_value) WHERE reference_field.field_key NOT IN ('本地版本', '报价ID', '自动编号', '汇总', '分类汇总') AND reference_field.field_key NOT ILIKE '%候选%' AND reference_field.field_key NOT LIKE 'AI%' AND reference_field.field_key NOT ILIKE '%图片%' AND reference_field.field_key NOT ILIKE '%image%' AND reference_field.field_key NOT ILIKE '%附件%' AND reference_field.field_key NOT ILIKE '%attachment%' AND ${referenceFieldTextSql(`COALESCE(reference_field.field_value, 'null'::jsonb)`)} ILIKE ${param} ESCAPE '\\'))`
+      return `\n         AND (COALESCE(business_id, '') ILIKE ${param} ESCAPE '\\'${supplierPurchaserSearchClause(param)} OR EXISTS (SELECT 1 FROM jsonb_each(COALESCE(payload->'fields', '{}'::jsonb)) AS reference_field(field_key, field_value) WHERE reference_field.field_key NOT IN ('本地版本', '报价ID', '自动编号', '汇总', '分类汇总') AND reference_field.field_key NOT ILIKE '%候选%' AND reference_field.field_key NOT LIKE 'AI%' AND reference_field.field_key NOT ILIKE '%图片%' AND reference_field.field_key NOT ILIKE '%image%' AND reference_field.field_key NOT ILIKE '%附件%' AND reference_field.field_key NOT ILIKE '%attachment%' AND ${referenceFieldTextSql(`COALESCE(reference_field.field_value, 'null'::jsonb)`)} ILIKE ${param} ESCAPE '\\'))`
     }).join(''),
     values: escapedPatterns as unknown[],
     terms,
@@ -137,6 +155,12 @@ function fieldContainsFilter(category: string, field: string | null | undefined,
   const query = value?.trim()
   if (!label || !query || label.length > MAX_FILTER_FIELD || query.length > MAX_FILTER_VALUE) return { sql: '', values: [] as unknown[] }
   const escaped = `%${escapeLikePattern(query)}%`
+  if (isSupplierRosterPurchaserColumn(category, label)) {
+    return {
+      sql: `\n         AND (${supplierRosterPurchaserNameSql()} ILIKE $${startIndex} ESCAPE '\\' OR COALESCE(${supplierRosterPurchaserUnionIdSql()}, '') ILIKE $${startIndex} ESCAPE '\\')`,
+      values: [escaped] as unknown[],
+    }
+  }
   const derivedStoneValue = category === STONE_TABLE ? stoneSpecificationDimensionTextSql(label) : null
   if (derivedStoneValue) {
     return {
@@ -174,6 +198,9 @@ function fieldOrderExpression(
   }
   const auditSort = referenceAuditSortExpression(label, sortDirection)
   if (auditSort) return { sql: auditSort, values: [] as unknown[] }
+  if (isSupplierRosterPurchaserColumn(category, label)) {
+    return { sql: `NULLIF(${supplierRosterPurchaserNameSql()}, '') ${direction} NULLS LAST`, values: [] as unknown[] }
+  }
   if (isReferenceNumericField(label)) {
     return {
       sql: `CASE WHEN NULLIF(regexp_replace(payload->'fields'->>$${startIndex}, '[^0-9.-]', '', 'g'), '') ~ '^-?[0-9]+(\\.[0-9]+)?$' THEN NULLIF(regexp_replace(payload->'fields'->>$${startIndex}, '[^0-9.-]', '', 'g'), '')::numeric END ${direction} NULLS LAST`,

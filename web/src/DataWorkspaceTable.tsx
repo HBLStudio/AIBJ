@@ -25,7 +25,7 @@ import {
 import { DataWorkspaceGroupHeader } from './DataWorkspaceGroupHeader'
 import { DataWorkspaceTableRow } from './DataWorkspaceTableRow'
 import { referenceIdRuleFor } from '../../shared/reference-ids'
-import { SUPPLIER_ROSTER_TABLE } from '../../shared/reference-config'
+import { SUPPLIER_ROSTER_PURCHASER_FIELD, SUPPLIER_ROSTER_TABLE } from '../../shared/reference-config'
 import {
   selectionBounds,
   selectionCellCount,
@@ -35,7 +35,7 @@ import {
 import { useDataWorkspaceCellSelection } from './useDataWorkspaceCellSelection'
 import { useDataWorkspaceFillDrag, type DataWorkspaceFillDrag } from './useDataWorkspaceFillDrag'
 import { useDataWorkspaceImagePaste } from './useDataWorkspaceImagePaste'
-import { usePurchaserPeople } from './usePurchaserPeople'
+import { purchaserLabel, usePurchaserPeople } from './usePurchaserPeople'
 import { useDataWorkspaceEditorScroll } from './useDataWorkspaceEditorScroll'
 
 export type { DataWorkspaceRow }
@@ -327,11 +327,16 @@ export function DataWorkspaceTable({
                 {displayRows.slice(start, end).map((row, offset) => {
                   const index = start + offset
                   if (row.kind === 'group') {
+                    const displayParts = category === SUPPLIER_ROSTER_TABLE
+                      ? row.parts.map((part, partIndex) => groupFields[partIndex] === SUPPLIER_ROSTER_PURCHASER_FIELD
+                        ? (purchaserLabel(people, purchaserLabels, part) || part)
+                        : part)
+                      : row.parts
                     return (
                       <DataWorkspaceGroupHeader
                         key={`group:${row.key}`}
                         groupKey={row.key}
-                        parts={row.parts}
+                        parts={displayParts}
                         count={row.count}
                         collapsed={collapsedKeys.has(row.key)}
                         colSpan={colSpan}

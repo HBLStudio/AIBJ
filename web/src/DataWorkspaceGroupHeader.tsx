@@ -17,7 +17,7 @@ export function DataWorkspaceGroupHeader({
   colSpan: number
   onToggle: () => void
 }) {
-  const label = dataWorkspaceGroupLabel(groupKey)
+  const label = parts.length > 0 ? parts.map((part) => part || '空').join(' / ') : dataWorkspaceGroupLabel(groupKey)
   const showChips = parts.length > 1
   return (
     <tr className="bg-surface-muted" style={{ height: DATA_WORKSPACE_ROW_HEIGHT }}>

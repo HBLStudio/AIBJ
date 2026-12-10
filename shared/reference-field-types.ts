@@ -101,6 +101,10 @@ export function isReferenceAuditPersonField(key: string): boolean {
   return key === "创建人" || key === "最后修改人";
 }
 
+export function isReferencePersonField(key: string): boolean {
+  return isReferenceAuditPersonField(key) || key === "采购员";
+}
+
 export function isReferenceAuditTimeField(key: string): boolean {
   return key === "创建时间" || key === "最后修改时间";
 }
@@ -112,6 +116,6 @@ export function referenceColumnFilterType(
   if (isDataWorkspaceDuplicateColumn(label) || isReferenceImageField(label) || detected === "image") return "image";
   if (detected === "number" || isReferenceNumericField(label)) return "number";
   if (isReferenceDateField(label) || isReferenceAuditTimeField(label) || detected === "date") return "date";
-  if (isReferenceAuditPersonField(label) || detected === "select") return "select";
+  if (isReferencePersonField(label) || detected === "select") return "select";
   return detected ?? "text";
 }

@@ -3,6 +3,12 @@ import { chainMaterialsForQuote } from '../../shared/detail-row-match.js'
 import { normalizeStoredMaterial } from '../../shared/quote-product-options.js'
 import { isDataWorkspaceDuplicateColumn, isReferenceDateField, isReferenceImageField, isReferenceNumericField, storedSpecificationFilterValue } from '../../shared/reference-field-types.js'
 import { stoneSpecificationDimensionTextSql } from './reference-stone-specification.js'
+import {
+  isSupplierRosterPurchaserColumn,
+  supplierRosterPurchaserNameSql,
+  supplierRosterPurchaserNonEmptySql,
+  supplierRosterPurchaserUnionIdSql,
+} from './reference-supplier-purchaser.js'
 import { isReferenceTextOperator, referenceTextItemsSql, referenceTextMatch, referenceTextValueSql } from './reference-text-filter.js'
 import type { ReferenceColumnFilter } from './reference-filters.js'
 
@@ -144,6 +150,23 @@ export function referenceColumnFilters(key: string, material: string | null | un
     const emptyMode = filter.empty === 'empty' || filter.empty === 'not_empty' ? filter.empty : undefined
     const operator = filter.operator
     if (!label || (!selected.length && !emptyMode) || label.length > 100 || isDataWorkspaceDuplicateColumn(label)) continue
+    if (isSupplierRosterPurchaserColumn(key, label)) {
+      if (emptyMode === 'empty') {
+        sql.push(`\n         AND NOT ${supplierRosterPurchaserNonEmptySql()}`)
+      } else if (emptyMode === 'not_empty') {
+        sql.push(`\n         AND ${supplierRosterPurchaserNonEmptySql()}`)
+      } else if (selected.length) {
+        const valueIndex = parameterIndex + values.length
+        const textOperator = isReferenceTextOperator(operator) ? operator : 'equals'
+        const nameMatch = referenceTextMatch(supplierRosterPurchaserNameSql(), textOperator, selected, valueIndex)
+        const idMatch = referenceTextMatch(`COALESCE(${supplierRosterPurchaserUnionIdSql()}, '')`, textOperator, selected, valueIndex)
+        const combined = `(${nameMatch.sql} OR ${idMatch.sql})`
+        const negate = textOperator === 'notEquals' || textOperator === 'notContains'
+        sql.push(`\n         AND ${negate ? `NOT ${combined}` : combined}`)
+        values.push(nameMatch.values)
+      }
+      continue
+    }
     const derivedStoneValue = key === '石头表' ? stoneSpecificationDimensionTextSql(label) : null
     if (derivedStoneValue) {
       const valueIndex = parameterIndex + values.length
@@ -226,6 +249,9 @@ export function referenceColumnFilters(key: string, material: string | null | un
 export function referenceSortExpression(key: string, material: string | null | undefined, field: string | null | undefined) {
   const label = field?.trim()
   if (!label || label.length > 100) return null
+  if (isSupplierRosterPurchaserColumn(key, label)) {
+    return `NULLIF(${supplierRosterPurchaserNameSql()}, '')`
+  }
   const keys = referenceFilterKeys(key, material, label).slice(0, 4)
   if (!keys.length) return null
   const quote = (value: string) => `'${value.replaceAll("'", "''")}'`
