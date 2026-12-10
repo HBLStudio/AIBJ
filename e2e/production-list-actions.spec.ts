@@ -593,3 +593,46 @@ test('mold confirmation rechecks authorization and blocks stale submissions', as
   await expect(dialog.getByRole('alert')).toContainText('环节或权限已变化')
   expect(f.writes).toHaveLength(0)
 })
+
+test('no-media product step prompts direct inbound on desktop list dialog and detail confirmation', async ({ page }) => {
+  const f = await actionFixture(page, 'submit_sample_photos', '待提交样品图')
+  Object.assign(f.record, { orderType: '样品', needsProductImages: false })
+  Object.assign(f.payload, { needsProductImages: false })
+  await page.reload()
+  await collapseComments(page)
+
+  await page.getByRole('button', { name: '提交 ' + f.record.businessId, exact: true }).click()
+  const listDialog = page.getByRole('dialog', { name: '列表办理：跟单直接入库', exact: true })
+  await expect(listDialog).toContainText('无需提交产品影像，将直接入库')
+  await listDialog.getByRole('button', { name: '确认直接入库', exact: true }).click()
+  await expect(listDialog).toHaveCount(0)
+  expect(f.writes.map((write) => JSON.parse(write.body))).toEqual([{ action: 'submit_sample_photos' }])
+
+  // Now verify detail actions (used in mobile detail, relationship modal and field panel) require explicit confirmation dialog before submitting.
+  f.writes.length = 0
+  Object.assign(f.record, { actions: ['submit_sample_photos'], status: '待提交样品图', orderType: '样品', needsProductImages: false })
+  await page.addInitScript(() => Object.defineProperty(navigator, 'userAgent', { configurable: true, value: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Mobile' }))
+  await page.route(new RegExp('/api/production-workspace/' + f.record.businessId + '(/actions|/comments)?$'), async (route) => {
+    const req = route.request()
+    if (req.url().endsWith('/comments')) return route.fulfill({ json: { comments: [] } })
+    if (req.method() === 'GET') return route.fulfill({ json: { ...f.record, actions: ['submit_sample_photos'], canEditFollowerFields: true, payload: f.payload, ...f.detail } })
+    f.writes.push({ method: req.method(), body: req.postData() || '' })
+    Object.assign(f.record, { actions: [], status: '已完成', sampleResult: '入库发货', shipped: '已发货' })
+    return route.fulfill({ json: { ok: true } })
+  })
+  await page.goto('/production-orders/' + encodeURIComponent(f.record.businessId))
+  const directBtn = page.getByRole('button', { name: '直接入库', exact: true })
+  await expect(directBtn).toBeVisible()
+  await directBtn.click()
+  expect(f.writes).toHaveLength(0)
+  const confirmDialog = page.getByRole('dialog', { name: '确认直接入库', exact: true })
+  await expect(confirmDialog).toContainText('无需提交产品影像，将直接入库')
+  await confirmDialog.getByRole('button', { name: '取消', exact: true }).click()
+  await expect(confirmDialog).toHaveCount(0)
+  expect(f.writes).toHaveLength(0)
+
+  await directBtn.click()
+  await page.getByRole('dialog', { name: '确认直接入库', exact: true }).getByRole('button', { name: '确认直接入库', exact: true }).click()
+  await expect(page.getByRole('dialog', { name: '确认直接入库', exact: true })).toHaveCount(0)
+  expect(f.writes.map((write) => JSON.parse(write.body))).toEqual([{ action: 'submit_sample_photos' }])
+})

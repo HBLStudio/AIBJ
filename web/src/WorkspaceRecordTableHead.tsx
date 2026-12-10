@@ -30,7 +30,7 @@ export function WorkspaceRecordTableHead({ fields, checkbox, frozenColumns, show
       {checkbox !== undefined && <WorkspaceHeaderCell style={workspaceStickyStyle(frozenColumns?.lefts.get('__checkbox'))} className={stickyClass('__checkbox')}>{checkbox}</WorkspaceHeaderCell>}
       <WorkspaceHeaderCell style={workspaceStickyStyle(frozenColumns?.lefts.get('__index'))} className={stickyClass('__index')}>#</WorkspaceHeaderCell>
       {fields.map((field) => <WorkspaceColumnHeader key={field.id} field={field} align={columnAlignment?.(field)} fieldLabel={renderFieldLabel?.(field)} wrapLabel={wrapFieldLabels} onSelectColumn={onSelectColumn} headerFilter={renderHeaderFilter?.(field)} style={workspaceStickyStyle(frozenColumns?.lefts.get(field.id))} className={[stickyClass(field.id) ?? 'sticky top-0 z-[3] bg-surface-muted', field.id === focusedField && 'workspace-focused-column', fieldHeaderClassName?.(field)].filter(Boolean).join(' ')} resizeHandle={renderColumnResize?.(field)} />)}
-      {showActions && !actionMenu && <WorkspaceHeaderCell aria-label="操作" className="sticky top-0 right-0 z-[5] bg-surface-muted shadow-[-1px_0_0_var(--color-border)]">{actionsLabel ?? <span className="inline-flex items-center gap-1.5"><Eye size={14} aria-hidden="true" />操作</span>}{actionsResizeHandle}</WorkspaceHeaderCell>}
+      {showActions && !actionMenu && <WorkspaceHeaderCell aria-label="操作" className="sticky top-0 right-0 z-[5] bg-surface-muted shadow-[-1px_0_0_var(--color-border),-4px_0_10px_-4px_rgb(31_35_41/0.12)]">{actionsLabel ?? <span className="inline-flex items-center gap-1.5"><Eye size={14} aria-hidden="true" />操作</span>}{actionsResizeHandle}</WorkspaceHeaderCell>}
     </WorkspaceTableHead>
   )
 }

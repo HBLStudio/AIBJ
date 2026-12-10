@@ -49,7 +49,7 @@ export function productionCurrentTask(input: {
   if (status === '待提交样品图') {
     if (input.canFollow) {
       if (input.needsProductImages === false) {
-        return act('submit_sample_photos', input.orderType === '大货' ? '跟单直接入库' : '免影像提交确认')
+        return act('submit_sample_photos', '跟单直接入库')
       }
       return act('submit_sample_photos', '跟单提交产品影像', 'sample')
     }

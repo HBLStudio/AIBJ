@@ -25,10 +25,10 @@ test('mold submission hands off to business confirmation and confirmation hands 
 test('skipping product images is reflected in mold, follower submission and sample remake outcomes', () => {
   const withoutImages = { ...detail, needsProductImages: false }
   assert.equal(productionActionOutcome({ ...withoutImages, orderType: '大货' }, 'confirm_mold'), '本单进入「跟单直接入库」，由本单跟单员接手，无需上传产品影像。')
-  assert.equal(productionActionOutcome({ ...withoutImages, orderType: '大货' }, 'submit_sample_photos'), '本单不需要提供产品影像，确认后直接入库发货，流程结束。')
-  assert.equal(productionActionOutcome(withoutImages, 'submit_sample_photos'), '本单进入「业务确认样品」，无需上传产品影像，由本单业务员接手。')
+  assert.equal(productionActionOutcome({ ...withoutImages, orderType: '大货' }, 'submit_sample_photos'), '无需提交产品影像，将直接入库。确认提交后直接入库发货，流程结束，无需再经业务确认。')
+  assert.equal(productionActionOutcome(withoutImages, 'submit_sample_photos'), '无需提交产品影像，将直接入库。确认提交后直接入库发货，流程结束，无需再经业务确认。')
   assert.equal(productionActionOutcome(withoutImages, 'confirm_remake', '可以重新提供样品'), '本单进入「跟单提交产品影像」，由本单跟单员接手。')
-  assert.match(productionActionOutcome(withoutImages, 'confirm_sample', '重新做'), /不需要提供产品影像.*免影像提交确认/)
+  assert.match(productionActionOutcome(withoutImages, 'confirm_sample', '重新做'), /无需提交产品影像.*直接确认入库发货/)
 })
 
 test('no unselected result is described as an already confirmed transition', () => {

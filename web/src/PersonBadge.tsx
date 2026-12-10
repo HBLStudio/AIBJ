@@ -29,7 +29,7 @@ export function PersonAvatar({ person, size = 'sm' }: { person: PersonIdentity; 
   const [sourceIndex, setSourceIndex] = useState(0)
   useEffect(() => setSourceIndex(0), [sourceKey])
   const avatarSrc = sources[sourceIndex]
-  return <span className={`grid shrink-0 place-items-center overflow-hidden rounded-full bg-[#e7ddc8] font-semibold text-[#725d37] ${sizeClass}`} title={person.name}>
+  return <span className={`grid shrink-0 place-items-center overflow-hidden rounded-full bg-brand-surface font-semibold text-brand-ink ${sizeClass}`} title={person.name}>
     {avatarSrc ? <img src={avatarSrc} alt={`${person.name}头像`} width={avatarPx} height={avatarPx} loading="lazy" decoding="async" onError={() => setSourceIndex((index) => index + 1)} className="size-full object-cover" /> : person.name ? initials(person.name) : <UserRound size={size === 'md' ? 16 : 13} />}
   </span>
 }

@@ -17,6 +17,15 @@ import { authorizeProjectCreation, claimProjectCreation, type PublicProjectCreat
 type SessionUser = NonNullable<Awaited<ReturnType<typeof getSessionUser>>>
 export type TrustedExternalLaborIdentity = { app: string; user: SessionUser }
 
+export function localLaborHandlerField(
+  origin: PreparedOrder['origin'],
+  designDevOwner: Pick<SessionUser, 'unionId' | 'name'>,
+) {
+  return origin === 'design_dev'
+    ? [{ id: designDevOwner.unionId, id_type: 'union_id', name: designDevOwner.name }]
+    : []
+}
+
 async function loadTrustedExternalLaborUser(
   client: { query: Pool['query'] },
   identity: TrustedExternalLaborIdentity,
@@ -225,7 +234,7 @@ export async function createLocalLaborEntries(
         ...(order.origin === 'quoter' ? { 工费: numericPrice ?? '', 倒模重量: castingWeight ?? '' } : {}),
         业务备注: order.origin === 'design_dev' ? order.businessNote : order.remark,
         业务员: [{ id: salesperson.unionId, id_type: 'union_id', name: salesperson.name }],
-        跟单员: [],
+        跟单员: localLaborHandlerField(order.origin, salesperson),
         报价员: [{ id: laborQuoter.unionId, id_type: 'union_id', name: quoter.rows[0]?.name ?? laborQuoter.name }],
         采购员: supplier?.purchaserUnionId ? [{ id: supplier.purchaserUnionId, id_type: 'union_id', name: supplier.purchaserName }] : [],
         确认工费状态: initialStatus,

@@ -21,6 +21,8 @@ async function fixture(t: test.TestContext, options: { role?: string; owner?: st
     if (sql.includes('SELECT 1 FROM production_quotes')) return { rows: options.linked ? [{}] : [] }
     if (sql.includes('FROM reference_records r')) return { rows: options.invalidSupplier ? [] : [{ payload: { fields: { [SUPPLIER_ROSTER_NAME_FIELD]: '测试供应商' } }, purchaser_union_id: 'purchaser', purchaser_name: '采购员' }] }
     if (sql.startsWith('UPDATE production_orders') && options.failWrite) throw new Error('database unavailable')
+    if (sql.includes('INSERT INTO notifications')) return { rows: [{ id: 'notification' }] }
+    if (sql.includes('INSERT INTO outbox_messages')) return { rows: [{ id: 'outbox' }] }
     return { rows: [] }
   }
   const pool = { query, connect: async () => ({ query, release: () => undefined }) } as unknown as Pool
@@ -40,6 +42,29 @@ test('supplier draft preserves unrelated values and stage, resolves purchaser an
   assert.ok(!update.sql.includes('workflow_status'))
   assert.ok(f.queries.some((entry) => entry.sql.includes('production_order.save_supplier_draft')))
   assert.ok(f.queries.some((entry) => entry.sql === 'COMMIT'))
+})
+
+test('first supplier selection saves and syncs without a contract change notification', async (t) => {
+  const f = await fixture(t, { supplier: '', recordId: 'feishu-1' })
+  const response = await f.save({ supplier: '测试供应商' })
+  assert.equal(response.statusCode, 200, response.body)
+  assert.deepEqual(response.json(), { id, saved: true })
+
+  const update = f.queries.find(({ sql }) => sql.startsWith('UPDATE production_orders'))!
+  assert.deepEqual(update.values?.[1], { ...f.row.payload, supplier: '测试供应商', purchaserUnionId: 'purchaser', purchaserName: '采购员' })
+  assert.doesNotMatch(update.sql, /workflow_status/)
+  assert.ok(f.queries.some(({ sql }) => sql.includes('production_order.save_supplier_draft')))
+  assert.ok(f.queries.some(({ sql }) => sql === 'COMMIT'))
+
+  const syncJobs = f.queries.filter(({ sql }) => sql.includes('INSERT INTO jobs'))
+  assert.ok(!f.queries.some(({ sql }) => sql.includes('INSERT INTO notifications')))
+  assert.deepEqual(syncJobs.map(({ values }) => values?.[1]), ['feishu.production_order.update'])
+  assert.deepEqual(syncJobs[0]?.values?.[0], {
+    orderId: id,
+    recordId: 'feishu-1',
+    fields: { 供应商: '测试供应商', 采购员: [{ id: 'purchaser' }] },
+    outboxId: 'outbox',
+  })
 })
 
 test('supplier-only draft follows the 待确认供应商 stage instead of bypassing it', async (t) => {

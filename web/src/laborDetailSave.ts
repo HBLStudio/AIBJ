@@ -88,6 +88,12 @@ export async function saveLaborDetailChanges({
       }
 
       const fields = laborDraftChanges(currentDraft, originalDraftRef.current, requirementsOnly, allowedFields)
+      if (Object.prototype.hasOwnProperty.call(fields, 'SKU')) {
+        const sku = fields.SKU.trim()
+        if (!sku) throw new ApiError('labor_sku_required', 400, 'labor_sku_required', null)
+        if (sku.length > 200) throw new ApiError('labor_sku_invalid', 400, 'labor_sku_invalid', null)
+        fields.SKU = sku
+      }
       if (Object.keys(fields).length && canSaveFields) {
         await saveFields(recordId, fields)
         originalDraftRef.current = mergeSavedLaborDraft(originalDraftRef.current, fields)

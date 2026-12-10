@@ -31,7 +31,7 @@ test('follower on 待提交样品图 without product images acts directly withou
   assert.equal(bulk.needsFiles, null)
   const sample = productionCurrentTask({ status: '待提交样品图', orderType: '样品', needsProductImages: false, canSales: false, canFollow: true })
   assert.equal(sample.primaryAction, 'submit_sample_photos')
-  assert.equal(sample.primaryLabel, '免影像提交确认')
+  assert.equal(sample.primaryLabel, '跟单直接入库')
   assert.equal(sample.needsFiles, null)
 })
 

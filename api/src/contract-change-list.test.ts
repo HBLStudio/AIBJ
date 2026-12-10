@@ -13,7 +13,7 @@ import {
   enqueueLaborContractChangeNotifications,
   enqueueProductionContractChangeNotifications,
   filterChangesForSales,
-  shouldNotifyLaborContractContentChange,
+  shouldNotifyContractContentChange,
 } from './contract-change-list.js'
 import { syncProductionContractChangesToLinkedChain } from './production-contract-sync.js'
 
@@ -179,9 +179,76 @@ test('enqueueProductionContractChangeNotifications skips salesperson completely 
     quoterUnionId: 'u-quoter',
     beforePurchaserUnionId: 'u-p1',
     afterPurchaserUnionId: 'u-p2',
+    beforeContractStatus: '已下发',
   })
   assert.equal(recipients.includes('u-sales'), false)
   assert.deepEqual(recipients.sort(), ['u-follower', 'u-p1', 'u-p2', 'u-quoter'])
+})
+
+test('production first fill without a contract or before contract issuance does not send a change notification', async () => {
+  const calls: string[] = []
+  const client = {
+    query: async (sql: string) => {
+      calls.push(sql)
+      return { rows: [] }
+    },
+  } as unknown as Parameters<typeof enqueueProductionContractChangeNotifications>[0]
+  const changes = diffProductionContractChanges(
+    { orderType: '大货', payload: { supplier: '' } },
+    { orderType: '大货', payload: { supplier: '骏诚' } },
+  )
+
+  for (const beforeContractStatus of [null, '', '未下发', '未下发供应商']) {
+    const ids = await enqueueProductionContractChangeNotifications(client, config, {
+      orderId: 'order-first-fill',
+      changes,
+      operatorUnionId: 'u-follower',
+      operatorName: '跟单员',
+      eventKey: 'first-fill',
+      followerUnionId: 'u-follower',
+      beforeContractStatus,
+      afterContractStatus: beforeContractStatus,
+    })
+    assert.deepEqual(ids, [])
+  }
+
+  assert.deepEqual(calls, [])
+})
+
+test('production changes on issued, changed or withdrawn contracts still notify recipients', async () => {
+  const recipients: string[] = []
+  let sequence = 0
+  const client = {
+    query: async (sql: string, params?: unknown[]) => {
+      if (sql.includes('INSERT INTO notifications')) {
+        sequence += 1
+        recipients.push(String(params?.[0] ?? ''))
+        return { rows: [{ id: `production-notif-${sequence}` }] }
+      }
+      if (sql.includes('INSERT INTO outbox_messages')) return { rows: [{ id: `production-outbox-${sequence}` }] }
+      return { rows: [] }
+    },
+  }
+  const changes = diffProductionContractChanges(
+    { orderType: '大货', payload: { supplier: '旧厂' } },
+    { orderType: '大货', payload: { supplier: '新厂' } },
+  )
+
+  for (const [beforeContractStatus, afterContractStatus] of [['已下发', '已变更'], ['已变更', '已变更'], ['已撤回', '已撤回']]) {
+    const ids = await enqueueProductionContractChangeNotifications(client, config, {
+      orderId: 'order-issued',
+      changes,
+      operatorUnionId: 'u-follower',
+      operatorName: '跟单员',
+      eventKey: `change-${beforeContractStatus}`,
+      followerUnionId: 'u-follower',
+      beforeContractStatus,
+      afterContractStatus,
+    })
+    assert.equal(ids.length, 1, beforeContractStatus)
+  }
+
+  assert.deepEqual(recipients, ['u-follower', 'u-follower', 'u-follower'])
 })
 
 test('labor workspace permissions stay within each role stage and approved requirements remain locked', () => {
@@ -291,11 +358,11 @@ test('enqueueLaborContractChangeNotifications notifies quoter, boss, follower, p
 })
 
 test('labor first fill before the contract is issued does not send a change notification', async () => {
-  assert.equal(shouldNotifyLaborContractContentChange('未下发'), false)
-  assert.equal(shouldNotifyLaborContractContentChange(''), false)
-  assert.equal(shouldNotifyLaborContractContentChange(null), false)
-  assert.equal(shouldNotifyLaborContractContentChange('已下发'), true)
-  assert.equal(shouldNotifyLaborContractContentChange('已撤回'), true)
+  assert.equal(shouldNotifyContractContentChange('未下发'), false)
+  assert.equal(shouldNotifyContractContentChange(''), false)
+  assert.equal(shouldNotifyContractContentChange(null), false)
+  assert.equal(shouldNotifyContractContentChange('已下发'), true)
+  assert.equal(shouldNotifyContractContentChange('已撤回'), true)
 
   const calls: string[] = []
   const client = {

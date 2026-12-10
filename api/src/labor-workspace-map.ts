@@ -20,7 +20,7 @@ import { legacyLaborDetailUrl } from '../../shared/legacy-quote.js'
 import { legacyReadDetailUrl } from './legacy-record-links.js'
 import { buildQuoteExportRow } from './quote-export-row.js'
 import type { LaborQueryRow, QueueRow } from './labor-workspace-access.js'
-import { isDirectDesignDevLaborEntry } from './labor-local-delete-policy.js'
+import { isDirectDesignDevLaborEntry, isDirectDesignDevLaborSkuEditableEntry } from './labor-local-delete-policy.js'
 import { laborOrderQuantity } from './labor-order-quantity.js'
 export { laborOrderQuantity } from './labor-order-quantity.js'
 
@@ -237,6 +237,7 @@ export function mapLaborDetail(row: LaborQueryRow, related?: RelatedQuoteSnapsho
     castingWeight: payloadFieldText(laborCastingWeightValue(fields, relatedFields, calculationFields)) ?? '',
     gramWeight: payloadFieldText(fields.克重),
     designDevUpload: fields.设计开发上传 === true || payloadFieldText(fields.设计开发上传) === 'true',
+    isDirectDesignDevSkuEditable: isDirectDesignDevLaborSkuEditableEntry(row),
     detailRows: calculation?.inputs?.rows ?? (Array.isArray(related?.detail_rows) ? related.detail_rows : []),
     createdAt: row.created_at ?? row.updated_at,
     editableFields: [...LABOR_EDITABLE_FIELDS],

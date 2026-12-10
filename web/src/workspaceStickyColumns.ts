@@ -38,14 +38,14 @@ export function workspaceStickyFill(tone: WorkspaceStickyTone = 'default') {
   if (tone === 'urgentSelected') return 'bg-[#fde8e1] group-hover:bg-[#fce0d7] group-focus-visible:bg-[#fce0d7]'
   if (tone === 'unread') return 'bg-[#ecf8f2] group-hover:bg-[#e2f5eb] group-focus-visible:bg-brand-surface'
   if (tone === 'withdrawn') return 'bg-[#fffaf3] group-hover:bg-[#fff4e3] group-focus-visible:bg-brand-surface'
-  if (tone === 'selected') return 'bg-brand-surface group-hover:bg-brand-surface-hover/60 group-focus-visible:bg-brand-surface'
+  if (tone === 'selected') return 'bg-brand-surface group-hover:bg-[#e1f2eb] group-focus-visible:bg-brand-surface'
   return 'bg-white group-hover:bg-surface-muted group-focus-visible:bg-brand-surface'
 }
 
 export function workspaceStickyClass(input: { header?: boolean; last?: boolean; tone?: WorkspaceStickyTone } = {}) {
   const tone = input.header ? 'header' : (input.tone ?? 'default')
   const z = input.header ? 'z-[5]' : 'z-[2]'
-  const edge = input.last ? 'shadow-[1px_0_0_var(--color-border)]' : ''
+  const edge = input.last ? 'shadow-[1px_0_0_var(--color-border),4px_0_10px_-4px_rgb(31_35_41/0.12)]' : ''
   return `sticky ${input.header ? 'top-0 ' : ''}${z} ${workspaceStickyFill(tone)} ${edge}`.trim()
 }
 

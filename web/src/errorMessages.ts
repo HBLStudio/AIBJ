@@ -153,6 +153,8 @@ const apiErrorMessages: Record<string, string> = {
   labor_final_price_invalid: '最终价格必须是不小于 0 的数字。',
   labor_final_plate_fee_invalid: '最终版费必须是不小于 0 的数字。',
   labor_sample_fee_invalid: '样品费必须是不小于 0 的数字。',
+  labor_sku_required: 'SKU 不能为空。',
+  labor_sku_invalid: 'SKU 长度不能超过 200 个字符。',
   labor_fields_empty: '请至少修改一项工费审核字段。',
   labor_batch_final_results_empty: '请至少填写最终价格或最终版费。',
   labor_batch_suppliers_load_failed: '有效供应商列表加载失败，请稍后重试。',

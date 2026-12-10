@@ -99,9 +99,9 @@ test('supplier workbook writes the saved quantity and recalculates row amounts a
   assert.equal(sheet.getCell('F4').value, 1)
   assert.equal(sheet.getCell('F5').value, 0)
   assert.equal(sheet.getCell('F6').value, '')
-  assert.deepEqual(sheet.getCell('M4').value, { formula: 'F4*G4+L4', result: 13 })
-  assert.equal((sheet.getCell('M5').value as ExcelJS.CellFormulaValue).formula, 'F5*G5+L5')
-  assert.equal(sheet.getCell('M6').value, '')
+  assert.deepEqual(sheet.getCell('N4').value, { formula: 'F4*G4+M4', result: 13 })
+  assert.equal((sheet.getCell('N5').value as ExcelJS.CellFormulaValue).formula, 'F5*G5+M5')
+  assert.equal(sheet.getCell('N6').value, '')
 })
 
 test('accessory and gold workbooks use current quantity including zero and explicit clearing', async () => {

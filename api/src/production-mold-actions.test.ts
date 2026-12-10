@@ -163,7 +163,7 @@ test('no-media bulk order directly completes inbound on follower step without ph
   assert.ok(f.writes.some(({ sql }) => sql === 'COMMIT'))
 })
 
-test('no-media sample order advances to 待确认样品 without photos or mobile header while media-required still demands mobile', async () => {
+test('no-media sample order also directly completes inbound without photos or mobile header while media-required still demands mobile', async () => {
   const f = fixture('待提交样品图', { needsProductImages: false }, ['order_follower'], 'follower')
   f.row.order_type = '样品'
   const pool = {
@@ -180,9 +180,9 @@ test('no-media sample order advances to 待确认样品 without photos or mobile
     }),
   } as unknown as Pool
   const sampleResult = await applyProductionAction(pool, f.row.id, { userId: 'user', unionId: 'follower', grayEnabled: true }, 'submit_sample_photos', { isMobileRequest: false })
-  assert.equal(sampleResult.workflow_status, '待确认样品')
-  assert.equal(sampleResult.sample_result, undefined)
-  assert.equal(sampleResult.shipped, undefined)
+  assert.equal(sampleResult.workflow_status, '已完成')
+  assert.equal(sampleResult.sample_result, '入库发货')
+  assert.equal(sampleResult.shipped, '已发货')
 
   f.row.payload = { needsProductImages: true, sampleImages: [media[0]] }
   await assert.rejects(

@@ -93,6 +93,7 @@ export async function createUnifiedSupplierContractWorkbook(
   options: {
     exportedAt?: Date
     loadImage: (attachment: ContractExportImageRef) => Promise<ContractExportImage | null>
+    includeImages?: boolean
     createSupplierWorkbook?: typeof createSupplierContractWorkbook
     createPurchaseWorkbook?: typeof createPurchaseWorkbook
   },
@@ -104,6 +105,7 @@ export async function createUnifiedSupplierContractWorkbook(
     const result = await (options.createSupplierWorkbook ?? createSupplierContractWorkbook)(supplierRecords, {
       exportedAt,
       loadImage: options.loadImage,
+      includeImages: options.includeImages,
     })
     outputs.push(result.buffer)
   }
@@ -111,6 +113,7 @@ export async function createUnifiedSupplierContractWorkbook(
     const result = await (options.createPurchaseWorkbook ?? createPurchaseWorkbook)(purchaseRecords, {
       exportedAt,
       loadImage: options.loadImage,
+      includeImages: options.includeImages,
     })
     outputs.push(result.buffer)
   }

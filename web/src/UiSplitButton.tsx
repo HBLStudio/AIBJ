@@ -11,14 +11,16 @@ export function UiSplitButton({
   menuAriaLabel,
   items,
   disabled = false,
+  title,
   onClick,
 }: {
   variant?: UiButtonVariant
   icon?: LucideIcon
   label: ReactNode
   menuAriaLabel: string
-  items: Array<{ label: string; onSelect: () => void; disabled?: boolean; variant?: UiButtonVariant }>
+  items: Array<{ label: string; icon?: LucideIcon; onSelect: () => void; disabled?: boolean; variant?: UiButtonVariant }>
   disabled?: boolean
+  title?: string
   onClick: () => void
 }) {
   const [open, setOpen] = useState(false)
@@ -45,12 +47,12 @@ export function UiSplitButton({
     ? 'rounded-l-none border-l border-white/25 px-2'
     : 'rounded-l-none border-l-0 px-2'
   if (actionMenu) return <>
-    <WorkspaceActionButton variant={variant} icon={icon} disabled={disabled} onClick={onClick}>{label}</WorkspaceActionButton>
-    {items.map((item) => <WorkspaceActionButton key={item.label} variant={item.variant} icon={icon} disabled={disabled || item.disabled} onClick={item.onSelect}>{item.label}</WorkspaceActionButton>)}
+    <WorkspaceActionButton variant={variant} icon={icon} disabled={disabled} title={title} onClick={onClick}>{label}</WorkspaceActionButton>
+    {items.map((item) => <WorkspaceActionButton key={item.label} variant={item.variant} icon={item.icon ?? icon} disabled={disabled || item.disabled} title={title} onClick={item.onSelect}>{item.label}</WorkspaceActionButton>)}
   </>
   return (
     <div ref={rootRef} className="relative inline-flex">
-      <UiButton variant={variant} icon={icon} disabled={disabled} className="rounded-r-none" onClick={onClick}>
+      <UiButton variant={variant} icon={icon} disabled={disabled} title={title} className="rounded-r-none" onClick={onClick}>
         {label}
       </UiButton>
       <button

@@ -30,7 +30,7 @@ export const productionColumnHelp: Record<string, FieldHelp> = {
   material: { meaning: '产品使用的材质分类。', edit: salesEdit },
   expectedQuantity: { meaning: '业务预计的大货数量，供后续生产参考。', edit: salesEdit },
   needsCadConfirmation: { meaning: '是否经过跟单提交CAD图、业务确认CAD图环节。', edit: assignmentEdit },
-  needsProductImages: { meaning: '选择不需要时不跳过跟单环节：大货由跟单免传影像直接入库完结，样品由跟单免影像提交后交业务确认。', edit: assignmentEdit },
+  needsProductImages: { meaning: '选择不需要时不跳过「跟单提交产品影像」环节：跟单可在桌面端或手机端免传影像提交，确认后直接入库发货，不再进入业务确认。', edit: assignmentEdit },
   needsMold: { meaning: '大货是否需要由跟单提交版种影像、再由业务确认；样品不适用。', edit: assignmentEdit + '仅大货可修改。' },
   salePrice: { meaning: '按售价单位计价的销售单价，尚未换算人民币。', edit: salesEdit },
   saleCurrency: { meaning: '原币售价使用的币种。', edit: salesEdit },

@@ -67,6 +67,7 @@ test('issue body keeps an explicit image policy and validates approval tokens', 
   })
   assert.equal(parsed.imagePolicy, 'approved')
   assert.deepEqual(parsed.imageApprovals['contract-1'], [{ attachmentId, sourceDigest }])
+  assert.equal(parseContractIssueBody({ recordIds: ['contract-1'], imagePolicy: 'none' }).imagePolicy, 'none')
   assert.equal(parseContractIssueBody({ recordIds: ['contract-1'] }).imagePolicy, 'pending')
   assert.throws(() => parseContractIssueBody({
     recordIds: ['contract-1'],
@@ -349,6 +350,23 @@ test('purchase workbook embeds the fallback product image in the CAD column', as
   assert.equal(images.length, 1)
   assert.equal(images[0]!.range.tl.nativeCol, 2)
   assert.equal(images[0]!.range.tl.nativeRow, 3)
+})
+
+test('contract-only purchase workbook skips image loading and media', async () => {
+  const row = {
+    id: 'purchase-contract-only', production_quote_id: 'pq', labor_status: '审核通过', supplier_name: '易发配件',
+    production_order_payload: { cadImages: [{ asset_id: 'must-not-load' }], productImages: [] },
+    fields: { CAD图: [], SKU: 'SKU-1', 数量: 1 },
+  } as unknown as LaborQueryRow
+  const requested: string[] = []
+  const result = await createPurchaseWorkbook([toPurchaseExportRecord(row)], {
+    includeImages: false,
+    loadImage: async (ref) => { requested.push(ref.fileToken); return null },
+  })
+  const workbook = new ExcelJS.Workbook()
+  await workbook.xlsx.load(result.buffer as never)
+  assert.deepEqual(requested, [])
+  assert.equal(workbook.getWorksheet('易发配件')!.getImages().length, 0)
 })
 
 test('approved contract and purchase exports use frozen requirements, including empty values', () => {

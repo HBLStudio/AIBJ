@@ -16,3 +16,11 @@ test('calculation overrides preserve explicit zero and cleared casting weight', 
   assert.deepEqual(laborCalculationFieldOverrides({ 倒模重量: '' }), { 倒模重量: '' })
   assert.deepEqual(laborCalculationFieldOverrides({}), {})
 })
+
+test('SKU draft diff only emits when explicitly allowed and normalizes surrounding whitespace', () => {
+  const original = { SKU: 'OLD-SKU', 克重: '1.5' }
+  assert.deepEqual(laborDraftChanges({ SKU: 'NEW-SKU', 克重: '1.5' }, original), {})
+  assert.deepEqual(laborDraftChanges({ SKU: '  OLD-SKU  ', 克重: '1.5' }, original, false, ['SKU', '克重']), {})
+  assert.deepEqual(laborDraftChanges({ SKU: '  NEW-SKU  ', 克重: '1.5' }, original, false, ['SKU', '克重']), { SKU: 'NEW-SKU' })
+  assert.deepEqual(laborDraftChanges({ SKU: '   ', 克重: '1.5' }, original, false, ['SKU', '克重']), { SKU: '' })
+})

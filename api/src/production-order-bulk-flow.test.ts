@@ -376,6 +376,22 @@ test('HTTP single and batch routes allow desktop direct inbound for no-media bul
     assert.equal(desktopAction.json().workflow_status, '已完成')
     assert.equal(desktopAction.json().sample_result, '入库发货')
 
+    order.order_type = '样品'
+    order.workflow_status = '待提交样品图'
+    order.sample_result = null
+    order.shipped = null
+    const sampleDesktopAction = await app.inject({
+      method: 'POST',
+      url: `/api/production-workspace/${sourceId}/actions`,
+      headers: { cookie: 'test_session=test' },
+      payload: { action: 'submit_sample_photos' },
+    })
+    assert.equal(sampleDesktopAction.statusCode, 200, sampleDesktopAction.body)
+    assert.equal(sampleDesktopAction.json().workflow_status, '已完成')
+    assert.equal(sampleDesktopAction.json().sample_result, '入库发货')
+    assert.equal(sampleDesktopAction.json().shipped, '已发货')
+
+    order.order_type = '大货'
     order.workflow_status = '待提交样品图'
     order.sample_result = null
     order.shipped = null

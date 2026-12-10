@@ -179,3 +179,24 @@ test('waiting workflow action aborts when the in-flight save fails', async () =>
   await assert.rejects(first, /部分内容保存失败/)
   await assert.rejects(waitingAction, /部分内容保存失败/)
 })
+
+test('validates and trims SKU before persisting labor fields', async () => {
+  const empty = fixture({ allowedFields: ['SKU', '倒模重量'] })
+  empty.originalDraftRef.current = { SKU: 'OLD-SKU', 倒模重量: '' }
+  empty.draftState.current = { SKU: '   ', 倒模重量: '' }
+  empty.detailSaveRef.current = null
+  await assert.rejects(
+    saveLaborDetailChanges(empty.context),
+    (error: unknown) => error instanceof ApiError && error.code === 'labor_sku_required',
+  )
+  assert.equal(empty.state.savedFieldsHistory.length, 0)
+
+  const valid = fixture({ allowedFields: ['SKU', '倒模重量'] })
+  valid.originalDraftRef.current = { SKU: 'OLD-SKU', 倒模重量: '' }
+  valid.draftState.current = { SKU: '  NEW-SKU-88  ', 倒模重量: '' }
+  valid.detailSaveRef.current = null
+  assert.equal(await saveLaborDetailChanges(valid.context), 'GF202610150029')
+  assert.deepEqual(valid.state.savedFieldsHistory, [{ SKU: 'NEW-SKU-88' }])
+  assert.deepEqual(valid.state.appliedFieldsHistory, [{ SKU: 'NEW-SKU-88' }])
+  assert.equal(valid.originalDraftRef.current.SKU, 'NEW-SKU-88')
+})

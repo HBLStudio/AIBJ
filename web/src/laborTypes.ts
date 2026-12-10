@@ -95,6 +95,7 @@ export type LaborDetail = Omit<LaborListRecord, 'purchaseCost' | 'plateFee' | 'f
   castingWeight?: string | null
   gramWeight?: string | null
   designDevUpload?: boolean
+  isDirectDesignDevSkuEditable?: boolean
   detailRows?: Array<Record<string, unknown>>
 }
 

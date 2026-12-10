@@ -117,6 +117,23 @@ export function laborRequirementsEditAllowed(
   return hasLaborQuoterPowers(roles) && laborEditAllowed(roles, status, options)
 }
 
+export function laborSkuEditAllowed(
+  roles: Iterable<string>,
+  status: string | null | undefined,
+  options?: {
+    actorUnionId?: string | null
+    assignedQuoterUnionId?: string | null
+    directDesignDevEntry?: boolean
+  },
+) {
+  if (!options?.directDesignDevEntry) return false
+  if (!quoterEditStatuses.has(status ?? '')) return false
+  const assigned = roleSet(roles)
+  if (assigned.has('workspace_editor') || assigned.has('super_admin')) return true
+  if (!assigned.has('design_dev')) return false
+  return laborWithinJobScope(assigned, status, options)
+}
+
 // Expanded reading must not substitute for the old job's record visibility.
 // Callers with a real record pass the actor and current assignment, including after locking.
 export function laborWithinJobScope(
@@ -139,13 +156,15 @@ export function laborFieldsSaveAllowed(
   roles: Iterable<string>,
   status: string | null | undefined,
   fields: readonly string[],
-  options?: Parameters<typeof laborEditAllowed>[2],
+  options?: Parameters<typeof laborEditAllowed>[2] & { directDesignDevEntry?: boolean },
 ) {
   const assigned = roleSet(roles)
   const normalAllowed = laborEditAllowed(assigned, status, options)
-  return fields.every((key) => key === '生产要求'
-    ? laborRequirementsEditAllowed(assigned, status, options)
-    : normalAllowed)
+  return fields.every((key) => {
+    if (key === '生产要求') return laborRequirementsEditAllowed(assigned, status, options)
+    if (key === 'SKU') return laborSkuEditAllowed(assigned, status, options)
+    return normalAllowed
+  })
 }
 
 export function laborActionExpectedStatuses(action: string) {

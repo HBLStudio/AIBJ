@@ -119,7 +119,7 @@ export function productionNextStatus(action: ProductionAction, extra?: string, o
   if (action === 'confirm_void') return '已作废'
   if (action === 'submit_mold_photos') return '待确认模具影像'
   if (action === 'confirm_mold') return '待提交样品图'
-  if (action === 'submit_sample_photos') return !needsProductImages && orderType === '大货' ? '已完成' : '待确认样品'
+  if (action === 'submit_sample_photos') return !needsProductImages ? '已完成' : '待确认样品'
   if (action === 'confirm_sample') {
     if (extra === '入库发货') return '已完成'
     if (extra === '确认做大货') return '已完成'

@@ -125,7 +125,8 @@ test('shipment can only finish product review and rejected shipment leaves no ch
   await applyProductionContractExportStatus(f.db, f.source)
   assert.equal((await f.db.query('SELECT workflow_status FROM production_orders WHERE id=$1', [f.source])).rows[0].workflow_status, '待提交样品图')
   await applyProductionAction(f.pool, f.source, f.actor, 'submit_sample_photos', { isMobileRequest: false }, true)
-  assert.equal((await f.db.query('SELECT workflow_status FROM production_orders WHERE id=$1', [f.source])).rows[0].workflow_status, '待确认样品')
+  assert.deepEqual((await f.db.query('SELECT workflow_status, sample_result, shipped FROM production_orders WHERE id=$1', [f.source])).rows[0], { workflow_status: '已完成', sample_result: '入库发货', shipped: '已发货' })
+  await f.db.query("UPDATE production_orders SET workflow_status='待确认样品', sample_result=NULL, shipped=NULL WHERE id=$1", [f.source])
   await assert.rejects(applyProductionAction(f.pool, f.source, f.actor, 'mark_shipped', { shipped: '未发货' }, true), { statusCode: 400 })
   assert.equal((await f.db.query('SELECT count(*)::int AS n FROM audit_logs')).rows[0].n, 1)
   await applyProductionAction(f.pool, f.source, f.actor, 'mark_shipped', { shipped: '已发货' }, true)
@@ -148,12 +149,7 @@ test('return requires a reason before changing status, comments or audit', isola
 
 test('real lists, selection and Excel separate converted and bead completion from actual shipment', isolated, async t => {
   const f = await fixture(t)
-  await f.db.query(`UPDATE production_orders SET workflow_status='待合同下单', payload=payload || '{"needsProductImages":false}'::jsonb WHERE id=$1`, [f.source])
-  await applyProductionContractExportStatus(f.db, f.source)
-  await applyProductionAction(f.pool, f.source, f.actor, 'submit_sample_photos', { isMobileRequest: false }, true)
-  await applyProductionAction(f.pool, f.source, f.actor, 'confirm_sample', { sampleResult: '重新做' }, true)
-  await applyProductionAction(f.pool, f.source, f.actor, 'confirm_remake', { remakeResult: '可以重新提供样品' }, true)
-  await applyProductionAction(f.pool, f.source, f.actor, 'submit_sample_photos', { isMobileRequest: false }, true)
+  await f.db.query(`UPDATE production_orders SET workflow_status='待确认样品' WHERE id=$1`, [f.source])
   const conversion = await applyProductionAction(f.pool, f.source, f.actor, 'confirm_sample', { sampleResult: '确认做大货', orderQuantity: 20, needsMold: false, needsProductImages: false }, true)
   await applyProductionContractExportStatus(f.db, conversion.copiedOrderId)
   await applyProductionAction(f.pool, conversion.copiedOrderId!, f.actor, 'submit_sample_photos', { isMobileRequest: false }, true)

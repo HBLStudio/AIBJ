@@ -95,12 +95,14 @@ test('mapping and all four contract export templates output 样品费 and leave 
   const supplierWb = new ExcelJS.Workbook()
   await supplierWb.xlsx.load(supplierWorkbookResult.buffer as never)
   const silverSheet = supplierWb.getWorksheet('供应商甲-银')!
-  assert.equal(silverSheet.getCell('Q3').value, '样品费')
-  assert.equal(silverSheet.getCell('Q4').value, 68.5)
-  assert.equal(silverSheet.getCell('Q5').value, 0)
+  assert.equal(silverSheet.getCell('L3').value, '样品费')
+  assert.equal(silverSheet.getCell('M3').value, '版费')
+  assert.equal(silverSheet.getCell('L4').value, 68.5)
+  assert.equal(silverSheet.getCell('L5').value, 0)
   const nonSilverSheet = supplierWb.getWorksheet('供应商甲-非银')!
-  assert.equal(nonSilverSheet.getCell('Q3').value, '样品费')
-  assert.equal(nonSilverSheet.getCell('Q4').value, '')
+  assert.equal(nonSilverSheet.getCell('L3').value, '样品费')
+  assert.equal(nonSilverSheet.getCell('M3').value, '版费')
+  assert.equal(nonSilverSheet.getCell('L4').value, '')
 
   const accessoryRow = baseRow({ skip_labor_confirmation: true, supplier_name: '易发配件', sample_fee: '25.00' })
   const accessoryEmptyRow = baseRow({ skip_labor_confirmation: true, supplier_name: '易发配件', sample_fee: null, fields: { SKU: 'SKU-YF-02', 材质: 'S925银', 下单数量: '2', 生产要求: '配件无样品费' } })
@@ -119,13 +121,15 @@ test('mapping and all four contract export templates output 样品费 and leave 
   const purchaseWb = new ExcelJS.Workbook()
   await purchaseWb.xlsx.load(purchaseWorkbookResult.buffer as never)
   const accessorySheet = purchaseWb.getWorksheet('易发配件')!
-  assert.equal(accessorySheet.getCell('K3').value, '样品费')
-  assert.equal(accessorySheet.getCell('K4').value, 25)
-  assert.equal(accessorySheet.getCell('K5').value, '')
+  assert.equal(accessorySheet.getCell('H3').value, '工费')
+  assert.equal(accessorySheet.getCell('I3').value, '样品费')
+  assert.equal(accessorySheet.getCell('I4').value, 25)
+  assert.equal(accessorySheet.getCell('I5').value, '')
   const goldSheet = purchaseWb.getWorksheet('金货')!
-  assert.equal(goldSheet.getCell('O2').value, '样品费')
-  assert.equal(goldSheet.getCell('O3').value, 150)
-  assert.equal(goldSheet.getCell('O4').value, '')
+  assert.equal(goldSheet.getCell('K2').value, '工费')
+  assert.equal(goldSheet.getCell('L2').value, '样品费')
+  assert.equal(goldSheet.getCell('L3').value, 150)
+  assert.equal(goldSheet.getCell('L4').value, '')
 
   const silverSnap = buildCollaborationContractSnapshot({ row: withFee })
   assert.deepEqual(silverSnap.样品费, { 状态: '有值', 值: '68.5' })

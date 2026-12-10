@@ -9,6 +9,7 @@ import { notifyContractFieldsChanged, type ContractFieldChangeSummary } from './
 import { LABOR_EDITABLE_FIELDS } from './labor-fields.js'
 import { saveLaborDetailRows } from './labor-detail-save.js'
 import { saveLaborFields } from './labor-field-save.js'
+import { isDirectDesignDevLaborSkuEditableEntry } from './labor-local-delete-policy.js'
 import { laborActionLabels, laborEntityUrl, laborFollowerUnionId, notifyLaborResult } from './labor-notifications.js'
 import {
 getWorkspaceRoles,
@@ -71,7 +72,7 @@ export async function registerNewQuoteWorkspaceRoutes(app: FastifyInstance, conf
     const row = await loadVisibleLaborRow(pool, request.params.recordId, roles, session.unionId)
     if (!row) return reply.code(404).send({ error: 'labor_not_found' })
     const saveFieldNames = Object.keys(parsed.data.fields)
-    if (!laborFieldsSaveAllowed(roles, row.labor_status, saveFieldNames, { actorUnionId: session.unionId, assignedQuoterUnionId: row.quoter_union_id, legacyLaborId: row.legacy_labor_id })) {
+    if (!laborFieldsSaveAllowed(roles, row.labor_status, saveFieldNames, { actorUnionId: session.unionId, assignedQuoterUnionId: row.quoter_union_id, legacyLaborId: row.legacy_labor_id, directDesignDevEntry: isDirectDesignDevLaborSkuEditableEntry(row) })) {
       return reply.code(403).send({ error: 'labor_edit_forbidden' })
     }
     try {
@@ -137,7 +138,7 @@ export async function registerNewQuoteWorkspaceRoutes(app: FastifyInstance, conf
       request.log.error({ err: error }, 'Labor fields save failed')
       if (error instanceof Error && ['labor_edit_forbidden'].includes(error.message)) return reply.code(403).send({ error: error.message })
       if (error instanceof Error && error.message === 'labor_status_changed') return reply.code(409).send({ error: error.message })
-      if (error instanceof Error && ['labor_fields_empty', 'labor_final_price_invalid', 'labor_final_plate_fee_invalid', 'labor_sample_fee_invalid', 'production_order_supplier_invalid', 'production_order_purchaser_missing', 'quote_links_invalid', 'quote_links_duplicate'].includes(error.message)) return reply.code(400).send({ error: error.message })
+      if (error instanceof Error && ['labor_fields_empty', 'labor_final_price_invalid', 'labor_final_plate_fee_invalid', 'labor_sample_fee_invalid', 'labor_sku_required', 'labor_sku_invalid', 'production_order_supplier_invalid', 'production_order_purchaser_missing', 'quote_links_invalid', 'quote_links_duplicate'].includes(error.message)) return reply.code(400).send({ error: error.message })
       await notifyLaborResult(pool, {
         operatorUnionId: session.unionId,
         action: 'save',

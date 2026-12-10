@@ -63,6 +63,7 @@ export function laborAutoSaveFieldsDirty(draft: Record<string, string>, original
   return saveFields.some((key) => {
     if (key === '半成品重量') return false
     if (key === '银价' && draft.银价来源 !== 'manual') return false
+    if (key === 'SKU') return (draft[key] ?? '').trim() !== (original[key] ?? '').trim()
     return (draft[key] ?? '') !== (original[key] ?? '')
   })
 }

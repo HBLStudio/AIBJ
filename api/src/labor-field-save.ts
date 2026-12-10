@@ -10,10 +10,19 @@ import { insertLaborSaveRecord } from './labor-save-records.js'
 import { enqueueIssuedContractsForQuoteIfEnabled } from './supplier-collaboration-outbox.js'
 import type { AppConfig } from '../../shared/config.js'
 import { getWorkspaceRoles, type LaborQueryRow, type WorkspaceRole } from './labor-workspace-access.js'
+import { isDirectDesignDevLaborSkuEditableEntry } from './labor-local-delete-policy.js'
 import { hasPolicyAction } from './permission-policies.js'
 import { canAccessTestRecord, testRecordAccessibleSql } from './test-record-scope.js'
 
-type LockedLaborFields = { payload: Record<string, unknown>; labor_status: string | null; contract_status: string | null; quoter_union_id: string | null; purchaser_union_id?: string | null; supplier_name?: string | null; feishu_record_id?: string | null; legacy_labor_id: string | null; final_price: number | string | null; final_plate_fee: number | string | null; sample_fee?: number | string | null; version: number | string }
+type LockedLaborFields = { payload: Record<string, unknown>; labor_status: string | null; labor_type?: string | null; contract_status: string | null; quoter_union_id: string | null; purchaser_union_id?: string | null; supplier_name?: string | null; feishu_record_id?: string | null; production_record_id?: string | null; production_order_id?: string | null; legacy_labor_id: string | null; final_price: number | string | null; final_plate_fee: number | string | null; sample_fee?: number | string | null; version: number | string }
+
+export function normalizeLaborSkuField(value: string | number | null): string {
+  if (value === null) throw new Error('labor_sku_required')
+  const normalized = String(value).trim()
+  if (!normalized) throw new Error('labor_sku_required')
+  if (normalized.length > 200) throw new Error('labor_sku_invalid')
+  return normalized
+}
 
 export function normalizeLaborLinksField(value: string | number | null): string {
   if (value === null) return ''
@@ -65,6 +74,9 @@ export async function saveLaborFields(pool: Pool, input: {
     if (Object.prototype.hasOwnProperty.call(feishuFields, '链接')) {
       feishuFields.链接 = normalizeLaborLinksField(feishuFields.链接)
     }
+    if (Object.prototype.hasOwnProperty.call(localPayloadFields, 'SKU')) {
+      localPayloadFields.SKU = normalizeLaborSkuField(localPayloadFields.SKU)
+    }
     if (row.labor_type === '涨价工费') delete feishuFields.供应商
     const amounts = parseLaborConfirmationAmounts(localConfirmationFields)
     if (!amounts.ok) throw new Error(amounts.error)
@@ -75,8 +87,9 @@ export async function saveLaborFields(pool: Pool, input: {
       await client.query('BEGIN')
       await lockProductionLaborOrder(client, row.production_quote_id)
       const current = await client.query<LockedLaborFields>(
-        `SELECT pq.payload, pq.labor_status, pq.contract_status, pq.effective_quoter_union_id AS quoter_union_id,
+        `SELECT pq.payload, pq.labor_status, pq.labor_type, pq.contract_status, pq.effective_quoter_union_id AS quoter_union_id,
                 pq.purchaser_union_id, pq.supplier_name, pq.feishu_record_id,
+                pq.production_record_id, pq.production_order_id::text AS production_order_id,
                 l.legacy_labor_id,
                 l.final_price, l.final_plate_fee, l.sample_fee, l.version
            FROM production_quotes pq JOIN labor_fee_confirmations l ON l.production_quote_id = pq.id
@@ -93,11 +106,24 @@ export async function saveLaborFields(pool: Pool, input: {
         if (!await hasPolicyAction(client as unknown as Pool, session, 'labor', 'labor.save')) throw new Error('labor_edit_forbidden')
         roles = currentRoles
       }
-      if (!lockedRow || !laborFieldsSaveAllowed(roles, lockedRow.labor_status, saveFieldNames, { actorUnionId: session.unionId, assignedQuoterUnionId: lockedRow.quoter_union_id, legacyLaborId: lockedRow.legacy_labor_id })) {
+      const lockedPayload = lockedRow?.payload && typeof lockedRow.payload === 'object' ? lockedRow.payload : {}
+      const lockedSource = lockedPayload.source && typeof lockedPayload.source === 'object' && !Array.isArray(lockedPayload.source)
+        ? lockedPayload.source as Record<string, unknown>
+        : {}
+      const lockedFields = lockedPayload.fields && typeof lockedPayload.fields === 'object' ? lockedPayload.fields : {}
+      const directDesignDevEntry = Boolean(lockedRow) && isDirectDesignDevLaborSkuEditableEntry({
+        production_source_origin: typeof lockedSource.origin === 'string' ? lockedSource.origin : null,
+        fields: lockedFields,
+        feishu_record_id: lockedRow.feishu_record_id ?? null,
+        legacy_labor_id: lockedRow.legacy_labor_id,
+        production_record_id: lockedRow.production_record_id ?? lockedRow.production_order_id ?? null,
+        labor_type: lockedRow.labor_type ?? null,
+      })
+      if (!lockedRow || !laborFieldsSaveAllowed(roles, lockedRow.labor_status, saveFieldNames, { actorUnionId: session.unionId, assignedQuoterUnionId: lockedRow.quoter_union_id, legacyLaborId: lockedRow.legacy_labor_id, directDesignDevEntry })) {
         throw new Error('labor_status_changed')
       }
-      const payload = lockedRow.payload && typeof lockedRow.payload === 'object' ? lockedRow.payload : {}
-      const currentFields = payload.fields && typeof payload.fields === 'object' ? payload.fields : {}
+      const payload = lockedPayload
+      const currentFields = lockedFields
       const confirmationBefore = { 最终价格: moneyText(lockedRow.final_price), 最终版费: moneyText(lockedRow.final_plate_fee), 样品费: moneyText(lockedRow.sample_fee) }
       const confirmationAfter = {
         最终价格: amounts.finalPrice === undefined ? confirmationBefore.最终价格 : amounts.finalPrice === null ? null : String(amounts.finalPrice),
@@ -130,6 +156,14 @@ export async function saveLaborFields(pool: Pool, input: {
         }
         if (contractWasChanged) {
           await client.query(`UPDATE supplier_contracts SET status = '已变更', sync_status = CASE WHEN $2::boolean THEN 'pending' ELSE sync_status END WHERE production_quote_id = $1 AND deleted_at IS NULL`, [row.production_quote_id, Boolean(row.feishu_record_id)])
+        }
+        if (typeof localPayloadFields.SKU === 'string') {
+          await client.query(
+            `UPDATE supplier_contracts
+                SET payload = jsonb_set(COALESCE(payload, '{}'::jsonb), '{fields}', COALESCE(payload->'fields', '{}'::jsonb) || $2::jsonb, true)
+              WHERE production_quote_id = $1 AND deleted_at IS NULL`,
+            [row.production_quote_id, JSON.stringify({ SKU: localPayloadFields.SKU })],
+          )
         }
         const feishuUpdateFields = { ...feishuFields, ...(contractWasChanged ? { 合同状态: '已变更' } : {}) }
         if (row.feishu_record_id && Object.keys(feishuUpdateFields).length) {

@@ -41,7 +41,7 @@ export function quoteListRowTone(input: { recognizing: boolean; unreadRecognitio
     return { row: 'bg-[#ecf8f2] hover:bg-[#e2f5eb]', action: 'bg-[#ecf8f2] group-hover:bg-[#e2f5eb]' }
   }
   if (input.selected) {
-    return { row: 'bg-brand-surface hover:bg-brand-surface-hover/60', action: 'bg-brand-surface group-hover:bg-brand-surface-hover/60' }
+    return { row: 'bg-brand-surface hover:bg-[#e1f2eb]', action: 'bg-brand-surface group-hover:bg-[#e1f2eb]' }
   }
   return { row: 'hover:bg-surface-muted', action: 'bg-white group-hover:bg-surface-muted' }
 }

@@ -13,9 +13,7 @@ export function productionActionOutcome(detail: ProductionDetail, action: string
   if (['confirm_cad', 'confirm_sample', 'confirm_remake'].includes(action) && !result) return '选择处理结果后显示具体流转目标与接手角色。'
   const needsProductImages = detail.needsProductImages !== false && (detail.payload as Record<string, unknown> | null | undefined)?.needsProductImages !== false
   if (action === 'submit_sample_photos' && !needsProductImages) {
-    return detail.orderType === '大货'
-      ? '本单不需要提供产品影像，确认后直接入库发货，流程结束。'
-      : '本单进入「业务确认样品」，无需上传产品影像，由本单业务员接手。'
+    return '无需提交产品影像，将直接入库。确认提交后直接入库发货，流程结束，无需再经业务确认。'
   }
   if (action === 'confirm_mold' && !needsProductImages) {
     return '本单进入「跟单直接入库」，由本单跟单员接手，无需上传产品影像。'
@@ -24,7 +22,7 @@ export function productionActionOutcome(detail: ProductionDetail, action: string
   if (!next) return '校验最新环节和权限后提交。'
   const role = ['待提交CAD', '待确认供应商', '待重新做判断', '待提交样品图', '待提交模具影像'].includes(next) ? '本单跟单员' : ['待确认CAD', '待确认样品', '待确认模具影像'].includes(next) ? '本单业务员' : null
   const remake = action === 'confirm_sample' && result === '重新做'
-    ? needsProductImages ? '本轮产品影像清空，跟单确认可以重做后须重新提交产品照片，视频可选。' : '本单不需要提供产品影像，跟单确认可以重做后由跟单员免影像提交确认。'
+    ? needsProductImages ? '本轮产品影像清空，跟单确认可以重做后须重新提交产品照片，视频可选。' : '本单无需提交产品影像，跟单确认可以重做后由跟单员直接确认入库发货。'
     : ''
   const returnedMedia = action === 'confirm_sample' && result === '退回重交影像'
     ? '本轮产品影像清空，由跟单员重新上传正确照片（视频可选），原提交保留在历史记录中。'

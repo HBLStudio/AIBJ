@@ -209,18 +209,21 @@ export function productionWorkflowSteps(status: string, orderType: string | null
   const sampleToBulk = options.createMethod === 'sample_to_bulk'
   const expandProductSteps = (steps: readonly WorkflowDefinition[], needsImages: boolean | null | undefined, product: string, phase?: 'sample' | 'bulk') => {
     if (needsImages !== false) return expandSampleCycles(steps, events, phase)
-    const mediaLabel = product === '大货' ? '跟单直接入库' : '跟单免影像提交'
-    const hasLegacyBulkReview = product === '大货' && (
-      ((!phase || phase === 'bulk') && status === '待确认样品')
+    const mediaLabel = '跟单直接入库'
+    const hasLegacyReview = (
+      phase === 'sample'
+      || ((!phase || phase === (product === '大货' ? 'bulk' : 'sample')) && status === '待确认样品')
       || events.some((event) => eventInPhase(event, phase) && productionEventAction(event) === 'confirm_sample')
     )
     const renamedSteps = steps.map((step) => {
       if (baseStepKey(step.key) === 'sample-media') return { ...step, label: mediaLabel }
-      if (baseStepKey(step.key) === 'sample-review' && product === '大货' && hasLegacyBulkReview) return { ...step, label: '业务办理大货结果' }
+      if (baseStepKey(step.key) === 'sample-review' && hasLegacyReview) {
+        return { ...step, label: phase === 'sample' ? '业务确认样品' : product === '大货' ? '业务办理大货结果' : '业务办理样品结果' }
+      }
       return step
     })
     return expandSampleCycles(renamedSteps, events, phase)
-      .filter((step) => !(product === '大货' && !hasLegacyBulkReview && baseStepKey(step.key) === 'sample-review'))
+      .filter((step) => !(!hasLegacyReview && baseStepKey(step.key) === 'sample-review'))
   }
   const sampleSteps = expandProductSteps(phaseSteps('sample', { skipLaborConfirmation: options.sourceSkipLaborConfirmation === true }), options.sourceNeedsProductImages, '样品', 'sample')
   const bulkSteps = expandProductSteps(withMoldHistory(phaseSteps('bulk', options)), options.needsProductImages, '大货', 'bulk')
@@ -326,9 +329,8 @@ export function productionStepDescription(status: string, orderType?: string | n
   status = normalizeProductionStatus(status)
   if (status === '待合同下单' && options.skipLaborConfirmation) return '已跳过工费审核，请在合同下单工作台完成下单。'
   if (options.needsProductImages === false && status === '待提交样品图') {
-    return orderType === '大货'
-      ? '本单不需要提供产品影像，跟单确认大货就绪后可直接入库并完成生产单，无需上传影像。'
-      : '本单不需要提供产品影像，跟单确认样品就绪后可直接提交业务员确认结果，无需上传影像。'
+    const product = orderType === '大货' ? '大货' : orderType === '样品' ? '样品' : '产品'
+    return `本单无需提交产品影像，跟单确认${product}就绪后可直接入库发货并完成生产单，无需再经业务确认。`
   }
   if (options.needsProductImages === false && status === '待确认样品') return `本单不需要提供产品影像，请业务员继续办理${orderType === '大货' ? '大货' : '样品'}结果。`
   if (options.needsProductImages === false && status === '待确认模具影像') return '查看跟单提交的版种照片；如有视频一并查看，确认后由跟单直接办理大货入库，本单不需要提供产品影像。'

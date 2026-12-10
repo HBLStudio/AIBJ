@@ -40,7 +40,7 @@ test('batch rejects unavailable stages, denied actions, deleted outcomes and mob
   assert.equal(validateProductionBatchSubmit(bulkNoMedia, productionBatchSubmitInput(bulkNoMedia)), null)
   const sampleNoMedia = productionBatchSubmitPlan({ ...detail, orderType: '样品', status: '待提交样品图', actions: ['submit_sample_photos'] })
   assert.equal(sampleNoMedia.task.action, 'submit_sample_photos')
-  assert.equal(sampleNoMedia.task.label, '免影像提交确认')
+  assert.equal(sampleNoMedia.task.label, '跟单直接入库')
   assert.equal(validateProductionBatchSubmit(sampleNoMedia, productionBatchSubmitInput(sampleNoMedia)), null)
 })
 

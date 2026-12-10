@@ -185,7 +185,7 @@ export function ReferencePickerModal({ label, category, records, page, pageSize,
           {!loading && error && <div role={notificationErrors ? undefined : "alert"} className="m-5 flex items-center justify-between gap-3 rounded-md border border-danger-border bg-danger-surface px-3 py-3 text-sm text-danger">{!notificationErrors && <span className="min-w-0">{error}</span>}<button type="button" onClick={onReload} title="重试加载参考表" aria-label="重试加载参考表" className="inline-grid size-8 shrink-0 place-items-center rounded-md border border-[#e6aa9c] bg-white hover:bg-danger-surface"><RotateCcw size={14} /></button></div>}
           {!loading && !error && records.length === 0 && <div className="m-5 rounded-md border border-dashed border-border px-4 py-12 text-center text-sm text-muted"><p>没有匹配的参考记录</p><div className="mt-3 flex justify-center gap-2"><button type="button" onClick={() => onColumnFiltersChange([])} disabled={columnFilters.length === 0} className="h-8 rounded border border-border px-2 text-xs text-muted hover:bg-surface-muted disabled:cursor-not-allowed disabled:opacity-50">清除筛选</button><button type="button" onClick={onReload} className="h-8 rounded border border-border px-2 text-xs text-muted hover:bg-surface-muted">重新加载</button></div></div>}
           {!error && records.length > 0 && (
-            <table className={`w-full table-fixed border-separate border-spacing-0 text-left text-[13px] text-text transition-opacity ${loading ? 'opacity-55' : 'opacity-100'}`} style={{ minWidth: tableMinWidth }}>
+            <table className={`w-full table-fixed border-separate border-spacing-0 text-left text-sm text-text transition-opacity ${loading ? 'opacity-55' : 'opacity-100'}`} style={{ minWidth: tableMinWidth }}>
               <colgroup>
                 {multiSelect && <col style={{ width: WORKSPACE_CHECKBOX_COL_WIDTH }} />}
                 <col style={{ width: PICKER_INDEX_COL_WIDTH }} />
@@ -194,7 +194,7 @@ export function ReferencePickerModal({ label, category, records, page, pageSize,
               <thead>
                 <tr>
                   {multiSelect && <th scope="col" style={workspaceStickyStyle(frozenColumns.lefts.get('__checkbox'))} className={`${workspaceStickyClass({ header: true, last: frozenColumns.lastFrozenId === '__checkbox' })} h-[42px] overflow-hidden border-b border-border px-2 text-center`}><input type="checkbox" aria-label="全选当前页参考记录" checked={allPageSelected} ref={(element) => { if (element) element.indeterminate = somePageSelected }} disabled={records.length === 0} onChange={() => setSelectedRecords((current) => togglePageReferenceSelection(current, records))} className="size-4 accent-brand" /></th>}
-                  <th scope="col" style={workspaceStickyStyle(frozenColumns.lefts.get('__index'))} className={`${workspaceStickyClass({ header: true, last: frozenColumns.lastFrozenId === '__index' })} h-[42px] overflow-hidden whitespace-nowrap border-b border-border px-2 text-center text-xs font-[650] text-muted`}>序号</th>
+                  <th scope="col" style={workspaceStickyStyle(frozenColumns.lefts.get('__index'))} className={`${workspaceStickyClass({ header: true, last: frozenColumns.lastFrozenId === '__index' })} h-[42px] overflow-hidden whitespace-nowrap border-b border-border px-2 text-center text-xs font-semibold text-muted`}>序号</th>
                   {tableColumns.map((column) => {
                     const selectedFilter = columnFilters.find((item) => item.field === column)
                     const active = Boolean(selectedFilter) || sortField === column

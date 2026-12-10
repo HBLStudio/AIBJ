@@ -44,12 +44,14 @@ test('auto-save key changes when product fields or nested dirty tokens change', 
 })
 
 test('labor auto-save ignores derived semi-finished weight and auto silver price', () => {
-  const fields = ['工费', '银价', '半成品重量', '最终价格'] as const
-  const original = { 工费: '10', 银价: '', 半成品重量: '', 最终价格: '' }
+  const fields = ['工费', '银价', '半成品重量', '最终价格', 'SKU'] as const
+  const original = { 工费: '10', 银价: '', 半成品重量: '', 最终价格: '', SKU: 'OLD-SKU' }
   assert.equal(laborAutoSaveFieldsDirty({ ...original, 银价: '16', 银价来源: 'auto' }, original, fields), false)
   assert.equal(laborAutoSaveFieldsDirty({ ...original, 半成品重量: '1.2' }, original, fields), false)
+  assert.equal(laborAutoSaveFieldsDirty({ ...original, SKU: '  OLD-SKU  ' }, original, fields), false)
   assert.equal(laborAutoSaveFieldsDirty({ ...original, 银价: '16.5', 银价来源: 'manual' }, original, fields), true)
   assert.equal(laborAutoSaveFieldsDirty({ ...original, 最终价格: '3100' }, original, fields), true)
+  assert.equal(laborAutoSaveFieldsDirty({ ...original, SKU: 'NEW-SKU' }, original, fields), true)
 })
 
 test('product field save only reloads pricing when material, style or catalog changes', () => {

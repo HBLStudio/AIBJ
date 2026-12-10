@@ -60,7 +60,7 @@ export function ReferenceTableModal({ label, category, records, missingIds, page
           {!loading && error && <div className="rounded-md border border-danger-border bg-danger-surface px-3 py-3 text-sm text-danger">{error}</div>}
           {!loading && !error && records.length === 0 && <div className="rounded-md border border-dashed border-border px-4 py-12 text-center text-sm text-muted">暂无已同步的参考记录</div>}
           {!loading && !error && records.length > 0 && (
-            <table className="min-w-full text-left text-[13px] text-text">
+            <table className="min-w-full text-left text-sm text-text">
               <thead className="bg-surface-muted text-xs font-semibold text-muted">
                 <tr>
                   <th className="sticky left-0 z-[1] min-w-[64px] border-b border-border-subtle px-3 py-3">序号</th>

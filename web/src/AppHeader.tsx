@@ -80,7 +80,7 @@ export function AppHeader(props: AppHeaderProps) {
                 <img src="/brand/pcm-app-icon.svg" alt="" aria-hidden="true" className="size-9 rounded-[9px]" />
                 <div className="hidden sm:block">
                   <p className="text-lg font-bold leading-none tracking-tight text-ink-strong">尚达 PCM</p>
-                  <p className="mt-1 text-[9px] tracking-[0.12em] text-muted">PRODUCT &amp; COST MANAGEMENT</p>
+                  <p className="mt-1 text-[11px] tracking-[0.06em] text-muted">产品与成本协同</p>
                 </div>
               </div>
               {visibleWorkspaces.length > 0 && (

@@ -25,8 +25,29 @@ function PersonField({ label, person }: { label: string; person?: LaborPerson | 
 function ReadValue({ value }: { value: string | null | undefined }) {
   return <div className="flex min-h-10 items-center rounded-md border border-border bg-surface-muted px-3 text-sm text-ink">{value?.trim() ? value : '—'}</div>
 }
-function EditValue({ value, onChange }: { value: string; onChange: (value: string) => void }) {
-  return <input value={value} onChange={(event) => onChange(event.target.value)} className="min-h-10 w-full rounded-control border border-border bg-surface px-3 text-sm text-ink outline-none transition-colors focus:border-brand focus:ring-2 focus:ring-brand-surface-hover" />
+function EditValue({
+  value,
+  onChange,
+  maxLength,
+  placeholder,
+  invalid = false,
+}: {
+  value: string
+  onChange: (value: string) => void
+  maxLength?: number
+  placeholder?: string
+  invalid?: boolean
+}) {
+  return (
+    <input
+      value={value}
+      maxLength={maxLength}
+      placeholder={placeholder}
+      aria-invalid={invalid || undefined}
+      onChange={(event) => onChange(event.target.value)}
+      className={`min-h-10 w-full rounded-control border bg-surface px-3 text-sm text-ink outline-none transition-colors ${invalid ? 'border-[#d99180] focus:border-[#a94a36] focus:ring-2 focus:ring-[#f4c8be]' : 'border-border focus:border-brand focus:ring-2 focus:ring-brand-surface-hover'}`}
+    />
+  )
 }
 
 function QuoteDrivenSummary({ detail, canEdit, draft, onDraftChange }: { detail: LaborDetail; canEdit: boolean; draft?: Record<string, string>; onDraftChange?: (key: string, value: string) => void }) {
@@ -47,6 +68,8 @@ export function LaborDetailProductInfo({
   showFinalConfirmationImages,
   actions,
   canEdit,
+  canEditSku,
+  skuError,
   canEditGramWeight,
   canEditProductionRequirements,
   canManageSilverPrice,
@@ -61,6 +84,8 @@ export function LaborDetailProductInfo({
   showFinalConfirmationImages?: boolean
   actions?: ReactNode
   canEdit?: boolean
+  canEditSku?: boolean
+  skuError?: string | null
   canEditGramWeight?: boolean
   canEditProductionRequirements?: boolean
   canManageSilverPrice?: boolean
@@ -87,6 +112,24 @@ export function LaborDetailProductInfo({
     <div className="grid gap-4 lg:grid-cols-2">
       <LaborDetailImagePane detail={detail} imageTab={imageTab} imageIndex={imageIndex} onSelectTab={onSelectTab} onSelectImage={onSelectImage} showFinalConfirmationImages={showFinalConfirmationImages} />
       <div className="space-y-3">
+        {detail.isDirectDesignDevSkuEditable && (
+          <Field label="SKU">
+            {canEditSku ? (
+              <>
+                <EditValue
+                  value={draft?.SKU ?? detail.sku ?? ''}
+                  onChange={(value) => onDraftChange?.('SKU', value)}
+                  maxLength={200}
+                  placeholder="请输入 SKU"
+                  invalid={Boolean(skuError)}
+                />
+                {skuError && <span role="alert" className="mt-1 block text-xs text-[#a94a36]">{skuError}</span>}
+              </>
+            ) : (
+              <ReadValue value={draft?.SKU ?? detail.sku} />
+            )}
+          </Field>
+        )}
         <label className="block"><span className="mb-1.5 block text-sm font-medium text-text">生产要求</span><ClampedTextarea value={draft?.生产要求 ?? detail.productionRequirements ?? ''} readOnly={!canEditProductionRequirements} onChange={(value) => onDraftChange?.('生产要求', value)} placeholder="暂无生产要求" /></label>
         <QuoteDrivenSummary detail={detail} canEdit={editable} draft={draft} onDraftChange={onDraftChange} />
         <div className="grid gap-3 md:grid-cols-2">

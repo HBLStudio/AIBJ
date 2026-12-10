@@ -23,7 +23,6 @@ import {
   hasContractWorkspaceAccess,
   loadVisibleContractRows,
 } from './contract-access.js'
-import { issueImageReviewInput } from './contract-issue-images.js'
 import { getSessionUser } from './feishu-auth.js'
 import {
   contractBusinessIdJoinSql,
@@ -57,8 +56,6 @@ import { getQuoteScope, quoteBelongsToSalesScope, quoteBelongsToScope, quoteCanW
 import { parseQuotePayload } from './quote-payload.js'
 import { getQuoteByIdOrFeishu, quoteRowFromDb } from './quote-store.js'
 import { readQuoteUrgentQuota } from './quote-urgent.js'
-import { loadCollaborationContractData } from './supplier-collaboration-outbox.js'
-import { listCollaborationImageApprovals } from './supplier-collaboration-versioned-images.js'
 import { canAccessTestRecord, testRecordAccessibleSql } from './test-record-scope.js'
 
 export const BATCH_PREFLIGHT_ACTIONS = [
@@ -147,7 +144,6 @@ function matchContractRow(rows: LaborQueryRow[], reqId: string): LaborQueryRow |
 
 async function preflightContractExport(
   pool: Pool,
-  config: AppConfig,
   session: NonNullable<Awaited<ReturnType<typeof getSessionUser>>>,
   uniqueIds: string[],
 ): Promise<{ status: number; body: BatchPreflightResponse | { error: string } }> {
@@ -160,8 +156,6 @@ async function preflightContractExport(
   const roster = await listSupplierRoster(pool)
   const knownSuppliers = new Set(roster.map((item) => item.name.trim()).filter(Boolean))
   const ownerNames = await loadUserNamesByUnionId(pool, visible.map((row) => row.purchaser_union_id))
-  const versionedImages = config.SUPPLIER_COLLABORATION_SNAPSHOT_V2 === 'true'
-
   const eligible: BatchPreflightEligibleItem[] = []
   const ineligible: BatchPreflightIneligibleItem[] = []
 
@@ -202,25 +196,6 @@ async function preflightContractExport(
         detailUrl,
       })
       continue
-    }
-    if (versionedImages) {
-      const loaded = await loadCollaborationContractData(pool, row.id, true)
-      if (loaded) {
-        const candidates = await listCollaborationImageApprovals(pool, config, issueImageReviewInput(loaded))
-        const imageCandidates = candidates.filter((item) => item.category === '产品' || item.category === '最终确认')
-        const unavailable = imageCandidates.filter((item) => !item.sourceDigest).length
-        if (unavailable > 0) {
-          ineligible.push({
-            id: reqId,
-            businessNo,
-            sku,
-            reason: `存在 ${unavailable} 张产品图或最终确认图片原件不可读，请先处理原图`,
-            ownerName,
-            detailUrl,
-          })
-          continue
-        }
-      }
     }
     eligible.push({ id: reqId, businessNo, sku })
   }
@@ -972,7 +947,7 @@ export async function runBatchPreflight(
   const uniqueIds = [...new Set(ids.map((id) => id.trim()).filter(Boolean))]
   switch (action) {
     case 'contract.export':
-      return preflightContractExport(pool, config, session, uniqueIds)
+      return preflightContractExport(pool, session, uniqueIds)
     case 'contract.update_labor':
       return preflightContractUpdateLabor(pool, session, uniqueIds)
     case 'contract.return':

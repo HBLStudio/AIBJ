@@ -126,7 +126,7 @@ test('unchecked quotes support submit, urgent submit, and urgent for the current
   await expect(page.locator('tbody input:checked')).toHaveCount(0)
 })
 
-test('copy and Excel download target the current row while batch export keeps cross-page selection', async ({ page }) => {
+test('copy and Excel download target the current row while batch export keeps cross-page selection', async ({ page }, info) => {
   const { copies, exports } = await mockQuoteMenu(page)
   await page.goto('/quotes')
   await page.getByRole('button', { name: '下一页', exact: true }).click()
@@ -136,14 +136,23 @@ test('copy and Excel download target the current row while batch export keeps cr
 
   await checkbox(page, 2).click({ button: 'right' })
   const list = page.getByRole('group', { name: '列表操作' })
-  await expect(list.locator('[data-workspace-selection-summary]')).toContainText('已选择 2 条（含其他页）')
-  const [summaryBox, createBox, exportBox] = await Promise.all([
-    list.locator('[data-workspace-selection-summary]').boundingBox(),
+  const summary = list.locator('[data-workspace-selection-summary]')
+  await expect(summary).toContainText('已选择 2 条（含其他页）')
+  const clearSelection = summary.getByRole('menuitem', { name: '取消选择', exact: true })
+  await expect(clearSelection).toBeVisible()
+  const [summaryBox, summaryTextBox, clearBox, createBox, exportBox] = await Promise.all([
+    summary.boundingBox(),
+    summary.locator('.workspace-menu-selection-text').boundingBox(),
+    clearSelection.boundingBox(),
     list.getByRole('menuitem', { name: '新建报价', exact: true }).boundingBox(),
     list.getByRole('menuitem', { name: '导出Excel', exact: true }).boundingBox(),
   ])
+  expect(Math.abs(summaryTextBox!.y - clearBox!.y)).toBeLessThanOrEqual(4)
+  expect(clearBox!.x).toBeGreaterThan(summaryTextBox!.x + summaryTextBox!.width - 1)
+  expect(summaryBox!.height).toBeLessThanOrEqual(36)
   expect(summaryBox!.y).toBeLessThan(createBox!.y)
   expect(createBox!.y).toBeLessThan(exportBox!.y)
+  await page.screenshot({ path: info.outputPath('quote-row-menu-selected.png') })
   await currentQuoteMenu(page).getByRole('menuitem', { name: '复制本单' }).click()
   const dialog = page.getByRole('dialog', { name: '请确认操作' })
   await expect(dialog).toContainText('确认复制这条报价吗？')
@@ -168,6 +177,11 @@ test('copy and Excel download target the current row while batch export keeps cr
   await expect(checkbox(page, 2)).not.toBeChecked()
   await page.getByRole('button', { name: '下一页', exact: true }).click()
   await expect(checkbox(page, 11)).toBeChecked()
+  await checkbox(page, 11).click({ button: 'right' })
+  await list.locator('[data-workspace-selection-summary]').getByRole('menuitem', { name: '取消选择', exact: true }).click()
+  await expect(checkbox(page, 11)).not.toBeChecked()
+  await page.getByRole('button', { name: '上一页', exact: true }).click()
+  await expect(checkbox(page, 1)).not.toBeChecked()
 })
 
 test('row menu respects recognition, copy eligibility, and urgent quota', async ({ page }) => {

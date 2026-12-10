@@ -72,7 +72,7 @@ test('supplier contract grows each row for specifications and notes before posit
   assert.equal(sheet.getRow(6).height, 208, 'short rows keep the template minimum')
   assert.equal(sheet.getCell('E4').value, requirements)
   assert.equal(sheet.getCell('E4').alignment.wrapText, true)
-  assert.equal(sheet.getCell('P5').alignment.wrapText, true)
+  assert.equal(sheet.getCell('Q5').alignment.wrapText, true)
   assert.equal(sheet.getCell('E4').font.size, 12)
   assert.deepEqual(sheet.getCell('F7').value, { formula: 'SUM(F4:F6)' })
   const image = sheet.getImages()[0]!
@@ -215,7 +215,7 @@ for (const kind of ['供应商合同', '易发配件', '金货'] as const) {
     if (kind === '供应商合同') {
       assert.equal(sheet.getCell(totalRow, 2).master.address, `A${totalRow}`, 'the merged total label must follow inserted rows')
       for (const rowNumber of starts) {
-        assert.deepEqual(sheet.getCell(`M${rowNumber}`).value, { formula: `F${rowNumber}*G${rowNumber}+L${rowNumber}`, result: 1250 })
+        assert.deepEqual(sheet.getCell(`N${rowNumber}`).value, { formula: `F${rowNumber}*G${rowNumber}+M${rowNumber}`, result: 1250 })
       }
     }
     if (kind === '金货') {

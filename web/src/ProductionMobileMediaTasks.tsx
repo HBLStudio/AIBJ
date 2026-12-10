@@ -14,8 +14,8 @@ const labels: Record<ProductionMediaKind, string> = { all: '全部影像', produ
 function MediaTaskCard({ task, returnTo, scope }: { task: ProductionMediaTask; returnTo: string; scope: string }) {
   const product = task.kind === 'mold' ? '版种' : task.orderType === '大货' ? '大货' : task.orderType === '样品' ? '样品' : '产品'
   const skipMedia = task.kind === 'product' && task.needsProductImages === false
-  const actionText = skipMedia ? (task.orderType === '大货' ? '直接入库（免影像）' : '免影像提交确认') : `提交${product}影像`
-  const badgeText = skipMedia ? (task.orderType === '大货' ? '免影像入库' : '免影像提交') : `${product}影像`
+  const actionText = skipMedia ? '直接入库（免影像）' : `提交${product}影像`
+  const badgeText = skipMedia ? '免影像入库' : `${product}影像`
   const [imageFailed, setImageFailed] = useState(false)
   return <li className="overflow-hidden rounded-panel border border-border bg-surface shadow-card">
     <Link to={withWorkspaceRecordScope('/production-orders/' + encodeURIComponent(task.businessId || task.id), scope)} state={{ returnTo }} aria-label={actionText + ' ' + (task.sku || task.businessId || task.id)} className="block p-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus active:bg-brand-surface">

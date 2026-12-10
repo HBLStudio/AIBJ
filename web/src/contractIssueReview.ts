@@ -20,7 +20,7 @@ export type ContractIssuePlan =
   | { kind: 'unavailable'; unavailable: number }
   | {
       kind: 'issue'
-      imagePolicy: 'approved' | 'pending'
+      imagePolicy: 'approved' | 'pending' | 'none'
       imageApprovals: Record<string, ContractIssueImageApproval[]>
     }
 

@@ -64,7 +64,7 @@ export function ProductionTableBody({ records, visibleColumns, editAccess, rowHe
                       data-production-focus-row={focusedRow === record.id}
                       data-production-selected-row={selected || undefined}
                       tabIndex={0}
-                      className={`group text-text outline-none focus-visible:bg-brand-surface ${selected ? 'bg-brand-surface hover:bg-brand-surface-hover/60' : 'hover:bg-surface-muted'}`}
+                      className={`group text-text outline-none focus-visible:bg-brand-surface ${selected ? 'bg-brand-surface hover:bg-[#e1f2eb]' : 'hover:bg-surface-muted'}`}
                       onClick={(event) => handleWorkspaceRowClick(event, { onOpen: () => selectCommentRecord(record.id), onToggle: () => { toggleOne(record.id); selectCommentRecord(record.id) } }, selectOnlyFromCheckboxColumn)}
                       onKeyDown={(event) => handleWorkspaceRowKeyDown(event, { onOpen: () => selectCommentRecord(record.id), onActivate: () => { toggleOne(record.id); selectCommentRecord(record.id) }, onMove: (direction) => focusAdjacentWorkspaceRow(event.currentTarget, direction) })}
                     >

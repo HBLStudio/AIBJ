@@ -183,28 +183,29 @@ test('procurement ordered notifications split sample and bulk recipients', () =>
   assert.equal(productionProcurementNotifyCopy(null), null)
 })
 
-test('skipping product images keeps follower handling: bulk directs to inbound and sample notifies follower then sales', () => {
+test('skipping product images keeps follower handling: both bulk and sample directly complete inbound', () => {
   const bulkProc = productionProcurementNotifyCopy('大货', false, false)!
   assert.deepEqual(bulkProc.roles, ['follower'])
   assert.equal(bulkProc.title, '大货待直接入库')
-  assert.match(bulkProc.body, /直接办理入库发货/)
+  assert.match(bulkProc.body, /直接提交入库发货/)
   const sampleProc = productionProcurementNotifyCopy('样品', false, false)!
   assert.deepEqual(sampleProc.roles, ['follower'])
-  assert.equal(sampleProc.title, '样品待免影像提交')
-  assert.match(sampleProc.body, /免影像提交/)
+  assert.equal(sampleProc.title, '样品待直接入库')
+  assert.match(sampleProc.body, /直接提交入库发货/)
   assert.deepEqual(productionProcurementNotifyCopy('大货', true, false)?.roles, ['follower'])
   const confirmed = productionNotifyCopy('confirm_mold', undefined, undefined, '大货', '待提交样品图', false)!
   assert.equal(confirmed.recipient, 'follower')
   assert.equal(confirmed.title, '大货待直接入库')
   assert.match(confirmed.body, /本单不需要提供产品影像/)
   const remake = productionNotifyCopy('confirm_remake', '可以重新提供样品', undefined, '样品', '待提交样品图', false)!
-  assert.match(remake.body, /等待跟单免影像提交/)
+  assert.match(remake.body, /直接确认入库发货/)
   const bulkInbound = productionNotifyCopy('submit_sample_photos', undefined, undefined, '大货', '已完成', false)!
   assert.equal(bulkInbound.recipient, 'salesperson')
   assert.equal(bulkInbound.title, '大货已直接入库完成')
-  const sampleSubmit = productionNotifyCopy('submit_sample_photos', undefined, undefined, '样品', '待确认样品', false)!
+  const sampleSubmit = productionNotifyCopy('submit_sample_photos', undefined, undefined, '样品', '已完成', false)!
   assert.equal(sampleSubmit.recipient, 'salesperson')
-  assert.match(sampleSubmit.body, /免影像提交/)
+  assert.equal(sampleSubmit.title, '样品已直接入库完成')
+  assert.match(sampleSubmit.body, /直接入库发货/)
 })
 
 test('follower production actions are distinct from salesperson actions', async () => {

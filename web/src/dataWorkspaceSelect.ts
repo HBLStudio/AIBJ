@@ -7,17 +7,29 @@ export const DATA_WORKSPACE_SELECT_TONES = [
   'bg-[#fde2e2] text-[#c02a26]',
   'bg-[#f0e3ff] text-[#6b2fa0]',
   'bg-[#fff7cc] text-[#8c7000]',
-  'bg-[#d6f5f2] text-[#0f6e62]',
+  'bg-[#d6f5f2] text-[#127a5f]',
   'bg-[#fde8f3] text-[#b33173]',
   'bg-[#e4eaff] text-[#3737b8]',
   'bg-[#f2f3f5] text-[#646a73]',
 ] as const
 
+const FIXED_SELECT_TONES: Record<string, number> = {
+  '大货': 0,
+  '正常交期': 1,
+  '易发配件': 2,
+  '紧急': 3,
+  '样品': 4,
+  '金货': 5,
+  '银': 6,
+  '非银': 8,
+  '件': 9,
+}
+
 export function dataWorkspaceSelectToneIndex(value: string) {
-  if (value === '紧急') return 3
-  if (value === '正常交期') return 1
+  const trimmed = value.trim()
+  if (trimmed in FIXED_SELECT_TONES) return FIXED_SELECT_TONES[trimmed]!
   let hash = 0
-  for (const char of value) hash = (hash * 31 + char.charCodeAt(0)) >>> 0
+  for (const char of trimmed) hash = (hash * 31 + char.charCodeAt(0)) >>> 0
   return hash % DATA_WORKSPACE_SELECT_TONES.length
 }
 

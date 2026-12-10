@@ -20,8 +20,8 @@ export function isWithdrawnContract(status: string | null | undefined) {
 export function withdrawnListRowTone(input: { withdrawn: boolean; selected: boolean }) {
   if (input.selected) {
     return {
-      row: 'bg-brand-surface hover:bg-brand-surface-hover/60',
-      action: 'bg-brand-surface group-hover:bg-brand-surface-hover/60',
+      row: 'bg-brand-surface hover:bg-[#e1f2eb]',
+      action: 'bg-brand-surface group-hover:bg-[#e1f2eb]',
     }
   }
   if (input.withdrawn) {

@@ -91,8 +91,8 @@ test('no-media product step validates on desktop and mobile without files while 
   assert.equal(validate({ action: 'submit_sample_photos' }, bulkNoMedia, [], true), null)
   assert.equal(validate({ action: 'submit_sample_photos' }, sampleNoMedia, [], false), null)
   assert.match(validate({ action: 'submit_mold_photos' }, bulkNoMedia, [], false)!, /手机/)
-  assert.match(productionListActionSummary({ action: 'submit_sample_photos' }, bulkNoMedia as unknown as ProductionDetail), /直接入库发货/)
-  assert.match(productionListActionSummary({ action: 'submit_sample_photos' }, sampleNoMedia as unknown as ProductionDetail), /免影像提交/)
+  assert.match(productionListActionSummary({ action: 'submit_sample_photos' }, bulkNoMedia as unknown as ProductionDetail), /无需提交产品影像，将直接入库/)
+  assert.match(productionListActionSummary({ action: 'submit_sample_photos' }, sampleNoMedia as unknown as ProductionDetail), /无需提交产品影像，将直接入库/)
   assert.match(productionListActionSummary({ action: 'confirm_mold' }, bulkNoMedia as unknown as ProductionDetail), /跟单直接入库/)
 })
 

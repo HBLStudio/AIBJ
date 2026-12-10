@@ -400,7 +400,7 @@ export function ProductionDetailPage({
     : detail && action === 'submit_sample_photos'
       ? needsProductImages
         ? <ProductionDetailSection title={detail.orderType === '大货' ? '大货影像' : '样品影像'}><ProductionSampleCapture productLabel={detail.orderType === '大货' ? '大货' : '样品'} attachments={detail.sampleImages ?? []} files={sampleFiles} disabled={locked} uploadState={uploadState} onRetry={() => { void runAction({ action: 'submit_sample_photos' }, { 'x-aibj-mobile-production': '1' }) }} onAdd={addSample} onRemove={(index) => setSampleFiles((current) => current.filter((_, item) => item !== index))} /></ProductionDetailSection>
-        : <ProductionDetailSection title={detail.orderType === '大货' ? '直接入库（免产品影像）' : '免影像提交确认'}><p className="text-sm leading-6 text-text">{detail.orderType === '大货' ? '本单不需要提供产品影像。大货就绪后可直接点击「直接入库」，无需上传照片或视频，生产单将直接完成为入库发货。' : '本单不需要提供产品影像。样品就绪后可直接点击「免影像提交确认」，无需上传照片或视频，流程将进入「业务确认样品」。'}</p></ProductionDetailSection>
+        : <ProductionDetailSection title="直接入库（无需产品影像）"><p className="text-sm leading-6 text-text">无需提交产品影像，将直接入库。货品就绪后点击「直接入库」，确认提交后将直接入库发货并完成生产单，无需再经业务确认。</p></ProductionDetailSection>
       : detail && action === 'submit_mold_photos'
         ? <ProductionDetailSection title="版种影像"><ProductionSampleCapture productLabel="版种" attachments={detail.moldImages ?? []} files={moldFiles} disabled={locked} uploadState={uploadState} onRetry={() => { void runAction({ action: 'submit_mold_photos' }, { 'x-aibj-mobile-production': '1' }) }} onAdd={(files) => setMoldFiles((current) => [...current, ...files])} onRemove={(index) => setMoldFiles((current) => current.filter((_, item) => item !== index))} /></ProductionDetailSection>
       : detail && action === 'confirm_mold'

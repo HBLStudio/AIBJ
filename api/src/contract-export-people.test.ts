@@ -120,5 +120,5 @@ test('generated purchase workbook writes the resolved follower name to the follo
   const output = await createPurchaseWorkbook([toPurchaseExportRecord(input, null, '', [], names)], { loadImage: async () => null })
   const workbook = new ExcelJS.Workbook()
   await workbook.xlsx.load(output.buffer as never)
-  assert.equal(workbook.getWorksheet('易发配件')!.getCell('I4').value, '跟单甲')
+  assert.equal(workbook.getWorksheet('易发配件')!.getCell('J4').value, '跟单甲')
 })

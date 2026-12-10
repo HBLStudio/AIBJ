@@ -55,7 +55,7 @@ export async function finalizeContractExport(
     unionId: string
     userId: string
     actingAsRole?: string | null
-    imagePolicy?: 'approved' | 'pending'
+    imagePolicy?: 'approved' | 'pending' | 'none'
     imageApprovals?: Record<string, CollaborationImageApproval[]>
   },
   resolved: LaborQueryRow[],
@@ -214,6 +214,7 @@ export async function finalizeContractExport(
           issuedAt: exportedAt,
           actorId: operation === 'issue' && issueImagePolicy === 'approved' ? input.userId : undefined,
           imageApprovals: operation === 'issue' && issueImagePolicy === 'approved' ? approvals : undefined,
+          forceNoImages: operation === 'issue' && issueImagePolicy === 'none',
         })
       } catch (error) {
         if (error instanceof Error && error.message === 'collaboration_attachment_approval_changed') {

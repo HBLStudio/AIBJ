@@ -50,8 +50,8 @@ export function HeaderIdentitySummary({ user, preview }: { user: IdentityUser | 
       className="flex max-w-48 items-center gap-2 rounded-md p-1 text-left hover:bg-[#edf5f1] focus-visible:outline-2 focus-visible:outline-brand">
       <PersonAvatar person={{ name: user?.name ?? '未登录', avatarUrl: user?.avatarUrl }} size="md" />
       <span className="hidden min-w-0 sm:block">
-        <span className="block truncate text-sm font-medium" title={user?.name}>{user?.name}</span>
-        <span className="block truncate text-sm text-muted" title={roles.map((role) => role.name).join('、')}>{preview ? `${preview.previewRoleCode ? '当前' : '预览'} · ` : ''}{summary}</span>
+        <span className="block truncate text-sm font-medium text-ink-strong" title={user?.name}>{user?.name}</span>
+        <span className="block truncate text-xs text-muted" title={roles.map((role) => role.name).join('、')}>{preview ? `${preview.previewRoleCode ? '当前' : '预览'} · ` : ''}{summary}</span>
       </span>
       <ChevronDown size={13} className="shrink-0 text-muted" />
     </button>

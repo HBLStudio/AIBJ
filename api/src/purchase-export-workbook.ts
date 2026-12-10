@@ -142,6 +142,7 @@ async function fillSheet(
   records: PurchaseExportRecord[],
   exportedAt: Date,
   loadImage: (attachment: ContractExportImageRef) => Promise<ContractExportImage | null>,
+  includeImages: boolean,
 ) {
   const layout = templateLayout(worksheet)
   ensureDataRows(worksheet, records.length, layout.dataRow, layout.templateDataRows)
@@ -153,7 +154,7 @@ async function fillSheet(
   for (const [index, record] of records.entries()) {
     const rowNumber = nextRowNumber
     clearDataRow(worksheet, rowNumber)
-    const images = await loadImages(record.cadImages, loadImage)
+    const images = includeImages ? await loadImages(record.cadImages, loadImage) : []
     setCell(worksheet, rowNumber, columns, '序号', index + 1)
     setCell(worksheet, rowNumber, columns, '采购单号', '')
     setCell(worksheet, rowNumber, columns, 'CAD图', '')
@@ -206,6 +207,7 @@ export async function createPurchaseWorkbook(
     exportedAt?: Date
     templatePath?: string
     loadImage: (attachment: ContractExportImageRef) => Promise<ContractExportImage | null>
+    includeImages?: boolean
   },
 ) {
   if (!records.length) throw new Error('contract_export_empty')
@@ -221,7 +223,7 @@ export async function createPurchaseWorkbook(
   for (const [kind, group] of groups) {
     const worksheet = workbook.getWorksheet(kind)
     if (!worksheet) throw new Error('purchase_template_missing')
-    await fillSheet(workbook, worksheet, kind, group, exportedAt, options.loadImage)
+    await fillSheet(workbook, worksheet, kind, group, exportedAt, options.loadImage, options.includeImages !== false)
   }
   const buffer = await workbook.xlsx.writeBuffer()
   return { buffer: Buffer.from(buffer), fileName: purchaseExportFileName(exportedAt) }

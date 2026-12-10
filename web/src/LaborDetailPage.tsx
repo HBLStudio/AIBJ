@@ -5,7 +5,7 @@ import { LoadingStatus } from './LoadingStatus'
 import { AlertTriangle, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
-import { hasLaborQuoterPowers, laborActionAllowed, laborCanLinkRelatedQuote, laborCanMarkQuoterNotes, laborIsUrgent, laborEditAllowed, laborRequirementsEditAllowed, laborWithinJobScope } from '../../shared/labor-actions'
+import { hasLaborQuoterPowers, laborActionAllowed, laborCanLinkRelatedQuote, laborCanMarkQuoterNotes, laborIsUrgent, laborEditAllowed, laborRequirementsEditAllowed, laborSkuEditAllowed, laborWithinJobScope } from '../../shared/labor-actions'
 import type { QuoteCalculation } from '../../shared/quote-calculation'
 import { requestJson } from './apiClient'
 import { readableApiError } from './errorMessages'
@@ -171,9 +171,14 @@ export function LaborDetailPage({ recordId, embedded = false, onRecordIdChange, 
 
   const applySavedFieldsToDetail = (savedFields: Record<string, string>) => {
     const has = (key: string) => Object.prototype.hasOwnProperty.call(savedFields, key)
+    if (has('SKU')) {
+      const normalizedSku = savedFields.SKU.trim()
+      setDraft((current) => current.SKU === normalizedSku ? current : { ...current, SKU: normalizedSku })
+      onSkuChange?.(normalizedSku || null)
+    }
     setDetail((current) => current ? {
       ...current,
-      ...(has('SKU') ? { sku: savedFields.SKU || current.sku } : {}),
+      ...(has('SKU') ? { sku: savedFields.SKU.trim() || current.sku } : {}),
       ...(has('下单数量') ? { quantity: savedFields.下单数量, quoteQuantity: savedFields.下单数量 } : {}),
       ...(has('生产要求') ? { productionRequirements: savedFields.生产要求 } : {}),
       ...(has('规格') ? { specification: savedFields.规格 } : {}),
@@ -203,12 +208,21 @@ export function LaborDetailPage({ recordId, embedded = false, onRecordIdChange, 
   ) => saveFeedback.track(async () => {
     const recordId = laborRecordKey(currentDetail)
     const requirementsOnly = !laborEditAllowed(roleCodes, currentDetail.laborStatus, { actorUnionId: currentUnionId, assignedQuoterUnionId: currentDetail.quoter?.unionId, legacyLaborId: currentDetail.legacyLaborId })
+    const skuAllowed = !requirementsOnly && laborSkuEditAllowed(roleCodes, currentDetail.laborStatus, {
+      actorUnionId: currentUnionId,
+      assignedQuoterUnionId: currentDetail.quoter?.unionId,
+      directDesignDevEntry: currentDetail.isDirectDesignDevSkuEditable,
+    })
+    const allowedFields = requirementsOnly
+      ? ['生产要求']
+      : (skuAllowed ? [...LABOR_CLIENT_SAVE_FIELDS, 'SKU'] : LABOR_CLIENT_SAVE_FIELDS)
     try {
       const result = await saveLaborDetailChanges({
         recordId,
         getDraft: () => draftRef.current,
         originalDraftRef: originalDraft,
         requirementsOnly,
+        allowedFields,
         canSaveFields,
         getDetailSave: () => detailSaveRef.current,
         saveFields: async (targetId, fields) => {
@@ -303,9 +317,28 @@ export function LaborDetailPage({ recordId, embedded = false, onRecordIdChange, 
   const requirementsEditAllowed = Boolean(detail && laborRequirementsEditAllowed(roleCodes, detail.laborStatus, { actorUnionId: currentUnionId, assignedQuoterUnionId: detail.quoter?.unionId, legacyLaborId: detail.legacyLaborId }))
   const requirementsEditable = explicitEditMode && requirementsEditAllowed
   const fieldsEditable = standardFieldsEditable || (explicitEditMode && legacyEditAllowed)
+  const canEditSku = Boolean(
+    detail
+    && fieldsEditable
+    && laborSkuEditAllowed(roleCodes, detail.laborStatus, {
+      actorUnionId: currentUnionId,
+      assignedQuoterUnionId: detail.quoter?.unionId,
+      directDesignDevEntry: detail.isDirectDesignDevSkuEditable,
+    }),
+  )
+  const editableSaveFields = useMemo(
+    () => fieldsEditable
+      ? (canEditSku ? [...LABOR_CLIENT_SAVE_FIELDS, 'SKU'] : LABOR_CLIENT_SAVE_FIELDS)
+      : ['生产要求'],
+    [fieldsEditable, canEditSku],
+  )
+  const trimmedDraftSku = (draft.SKU ?? '').trim()
+  const skuValidationError = canEditSku
+    ? (!trimmedDraftSku ? 'SKU 不能为空' : trimmedDraftSku.length > 200 ? 'SKU 长度不能超过 200 个字符' : null)
+    : null
   const anyFieldsEditable = fieldsEditable || requirementsEditable
   const laborSavingAny = laborSaving || Boolean(detailSave?.saving)
-  const laborFieldDirty = anyFieldsEditable && laborAutoSaveFieldsDirty(draft, originalDraft.current, fieldsEditable ? LABOR_CLIENT_SAVE_FIELDS : ['生产要求'])
+  const laborFieldDirty = anyFieldsEditable && laborAutoSaveFieldsDirty(draft, originalDraft.current, editableSaveFields)
   const laborCanSave = anyFieldsEditable && (laborFieldDirty || Boolean(detailSave?.canSave) || Boolean(syncSourceRecordId))
   useDetailSaveShortcut({
     canInvoke: anyFieldsEditable && !laborSavingAny,
@@ -320,6 +353,7 @@ export function LaborDetailPage({ recordId, embedded = false, onRecordIdChange, 
     canSave: laborCanSave,
     saving: laborSavingAny,
     hasSyncDraft: syncRows !== undefined,
+    blocked: Boolean(skuValidationError),
     saveKey: [
       JSON.stringify(draft),
       detailSave?.canSave ? String(detailSave.changeSeq ?? 0) : '0',
@@ -439,6 +473,8 @@ export function LaborDetailPage({ recordId, embedded = false, onRecordIdChange, 
               editMode={explicitEditMode} onEdit={() => setExplicitEditMode(true)} allowSave={anyFieldsEditable}
               canSyncQuote={canSyncQuote} onSyncQuote={() => setSyncCandidatesOpen(true)} onSave={save} onAction={runAction} />}
             canEdit={fieldsEditable}
+            canEditSku={canEditSku}
+            skuError={skuValidationError}
             canEditProductionRequirements={requirementsEditable}
             canEditGramWeight={canEditGramWeight}
             canManageSilverPrice={hasLaborQuoterPowers(roleCodes)}

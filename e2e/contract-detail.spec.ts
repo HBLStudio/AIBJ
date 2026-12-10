@@ -1,6 +1,5 @@
 import { expect, test } from '@playwright/test'
 import { expectDockedCommentPanel } from './mockComments'
-import { clickOpensNewTab } from './newTab'
 
 const userPayload = {
   user: {
@@ -155,14 +154,16 @@ async function mockContractAuth(page: Parameters<typeof test>[0]['page']) {
   })
 }
 
-test('purchaser opens a read-only contract detail from the list', async ({ page }) => {
+test('contract list hides detail entry while direct contract detail stays readable', async ({ page }) => {
   await mockContractAuth(page)
   await page.goto('/supplier-contracts')
   await expect(page.getByText('GZR1127-14K-50-2.5U')).toBeVisible({ timeout: 15_000 })
   await expect(page.getByRole('button', { name: '撤回合同' })).toHaveCount(0)
   await expect(page.getByRole('link', { name: 'GZR1127-14K-50-2.5U' })).toHaveCount(0)
   await expect(page.locator('[data-record-id-watermark]')).toHaveCount(0)
-  const detail = await clickOpensNewTab(page, page.getByRole('button', { name: '查看合同详情 GZR1127-14K-50-2.5U', exact: true }))
+  await expect(page.getByRole('button', { name: '查看合同详情 GZR1127-14K-50-2.5U', exact: true })).toHaveCount(0)
+  const detail = await page.context().newPage()
+  await detail.goto('/supplier-contracts/e2e-contract-001')
   await expect(page).toHaveURL(/\/supplier-contracts$/)
   await expect(detail).toHaveURL(/\/supplier-contracts\/e2e-contract-001$/)
   await expect(page.getByRole('heading', { name: '产品信息' })).toHaveCount(0)

@@ -40,8 +40,8 @@ test('supplier contract keeps three-place labor prices and the existing plate fe
   const template = new ExcelJS.Workbook()
   await template.xlsx.readFile(resolveContractTemplatePath())
   const result = await createSupplierContractWorkbook([
-    record({ laborFee: 12.345, versionFee: 1.23, quantity: 100 }),
-    record({ laborFee: 0, versionFee: 0 }),
+    record({ laborFee: 12.345, versionFee: 1.23, sampleFee: 35.5, quantity: 100 }),
+    record({ laborFee: 0, versionFee: 0, sampleFee: 0 }),
   ], { loadImage: async () => null })
   const workbook = new ExcelJS.Workbook()
   await workbook.xlsx.load(result.buffer as never)
@@ -53,8 +53,26 @@ test('supplier contract keeps three-place labor prices and the existing plate fe
   assert.match(sheet.getCell('G4').numFmt, /￥|¥/)
   assert.equal(sheet.getCell('L4').numFmt, template.worksheets[0]!.getCell('L4').numFmt)
   assert.equal(sheet.getCell('M4').numFmt, template.worksheets[0]!.getCell('M4').numFmt)
-  assert.equal(sheet.getCell('L4').value, 1.23)
-  assert.deepEqual(sheet.getCell('M4').value, { formula: 'F4*G4+L4', result: 100 * 12.345 + 1.23 })
+  assert.equal(sheet.getCell('N4').numFmt, template.worksheets[0]!.getCell('N4').numFmt)
+  assert.equal(sheet.getCell('L4').value, 35.5)
+  assert.equal(sheet.getCell('M4').value, 1.23)
+  assert.deepEqual(sheet.getCell('N4').value, { formula: 'F4*G4+M4', result: 100 * 12.345 + 1.23 })
+  assert.equal(sheet.getCell('L5').value, 0)
+  assert.deepEqual(sheet.getCell('N5').value, { formula: 'F5*G5+M5' })
+})
+
+test('contract-only issue skips image loading and workbook media', async () => {
+  let loadCount = 0
+  const result = await createSupplierContractWorkbook([
+    record({ cadImages: [{ fileToken: 'must-not-load', kind: '设计稿' }] }),
+  ], {
+    includeImages: false,
+    loadImage: async () => { loadCount += 1; throw new Error('unreadable image') },
+  })
+  const workbook = new ExcelJS.Workbook()
+  await workbook.xlsx.load(result.buffer as never)
+  assert.equal(loadCount, 0)
+  assert.equal(workbook.worksheets[0]!.getImages().length, 0)
 })
 
 test('groups the same supplier by 银 vs 非银 using detail material', () => {
@@ -109,6 +127,7 @@ test('fills the real 发单模板 for silver and stainless groups', async () => 
       record({
         sku: 'SKU-S925',
         quoteNotes: '备注图省略',
+        sampleFee: 5.5,
         silverPrice: 16,
         stoneWeight: 0.6,
         singleSilverWeight: 2,
@@ -134,10 +153,11 @@ test('fills the real 发单模板 for silver and stainless groups', async () => 
   assert.doesNotMatch(String(silver?.getCell('J4').numFmt ?? ''), /¥|￥/)
   assert.doesNotMatch(String(silver?.getCell('K4').numFmt ?? ''), /¥|￥/)
   assert.equal(silver?.getCell('K4').value, 4)
-  assert.equal(silver?.getCell('L4').value, 1)
-  assert.equal(silver?.getCell('P4').value, '备注图省略')
+  assert.equal(silver?.getCell('L4').value, 5.5)
+  assert.equal(silver?.getCell('M4').value, 1)
+  assert.equal(silver?.getCell('Q4').value, '备注图省略')
   assert.deepEqual(silver?.getCell('J4').value, { formula: 'K4/F4', result: 2 })
-  assert.equal((silver?.getCell('M4').value as { formula?: string } | undefined)?.formula, 'F4*G4+L4')
+  assert.equal((silver?.getCell('N4').value as { formula?: string } | undefined)?.formula, 'F4*G4+M4')
   assert.equal((silver?.getCell('K5').value as { formula?: string } | undefined)?.formula, 'SUM(K4:K4)')
   assert.equal(stainless?.getCell('C4').value, 'SKU-SS')
   assert.equal(stainless?.getCell('A2').value, '下单时间：2026-9-10\n最晚交期：2026-9-20\n供应商:佳思不锈钢')
@@ -146,7 +166,7 @@ test('fills the real 发单模板 for silver and stainless groups', async () => 
   assert.equal(stainless?.getCell('H4').value, '')
   assert.equal(stainless?.getCell('J4').value, '')
   assert.equal(stainless?.getCell('K4').value, '')
-  assert.equal(stainless?.getCell('L4').value, 2)
+  assert.equal(stainless?.getCell('M4').value, 2)
   assert.equal(stainless?.pageSetup.printArea, 'A1:Q5')
   assert.equal(silver?.pageSetup.printArea, 'A1:Q5')
   assert.equal(silver?.pageSetup.orientation, 'portrait')
@@ -361,12 +381,12 @@ test('keeps the user template column widths, row heights and 17-column header', 
     '石头重量',
     '单个银重',
     '总银重',
+    '样品费',
     '版费',
     '合计',
     '类型',
     '跟单',
     '供应商备注汇总',
-    '样品费',
   ])
   assert.equal(headers.includes('下单时间'), false)
   assert.equal(headers.includes('最晚交期'), false)

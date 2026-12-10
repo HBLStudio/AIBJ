@@ -5,7 +5,7 @@ import { workspaceColumnHeaderMinWidth } from './workspaceListModel'
 import { pinWorkspaceFrozenColumns, WORKSPACE_FROZEN_DATA_COLUMN_IDS } from './workspaceStickyColumns'
 
 const widthKey = 'aibj.contract-table-widths.v1'
-export const contractMinColumnWidth = (field: string) => field === '__actions' ? 96 : Math.max(80, workspaceColumnHeaderMinWidth(contractFieldById.get(field)?.label ?? '操作'))
+export const contractMinColumnWidth = (field: string) => field === '__actions' ? 76 : Math.max(80, workspaceColumnHeaderMinWidth(contractFieldById.get(field)?.label ?? '操作'))
 const clampWidth = (field: string, width: number) => Math.max(contractMinColumnWidth(field), Math.min(1000, Math.round(width)))
 
 function loadColumns() {

@@ -14,7 +14,7 @@ const baseClass = 'inline-flex items-center justify-center gap-1.5 rounded-contr
 
 const variantClass: Record<UiButtonVariant, string> = {
   primary: `${baseClass} bg-brand font-semibold text-white shadow-xs hover:bg-brand-hover disabled:opacity-50`,
-  secondary: `${baseClass} border border-border-strong bg-surface font-medium text-brand disabled:border-border disabled:text-muted disabled:hover:bg-surface hover:bg-brand-surface`,
+  secondary: `${baseClass} border border-border-strong bg-surface font-medium text-ink disabled:border-border disabled:text-muted disabled:hover:bg-surface hover:bg-surface-muted`,
   warning: `${baseClass} border border-warning-border bg-surface font-medium text-warning disabled:border-border disabled:text-muted disabled:hover:bg-surface hover:bg-warning-surface`,
   danger: `${baseClass} border border-danger-border bg-surface font-medium text-danger disabled:border-border disabled:text-muted disabled:hover:bg-surface hover:bg-danger-surface`,
 }

@@ -37,7 +37,7 @@ type Props = {
 
 export function QuoteDetailGroupTable({ groupKey, groupRows, material, columns, title, editable, isSalesView, showAuxiliary, hasImage, hasActions, canReplace, auxiliaryClass, imageClass, columnWidths, tableWidth, subtotalIndex, subtotalBefore, subtotalAfter, total, setRows, setDirty, setPicker, onDeleteRow }: Props) {
   const auxiliaryHeader = groupKey === "石头明细" ? "石头规格" : groupKey === "倒模费" ? "倒模重量" : groupKey === "焊接费" ? "焊接类型" : groupKey === "其他费" ? "类型" : groupKey === "版费" ? "规格" : "辅助信息";
-  return <div className="overflow-x-auto"><table className="w-full min-w-full table-fixed text-left text-[13px]" style={{ minWidth: `${tableWidth}px` }}>
+  return <div className="overflow-x-auto"><table className="w-full min-w-full table-fixed text-left text-sm" style={{ minWidth: `${tableWidth}px` }}>
     <colgroup>
       <col style={{ width: DETAIL_INDEX_COLUMN_WIDTH }} />
       {showAuxiliary && <col style={{ width: DETAIL_AUXILIARY_COLUMN_WIDTH }} />}

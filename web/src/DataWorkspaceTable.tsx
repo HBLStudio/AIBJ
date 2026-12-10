@@ -311,7 +311,7 @@ export function DataWorkspaceTable({
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-[#e5e7eb] bg-white shadow-[0_1px_2px_rgba(15,23,42,0.035)]">
       <div ref={scrollRef} data-workspace-grid tabIndex={-1} className="min-h-0 flex-1 overflow-auto outline-none" onScroll={handleScroll}>
-        <table className={`reference-data-table w-full table-fixed border-separate border-spacing-0 text-left text-[13px] text-text transition-opacity ${loading ? 'opacity-55' : 'opacity-100'}`} style={{ minWidth: tableMinWidth }}>
+        <table className={`reference-data-table w-full table-fixed border-separate border-spacing-0 text-left text-sm text-text transition-opacity ${loading ? 'opacity-55' : 'opacity-100'}`} style={{ minWidth: tableMinWidth }}>
           <colgroup>
             {columns.map((column) => <col key={column} style={{ width: dataWorkspaceColumnWidth(column) }} />)}
             {showSync && <col style={{ width: DATA_WORKSPACE_SYNC_COLUMN_WIDTH }} />}

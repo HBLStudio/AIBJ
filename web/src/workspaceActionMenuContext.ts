@@ -1,16 +1,34 @@
 import { createContext, useContext, type MouseEvent, type KeyboardEvent } from 'react'
 
-export type WorkspaceMenuAnchor = { x: number; y: number; element: HTMLElement; row?: string }
+export type WorkspaceMenuAnchor = {
+  x: number
+  y: number
+  anchorRect?: DOMRect
+  align?: 'start' | 'end'
+  element: HTMLElement
+  row?: string
+  rowSelected?: boolean
+}
+
+export type WorkspaceActionMenuMode = 'row-single' | 'row-batch' | 'list'
 
 export const WorkspaceActionMenuContext = createContext<{
   anchor: WorkspaceMenuAnchor | null
   expanded: boolean
+  mode: WorkspaceActionMenuMode
   menuId: string
   rowSlot: HTMLElement | null
   listSlot: HTMLElement | null
   open: (anchor: WorkspaceMenuAnchor) => void
   close: (restoreFocus?: boolean) => void
 } | null>(null)
+
+export function isWorkspaceRowElementSelected(element: Element | null) {
+  const row = element?.closest('tr')
+  if (!row) return false
+  if (row.getAttribute('data-selected') === 'true' || row.getAttribute('data-production-selected-row') === 'true') return true
+  return Boolean(row.querySelector<HTMLInputElement>('input[type="checkbox"]')?.checked)
+}
 
 export function useWorkspaceActionMenu() {
   return useContext(WorkspaceActionMenuContext)
@@ -25,7 +43,7 @@ export function useWorkspaceTableMenu() {
   const show = (event: MouseEvent | KeyboardEvent, trigger: HTMLButtonElement, x: number, y: number) => {
     event.preventDefault()
     event.stopPropagation()
-    menu?.open({ x, y, element: trigger, row: trigger.dataset.workspaceRowMenu })
+    menu?.open({ x, y, element: trigger, row: trigger.dataset.workspaceRowMenu, rowSelected: isWorkspaceRowElementSelected(trigger) })
   }
   return {
     onContextMenu: (event: MouseEvent) => {
@@ -45,7 +63,9 @@ export function useWorkspaceTableMenu() {
       const trigger = triggerFor(event.target)
       if (!trigger) return
       const rect = trigger.getBoundingClientRect()
-      show(event, trigger, rect.left, rect.bottom)
+      event.preventDefault()
+      event.stopPropagation()
+      menu.open({ x: rect.left, y: rect.bottom + 4, anchorRect: rect, align: 'start', element: trigger, row: trigger.dataset.workspaceRowMenu, rowSelected: isWorkspaceRowElementSelected(trigger) })
     },
   }
 }

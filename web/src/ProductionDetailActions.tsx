@@ -16,7 +16,7 @@ export function ProductionDetailActions({ detail, action, locked, error, mobileC
   onAction: (body: Record<string, unknown>, headers?: HeadersInit) => Promise<boolean>
   onOpen: () => void
 }) {
-  const [dialog, setDialog] = useState<'remake' | 'return' | 'return-media' | 'void' | 'confirm-void' | 'withdraw-submission' | 'bulk' | 'close-request' | null>(null)
+  const [dialog, setDialog] = useState<'remake' | 'return' | 'return-media' | 'void' | 'confirm-void' | 'withdraw-submission' | 'bulk' | 'close-request' | 'direct-inbound' | null>(null)
   const [bulkQuantity, setBulkQuantity] = useState('')
   const [bulkNeedsMold, setBulkNeedsMold] = useState<boolean | null>(null)
   const [bulkNeedsProductImages, setBulkNeedsProductImages] = useState<boolean | null>(null)
@@ -28,7 +28,7 @@ export function ProductionDetailActions({ detail, action, locked, error, mobileC
   const canRequestClose = Boolean(detail.actions?.includes('request_close'))
   const open = (next: typeof dialog) => { onOpen(); setDialog(next) }
   const close = () => { if (!locked) setDialog(null) }
-  const confirm = async (body: Record<string, unknown>) => { if (await onAction(body)) setDialog(null) }
+  const confirm = async (body: Record<string, unknown>, headers?: HeadersInit) => { if (await onAction(body, headers)) setDialog(null) }
   return <>
     {action === 'confirm_mold' && <UiButton variant="primary" disabled={locked} onClick={() => { void onAction({ action: 'confirm_mold' }) }}>确认版种影像</UiButton>}
     {action === 'confirm_cad' && <UiSplitButton
@@ -53,7 +53,7 @@ export function ProductionDetailActions({ detail, action, locked, error, mobileC
         />}
     </div>}
     {action === 'submit_cad' && <UiButton variant="primary" title={ready.cad ? '提交已上传的CAD图' : '还需上传CAD图'} disabled={locked || !ready.cad} onClick={() => { void onAction({ action: 'submit_cad' }) }}>提交</UiButton>}
-    {action === 'submit_sample_photos' && !needsProductImages && <UiButton variant="primary" disabled={locked} onClick={() => { void onAction({ action: 'submit_sample_photos' }, mobileClient ? { 'x-aibj-mobile-production': '1' } : undefined) }}>{detail.orderType === '大货' ? '直接入库' : '免影像提交确认'}</UiButton>}
+    {action === 'submit_sample_photos' && !needsProductImages && <UiButton variant="primary" disabled={locked} onClick={() => open('direct-inbound')}>直接入库</UiButton>}
     {action === 'submit_sample_photos' && needsProductImages && mobileClient && <UiButton variant="primary" title={ready.samplePhoto ? '提交产品影像，视频可选' : '还需上传照片'} disabled={locked || !ready.samplePhoto} onClick={() => { void onAction({ action: 'submit_sample_photos' }, { 'x-aibj-mobile-production': '1' }) }}>提交</UiButton>}
     {action === 'submit_mold_photos' && mobileClient && <UiButton variant="primary" title={ready.moldPhoto ? '提交版种影像，视频可选' : '还需上传照片'} disabled={locked || !ready.moldPhoto} onClick={() => { void onAction({ action: 'submit_mold_photos' }, { 'x-aibj-mobile-production': '1' }) }}>提交</UiButton>}
     {action === 'confirm_remake' && <>
@@ -99,6 +99,12 @@ export function ProductionDetailActions({ detail, action, locked, error, mobileC
       title="退回重交影像" message="退回后由本单跟单员重新上传产品影像，本轮影像清空，原提交保留在历史记录中。请填写退回原因。"
       confirmLabel="退回重交影像" reasonRequired reasonLabel="退回原因" busy={locked} error={error} variant="warning" onCancel={close}
       onConfirm={(reason) => { void confirm({ action: 'confirm_sample', sampleResult: '退回重交影像', reason }) }}
+    />}
+    {dialog === 'direct-inbound' && action === 'submit_sample_photos' && !needsProductImages && <ConfirmDialog
+      title="确认直接入库" confirmLabel="确认直接入库"
+      message="无需提交产品影像，将直接入库。确认提交后将直接入库发货并完成当前生产单，无需再经业务确认。"
+      busy={locked} error={error} variant="primary" onCancel={close}
+      onConfirm={() => { void confirm({ action: 'submit_sample_photos' }, mobileClient ? { 'x-aibj-mobile-production': '1' } : undefined) }}
     />}
     {dialog === 'bulk' && <ProductionBulkQuantityDialog
       value={bulkQuantity} busy={locked} error={error} onChange={setBulkQuantity} onCancel={close}

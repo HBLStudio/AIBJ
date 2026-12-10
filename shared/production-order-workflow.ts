@@ -233,7 +233,6 @@ export function inferProductionWorkflowStatus(state: ProductionWorkflowState): P
     }
     if ((state.orderType === '样品' || state.orderType === '大货') && hasStamp(state.contractExportedAt) && !state.sampleResult) {
       if (state.needsProductImages === false) {
-        if (state.orderType === '样品' && (hasStamp(state.sampleReturnedAt) || hasStamp(state.samplePhotosSubmittedAt))) return '待确认样品'
         return '待提交样品图'
       }
       if (hasStamp(state.sampleReturnedAt) && state.hasSampleImages) return '待确认样品'

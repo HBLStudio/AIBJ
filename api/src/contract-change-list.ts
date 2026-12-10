@@ -22,7 +22,7 @@ type QueryClient = Pick<Pool, 'query'>
 const PRODUCTION_NOTIFY_JOB = 'feishu.notification.production.text'
 const MAX_VALUE_LENGTH = 160
 
-export function shouldNotifyLaborContractContentChange(status: string | null | undefined): boolean {
+export function shouldNotifyContractContentChange(status: string | null | undefined): boolean {
   const normalized = status?.trim() ?? ''
   return isContractAlreadyIssuedStatus(normalized) || normalized === '已撤回' || normalized === '撤回工费审核'
 }
@@ -434,11 +434,11 @@ export async function enqueueProductionContractChangeNotifications(
     afterPurchaserUnionId?: string | null
     beforeSupplierName?: string | null
     afterSupplierName?: string | null
-    beforeContractStatus?: string | null
+    beforeContractStatus: string | null
     afterContractStatus?: string | null
   },
 ) {
-  if (!input.changes.length) return []
+  if (!input.changes.length || !shouldNotifyContractContentChange(input.beforeContractStatus)) return []
   const operatorName = await resolveOperatorName(client, input.operatorName, input.operatorUnionId)
   const actedAt = input.actedAt ?? new Date()
   const extraCc: string[] = []
@@ -545,7 +545,7 @@ export async function enqueueLaborContractChangeNotifications(
     afterContractStatus?: string | null
   },
 ) {
-  if (!input.changes.length || !shouldNotifyLaborContractContentChange(input.beforeContractStatus)) return []
+  if (!input.changes.length || !shouldNotifyContractContentChange(input.beforeContractStatus)) return []
   const operatorName = await resolveOperatorName(client, input.operatorName, input.operatorUnionId)
   const actedAt = input.actedAt ?? new Date()
   let bossUnionIds: string[] = []

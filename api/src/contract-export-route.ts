@@ -23,7 +23,7 @@ export async function registerContractExportRoute(app: FastifyInstance, config: 
     if (!session.userId) return reply.code(401).send({ error: 'unauthenticated' })
     let parsed: {
       recordIds: string[]
-      imagePolicy?: 'approved' | 'pending'
+      imagePolicy?: 'approved' | 'pending' | 'none'
       imageApprovals?: Record<string, Array<{ attachmentId: string; sourceDigest: string }>>
     }
     try {

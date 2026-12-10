@@ -74,6 +74,7 @@ const labels: Record<string, string> = {
   'production_order.mark_shipped': '确认发货',
   'production_order.withdraw_submission': '撤回提交',
   'production_order.return_to_step': '退回前置节点',
+  'production_order.return_to_product_media': '退回跟单提交产品影像',
   'labor.submit_review': '提交工费审核',
   'labor.withdraw_review': '撤回工费提交',
   'labor.approve': '老板通过工费审批',

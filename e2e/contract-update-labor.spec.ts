@@ -102,7 +102,7 @@ async function mockPurchaserContractWorkspace(page: Page) {
   return { requests, listRequests: () => listRequests }
 }
 
-test('purchaser initiates update_labor from contract list batch bar and row action', async ({ page }) => {
+test('purchaser initiates update_labor from contract list batch bar and context menu', async ({ page }) => {
   const mock = await mockPurchaserContractWorkspace(page)
   await page.goto('/supplier-contracts')
 
@@ -110,9 +110,9 @@ test('purchaser initiates update_labor from contract list batch bar and row acti
   await expect(batchButton).toBeVisible()
   await expect(batchButton).toBeDisabled()
 
-  // Row action only appears on approved contract, not on withdrawn contract.
-  await expect(page.getByRole('button', { name: `更新工费 ${approvedContract.sku}`, exact: true })).toBeVisible()
-  await expect(page.getByRole('button', { name: `更新工费 ${withdrawnContract.sku}`, exact: true })).toHaveCount(0)
+  // Action column hides inline 更新工费 and 查看详情 buttons in button mode.
+  await expect(page.getByRole('button', { name: `更新工费 ${approvedContract.sku}`, exact: true })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: `查看合同详情 ${approvedContract.sku}`, exact: true })).toHaveCount(0)
 
   // Selecting withdrawn contract disables batch 更新工费.
   await page.getByRole('checkbox', { name: `选择合同记录 ${withdrawnContract.businessId}`, exact: true }).check()
@@ -135,8 +135,16 @@ test('purchaser initiates update_labor from contract list batch bar and row acti
   await expect.poll(() => mock.listRequests()).toBeGreaterThan(1)
   await expect(page.getByRole('dialog')).toHaveCount(0)
 
-  // Single-row button initiation without selecting checkbox.
-  await page.getByRole('button', { name: `更新工费 ${approvedContract.sku}`, exact: true }).click()
+  // Context menu single-row initiation without selecting checkbox.
+  await page.evaluate(() => {
+    window.localStorage.setItem('aibj.operation-settings.v1', JSON.stringify({ workspaceActionMode: 'context-menu' }))
+  })
+  await page.reload()
+  await page.getByRole('checkbox', { name: `选择合同记录 ${approvedContract.businessId}`, exact: true }).uncheck()
+  await page.locator(`tr[data-production-record="${approvedContract.id}"]`).click({ button: 'right' })
+  const menu = page.getByRole('menu')
+  await expect(menu.getByRole('menuitem', { name: '查看详情', exact: true })).toHaveCount(0)
+  await menu.getByRole('menuitem', { name: '更新工费', exact: true }).click()
   const rowDialog = page.getByRole('dialog', { name: '更新工费' })
   await expect(rowDialog).toBeVisible()
   await rowDialog.getByRole('button', { name: '确认更新工费', exact: true }).click()

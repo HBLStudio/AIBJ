@@ -23,6 +23,7 @@ import {
   collaborationDigest,
   type CollaborationAttachment,
   type CollaborationEventPayload,
+  type CollaborationImageColumns,
 } from './supplier-collaboration-snapshot.js'
 import { versionCollaborationImages, type CollaborationImageApproval } from './supplier-collaboration-versioned-images.js'
 import { TEST_RECORD_OWNER_UNION_ID } from '../../shared/test-records.js'
@@ -339,6 +340,7 @@ export async function enqueueSupplierCollaborationEvent(
     actorId?: string
     imageApprovals?: CollaborationImageApproval[]
     forcePendingImages?: boolean
+    forceNoImages?: boolean
   },
 ) {
   await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`collab:${input.contractId}`])
@@ -383,7 +385,13 @@ export async function enqueueSupplierCollaborationEvent(
   const purchaseBatchNo = input.purchaseBatchNo !== undefined
     ? input.purchaseBatchNo
     : latestIssuedExport.rows.length ? latestIssuedExport.rows[0]!.purchase_batch_no : previous?.采购批次号 ?? null
-  const imageData = versioned && input.config
+  const imageData = input.forceNoImages
+    ? {
+      attachments: [] as CollaborationAttachment[],
+      imageColumns: { 产品图: '不提供', 最终确认图片: '不提供' } as CollaborationImageColumns,
+      attachmentsComplete: true,
+    }
+    : versioned && input.config
     ? await versionCollaborationImages(client, input.config, {
       contractId: row.id, supplierCode: row.supplier_code, scope, production: row.collaboration_production, contract: row,
       previous: previous?.图片栏状态, approvals: input.imageApprovals, actorId: input.actorId,
@@ -504,6 +512,7 @@ export async function enqueueContractCollaborationIfEnabled(
     actorId?: string
     imageApprovals?: CollaborationImageApproval[]
     forcePendingImages?: boolean
+    forceNoImages?: boolean
   },
 ) {
   if (!config.SUPPLIER_COLLABORATION_ENV) return null
@@ -518,6 +527,7 @@ export async function enqueueContractCollaborationIfEnabled(
     actorId: input.actorId,
     imageApprovals: input.imageApprovals,
     forcePendingImages: input.forcePendingImages,
+    forceNoImages: input.forceNoImages,
   })
 }
 

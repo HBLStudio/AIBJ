@@ -203,6 +203,7 @@ async function applySheetData(
   records: ContractExportRecord[],
   exportedAt: Date,
   loadImage: (attachment: ContractExportImageRef) => Promise<ContractExportImage | null>,
+  includeImages: boolean,
 ) {
   const layout = templateLayout(worksheet)
   let totalRowNumber = ensureDataRows(worksheet, records.length, layout.dataRow, layout.templateDataRows)
@@ -215,7 +216,7 @@ async function applySheetData(
   for (const [index, record] of records.entries()) {
     const rowNumber = nextRowNumber
     const rowDueDate = supplierDueDate(exportedAt, record.supplier, record.supplierDueDays)
-    const designImages = await loadImages(record.cadImages, loadImage)
+    const designImages = includeImages ? await loadImages(record.cadImages, loadImage) : []
     setRowCell(worksheet, rowNumber, columns, '序号', index + 1)
     setRowCell(worksheet, rowNumber, columns, '采购单号', '')
     setRowCell(worksheet, rowNumber, columns, '下单时间', orderDate)
@@ -292,6 +293,7 @@ export async function createSupplierContractWorkbook(
     exportedAt?: Date
     templatePath?: string
     loadImage: (attachment: ContractExportImageRef) => Promise<ContractExportImage | null>
+    includeImages?: boolean
   },
 ) {
   if (!records.length) throw new Error('contract_export_empty')
@@ -322,7 +324,7 @@ export async function createSupplierContractWorkbook(
   for (const group of generatedSheets) {
     const worksheet = workbook.getWorksheet(group.name)
     if (!worksheet) throw new Error('contract_template_missing')
-    await applySheetData(workbook, worksheet, group.records, exportedAt, options.loadImage)
+    await applySheetData(workbook, worksheet, group.records, exportedAt, options.loadImage, options.includeImages !== false)
   }
   const buffer = await workbook.xlsx.writeBuffer()
   return { buffer: Buffer.from(buffer), fileName: contractExportFileName(exportedAt) }

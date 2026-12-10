@@ -69,11 +69,11 @@ function imageColumns(sheet: ExcelJS.Worksheet) {
   return sheet.getImages().map((image) => image.range.tl.nativeCol).sort((a, b) => a - b)
 }
 
-test('real supplier exports rename P3 on every silver/non-silver and cloned supplier sheet, preserving notes and images', async () => {
+test('real supplier exports rename Q3 on every silver/non-silver and cloned supplier sheet, preserving notes and images', async () => {
   const template = new ExcelJS.Workbook()
   await template.xlsx.readFile(resolveContractTemplatePath())
   const source = template.getWorksheet('模板')!
-  assert.equal(source.getCell('P3').value, '备注')
+  assert.equal(source.getCell('Q3').value, '备注')
   const result = await createSupplierContractWorkbook([
     contractRecord(),
     contractRecord({ material: '铜', sku: 'SKU-COPPER' }),
@@ -89,21 +89,23 @@ test('real supplier exports rename P3 on every silver/non-silver and cloned supp
     assert.equal(sheet.getColumn('R').hidden, false)
     assert.equal(sheet.getCell('S3').value, '匹配码')
     assert.equal(sheet.getColumn('S').hidden, true)
-    assert.equal(sheet.getCell('P3').value, NOTE_HEADER)
-    assert.equal(sheet.getCell('P4').value, '报价供应商备注\n工费供应商备注\n不消耗银库存')
+    assert.equal(sheet.getCell('Q3').value, NOTE_HEADER)
+    assert.equal(sheet.getCell('Q4').value, '报价供应商备注\n工费供应商备注\n不消耗银库存')
     assert.equal(sheet.getCell('C4').value, ['SKU-1', 'SKU-COPPER', 'SKU-OTHER'][index])
     assert.equal(sheet.getCell('F4').value, 2)
     assert.equal(sheet.getCell('D3').value, '图片')
-    assert.equal(sheet.getCell('Q3').value, '样品费')
+    assert.equal(sheet.getCell('L3').value, '样品费')
+    assert.equal(sheet.getCell('M3').value, '版费')
+    assert.equal(sheet.getCell('N3').value, '合计')
     assert.deepEqual(imageColumns(sheet), [3])
-    assert.deepEqual(sheet.getCell('M4').value, { formula: 'F4*G4+L4', result: 21 })
+    assert.deepEqual(sheet.getCell('N4').value, { formula: 'F4*G4+M4', result: 21 })
   }
 })
 
-test('real purchase exports rename J3 in place and preserve the gold sheet without adding a notes column', async () => {
+test('real purchase exports rename K3 in place and preserve the gold sheet without adding a notes column', async () => {
   const template = new ExcelJS.Workbook()
   await template.xlsx.readFile(resolvePurchaseTemplatePath())
-  assert.equal(template.getWorksheet('易发配件')!.getCell('J3').value, '备注')
+  assert.equal(template.getWorksheet('易发配件')!.getCell('K3').value, '备注')
   const result = await createPurchaseWorkbook([
     purchaseRecord(),
     purchaseRecord({ material: '18K', supplier: '其他供应商', followerSku: 'SKU-GOLD', quantity: 2, goldWeight: 1.5 }),
@@ -117,8 +119,12 @@ test('real purchase exports rename J3 in place and preserve the gold sheet witho
     assert.equal(sheet.getCell(templateLayout(sheet).headerRow, 3).value, 'CAD图')
   }
   const accessory = workbook.getWorksheet('易发配件')!
-  assert.equal(accessory.getCell('J3').value, NOTE_HEADER)
-  assert.equal(accessory.getCell('J4').value, '报价供应商备注\n工费供应商备注\n不消耗银库存')
+  assert.equal(accessory.getCell('H3').value, '工费')
+  assert.equal(accessory.getCell('I3').value, '样品费')
+  assert.equal(accessory.getCell('J3').value, '跟单员')
+  assert.equal(accessory.getCell('K3').value, NOTE_HEADER)
+  assert.equal(accessory.getCell('I4').value, '')
+  assert.equal(accessory.getCell('K4').value, '报价供应商备注\n工费供应商备注\n不消耗银库存')
   assert.equal(accessory.getCell('D4').value, 'SKU-2')
   assert.equal(accessory.getCell('G4').value, 3)
   const gold = workbook.getWorksheet('金货')!
@@ -135,7 +141,7 @@ for (const kind of ['supplier', 'purchase'] as const) {
       const template = new ExcelJS.Workbook()
       await template.xlsx.readFile(kind === 'supplier' ? resolveContractTemplatePath() : resolvePurchaseTemplatePath())
       const source = template.getWorksheet(kind === 'supplier' ? '模板' : '易发配件')!
-      source.getCell(kind === 'supplier' ? 'P3' : 'J3').value = NOTE_HEADER
+      source.getCell(kind === 'supplier' ? 'Q3' : 'K3').value = NOTE_HEADER
       const templatePath = path.join(directory, 'template.xlsx')
       await template.xlsx.writeFile(templatePath)
       const records = kind === 'supplier'
@@ -148,7 +154,7 @@ for (const kind of ['supplier', 'purchase'] as const) {
       await workbook.xlsx.load(result.buffer as never)
       const sheet = workbook.worksheets[0]!
       assertRenamedHeader(sheet, source)
-      const column = kind === 'supplier' ? 'P' : 'J'
+      const column = kind === 'supplier' ? 'Q' : 'K'
       const skuColumn = kind === 'supplier' ? 'C' : 'D'
       const notesBySku = new Map([4, 5].map(row => [
         sheet.getCell(`${skuColumn}${row}`).text, sheet.getCell(`${column}${row}`).value,

@@ -70,7 +70,7 @@ const OUTBOX_STATUS_FILTERS = [
 ] as const
 
 const OUTBOX_STATUS_META: Record<string, { label: string; cls: string }> = {
-  pending: { label: '待发送', cls: 'bg-[#fff6e8] text-[#9a6700]' },
+  pending: { label: '待发送', cls: 'bg-warning-surface text-warning' },
   failed: { label: '失败重试中', cls: 'bg-danger-surface text-danger' },
   dead: { label: '死信', cls: 'bg-[#fdeceb] text-danger' },
   sent: { label: '已送达', cls: 'bg-brand-surface text-brand-hover' },

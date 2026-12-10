@@ -90,7 +90,7 @@ export function productionListActionSummary(input: ProductionListActionInput, de
   if (input.action === 'resubmit') return '保留原作废单及历史记录，沿用全部已保存业务资料和附件创建新生产单；工费审核、合同下单及后续流程须重新办理。'
   if (input.action === 'void' && detail?.designSalesperson) return '确认后立即作废，无需跟单再次确认；原单资料、工费和合同记录保留。'
   if (input.action === 'confirm_mold') return skipProductImages ? '确认版种影像后进入「跟单直接入库」，本单不需要提供产品影像，由跟单员直接办理入库发货。' : '确认版种影像后进入「跟单提交产品影像」，由本单跟单员提交产品照片，视频可选。'
-  if (input.action === 'submit_sample_photos' && skipProductImages) return detail?.orderType === '大货' ? '本单不需要提供产品影像，确认后直接入库发货并完成当前生产单。' : '本单不需要提供产品影像，确认后免影像提交，由业务员继续办理样品结果。'
+  if (input.action === 'submit_sample_photos' && skipProductImages) return '无需提交产品影像，将直接入库。确认提交后直接入库发货并完成当前生产单，无需再经业务确认。'
   if (input.action === 'return_to_step') return '退回至「业务指派跟单」，原因：' + String(input.reason ?? '') + '。原CAD图及本轮提交、确认信息将清空，重新指派后由新跟单员重新提交CAD图。'
   if (input.action === 'void') return detail?.status === '待指派跟单员' ? '当前为业务指派跟单步骤，确认后将直接作废并删除此生产单，无需跟单员同意。' : `提交作废申请，等待本单跟单员确认。原因：${input.reason}。已产生的工费和合同记录保留。`
   if (input.action === 'withdraw_submission') return `跟单员撤回到「跟单确认供应商」。理由：${String(input.reason ?? '')}。仅工费仍为「报价处理」时可撤回；报价员提交老板后不能撤回，原工费审核记录保留。`
@@ -99,9 +99,9 @@ export function productionListActionSummary(input: ProductionListActionInput, de
   if (input.action === 'confirm_void' || input.remakeResult === '确认退货') return '确认后该生产单将作废并结束流程，已产生的工费和合同记录保留。'
   if (input.cadResult === '重画') return `确认退回重画。原因：${input.reason}`
   if (input.sampleResult === '确认做大货') return `确认样品并创建大货单，大货数量：${input.orderQuantity}；${input.needsMold ? '需要确认版种' : '无需确认版种'}；${input.needsProductImages ? '需要提供产品影像' : '无需提供产品影像'}。`
-  if (input.sampleResult === '重新做') return skipProductImages ? '确认后由跟单员判断是否可以重做；同意重做后由跟单员免影像提交确认。' : '确认后将退回跟单，需要重新提交产品照片，视频可选。'
+  if (input.sampleResult === '重新做') return skipProductImages ? '确认后由跟单员判断是否可以重做；同意重做后由跟单员无需提交产品影像，直接确认入库发货。' : '确认后将退回跟单，需要重新提交产品照片，视频可选。'
   if (input.sampleResult === '退回重交影像') return `退回跟单重新提交产品影像，本轮影像清空，原提交保留在历史记录中。原因：${String(input.reason ?? '')}。`
-  if (input.remakeResult === '可以重新提供样品') return skipProductImages ? '确认可以重做后，由跟单员免影像提交确认，无需上传产品影像。' : '确认后由跟单员重新提交产品照片，视频可选。'
+  if (input.remakeResult === '可以重新提供样品') return skipProductImages ? '确认可以重做后，由跟单员无需提交产品影像，直接确认入库发货。' : '确认后由跟单员重新提交产品照片，视频可选。'
   if (input.sampleResult === '入库发货') return '确认入库发货并完成当前生产单。'
   return '确认提交当前资料并推进生产流程。'
 }

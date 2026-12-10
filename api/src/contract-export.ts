@@ -33,7 +33,7 @@ const imageApprovalSchema = z.object({
   sourceDigest: z.string().regex(/^[a-f0-9]{64}$/),
 }).strict()
 const issueSchema = exportSchema.extend({
-  imagePolicy: z.enum(['approved', 'pending']).optional(),
+  imagePolicy: z.enum(['approved', 'pending', 'none']).optional(),
   imageApprovals: z.record(z.string(), z.array(imageApprovalSchema).max(30)).optional(),
 }).strict()
 
@@ -57,7 +57,7 @@ export function parseContractExportBody(body: unknown) {
 
 export function parseContractIssueBody(body: unknown): {
   recordIds: string[]
-  imagePolicy: 'approved' | 'pending'
+  imagePolicy: 'approved' | 'pending' | 'none'
   imageApprovals: Record<string, CollaborationImageApproval[]>
 } {
   const parsed = issueSchema.safeParse(body)
@@ -84,7 +84,7 @@ export async function exportSupplierContracts(
     userId: string
     actingAsRole?: string | null
     operation?: ContractFileOperation
-    imagePolicy?: 'approved' | 'pending'
+    imagePolicy?: 'approved' | 'pending' | 'none'
     imageApprovals?: Record<string, CollaborationImageApproval[]>
     createWorkbook?: typeof createSupplierContractWorkbook
     createPurchaseWorkbook?: typeof createPurchaseWorkbook
@@ -150,6 +150,7 @@ export async function exportSupplierContracts(
     {
       exportedAt,
       loadImage: input.loadImage ?? ((attachment) => loadExportImage(pool, config, attachment)),
+      includeImages: operation !== 'issue' || input.imagePolicy !== 'none',
       createSupplierWorkbook: input.createWorkbook,
       createPurchaseWorkbook: input.createPurchaseWorkbook,
     },

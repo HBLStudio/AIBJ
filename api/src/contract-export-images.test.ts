@@ -312,7 +312,7 @@ test('workbook puts product on 50% and packaging on 50% of 图片', async () => 
   assert.ok(right - left > 1_000_000)
 })
 
-test('workbook uses Q3 for 样品费 and does not embed supplier remark images', async () => {
+test('workbook places 样品费 before 版费 and does not embed supplier remark images', async () => {
   const result = await createSupplierContractWorkbook(
     [{
       material: 'S925',
@@ -342,9 +342,11 @@ test('workbook uses Q3 for 样品费 and does not embed supplier remark images',
   await workbook.xlsx.load(result.buffer as never)
   const sheet = workbook.getWorksheet('银供应商-银')
   assert.ok(sheet)
-  assert.equal(sheet.getCell('P3').value, '供应商备注汇总')
-  assert.equal(sheet.getCell('Q3').value, '样品费')
-  assert.equal(sheet.getCell('Q4').value, 35.5)
+  assert.equal(sheet.getCell('L3').value, '样品费')
+  assert.equal(sheet.getCell('M3').value, '版费')
+  assert.equal(sheet.getCell('N3').value, '合计')
+  assert.equal(sheet.getCell('Q3').value, '供应商备注汇总')
+  assert.equal(sheet.getCell('L4').value, 35.5)
   const media = (sheet as ExcelJS.Worksheet & {
     _media?: Array<{ range?: { tl?: { nativeCol?: number } } }>
   })._media ?? []

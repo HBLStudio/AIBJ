@@ -334,7 +334,7 @@ export async function applyProductionAction(
       payload.cadSubmittedAt = now.toISOString()
     } else if (action === 'submit_sample_photos' || action === 'submit_mold_photos' || action === 'confirm_mold') {
       applyProductionMediaAction(payload, action, now, state.needsProductImages)
-      if (action === 'submit_sample_photos' && state.needsProductImages === false && row.order_type === '大货') {
+      if (action === 'submit_sample_photos' && state.needsProductImages === false && (row.order_type === '大货' || row.order_type === '样品')) {
         column.sample_result = '入库发货'
         column.sample_confirmed_at = now
         column.shipped = '已发货'

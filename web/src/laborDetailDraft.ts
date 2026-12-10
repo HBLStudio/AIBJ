@@ -27,6 +27,11 @@ export function laborDraftChanges(
   for (const key of keys) {
     // This value is persisted by the detail calculation, never by a text field save.
     if (key === '半成品重量') continue
+    if (key === 'SKU') {
+      const next = (draft[key] ?? '').trim()
+      if (next !== (original[key] ?? '').trim()) fields[key] = next
+      continue
+    }
     const next = draft[key] ?? ''
     if (next !== (original[key] ?? '')) fields[key] = next
   }

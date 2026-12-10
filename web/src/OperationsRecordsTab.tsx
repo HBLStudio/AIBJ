@@ -79,7 +79,7 @@ function toDocumentNode(record: OpsDossierRecord): DocumentNode {
 const KIND_BADGE_CLASS: Record<OpsDossierRecord['kind'], string> = {
   quote: 'bg-brand-surface text-brand-hover',
   production: 'bg-[#eef4fb] text-[#285a7c]',
-  labor: 'bg-[#fff6e8] text-[#9a6700]',
+  labor: 'bg-warning-surface text-warning',
   contract: 'bg-[#f4f0fa] text-[#5c3d8f]',
 }
 
@@ -88,7 +88,7 @@ function kindClass(kind: string) {
   if (kind === 'comment') return 'bg-[#eef4fb] text-[#35627a]'
   if (kind === 'notification') return 'bg-[#edf7f5] text-[#0f6f62]'
   if (kind === 'export') return 'bg-[#eef6fb] text-[#1d5c86]'
-  if (kind === 'job' || kind === 'sync') return 'bg-[#fff6e8] text-[#9a6700]'
+  if (kind === 'job' || kind === 'sync') return 'bg-warning-surface text-warning'
   return 'bg-surface-muted text-muted'
 }
 
