@@ -100,7 +100,7 @@ export async function revertProductionContractExportStatus(client: QueryClient, 
         SET workflow_status = '工费确认中'
       WHERE (feishu_record_id = $1 OR id::text = $1) AND deleted_at IS NULL
         AND (workflow_status IN ('已完成', '待寄回样品', '待提交模具影像', '待确认模具影像', '待提交样品图')
-          OR (workflow_status = '待确认样品' AND payload->'needsProductImages' = 'false'::jsonb))`,
+          OR (workflow_status = '待确认样品' AND payload->>'needsProductImages' = 'false'))`,
     [id],
   )
 }
@@ -114,7 +114,7 @@ export async function revertProductionContractIssueStatus(client: QueryClient, r
         SET workflow_status = '待合同下单'
       WHERE (feishu_record_id = $1 OR id::text = $1) AND deleted_at IS NULL
         AND (workflow_status IN ('已完成', '待寄回样品', '待提交模具影像', '待确认模具影像', '待提交样品图')
-          OR (workflow_status = '待确认样品' AND payload->'needsProductImages' = 'false'::jsonb))`,
+          OR (workflow_status = '待确认样品' AND payload->>'needsProductImages' = 'false'))`,
     [id],
   )
 }
@@ -122,19 +122,20 @@ export async function revertProductionContractIssueStatus(client: QueryClient, r
 
 export async function enqueueProductionOrderFieldUpdate(
   client: QueryClient,
-  input: { recordId: string | null | undefined; fields: Record<string, unknown>; idempotencyKey?: string },
+  input: { recordId: string | null | undefined; fields: Record<string, unknown>; idempotencyKey?: string; preserveClosedOrder?: boolean },
 ) {
   const recordId = input.recordId?.trim() || null
   if (!recordId || !Object.keys(input.fields).length) return
   const found = await client.query(
-    `SELECT id, feishu_record_id, deleted_at FROM production_orders
+    `SELECT id, feishu_record_id, deleted_at, workflow_status FROM production_orders
       WHERE (feishu_record_id = $1 OR id::text = $1)
       ORDER BY CASE WHEN feishu_record_id = $1 THEN 0 ELSE 1 END
       LIMIT 1`,
     [recordId],
-  ) as { rows: Array<{ id: string; feishu_record_id: string | null; deleted_at: Date | string | null }> }
+  ) as { rows: Array<{ id: string; feishu_record_id: string | null; deleted_at: Date | string | null; workflow_status: string | null }> }
   const order = found.rows[0]
   if (order?.deleted_at) return
+  if (input.preserveClosedOrder && order?.workflow_status === '已结单') return
   // A missing local UUID is never a valid remote record target.
   if (!order && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(recordId)) return
   const orderId = order?.id ?? crypto.randomUUID()

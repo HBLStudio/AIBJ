@@ -6,9 +6,9 @@ export { contractStatusOptions as contractListStatusOptions } from '../../shared
 // Contract-only projection: keep the saved issue state and historical files intact.
 // Returns are a separate production outcome and must not become void contracts.
 export const contractVoidedSql = `(
-  (production_order.production_order_workflow_status = '已作废'
+  c.status = '已作废' OR ((production_order.production_order_workflow_status = '已作废'
     OR production_order.production_order_void_status = '作废')
-  AND COALESCE(production_order.production_order_remake_result, '') <> '确认退货'
+  AND COALESCE(production_order.production_order_remake_result, '') <> '确认退货')
 )`
 
 export const contractListStatusSql = `CASE WHEN ${contractVoidedSql} THEN '已作废'

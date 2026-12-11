@@ -183,7 +183,7 @@ export async function runRecoveryDrill({
   mismatchedCommittedPort = false,
   interruptedRollback = false,
 } = {}) {
-  const root = await mkdtemp(path.join(os.tmpdir(), 'aibj-recovery-drill-'))
+  const root = await mkdtemp(path.join(os.homedir(), 'aibj-recovery-drill-'))
   const releaseId = 'recovery-drill'
   const releaseDir = path.join(root, 'releases', releaseId)
   const statePath = path.join(root, 'deploy', 'state.json')

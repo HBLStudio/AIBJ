@@ -8,12 +8,12 @@
 
     @health path /healthz /readyz
     handle @health {
-        reverse_proxy 127.0.0.1:8792
+        reverse_proxy 127.0.0.1:8791
     }
 
     @api path /api /api/*
     handle @api {
-        reverse_proxy 127.0.0.1:8792 {
+        reverse_proxy 127.0.0.1:8791 {
             flush_interval -1
             transport http {
                 read_timeout 1h
@@ -24,14 +24,14 @@
 
     @assets path /assets/*
     handle @assets {
-        root * "C:/Users/28400/Documents/ChatGPT/AIBJ/releases/20261208-203608576/web"
+        root * "C:/Users/28400/Documents/ChatGPT/AIBJ/releases/20261211-101000534/web"
         header Cache-Control "public, max-age=31536000, immutable"
         file_server
     }
 
     @xlsx path *.xlsx
     handle @xlsx {
-        root * "C:/Users/28400/Documents/ChatGPT/AIBJ/releases/20261208-203608576/web"
+        root * "C:/Users/28400/Documents/ChatGPT/AIBJ/releases/20261211-101000534/web"
         header {
             defer
             Content-Disposition attachment
@@ -41,7 +41,7 @@
     }
 
     handle {
-        root * "C:/Users/28400/Documents/ChatGPT/AIBJ/releases/20261208-203608576/web"
+        root * "C:/Users/28400/Documents/ChatGPT/AIBJ/releases/20261211-101000534/web"
         header {
             Cache-Control "no-store, no-cache, must-revalidate, max-age=0"
             Pragma "no-cache"

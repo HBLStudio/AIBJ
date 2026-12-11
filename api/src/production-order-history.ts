@@ -36,7 +36,7 @@ const fields: Field[] = [
   { label: '导入合计', keys: ['importedTotal'], supplier: true },
   { label: '克重', keys: ['gramWeight'] },
   { label: '倒模重量', keys: ['castingWeight'] },
-  { label: '是否需要工费审核', keys: ['skipLaborConfirmation'] },
+  { label: '是否需要工费审核', keys: ['skipLaborConfirmation', 'laborFlow'] },
   { label: '流程状态', keys: ['workflow_status', 'status'] },
   { label: 'CAD图确认结果', keys: ['cad_result', 'cadResult'] },
   { label: '样品确认结果', keys: ['sample_result', 'sampleResult'] },
@@ -75,6 +75,7 @@ const labels: Record<string, string> = {
   'production_order.withdraw_submission': '撤回提交',
   'production_order.return_to_step': '退回前置节点',
   'production_order.return_to_product_media': '退回跟单提交产品影像',
+  'production_order.contract_update_labor': '更新工费并退回生产流程',
   'labor.submit_review': '提交工费审核',
   'labor.withdraw_review': '撤回工费提交',
   'labor.approve': '老板通过工费审批',
@@ -143,7 +144,11 @@ function format(value: unknown, field: Field, people: ReadonlyMap<string, string
     if (value === '待确认模具影像') return '待确认版种影像'
   }
   if (field.person && typeof value === 'string') return people.get(value) || '未知人员（' + value + '）'
-  if (field.keys[0] === 'skipLaborConfirmation') return value === true ? '否' : value === false ? '是' : '未填写'
+  if (field.keys[0] === 'skipLaborConfirmation') {
+    if (value === true || value === 'true' || value === '直接合同下单' || value === '否') return '否'
+    if (value === false || value === 'false' || value === '是') return '是'
+    return '未填写'
+  }
   if (typeof value === 'boolean') return value ? '是' : '否'
   if (typeof value === 'string' || typeof value === 'number') return String(value)
   if (Array.isArray(value)) return value.length ? value.map((item) => field.files ? attachment(item).name : format(item, field, people)).join('、') : '未填写'

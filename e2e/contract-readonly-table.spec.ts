@@ -151,8 +151,12 @@ test('column resize updates frozen offsets, supports cancel/reset and persists l
   await grip.dblclick()
   await expect(grip).toHaveAttribute('aria-valuenow', String(original))
   const actions = handle(page, '操作')
+  const actionsWidth = Number(await actions.getAttribute('aria-valuenow'))
+  const minActionsWidth = await actions.getAttribute('aria-valuemin')
   await actions.focus(); await actions.press('Shift+ArrowLeft')
-  await expect(actions).toHaveAttribute('aria-valuenow', '96')
+  await expect(actions).toHaveAttribute('aria-valuenow', minActionsWidth!)
+  await actions.press('ArrowRight')
+  await expect(actions).toHaveAttribute('aria-valuenow', String(actionsWidth + 10))
   expect(f.writes).toEqual([])
 })
 
@@ -167,7 +171,8 @@ test('field configuration hides, locates, reorders and freezes columns without w
   await dialog.getByRole('button', { name: '冻结SKU列', exact: true }).click()
   await dialog.getByRole('button', { name: '调整SKU顺序；可用上下箭头移动', exact: true }).press('ArrowUp')
   await page.getByRole('button', { name: '字段配置', exact: true }).click()
-  await expect.poll(() => header(page, 'sku').evaluate((element) => getComputedStyle(element).left)).toBe('216px')
+  const statusWidth = (await header(page, 'contractStatus').boundingBox())!.width
+  await expect.poll(() => header(page, 'sku').evaluate((element) => getComputedStyle(element).left)).toBe(`${216 + statusWidth}px`)
   const viewport = page.locator('[data-workspace-table-scroll]')
   const before = (await cell(page, 'sku').boundingBox())!.x
   await viewport.evaluate((element) => { element.scrollLeft = 900 })
@@ -186,6 +191,36 @@ test('field configuration hides, locates, reorders and freezes columns without w
   await dialog.getByRole('button', { name: '恢复默认', exact: true }).click()
   await expect(header(page, 'sku')).toHaveCSS('left', 'auto')
   expect(f.writes).toEqual([])
+})
+
+test('contract workflow status stays first and frozen with an older display layout', async ({ page }) => {
+  await page.addInitScript((key) => {
+    if (sessionStorage.getItem('contract-layout-seeded')) return
+    localStorage.setItem(key, JSON.stringify({
+      order: ['image', 'sku', 'materialStyle', 'contractStatus'],
+      hidden: ['contractStatus', 'materialStyle'],
+      frozen: ['sku', 'image'],
+    }))
+    sessionStorage.setItem('contract-layout-seeded', 'yes')
+  }, contractColumnStorageKey)
+  await fixture(page)
+  const fields = page.locator('.contract-workspace-table thead th[data-workspace-column]')
+  const status = cell(page, 'contractStatus', 2)
+  await expect(fields.nth(0)).toHaveAttribute('data-workspace-column', 'contractStatus')
+  await expect(fields.nth(1)).toHaveAttribute('data-workspace-column', 'sku')
+  await expect(fields.nth(2)).toHaveAttribute('data-workspace-column', 'image')
+  await expect(header(page, 'materialStyle')).toHaveCount(0)
+  await expect(status).toHaveText('待提交变更')
+  const before = (await status.boundingBox())!.x
+  await page.locator('[data-workspace-table-scroll]').evaluate((element) => { element.scrollLeft = 700 })
+  expect((await status.boundingBox())!.x).toBeCloseTo(before, 0)
+  const dialog = await configure(page)
+  await expect(dialog.getByRole('button', { name: '隐藏流程状态', exact: true })).toBeDisabled()
+  await expect(dialog.getByRole('button', { name: '取消冻结流程状态列', exact: true })).toBeDisabled()
+  await expect(dialog.getByRole('button', { name: '状态固定在第一列并冻结', exact: true })).toBeDisabled()
+  await page.reload()
+  await expect(fields.nth(0)).toHaveAttribute('data-workspace-column', 'contractStatus')
+  await expect(status).toHaveText('待提交变更')
 })
 
 test('invalid preferences recover and failed refresh retains records with a retry', async ({ page }) => {

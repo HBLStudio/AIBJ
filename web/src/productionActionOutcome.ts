@@ -1,6 +1,7 @@
 import { productionNextStatus } from '../../shared/production-actions'
 import { isProductionAction, productionStatusDisplayLabel } from '../../shared/production-order-workflow'
 import type { ProductionDetail } from './productionWorkspaceTypes'
+import { productionPayloadBoolean } from '../../shared/production-payload-values'
 
 export function productionActionOutcome(detail: ProductionDetail, action: string, result = '') {
   if (action === 'void' && detail.designSalesperson) return '确认后立即作废，无需跟单再次确认；原单资料、工费和合同记录保留。'
@@ -11,7 +12,7 @@ export function productionActionOutcome(detail: ProductionDetail, action: string
   if (action === 'confirm_supplier') return '需要工费审核：进入工费确认，由所选报价员处理；无需审核：进入合同下单，由采购员接手。'
   if (action === 'confirm_sample' && result === '确认做大货') return '当前样品单完成，另建大货单进入跟单确认供应商，由本单跟单员接手。'
   if (['confirm_cad', 'confirm_sample', 'confirm_remake'].includes(action) && !result) return '选择处理结果后显示具体流转目标与接手角色。'
-  const needsProductImages = detail.needsProductImages !== false && (detail.payload as Record<string, unknown> | null | undefined)?.needsProductImages !== false
+  const needsProductImages = detail.needsProductImages !== false && productionPayloadBoolean(detail.payload, 'needsProductImages') !== false
   if (action === 'submit_sample_photos' && !needsProductImages) {
     return '无需提交产品影像，将直接入库。确认提交后直接入库发货，流程结束，无需再经业务确认。'
   }

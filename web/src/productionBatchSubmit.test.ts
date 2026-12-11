@@ -79,7 +79,12 @@ test('supplier confirmation uses saved per-order supplier, quoter, follower data
   const empty = productionBatchSubmitPlan({ ...supplier, finalConfirmationImages: [] })
   assert.match(validateProductionBatchSubmit(empty, empty.input)!, /最终确认图片/)
   const noChoice = productionBatchSubmitPlan({ ...supplier, payload: {} })
-  assert.match(validateProductionBatchSubmit(noChoice, noChoice.input)!, /工费审核/)
+  assert.equal(noChoice.input.needLaborConfirmation, true)
+  assert.equal(validateProductionBatchSubmit(noChoice, noChoice.input), null)
+  for (const payload of [{ skipLaborConfirmation: 'true' }, { laborFlow: '否' }]) {
+    const saved = productionBatchSubmitPlan({ ...supplier, payload })
+    assert.equal(saved.input.needLaborConfirmation, false)
+  }
 })
 
 test('retry never advances a new stage and rejects changed saved data or ownership', () => {

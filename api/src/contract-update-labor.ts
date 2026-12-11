@@ -2,11 +2,13 @@ import type { FastifyInstance } from 'fastify'
 import type { Pool } from 'pg'
 import { z } from 'zod'
 import type { AppConfig } from '../../shared/config.js'
+import { contractUpdateLaborBusinessDenial } from '../../shared/contract-export-access.js'
 import { laborFeishuFields, laborTransition } from '../../shared/labor-actions.js'
 import { businessRecordIdSql } from './business-record-ids.js'
 import { applyContractVisibility, contractJobRoles, hasContractWorkspaceAccess } from './contract-access.js'
 import { contractIssueStatusLabel, notifyLaborContractStatusChange } from './contract-change-notifications.js'
 import { insertContractSaveRecord } from './contract-save-records.js'
+import { contractListStatusSql } from './contract-void-status.js'
 import { getSessionUser } from './feishu-auth.js'
 import { enqueueJob } from './job-enqueue.js'
 import { laborStatusOccurrenceId } from './labor-fields.js'
@@ -14,7 +16,7 @@ import { laborEntityUrl } from './labor-notifications.js'
 import { insertLaborFeishuStatus } from './labor-outbox.js'
 import { insertLaborSaveRecord } from './labor-save-records.js'
 import {
-  contractBusinessIdJoinSql,
+  CONTRACT_WORKSPACE_VISIBLE_SQL, contractBusinessIdJoinSql, contractProductionOrderJoin,
   getContractWorkspaceRoles,
   type WorkspaceRole,
 } from './labor-workspace-access.js'
@@ -24,6 +26,7 @@ import { hasPolicyAction } from './permission-policies.js'
 import { enqueueProductionOrderFieldUpdate, setProductionWorkflowStatusByRecordId } from './production-order-actions.js'
 import { productionProcurementOrderedAtFields } from './production-order-fields.js'
 import { quotePayloadFields } from './quote-payload.js'
+import { productionNeedsLaborConfirmation } from '../../shared/production-labor-choice.js'
 import { enqueueIssuedContractsForQuoteIfEnabled } from './supplier-collaboration-outbox.js'
 
 const updateLaborBodySchema = z.object({
@@ -50,6 +53,7 @@ type ContractUpdateLaborRow = {
   production_order_workflow_status: string | null
   production_order_void_status: string | null
   production_order_close_status: string | null
+  production_order_quote_id: string | null
   purchaser_union_id: string | null
   effective_quoter_union_id: string | null
   supplier_name: string | null
@@ -77,22 +81,6 @@ function jsonFields(value: unknown) {
   return recordValue(recordValue(value).fields)
 }
 
-const contractUpdateLaborProductionOrderJoin = `LEFT JOIN LATERAL (
-  SELECT po.id AS production_order_id, po.payload AS production_order_payload,
-         po.workflow_status AS production_order_workflow_status,
-         po.void_status AS production_order_void_status,
-         po.close_status AS production_order_close_status
-    FROM production_orders po
-   WHERE po.deleted_at IS NULL
-     AND (
-       po.id = pq.production_order_id
-       OR (pq.production_record_id IS NOT NULL AND po.feishu_record_id = pq.production_record_id)
-     )
-   ORDER BY CASE WHEN po.id = pq.production_order_id THEN 0 ELSE 1 END,
-            po.updated_at DESC, po.id DESC
-   LIMIT 1
-) production_order ON true`
-
 async function loadUpdateLaborRows(
   client: Pick<Pool, 'query'>,
   recordIds: string[],
@@ -102,6 +90,7 @@ async function loadUpdateLaborRows(
   const conditions = [
     'c.deleted_at IS NULL',
     'pq.deleted_at IS NULL',
+    CONTRACT_WORKSPACE_VISIBLE_SQL,
     `(
       c.id::text = ANY($1::text[])
       OR pq.id::text = ANY($1::text[])
@@ -113,7 +102,7 @@ async function loadUpdateLaborRows(
   applyContractVisibility(conditions, values, scopeRoles, unionId)
   const result = await client.query<ContractUpdateLaborRow>(
     `SELECT c.id AS contract_id, contract_business.business_id AS business_id,
-            c.status AS contract_status,
+            ${contractListStatusSql} AS contract_status,
             pq.contract_status AS quote_contract_status,
             c.feishu_record_id AS contract_feishu_record_id,
             c.payload AS contract_payload,
@@ -129,7 +118,8 @@ async function loadUpdateLaborRows(
             production_order.production_order_workflow_status,
             production_order.production_order_void_status,
             production_order.production_order_close_status,
-            COALESCE((production_order.production_order_payload->>'skipLaborConfirmation')::boolean, false) AS skip_labor_confirmation
+            production_order.production_order_quote_id,
+            (CASE WHEN production_order.production_order_payload->>'skipLaborConfirmation' = 'true' THEN true WHEN production_order.production_order_payload->>'skipLaborConfirmation' = 'false' THEN false ELSE COALESCE(production_order.production_order_payload->>'laborFlow' IN ('直接合同下单', '否'), false) END) AS skip_labor_confirmation
        FROM supplier_contracts c
        JOIN production_quotes pq ON pq.id = c.production_quote_id
        LEFT JOIN LATERAL (
@@ -139,7 +129,7 @@ async function loadUpdateLaborRows(
           ORDER BY id
           LIMIT 1
        ) l ON true
-       ${contractUpdateLaborProductionOrderJoin}
+       ${contractProductionOrderJoin}
        ${contractBusinessIdJoinSql}
       WHERE ${conditions.join(' AND ')}`,
     values,
@@ -159,10 +149,13 @@ async function lockUpdateLaborTargets(client: Pick<Pool, 'query'>, rows: Contrac
   const quoteIds = [...new Set(rows.map((row) => row.production_quote_id))].sort()
   const orderIds = [...new Set(rows.map((row) => row.production_order_id)
     .filter((id): id is string => Boolean(id)))].sort()
-  if (contractIds.length) {
+  for (const id of orderIds) {
+    await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))', [id])
+  }
+  if (orderIds.length) {
     await client.query(
-      'SELECT id FROM supplier_contracts WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE',
-      [contractIds],
+      'SELECT id FROM production_orders WHERE id = ANY($1::uuid[]) AND deleted_at IS NULL ORDER BY id FOR UPDATE',
+      [orderIds],
     )
   }
   if (quoteIds.length) {
@@ -175,31 +168,51 @@ async function lockUpdateLaborTargets(client: Pick<Pool, 'query'>, rows: Contrac
       [quoteIds],
     )
   }
-  if (orderIds.length) {
+  if (contractIds.length) {
     await client.query(
-      'SELECT id FROM production_orders WHERE id = ANY($1::uuid[]) AND deleted_at IS NULL ORDER BY id FOR UPDATE',
-      [orderIds],
+      'SELECT id FROM supplier_contracts WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE',
+      [contractIds],
     )
   }
 }
 
 function assertUpdateLaborAllowed(row: ContractUpdateLaborRow) {
-  if (!row.labor_id || row.skip_labor_confirmation === true) {
-    throw new ContractUpdateLaborError('contract_update_labor_missing_labor', 409)
-  }
-  const workflow = textValue(row.production_order_workflow_status) || ''
-  const voidStatus = textValue(row.production_order_void_status) || ''
-  const contractStatus = textValue(row.quote_contract_status) || textValue(row.contract_status) || '未下发'
-  if (contractStatus === '已作废' || voidStatus === '作废'
-    || ['已作废', '已结单', '待确认作废'].includes(workflow)) {
-    throw new ContractUpdateLaborError('contract_update_labor_not_allowed', 409)
-  }
-  if (textValue(row.production_order_close_status) === '待审核') {
-    throw new ContractUpdateLaborError('contract_update_labor_close_pending', 409)
-  }
-  if (contractStatus === '已撤回' || row.labor_status !== '审核通过') {
-    throw new ContractUpdateLaborError('contract_update_labor_status_forbidden', 409)
-  }
+  const denial = contractUpdateLaborBusinessDenial({
+    contractStatus: row.contract_status,
+    laborStatus: row.labor_status,
+    hasLabor: Boolean(row.labor_id),
+    skipsLabor: !productionNeedsLaborConfirmation(row.production_order_payload),
+    productionStatus: row.production_order_workflow_status,
+    closeStatus: row.production_order_close_status,
+    productionVoidStatus: row.production_order_void_status,
+  })
+  if (denial) throw new ContractUpdateLaborError(denial, 409)
+}
+
+function updateLaborQuoter(row: ContractUpdateLaborRow) {
+  const quoteFields = quotePayloadFields(row.quote_payload)
+  return textValue(row.effective_quoter_union_id)
+    || textValue(recordValue(row.production_order_payload).quoterUnionId)
+    || firstAssignedPerson(quoteFields.报价员, quoteFields.备份报价员, jsonFields(row.contract_payload).报价员)?.unionId
+    || null
+}
+
+async function wasContractIssued(client: Pick<Pool, 'query'>, contractId: string, laborId: string) {
+  const result = await client.query<{ issued: boolean }>(
+    `SELECT EXISTS (
+       SELECT 1 FROM contract_export_items
+        WHERE contract_id = $1 AND previous_status IN ('未下发', '已变更') AND next_status = '已下发'
+       UNION ALL
+       SELECT 1 FROM audit_logs
+        WHERE (entity_type = 'supplier_contract' AND entity_id = $1 AND action = 'contract.export'
+          AND before_value->>'status' IN ('未下发', '已变更') AND after_value->>'status' = '已下发')
+          OR (entity_type = 'labor_fee_confirmation' AND entity_id = $2
+            AND action IN ('labor.update_labor', 'labor.withdraw_approval', 'labor.contract_return_modification')
+            AND (before_value->>'contractStatus' IN ('已下发', '已变更', '已变更已下发') OR before_value->>'previouslyIssued' = 'true'))
+     ) AS issued`,
+    [contractId, laborId],
+  )
+  return result.rows[0]?.issued === true
 }
 
 async function notifyQuoterUpdateLabor(
@@ -209,13 +222,7 @@ async function notifyQuoterUpdateLabor(
   input: { actorUnionId: string; actorName: string; beforeStatus: string; reason: string; eventId: string },
 ) {
   if (!row.labor_id) return
-  const orderPayload = recordValue(row.production_order_payload)
-  const quoteFields = quotePayloadFields(row.quote_payload)
-  const contractFields = jsonFields(row.contract_payload)
-  const quoter = textValue(row.effective_quoter_union_id)
-    || textValue(orderPayload.quoterUnionId)
-    || firstAssignedPerson(quoteFields.报价员, quoteFields.备份报价员, contractFields.报价员)?.unionId
-    || null
+  const quoter = updateLaborQuoter(row)
   if (!quoter || quoter === input.actorUnionId) return
   const beforeLabel = contractIssueStatusLabel(input.beforeStatus)
   const reasonLine = input.reason ? `\n更新说明：${input.reason}` : ''
@@ -296,8 +303,13 @@ export async function initiateContractUpdateLabor(
       const feishuFields = laborFeishuFields(transition)
       const quoteFeishuRecordId = textValue(row.quote_feishu_record_id)
       const laborFeishuRecordId = textValue(row.labor_feishu_record_id)
-      const nextLaborVersion = Number(row.labor_version ?? 0) + 1
-      const laborId = row.labor_id!
+      const nextLaborVersion = Number(row.labor_version ?? 1) + 1
+      const quoter = updateLaborQuoter(row)
+      const laborId = row.labor_id
+      if (!laborId) throw new ContractUpdateLaborError('contract_update_labor_failed', 500)
+
+      const previouslyIssued = ['已下发', '已变更', '已变更已下发'].includes(beforeStatus)
+        || await wasContractIssued(client, row.contract_id, laborId)
 
       await client.query(
         `UPDATE production_quotes
@@ -305,6 +317,7 @@ export async function initiateContractUpdateLabor(
                 status = $2,
                 labor_type = COALESCE($3, labor_type),
                 contract_status = COALESCE($4, contract_status),
+                effective_quoter_union_id = COALESCE(NULLIF(BTRIM(effective_quoter_union_id), ''), $6),
                 payload = jsonb_set(
                   COALESCE(payload, '{}'::jsonb),
                   '{fields}',
@@ -313,7 +326,7 @@ export async function initiateContractUpdateLabor(
                 ),
                 sync_status = CASE WHEN NULLIF(BTRIM(feishu_record_id), '') IS NULL THEN sync_status ELSE 'pending' END
           WHERE id = $1 AND deleted_at IS NULL`,
-        [row.production_quote_id, transition.laborStatus, transition.laborType ?? null, transition.contractStatus ?? null, JSON.stringify(feishuFields)],
+        [row.production_quote_id, transition.laborStatus, transition.laborType ?? null, transition.contractStatus ?? null, JSON.stringify(feishuFields), quoter],
       )
 
       await client.query(
@@ -350,12 +363,15 @@ export async function initiateContractUpdateLabor(
 
       await enqueueIssuedContractsForQuoteIfEnabled(client, config, row.production_quote_id, '来源状态变化')
 
-      await setProductionWorkflowStatusByRecordId(client, row.production_record_id, '工费确认中')
-      await enqueueProductionOrderFieldUpdate(client, {
-        recordId: row.production_record_id,
-        fields: productionProcurementOrderedAtFields(null),
-        idempotencyKey: `feishu.production_order.labor:${laborId}:v${nextLaborVersion}:withdraw`,
-      })
+      const productionRecordId = row.production_order_id ?? row.production_record_id
+      if (row.production_order_workflow_status !== '已结单') {
+        await setProductionWorkflowStatusByRecordId(client, productionRecordId, '工费确认中')
+        await enqueueProductionOrderFieldUpdate(client, {
+          recordId: productionRecordId,
+          fields: productionProcurementOrderedAtFields(null),
+          idempotencyKey: `feishu.production_order.labor:${laborId}:v${nextLaborVersion}:withdraw`,
+        })
+      }
 
       if (reason) {
         await client.query(
@@ -375,7 +391,7 @@ export async function initiateContractUpdateLabor(
         occurrenceId: laborStatusOccurrenceId(laborId, 'update_labor', row.labor_status ?? '', nextLaborVersion),
       })
 
-      const beforeValue = { status: row.labor_status, laborType: row.labor_type, contractStatus: beforeStatus }
+      const beforeValue = { status: row.labor_status, laborType: row.labor_type, contractStatus: beforeStatus, ...(previouslyIssued && !['已下发', '已变更'].includes(beforeStatus) ? { previouslyIssued } : {}) }
       const afterValue = {
         status: transition.laborStatus,
         laborType: transition.laborType ?? '更新工费',

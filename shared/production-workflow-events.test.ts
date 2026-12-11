@@ -36,6 +36,29 @@ test('contract progress keeps the last real issue rather than a later repeat exp
   assert.equal(productionWorkflowStepEvent(step, [issued, reissued, download]), reissued)
 })
 
+test('updating labor hides later nodes until reissue and starts new media and approval progress', () => {
+  const oldApproval = event('labor.approve', '原审核人')
+  const oldIssue = event('contract.export', '原下发人', { beforeStatus: '未下发', afterStatus: '已下发' })
+  const oldMedia = event('production_order.submit_sample_photos', '原跟单员')
+  const reset = event('production_order.contract_update_labor', '采购员')
+  const events = [oldApproval, oldIssue, oldMedia, reset]
+  const processing = productionWorkflowSteps('工费确认中', '大货', { workflowEvents: events })
+  const labor = processing.find((step) => step.key === 'labor')!
+  assert.equal(labor.state, 'current')
+  assert.equal(productionWorkflowStepEvent(labor, events), undefined)
+  assert.equal(processing.some((step) => step.key === 'sample-media'), false)
+  const approval = event('labor.approve', '重新审核人')
+  const pending = productionWorkflowSteps('待合同下单', '大货', { workflowEvents: [...events, approval] })
+  assert.equal(pending.find((step) => step.key === 'contract')?.state, 'current')
+  assert.equal(pending.some((step) => step.key === 'sample-media'), false)
+  const reissue = event('contract.export', '重新下发人', { beforeStatus: '已变更', afterStatus: '已下发' })
+  const currentEvents = [...events, approval, reissue]
+  const media = productionWorkflowSteps('待提交样品图', '大货', { workflowEvents: currentEvents }).find((step) => step.key === 'sample-media')!
+  assert.equal(media.state, 'current')
+  assert.equal(productionWorkflowStepEvent(media, currentEvents), undefined)
+  assert.equal(productionWorkflowStepEvent(labor, currentEvents), approval)
+})
+
 test('sample and bulk nodes only use their own phase events', () => {
   const steps = productionWorkflowSteps('待合同下单', '大货', { createMethod: 'sample_to_bulk' })
   const sample = event('production_order.confirm_supplier', '样品跟单', { phase: 'sample' })

@@ -44,6 +44,9 @@ export type LaborQueryRow = Omit<QueueRow, 'sku' | 'quantity'> & {
   fields: unknown
   supplier_code?: string | null
   production_order_payload?: unknown
+  production_order_workflow_status?: string | null
+  production_order_void_status?: string | null
+  production_order_close_status?: string | null
   production_business_note_payload?: unknown
   production_final_confirmation_images?: unknown
   production_order_quote_record_id?: string | null
@@ -123,8 +126,11 @@ export const contractSelect = `c.id, contract_business.business_id AS business_i
               related_quote_business.business_id AS related_quote_business_id, pq.payload -> 'fields' AS fields,
               pq.payload #>> '{source,origin}' AS production_source_origin,
               production_order.production_order_payload,
+              production_order.production_order_workflow_status,
+              production_order.production_order_void_status,
+              production_order.production_order_close_status,
               production_order.production_order_quote_record_id,
-              COALESCE((production_order.production_order_payload->>'skipLaborConfirmation')::boolean, false) AS skip_labor_confirmation,
+              (CASE WHEN production_order.production_order_payload->>'skipLaborConfirmation' = 'true' THEN true WHEN production_order.production_order_payload->>'skipLaborConfirmation' = 'false' THEN false ELSE COALESCE(production_order.production_order_payload->>'laborFlow' IN ('直接合同下单', '否'), false) END) AS skip_labor_confirmation,
               NULLIF(pq.supplier_name, '') AS supplier_name, ${effectiveLaborTypeSql} AS labor_type, pq.labor_status, ${contractListStatusSql} AS contract_status,
               (${contractVoidedAtSql})::text AS voided_at,
               pq.effective_quoter_union_id AS quoter_union_id, quoter.name AS quoter_name,
@@ -135,10 +141,11 @@ export const contractSelect = `c.id, contract_business.business_id AS business_i
               l.id AS labor_id, c.supplier_code`
 
 export const contractProductionOrderJoin = `LEFT JOIN LATERAL (
-             SELECT po.id AS production_order_id, po.payload AS production_order_payload,
+             SELECT po.id AS production_order_id, po.quote_id AS production_order_quote_id, po.payload AS production_order_payload,
                     ${productionFinalFromCadSql('po')} AS final_confirmation_from_cad,
                     po.workflow_status AS production_order_workflow_status,
                     po.void_status AS production_order_void_status,
+                    po.close_status AS production_order_close_status,
                     po.void_confirmed_at AS production_order_void_confirmed_at,
                     po.remake_result AS production_order_remake_result,
                     source_quote.feishu_record_id AS production_order_quote_record_id

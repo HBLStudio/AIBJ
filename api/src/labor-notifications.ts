@@ -132,7 +132,7 @@ export async function enqueueLaborOrderCreatedNotification(
             pq.source_production_quote_id,
             pq.labor_status,
             l.status AS labor_confirmation_status,
-            COALESCE(po.payload->>'skipLaborConfirmation' = 'true', false) AS skip_labor_confirmation
+            (CASE WHEN po.payload->>'skipLaborConfirmation' = 'true' THEN true WHEN po.payload->>'skipLaborConfirmation' = 'false' THEN false ELSE COALESCE(po.payload->>'laborFlow' IN ('直接合同下单', '否'), false) END) AS skip_labor_confirmation
        FROM production_quotes pq
        JOIN labor_fee_confirmations l ON l.production_quote_id = pq.id AND l.deleted_at IS NULL
        LEFT JOIN production_orders po ON po.feishu_record_id = pq.production_record_id AND po.deleted_at IS NULL

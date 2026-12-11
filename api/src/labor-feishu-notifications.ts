@@ -166,7 +166,7 @@ export async function sendLaborOrderCreatedNotification(pool: Pool, config: AppC
             l.id AS labor_id, ${businessRecordIdSql('labor', 'l.id')} AS business_id, pq.feishu_record_id,
             pq.source_base_token, pq.source_table_id, pq.payload AS quote_payload,
             pq.labor_status, l.status AS labor_confirmation_status,
-            COALESCE(po.payload->>'skipLaborConfirmation' = 'true', false) AS skip_labor_confirmation,
+            (CASE WHEN po.payload->>'skipLaborConfirmation' = 'true' THEN true WHEN po.payload->>'skipLaborConfirmation' = 'false' THEN false ELSE COALESCE(po.payload->>'laborFlow' IN ('直接合同下单', '否'), false) END) AS skip_labor_confirmation,
             quoter.name AS quoter_name
        FROM notifications n
        JOIN labor_fee_confirmations l ON l.id = n.entity_id

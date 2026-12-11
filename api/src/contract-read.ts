@@ -9,7 +9,8 @@ import { sendAuthorizedImage } from './authorized-image-response.js'
 import { ResponseBodyTooLargeError } from './response-body.js'
 import { readStoredFileAsset } from './stored-file-asset.js'
 import { getSessionUser } from './feishu-auth.js'
-import { contractUpdateLaborDenial } from '../../shared/contract-export-access.js'
+import { contractUpdateLaborBusinessDenial } from '../../shared/contract-export-access.js'
+import { productionNeedsLaborConfirmation } from '../../shared/production-labor-choice.js'
 import { hasContractWorkspaceAccess, loadVisibleContractRow } from './contract-access.js'
 import { supplierMatchesExtraContractNotify } from './supplier-contract-extra-notify.js'
 import { canReadPrivateCommentsAcrossScope } from './comment-privacy.js'
@@ -121,11 +122,12 @@ export async function registerContractReadRoutes(app: FastifyInstance, config: A
         || supplierMatchesExtraContractNotify(loaded.row.supplier_name)
       ))
     const canUpdateLabor = inPurchaserScope
-      && !contractUpdateLaborDenial(
-        loaded.row.labor_status,
-        loaded.row.contract_status,
-        Boolean(loaded.row.labor_id) && loaded.row.skip_labor_confirmation !== true,
-      )
+      && !contractUpdateLaborBusinessDenial({
+        contractStatus: loaded.row.contract_status, laborStatus: loaded.row.labor_status,
+        hasLabor: Boolean(loaded.row.labor_id), skipsLabor: !productionNeedsLaborConfirmation(loaded.row.production_order_payload),
+        productionStatus: loaded.row.production_order_workflow_status, closeStatus: loaded.row.production_order_close_status,
+        productionVoidStatus: loaded.row.production_order_void_status,
+      })
       && await hasPolicyAction(loaded.pool, loaded.session, 'contract', 'contract.update_labor')
     return {
       ...detail,

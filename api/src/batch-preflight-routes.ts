@@ -2,9 +2,11 @@ import type { FastifyInstance } from 'fastify'
 import type { Pool } from 'pg'
 import { z } from 'zod'
 import type { AppConfig } from '../../shared/config.js'
-import { contractExportDenial } from '../../shared/contract-export-access.js'
+import { contractExportDenial, contractUpdateLaborBusinessDenial } from '../../shared/contract-export-access.js'
 import { productionNeedsCadConfirmation } from '../../shared/production-entry.js'
 import { productionSameOwnerSupplierStep } from '../../shared/production-field-editing.js'
+import { productionNeedsLaborConfirmation } from '../../shared/production-labor-choice.js'
+import { productionPayloadBoolean } from '../../shared/production-payload-values.js'
 import { hasProductionFollowerRole } from '../../shared/production-following.js'
 import { isProductionImageAttachment } from '../../shared/production-media.js'
 import {
@@ -23,9 +25,10 @@ import {
   hasContractWorkspaceAccess,
   loadVisibleContractRows,
 } from './contract-access.js'
+import { contractListStatusSql } from './contract-void-status.js'
 import { getSessionUser } from './feishu-auth.js'
 import {
-  contractBusinessIdJoinSql,
+  CONTRACT_WORKSPACE_VISIBLE_SQL, contractBusinessIdJoinSql, contractProductionOrderJoin,
   getContractWorkspaceRoles,
   type LaborQueryRow,
   type WorkspaceRole,
@@ -45,7 +48,7 @@ import {
 import { listProductionImages, productionListSku, productionListStatus } from './production-order-fields.js'
 import { productionContractPreviouslyIssuedSql } from './production-order-list-query.js'
 import { productionDesignSalespersonSql } from './production-order-resubmit.js'
-import { assertSkipLaborConfirmationAllowed, SKIP_LABOR_CONFIRMATION_KEY } from './production-order-skip-labor.js'
+import { assertSkipLaborConfirmationAllowed } from './production-order-skip-labor.js'
 import {
   getProductionFieldActionKeys,
   getProductionSameOwnerPolicy,
@@ -207,21 +210,19 @@ async function preflightContractExport(
 }
 
 type UpdateLaborPreflightRow = {
-  contract_id: string
-  business_id: string | null
-  contract_status: string | null
-  quote_contract_status: string | null
-  production_quote_id: string
-  quote_feishu_record_id: string | null
-  labor_status: string | null
   labor_id: string | null
-  purchaser_union_id: string | null
-  purchaser_name: string | null
-  quote_payload: unknown
+  labor_status: string | null
+  production_order_payload: unknown
   production_order_workflow_status: string | null
   production_order_void_status: string | null
   production_order_close_status: string | null
-  skip_labor_confirmation: boolean | null
+  contract_id: string
+  business_id: string | null
+  contract_status: string | null
+  production_quote_id: string
+  quote_feishu_record_id: string | null
+  purchaser_name: string | null
+  quote_payload: unknown
 }
 
 async function preflightContractUpdateLabor(
@@ -239,6 +240,7 @@ async function preflightContractUpdateLabor(
   const conditions = [
     'c.deleted_at IS NULL',
     'pq.deleted_at IS NULL',
+    CONTRACT_WORKSPACE_VISIBLE_SQL,
     `(
       c.id::text = ANY($1::text[])
       OR pq.id::text = ANY($1::text[])
@@ -250,35 +252,19 @@ async function preflightContractUpdateLabor(
   applyContractVisibility(conditions, values, scopeRoles, session.unionId)
   const result = await pool.query<UpdateLaborPreflightRow>(
     `SELECT c.id AS contract_id, contract_business.business_id AS business_id,
-            c.status AS contract_status,
-            pq.contract_status AS quote_contract_status,
+            ${contractListStatusSql} AS contract_status,
             pq.id AS production_quote_id,
             pq.feishu_record_id AS quote_feishu_record_id,
-            pq.labor_status,
-            pq.purchaser_union_id,
             buyer.name AS purchaser_name,
-            pq.payload AS quote_payload,
-            l.id AS labor_id,
-            po.workflow_status AS production_order_workflow_status,
-            po.void_status AS production_order_void_status,
-            po.close_status AS production_order_close_status,
-            COALESCE((po.payload->>'skipLaborConfirmation')::boolean, false) AS skip_labor_confirmation
+            pq.payload AS quote_payload, pq.labor_status,
+            l.id AS labor_id, production_order.production_order_payload,
+            production_order.production_order_workflow_status, production_order.production_order_void_status,
+            production_order.production_order_close_status
        FROM supplier_contracts c
        JOIN production_quotes pq ON pq.id = c.production_quote_id
        LEFT JOIN users buyer ON buyer.feishu_union_id = pq.purchaser_union_id
-       LEFT JOIN LATERAL (
-         SELECT id FROM labor_fee_confirmations
-          WHERE production_quote_id = pq.id AND deleted_at IS NULL
-          ORDER BY id LIMIT 1
-       ) l ON true
-       LEFT JOIN LATERAL (
-         SELECT payload, workflow_status, void_status, close_status
-           FROM production_orders
-          WHERE deleted_at IS NULL
-            AND (id = pq.production_order_id OR (pq.production_record_id IS NOT NULL AND feishu_record_id = pq.production_record_id))
-          ORDER BY CASE WHEN id = pq.production_order_id THEN 0 ELSE 1 END, updated_at DESC, id DESC
-          LIMIT 1
-       ) po ON true
+       LEFT JOIN LATERAL (SELECT id FROM labor_fee_confirmations WHERE production_quote_id = pq.id AND deleted_at IS NULL ORDER BY id LIMIT 1) l ON true
+       ${contractProductionOrderJoin}
        ${contractBusinessIdJoinSql}
       WHERE ${conditions.join(' AND ')}`,
     values,
@@ -309,48 +295,18 @@ async function preflightContractUpdateLabor(
     const detailUrl = `/supplier-contracts/${encodeURIComponent(businessNo)}`
     const ownerName = row.purchaser_name?.trim() || null
 
-    if (!row.labor_id || row.skip_labor_confirmation === true) {
+    const denial = contractUpdateLaborBusinessDenial({
+      contractStatus: row.contract_status, laborStatus: row.labor_status,
+      hasLabor: Boolean(row.labor_id), skipsLabor: !productionNeedsLaborConfirmation(row.production_order_payload),
+      productionStatus: row.production_order_workflow_status, closeStatus: row.production_order_close_status,
+      productionVoidStatus: row.production_order_void_status,
+    })
+    if (denial) {
       ineligible.push({
         id: reqId,
         businessNo,
         sku,
-        reason: '跳过工费审核或未关联工费记录的合同不能发起更新工费',
-        ownerName,
-        detailUrl,
-      })
-      continue
-    }
-    const workflow = textValue(row.production_order_workflow_status) || ''
-    const voidStatus = textValue(row.production_order_void_status) || ''
-    const contractStatus = textValue(row.quote_contract_status) || textValue(row.contract_status) || '未下发'
-    if (contractStatus === '已作废' || voidStatus === '作废' || ['已作废', '已结单', '待确认作废'].includes(workflow)) {
-      ineligible.push({
-        id: reqId,
-        businessNo,
-        sku,
-        reason: '合同或关联生产单已作废/已结单，不能发起更新工费',
-        ownerName,
-        detailUrl,
-      })
-      continue
-    }
-    if (textValue(row.production_order_close_status) === '待审核') {
-      ineligible.push({
-        id: reqId,
-        businessNo,
-        sku,
-        reason: '关联生产单结单申请待审核中，暂不能发起更新工费',
-        ownerName,
-        detailUrl,
-      })
-      continue
-    }
-    if (contractStatus === '已撤回' || row.labor_status !== '审核通过') {
-      ineligible.push({
-        id: reqId,
-        businessNo,
-        sku,
-        reason: '仅工费审核通过且未处于待提交变更的合同支持更新工费',
+        reason: ({ contract_update_labor_not_allowed: '合同或生产单已作废，不能发起更新工费', contract_update_labor_missing_labor: '合同未关联需要审核的工费记录', contract_update_labor_close_pending: '生产单的结单申请正在审核', contract_update_labor_status_forbidden: '工费须审核通过且合同未撤回' } as Record<string, string>)[denial],
         ownerName,
         detailUrl,
       })
@@ -674,7 +630,7 @@ async function preflightProductionConfirmSupplier(
       closeStatus: row.close_status,
       hasFollowerSku: Boolean(followerFieldText(payload, 'followerSku', 'SKU(跟单提供)')),
       needsCadConfirmation: productionNeedsCadConfirmation(payload),
-      needsProductImages: payload.needsProductImages !== false,
+      needsProductImages: productionPayloadBoolean(payload, 'needsProductImages') !== false,
     }
     if (!productionActionAllowed(state, 'confirm_supplier')) {
       const statusLabel = productionListStatus({
@@ -759,11 +715,7 @@ async function preflightProductionConfirmSupplier(
       ineligible.push({ id: reqId, businessNo, sku, reason: '尚未选择有效报价员，请先指定报价员', ownerName, detailUrl })
       continue
     }
-    if (typeof effectivePayload[SKIP_LABOR_CONFIRMATION_KEY] !== 'boolean') {
-      ineligible.push({ id: reqId, businessNo, sku, reason: '尚未选择是否需要工费审核', ownerName, detailUrl })
-      continue
-    }
-    if (effectivePayload[SKIP_LABOR_CONFIRMATION_KEY] === true) {
+    if (!productionNeedsLaborConfirmation(effectivePayload)) {
       try {
         assertSkipLaborConfirmationAllowed({
           material: row.material || textValue(effectivePayload.material),

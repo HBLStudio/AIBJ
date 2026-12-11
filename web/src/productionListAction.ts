@@ -5,6 +5,7 @@ import { productionListActionAllowed } from './productionRowAction'
 import { productionPayloadText, type ProductionDetail } from './productionWorkspaceTypes'
 import { productionDetailWorkflowReturnTargets } from './productionWorkflowPreview'
 import { productionFinalConfirmationImagesError } from './productionFinalConfirmationImages'
+import { productionPayloadBoolean } from '../../shared/production-payload-values'
 
 export type ProductionListActionInput = Record<string, unknown> & { action: string }
 
@@ -32,7 +33,7 @@ export function validateProductionListAction(detail: ProductionDetail, input: Pr
     if (String(input.reason ?? '').length > 4000) return '结单说明最多 4,000 字。'
     return null
   }
-  const requiresProductImages = detail.needsProductImages !== false && (detail.payload as Record<string, unknown> | null | undefined)?.needsProductImages !== false
+  const requiresProductImages = detail.needsProductImages !== false && productionPayloadBoolean(detail.payload, 'needsProductImages') !== false
   const media = (action === 'submit_sample_photos' && requiresProductImages) || action === 'submit_mold_photos'
   if (action === 'void' && (detail.designSalesperson || detail.status !== '待指派跟单员') && !String(input.reason ?? '').trim()) return '请填写作废原因。'
   if (action === 'return_to_step') {
@@ -69,7 +70,7 @@ export function validateProductionListAction(detail: ProductionDetail, input: Pr
   }
   if (action === 'confirm_cad' && !['可生产', '重画'].includes(String(input.cadResult))) return '请选择CAD图确认结果。'
   if (action === 'confirm_sample') {
-    const needsProductImages = detail.needsProductImages !== false && (detail.payload as Record<string, unknown> | null | undefined)?.needsProductImages !== false
+    const needsProductImages = detail.needsProductImages !== false && productionPayloadBoolean(detail.payload, 'needsProductImages') !== false
     const options = detail.orderType === '大货' ? needsProductImages ? ['入库发货', '退回重交影像'] : ['入库发货'] : ['入库发货', '确认做大货', '重新做']
     if (!options.includes(String(input.sampleResult))) return '请选择确认结果。'
     if (input.sampleResult === '确认做大货' && (!Number.isSafeInteger(input.orderQuantity) || Number(input.orderQuantity) <= 0)) return '请填写大于 0 的整数作为大货数量。'
@@ -83,7 +84,7 @@ export function validateProductionListAction(detail: ProductionDetail, input: Pr
 }
 
 export function productionListActionSummary(input: ProductionListActionInput, detail?: Pick<ProductionDetail, 'status' | 'designSalesperson'> & Partial<Pick<ProductionDetail, 'payload' | 'orderType' | 'needsProductImages'>>) {
-  const skipProductImages = detail?.needsProductImages === false || (detail?.payload as Record<string, unknown> | null | undefined)?.needsProductImages === false
+  const skipProductImages = detail?.needsProductImages === false || productionPayloadBoolean(detail?.payload, 'needsProductImages') === false
   if (input.action === 'request_close') return `提交结单申请，等待生产结单审核人处理${input.reason ? '；说明：' + String(input.reason) : ''}。审核通过前生产流程保持当前环节。`
   if (input.action === 'approve_close') return '通过结单后，生产单立即结束并归入结单视图；关联工费和合同也归入各自结单视图。'
   if (input.action === 'reject_close') return `拒绝结单申请，生产单保持原流程。原因：${String(input.reason ?? '')}。`

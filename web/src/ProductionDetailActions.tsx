@@ -4,6 +4,7 @@ import { ProductionBulkQuantityDialog } from './ProductionBulkQuantityDialog'
 import { UiButton } from './UiButton'
 import { UiSplitButton } from './UiSplitButton'
 import type { ProductionDetail } from './productionWorkspaceTypes'
+import { productionPayloadBoolean } from '../../shared/production-payload-values'
 
 export function ProductionDetailActions({ detail, action, locked, error, mobileClient, ready, hasUnsavedChanges, onAction, onOpen }: {
   detail: ProductionDetail
@@ -22,7 +23,7 @@ export function ProductionDetailActions({ detail, action, locked, error, mobileC
   const [bulkNeedsProductImages, setBulkNeedsProductImages] = useState<boolean | null>(null)
   const designVoid = detail.designSalesperson === true
   const directVoid = !designVoid && detail.status === '待指派跟单员'
-  const needsProductImages = detail.needsProductImages !== false && (detail.payload as Record<string, unknown> | null | undefined)?.needsProductImages !== false
+  const needsProductImages = detail.needsProductImages !== false && productionPayloadBoolean(detail.payload, 'needsProductImages') !== false
   const canVoid = Boolean(detail.actions?.includes('void')) && !detail.complete && !detail.voided && !['待确认作废', '已完成', '已作废'].includes(detail.status)
   const canWithdrawSubmission = Boolean(detail.actions?.includes('withdraw_submission'))
   const canRequestClose = Boolean(detail.actions?.includes('request_close'))

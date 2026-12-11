@@ -3,13 +3,15 @@ import { contractColumnStorageKey, contractFieldById, defaultContractColumnOrder
 import { createDebouncedPreferenceWriter, useWorkspaceColumnPersistence } from './useWorkspaceColumnPersistence'
 import { workspaceColumnHeaderMinWidth } from './workspaceListModel'
 import { pinWorkspaceFrozenColumns, WORKSPACE_FROZEN_DATA_COLUMN_IDS } from './workspaceStickyColumns'
+import { pinWorkspaceStatusColumn } from './workspaceStatusColumn'
 
 const widthKey = 'aibj.contract-table-widths.v1'
+const defaultFrozenFields = pinWorkspaceStatusColumn([...WORKSPACE_FROZEN_DATA_COLUMN_IDS], 'contractStatus')
 export const contractMinColumnWidth = (field: string) => field === '__actions' ? 76 : Math.max(80, workspaceColumnHeaderMinWidth(contractFieldById.get(field)?.label ?? '操作'))
 const clampWidth = (field: string, width: number) => Math.max(contractMinColumnWidth(field), Math.min(1000, Math.round(width)))
 
 function loadColumns() {
-  const fallback = { order: [...defaultContractColumnOrder], visible: [...defaultContractVisibleFields], frozen: [...WORKSPACE_FROZEN_DATA_COLUMN_IDS] as string[] }
+  const fallback = { order: [...defaultContractColumnOrder], visible: [...defaultContractVisibleFields], frozen: [...defaultFrozenFields] }
   try {
     const saved = JSON.parse(localStorage.getItem(contractColumnStorageKey) ?? '{}') as { order?: unknown; hidden?: unknown; frozen?: unknown }
     if (!saved || typeof saved !== 'object' || !Array.isArray(saved.order)) return fallback
@@ -19,7 +21,11 @@ function loadColumns() {
     const hidden = new Set(Array.isArray(saved.hidden) ? saved.hidden : [])
     const frozen = Array.isArray(saved.frozen) ? [...new Set(saved.frozen.filter((id): id is string => typeof id === 'string' && contractFieldById.has(id)))] : fallback.frozen
     const visible = order.filter((id) => !hidden.has(id))
-    return { order, visible: visible.length ? visible : fallback.visible, frozen }
+    return {
+      order,
+      visible: visible.length ? pinWorkspaceStatusColumn(visible, 'contractStatus') : fallback.visible,
+      frozen: pinWorkspaceStatusColumn(frozen, 'contractStatus'),
+    }
   } catch { return fallback }
 }
 
@@ -50,15 +56,19 @@ export function useContractTableColumns() {
     widthOf: (field: string, fallback: number) => widths[field] ?? fallback,
     changeWidth: (field: string, width: number) => { if (Number.isFinite(width)) setWidths((current) => ({ ...current, [field]: clampWidth(field, width) })) },
     resetWidth,
-    toggle: (id: string) => setVisible((current) => current.includes(id) ? current.length > 1 ? current.filter((field) => field !== id) : current : [...current, id]),
-    toggleFrozen: (id: string) => setFrozen((current) => current.includes(id) ? current.filter((field) => field !== id) : [...current, id]),
+    toggle: (id: string) => {
+      if (id !== 'contractStatus') setVisible((current) => current.includes(id) ? current.filter((field) => field !== id) : [...current, id])
+    },
+    toggleFrozen: (id: string) => {
+      if (id !== 'contractStatus') setFrozen((current) => current.includes(id) ? current.filter((field) => field !== id) : [...current, id])
+    },
     reorder: (source: string, target: string, after: boolean) => {
-      if (source === target || !order.includes(source) || !order.includes(target)) return
+      if (source === 'contractStatus' || (target === 'contractStatus' && !after) || source === target || !order.includes(source) || !order.includes(target)) return
       const next = pinWorkspaceFrozenColumns(order, frozen).filter((id) => id !== source)
       next.splice(next.indexOf(target) + (after ? 1 : 0), 0, source)
       const nextFrozen = next.filter((id) => frozen.includes(id))
       setOrder(pinWorkspaceFrozenColumns(next, nextFrozen)); setFrozen(nextFrozen)
     },
-    reset: () => { setOrder([...defaultContractColumnOrder]); setVisible([...defaultContractVisibleFields]); setFrozen([...WORKSPACE_FROZEN_DATA_COLUMN_IDS]); resetWidth() },
+    reset: () => { setOrder([...defaultContractColumnOrder]); setVisible([...defaultContractVisibleFields]); setFrozen([...defaultFrozenFields]); resetWidth() },
   }
 }

@@ -17,6 +17,7 @@ import { ProductionDetailActions } from './ProductionDetailActions'
 import { ProductionMoldConfirmation } from './ProductionMoldConfirmation'
 import { ProductionDetailCadUpload } from './ProductionDetailCadUpload'
 import { productionFollowerFieldsEditableBeforeLabor } from '../../shared/production-field-editing'
+import { productionPayloadBoolean } from '../../shared/production-payload-values'
 import { ProductionDetailImagePane } from './ProductionDetailImagePane'
 import { ProductionDetailProductInfo } from './ProductionDetailProductInfo'
 import { ProductionDetailSection } from './ProductionDetailSection'
@@ -160,7 +161,7 @@ export function ProductionDetailPage({
     if (!embedded && detail.businessId && shouldCanonicalizeDetailId(orderId, detail.businessId)) navigate(`/production-orders/${detail.businessId}`, { replace: true, state: location.state })
   }, [detail, embedded, orderId, navigate, location.state, onRecordIdChange, onSkuChange])
 
-  const needsProductImages = detail ? detail.needsProductImages !== false && (detail.payload as Record<string, unknown> | null | undefined)?.needsProductImages !== false : true
+  const needsProductImages = detail ? detail.needsProductImages !== false && productionPayloadBoolean(detail.payload, 'needsProductImages') !== false : true
   const task = useMemo(
     () => productionCurrentTask({ status: detail?.status, orderType: detail?.orderType, needsProductImages, canSales: canSalesAct || canEditSalesFields, canFollow: canFollowAct || canEditFollowerFields }),
     [canFollowAct, canSalesAct, canEditSalesFields, canEditFollowerFields, detail?.orderType, detail?.status, needsProductImages],
@@ -394,7 +395,7 @@ export function ProductionDetailPage({
   const taskContent = detail && action === 'confirm_supplier'
     ? <ProductionSupplierStep detail={detail} canEditSalesFields={canEditSalesFields} beforeSave={async () => !dirty || await saveFields(false)} onRefresh={refreshDetail} onDirtyChange={setSupplierDetailsDirty} busy={locked} actionError={actionError} finalImages={{ images: detail.finalConfirmationImages ?? [], files: finalFiles, onFiles: setFinalFiles }} allowQuantity={detail.sampleResult === '确认做大货'} actionHost={actionHost} onConfirm={async (input) => { await runAction({ action: 'confirm_supplier', ...input }) }} />
     : detail && action === 'confirm_order'
-    ? <ProductionConfirmOrderDialog key={detail.id} count={1} busy={locked} actionError={actionError} actionHost={actionHost} renderFields={canEditSalesFields ? (fields) => <ProductionAssignmentDetails draft={assignmentDraft} detail={detail} busy={locked} fields={fields} sku={sku} onSkuChange={setSku} productionRequirements={productionRequirements} onProductionRequirementsChange={setProductionRequirements} /> : undefined} initialValues={{ orderType: detail.orderType, urgency: detail.urgency, orderQuantity: productionPayloadText(detail.payload, 'orderQuantity') || undefined, handlerId: detail.handler?.unionId, ...assignmentWorkflowValues(detail.payload) }} deferredWorkflowChoices={Boolean(detail.payload && typeof detail.payload === 'object' && (detail.payload as Record<string, unknown>).workflowChoicesDeferred === true)} onSaveDraft={canEditSalesFields ? async (input) => { await runAction({ action: 'save_assignment_draft', ...input }) } : undefined} onConfirm={async (input) => { await runAction({ action: 'confirm_order', ...input }) }} />
+    ? <ProductionConfirmOrderDialog key={detail.id} count={1} busy={locked} actionError={actionError} actionHost={actionHost} renderFields={canEditSalesFields ? (fields) => <ProductionAssignmentDetails draft={assignmentDraft} detail={detail} busy={locked} fields={fields} sku={sku} onSkuChange={setSku} productionRequirements={productionRequirements} onProductionRequirementsChange={setProductionRequirements} /> : undefined} initialValues={{ orderType: detail.orderType, urgency: detail.urgency, orderQuantity: productionPayloadText(detail.payload, 'orderQuantity') || undefined, handlerId: detail.handler?.unionId, ...assignmentWorkflowValues(detail.payload) }} deferredWorkflowChoices={productionPayloadBoolean(detail.payload, 'workflowChoicesDeferred') === true} onSaveDraft={canEditSalesFields ? async (input) => { await runAction({ action: 'save_assignment_draft', ...input }) } : undefined} onConfirm={async (input) => { await runAction({ action: 'confirm_order', ...input }) }} />
     : detail && action === 'submit_cad'
     ? cadUpload
     : detail && action === 'submit_sample_photos'

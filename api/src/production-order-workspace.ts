@@ -7,6 +7,7 @@ import { registerProductionSupplierDraftRoute } from './production-supplier-draf
 import { registerProductionRowHeightRoute } from './production-order-row-height.js'
 import { businessRecordIdSql } from './business-record-ids.js'
 import { productionNeedsCadConfirmation } from '../../shared/production-entry.js'
+import { productionPayloadBoolean } from '../../shared/production-payload-values.js'
 import type { FastifyInstance } from 'fastify'
 import type { Pool } from 'pg'
 import { z } from 'zod'
@@ -203,7 +204,7 @@ export async function registerProductionWorkspaceRoutes(app: FastifyInstance, co
       laborStatus: row.labor_status,
       laborReviewSubmitted: row.labor_review_submitted === true,
       needsCadConfirmation: productionNeedsCadConfirmation(payload),
-      needsProductImages: payload.needsProductImages !== false,
+      needsProductImages: productionPayloadBoolean(payload, 'needsProductImages') !== false,
       samplePhotosSubmittedAt: typeof payload.samplePhotosSubmittedAt === 'string' ? payload.samplePhotosSubmittedAt : null,
     }
     const voided = productionIsVoid(state)
@@ -212,7 +213,7 @@ export async function registerProductionWorkspaceRoutes(app: FastifyInstance, co
     const isSalesOwner = canCreateProductionOrder(recordRoles) && row.salesperson_union_id === session.unionId
     const isAssignedFollower = hasProductionFollowerRole(recordRoles) && (row.handler_union_id || payload.handlerId) === session.unionId && productionAssignmentSubmitted(row.workflow_status, row.salesperson_union_id, session.unionId)
     const sameOwnerFollower = productionActorOwnsBothFields(row.salesperson_union_id, row.handler_union_id || (typeof payload.handlerId === 'string' ? payload.handlerId : null), session.unionId)
-    const statusInput = { createMethod: row.create_method, workflowStatus: row.workflow_status, closeStatus: row.close_status, salespersonUnionId: row.salesperson_union_id, handlerUnionId: state.handlerUnionId, remakeResult: row.remake_result, voided, complete, cadResult: row.cad_result, orderType: row.order_type, sampleResult: row.sample_result, needsCadConfirmation: productionNeedsCadConfirmation(payload), needsProductImages: payload.needsProductImages !== false }
+    const statusInput = { createMethod: row.create_method, workflowStatus: row.workflow_status, closeStatus: row.close_status, salespersonUnionId: row.salesperson_union_id, handlerUnionId: state.handlerUnionId, remakeResult: row.remake_result, voided, complete, cadResult: row.cad_result, orderType: row.order_type, sampleResult: row.sample_result, needsCadConfirmation: productionNeedsCadConfirmation(payload), needsProductImages: productionPayloadBoolean(payload, 'needsProductImages') !== false }
     const fieldPermissions = productionDetailFieldPermissions({
       salesPolicy: actionKeys.has('production.order.edit_sales'),
       followerPolicy: actionKeys.has('production.order.edit_follower'),

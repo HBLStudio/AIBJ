@@ -21,13 +21,14 @@ type ProductionAction,
 import { getProductionRecordFieldAccess, getProductionFieldActionKeys, getProductionSameOwnerPolicy, productionPolicyReader } from './production-same-owner-access.js'
 import { getProductionWorkspaceRoles, hasProductionWorkspaceAccess, productionAssignmentSubmitted, canActOnProductionOrder } from './production-order-access.js'
 import { productionHasAttachment, productionUpdateFields } from './production-order-fields.js'
-import { SKIP_LABOR_CONFIRMATION_KEY } from './production-order-skip-labor.js'
 import { enqueueProductionUpdate } from './production-order-updates.js'
 import { createProductionBulkCopy } from './production-order-bulk-conversion.js'
 import { assignProductionHandler } from './production-order-assignment.js'
 import { deleteDirectlyVoidedProductionOrder } from './production-order-direct-void.js'
 import { assertProductionVoidMode } from './production-order-void-validation.js'
 import { hasProductionOwnerRole, productionNeedsCadConfirmation } from '../../shared/production-entry.js'
+import { productionPayloadBoolean } from '../../shared/production-payload-values.js'
+import { productionNeedsLaborConfirmation } from '../../shared/production-labor-choice.js'
 import { productionSourceSkipLaborSql, productionWorkflowEventsSql } from './production-workflow-events.js'
 import { assertProductionReturnTarget, clearProductionCadForReassignment } from './production-order-return.js'
 import { productionDesignSyncActive, syncProductionDesignSources } from './production-design-sync.js'
@@ -208,15 +209,15 @@ export async function applyProductionAction(
       hasFollowerSku: Boolean(typeof payload.followerSku === 'string' && payload.followerSku.trim()),
       supplier: typeof payload.supplier === 'string' ? payload.supplier : null,
       quoterUnionId: typeof payload.quoterUnionId === 'string' ? payload.quoterUnionId : null,
-      skipLaborConfirmation: payload[SKIP_LABOR_CONFIRMATION_KEY] === true,
+      skipLaborConfirmation: !productionNeedsLaborConfirmation(payload),
       hasCadImages: productionHasAttachment(payload, 'cadImages', 'CAD图'),
       hasSampleImages: productionHasAttachment(payload, 'sampleImages', '样品实物图'),
       hasMoldImages: productionHasAttachment(payload, 'moldImages', '模具影像'),
       moldPhotosSubmittedAt: typeof payload.moldPhotosSubmittedAt === 'string' ? payload.moldPhotosSubmittedAt : null,
       moldConfirmedAt: typeof payload.moldConfirmedAt === 'string' ? payload.moldConfirmedAt : null,
-      needsMold: payload.needsMold === true,
+      needsMold: productionPayloadBoolean(payload, 'needsMold') === true,
       needsCadConfirmation: productionNeedsCadConfirmation(payload),
-      needsProductImages: payload.needsProductImages !== false,
+      needsProductImages: productionPayloadBoolean(payload, 'needsProductImages') !== false,
       sampleReturnedAt: null as Date | string | null,
       samplePhotosSubmittedAt: typeof payload.samplePhotosSubmittedAt === 'string' ? payload.samplePhotosSubmittedAt : null,
       cadSubmittedAt: typeof payload.cadSubmittedAt === 'string' ? payload.cadSubmittedAt : null,
@@ -390,7 +391,7 @@ export async function applyProductionAction(
     }
     const nextStatus = action === 'void' && state.designSalesperson ? '已作废' : action === 'confirm_order' && row.workflow_status !== '待指派跟单员'
         ? row.workflow_status
-        : productionNextStatus(action, extra, typeof column.order_type === 'string' ? column.order_type : row.order_type, productionHasAttachment(payload, 'cadImages', 'CAD图'), productionNeedsCadConfirmation(payload), payload.needsProductImages !== false)
+        : productionNextStatus(action, extra, typeof column.order_type === 'string' ? column.order_type : row.order_type, productionHasAttachment(payload, 'cadImages', 'CAD图'), productionNeedsCadConfirmation(payload), productionPayloadBoolean(payload, 'needsProductImages') !== false)
     if (nextStatus) column.workflow_status = productionSameOwnerSupplierStep(nextStatus, row.salesperson_union_id, typeof column.handler_union_id === 'string' ? column.handler_union_id : state.handlerUnionId) ? '待确认供应商' : nextStatus
     Object.assign(patch, syncProductionDesignSources(payload, productionDesignSyncActive(payload, row.salesperson_union_id,
       'handler_union_id' in column ? column.handler_union_id as string | null : row.handler_union_id || payload.handlerId as string | undefined)))
@@ -438,7 +439,7 @@ export async function applyProductionAction(
         `production_order.${action}`,
         orderId,
         historyBefore,
-        { ...payload, ...column, reason, skipLaborConfirmation: payload[SKIP_LABOR_CONFIRMATION_KEY] === true,
+        { ...payload, ...column, reason, skipLaborConfirmation: !productionNeedsLaborConfirmation(payload),
           ...(action === 'confirm_sample' && input.sampleResult === '退回重交影像' ? { sampleResult: input.sampleResult } : {}) },
       ],
     )

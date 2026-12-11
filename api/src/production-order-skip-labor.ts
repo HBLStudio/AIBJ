@@ -1,6 +1,7 @@
 import { insertNewQuoteFieldUpdate } from './labor-outbox.js'
 import { isGoldMaterial } from '../../shared/quote-calculation.js'
 import { CONTRACT_WORKSPACE_ENTERED_AT_FIELD } from './labor-fields.js'
+import { productionNeedsLaborConfirmation } from '../../shared/production-labor-choice.js'
 
 export const SKIP_LABOR_CONFIRMATION_KEY = 'skipLaborConfirmation'
 
@@ -21,12 +22,8 @@ type QueryClient = {
   query: (sql: string, params?: unknown[]) => Promise<{ rows: Array<Record<string, unknown>>; rowCount?: number | null }>
 }
 
-function payloadRecord(value: unknown) {
-  return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {}
-}
-
 export function productionPayloadSkipsLabor(payload: unknown) {
-  return payloadRecord(payload)[SKIP_LABOR_CONFIRMATION_KEY] === true
+  return !productionNeedsLaborConfirmation(payload)
 }
 
 export function skipLaborFeishuFields(contractStatus: string) {

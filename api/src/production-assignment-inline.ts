@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { exclusiveOrderType } from '../../shared/production-order-workflow.js'
+import { productionPayloadBoolean } from '../../shared/production-payload-values.js'
 
 export const productionInlineAssignmentSchema = z.object({
   inline: z.literal(true),
@@ -23,6 +24,6 @@ export function inlineAssignmentPayload(previous: Record<string, unknown>, input
     if (input.needsMold === true) throw Object.assign(new Error('production_order_action_invalid'), { statusCode: 400 })
     payload.needsMold = false
   }
-  if (payload.workflowChoicesDeferred === true && typeof payload.needsCadConfirmation === 'boolean' && typeof payload.needsProductImages === 'boolean' && (effectiveType === '样品' || effectiveType === '大货' && typeof payload.needsMold === 'boolean')) delete payload.workflowChoicesDeferred
+  if (productionPayloadBoolean(payload, 'workflowChoicesDeferred') === true && productionPayloadBoolean(payload, 'needsCadConfirmation') !== undefined && productionPayloadBoolean(payload, 'needsProductImages') !== undefined && (effectiveType === '样品' || effectiveType === '大货' && productionPayloadBoolean(payload, 'needsMold') !== undefined)) delete payload.workflowChoicesDeferred
   return payload
 }

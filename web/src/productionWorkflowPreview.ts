@@ -1,6 +1,8 @@
 import { createContext, useContext, useEffect, type Dispatch, type SetStateAction } from 'react'
 import { productionWorkflowReturnTargets, productionWorkflowSteps, type ProductionWorkflowReturnTarget } from '../../shared/production-workflow-steps'
 import { productionPayloadText, type ProductionDetail } from './productionWorkspaceTypes'
+import { productionPayloadBoolean } from '../../shared/production-payload-values'
+import { productionNeedsLaborConfirmation } from '../../shared/production-labor-choice'
 
 export type ProductionWorkflowChoices = {
   orderType?: string | null
@@ -40,10 +42,10 @@ function productionDetailWorkflowOptions(detail: ProductionDetail, choices: Prod
     sourceSkipLaborConfirmation: detail.sourceSkipLaborConfirmation,
     sourceNeedsProductImages: detail.sourceNeedsProductImages,
     laborStatus: detail.laborStatus,
-    needsMold: choices?.needsMold !== undefined ? choices.needsMold : payload.needsMold === true,
-    needsCadConfirmation: choices?.needsCadConfirmation !== undefined ? choices.needsCadConfirmation : payload.needsCadConfirmation !== false,
-    needsProductImages: choices?.needsProductImages !== undefined ? choices.needsProductImages : payload.needsProductImages !== false,
-    skipLaborConfirmation: choices?.needLaborConfirmation != null ? !choices.needLaborConfirmation : payload.skipLaborConfirmation === true,
+    needsMold: choices?.needsMold !== undefined ? choices.needsMold : productionPayloadBoolean(payload, 'needsMold') === true,
+    needsCadConfirmation: choices?.needsCadConfirmation !== undefined ? choices.needsCadConfirmation : productionPayloadBoolean(payload, 'needsCadConfirmation') !== false,
+    needsProductImages: choices?.needsProductImages !== undefined ? choices.needsProductImages : productionPayloadBoolean(payload, 'needsProductImages') !== false,
+    skipLaborConfirmation: choices?.needLaborConfirmation != null ? !choices.needLaborConfirmation : !productionNeedsLaborConfirmation(payload),
   }
 }
 

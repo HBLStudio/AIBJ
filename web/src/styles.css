@@ -490,7 +490,7 @@ table tbody tr[data-context-target="true"] > td:first-child {
     padding-inline: 6px !important;
   }
 
-  [data-workspace-field-tools] button,
+  [data-workspace-field-tools] button:not([role='dialog'] button),
   [data-workspace-right-controls] button {
     gap: 0;
     padding-inline: 8px;

@@ -176,7 +176,7 @@ test('contract.export preflight splits eligible, status-denied, missing-supplier
   assert.equal(forbidden.status, 403)
 })
 
-test('contract.update_labor preflight validates labor link, void/close status, and withdrawn status', async () => {
+test('contract.update_labor preflight accepts eligible and closed orders and rejects invalid orders', async () => {
   const pool = mockPool({
     roles: ['purchaser'],
     handlers(sql) {
@@ -220,7 +220,7 @@ test('contract.update_labor preflight validates labor link, void/close status, a
             {
               contract_id: 'c-close',
               business_id: 'HT103',
-              contract_status: '已下发',
+              contract_status: '已撤回',
               quote_contract_status: '已下发',
               production_quote_id: 'pq-3',
               quote_feishu_record_id: null,
@@ -234,6 +234,24 @@ test('contract.update_labor preflight validates labor link, void/close status, a
               production_order_close_status: '待审核',
               skip_labor_confirmation: false,
             },
+            {
+              contract_id: 'c-closed',
+              business_id: 'HT104',
+              contract_status: '已变更',
+              labor_status: '审核通过',
+              labor_id: 'l-4',
+              quote_payload: { fields: { SKU: 'SKU-4' } },
+              production_order_workflow_status: '已结单',
+              production_order_close_status: '已通过',
+            },
+            {
+              contract_id: 'c-void',
+              business_id: 'HT105',
+              contract_status: '已作废',
+              labor_status: '审核通过',
+              labor_id: 'l-5',
+              production_order_workflow_status: '待确认作废',
+            },
           ],
         }
       }
@@ -245,13 +263,17 @@ test('contract.update_labor preflight validates labor link, void/close status, a
     'c-ok',
     'c-skip',
     'c-close',
+    'c-closed',
+    'c-void',
   ])
   assert.equal(res.status, 200)
   const body = res.body as BatchPreflightResponse
-  assert.deepEqual(body.eligible, [{ id: 'c-ok', businessNo: 'HT101', sku: 'SKU-1' }])
-  assert.equal(body.ineligible.length, 2)
-  assert.match(body.ineligible[0]!.reason, /跳过工费审核/)
-  assert.match(body.ineligible[1]!.reason, /结单申请待审核/)
+  assert.deepEqual(body.eligible, [
+    { id: 'c-ok', businessNo: 'HT101', sku: 'SKU-1' },
+    { id: 'c-closed', businessNo: 'HT104', sku: 'SKU-4' },
+  ])
+  assert.deepEqual(body.ineligible.map((item) => item.id), ['c-skip', 'c-close', 'c-void'])
+  assert.match(body.ineligible[2]!.reason, /作废/)
 })
 
 test('contract.return preflight enforces follower ownership without leaking foreign contract SKU', async () => {

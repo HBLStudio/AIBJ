@@ -78,10 +78,6 @@ function isEmptyOperator(operator: WorkspaceFilterOperator) {
   return operator === 'empty' || operator === 'not_empty'
 }
 
-function personField(field: string, label: string) {
-  return /人|salesperson|handler|quoter|purchaser|applicant|creator|owner/i.test(`${field} ${label}`)
-}
-
 export function FieldPicker({
   value,
   fields,
@@ -185,7 +181,6 @@ function OperatorPicker({ value, meta, onChange, ariaLabel }: {
 }
 
 function SearchableValuePicker({
-  field,
   label,
   values,
   options,
@@ -194,7 +189,6 @@ function SearchableValuePicker({
   placeholder = '请选择选项',
   secondary = false,
 }: {
-  field: string
   label: string
   values: string[]
   options: string[]
@@ -210,8 +204,6 @@ function SearchableValuePicker({
   const visible = options.filter((option) => displayValue(option).toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))
   const summaryValues = values.map(displayValue)
   const summary = summaryValues.length === 0 ? placeholder : summaryValues.length === 1 ? summaryValues[0]! : `${summaryValues[0]} 等 ${summaryValues.length} 项`
-  const isPerson = personField(field, label)
-
   const toggle = (option: string) => {
     onChange(values.includes(option) ? values.filter((item) => item !== option) : [...values, option])
   }
@@ -231,9 +223,8 @@ function SearchableValuePicker({
           {visible.map((option) => {
             const selected = values.includes(option)
             return <button key={option} type="button" role="option" aria-selected={selected} onClick={() => toggle(option)} className={`flex min-h-8 w-full items-center gap-1.5 rounded px-2 text-left text-[13px] ${selected ? 'bg-[#edf6ff] text-[#2467c6]' : 'text-text hover:bg-surface-muted'}`}>
-              {isPerson ? <span className="grid size-[18px] shrink-0 place-items-center rounded-full bg-[#65b13a] text-[9px] font-semibold text-white">{displayValue(option).slice(0, 1)}</span> : <span className="grid size-[18px] shrink-0 place-items-center rounded border border-border text-subtle">{selected ? <Check size={12} aria-hidden="true" /> : null}</span>}
+              <span className={`grid size-[16px] shrink-0 place-items-center rounded-[3px] border ${selected ? 'border-brand bg-brand text-white' : 'border-[#cbd6d4] bg-white text-transparent'}`} aria-hidden="true"><Check size={11} strokeWidth={2.5} /></span>
               <span className="min-w-0 flex-1 truncate">{displayValue(option)}</span>
-              {isPerson && selected && <Check size={14} className="shrink-0 text-[#2467c6]" aria-hidden="true" />}
             </button>
           })}
           {visible.length === 0 && <div className="px-2 py-3 text-center text-xs text-subtle">没有匹配的选项</div>}
@@ -266,8 +257,8 @@ export function WorkspaceInlineValueEditor({
     ...(isEmptyOperator(operator) ? { empty: operator } : { operator: operator as Exclude<WorkspaceFilterOperator, 'empty' | 'not_empty'> }),
   })
   if (isEmptyOperator(operator) || type === 'image') return null
-  if (type === 'select') return <SearchableValuePicker key={field} field={field} label="候选值" values={values} options={meta?.options ?? []} displayValue={displayValue} onChange={(next) => commit(next)} />
-  if (type === 'materialStyle' || type === 'dualSelect') return <div className="grid min-w-0 grid-cols-2 gap-1.5"><SearchableValuePicker key={`${field}:material`} field={field} label="材质" values={values} options={meta?.options ?? []} displayValue={displayValue} onChange={(next) => commit(next, secondaryValues)} /><SearchableValuePicker key={`${field}:style`} field={field} label="款式" values={secondaryValues} options={meta?.secondaryOptions ?? []} displayValue={displaySecondaryValue} onChange={(next) => commit(values, next)} secondary /></div>
+  if (type === 'select') return <SearchableValuePicker key={field} label="候选值" values={values} options={meta?.options ?? []} displayValue={displayValue} onChange={(next) => commit(next)} />
+  if (type === 'materialStyle' || type === 'dualSelect') return <div className="grid min-w-0 grid-cols-2 gap-1.5"><SearchableValuePicker key={`${field}:material`} label="材质" values={values} options={meta?.options ?? []} displayValue={displayValue} onChange={(next) => commit(next, secondaryValues)} /><SearchableValuePicker key={`${field}:style`} label="款式" values={secondaryValues} options={meta?.secondaryOptions ?? []} displayValue={displaySecondaryValue} onChange={(next) => commit(values, next)} secondary /></div>
   if (type === 'number') {
     const end = operator === 'between' ? values[1] ?? '' : ''
     return <div className="grid min-w-0 grid-cols-2 gap-1.5"><ValueInput value={values[0] ?? ''} type="number" label="输入数值" onChange={(next) => commit([next, ...(operator === 'between' ? [end] : [])])} />{operator === 'between' && <ValueInput value={end} type="number" label="输入结束数值" onChange={(next) => commit([values[0] ?? '', next])} />}</div>

@@ -13,6 +13,8 @@ import { ProductionListAttachments } from './ProductionListAttachments'
 import { ProductionBulkMoldChoice } from './ProductionBulkMoldChoice'
 import { ProductionProductImagesChoice } from './ProductionProductImagesChoice'
 import { ProductionSupplierStep } from './ProductionSupplierStep'
+import { productionNeedsLaborConfirmation } from '../../shared/production-labor-choice'
+import { productionPayloadBoolean } from '../../shared/production-payload-values'
 
 const optionDisplayLabels: Record<string, string> = {
   入库发货: '确认入库发货',
@@ -55,13 +57,13 @@ export function ProductionListActionFields({ detail, action, busy, files, onFile
   </div>
   if (action === 'void' && detail.status === '待指派跟单员' && !detail.designSalesperson) return <ProductionDirectVoidNotice busy={busy} onCancel={onCancel} onSubmit={() => onPrepare({ action })} />
   if (action === 'confirm_order') return <ProductionConfirmOrderDialog count={1} busy={busy}
-    deferredWorkflowChoices={payload.workflowChoicesDeferred === true}
+    deferredWorkflowChoices={productionPayloadBoolean(payload, 'workflowChoicesDeferred') === true}
     initialValues={{ orderType: detail.orderType, urgency: detail.urgency, orderQuantity: productionPayloadText(detail.payload, 'orderQuantity') || detail.orderQuantity, handlerId: detail.handler?.unionId, ...assignmentWorkflowValues(detail.payload) }}
     onConfirm={(input) => onPrepare({ action, ...input })} />
   if (action === 'confirm_supplier') return <ProductionSupplierStep detail={detail} canEditSalesFields={detail.canEditSalesFields === true} busy={busy} allowQuantity={detail.sampleResult === '确认做大货'}
     beforeSave={async () => true} onRefresh={onRefresh} onDirtyChange={() => undefined}
     finalImages={{ images: detail.finalConfirmationImages ?? [], files, onFiles, sourceSynced: detail.finalConfirmationFromCad || detail.designSourceSync }}
-    initialValues={{ supplier: detail.supplier || productionPayloadText(detail.payload, 'supplier'), quoterUnionId: detail.quoter?.unionId || productionPayloadText(detail.payload, 'quoterUnionId'), ...(typeof payload.skipLaborConfirmation === 'boolean' ? { needLaborConfirmation: !payload.skipLaborConfirmation } : {}) }}
+    initialValues={{ supplier: detail.supplier || productionPayloadText(detail.payload, 'supplier'), quoterUnionId: detail.quoter?.unionId || productionPayloadText(detail.payload, 'quoterUnionId'), needLaborConfirmation: productionNeedsLaborConfirmation(payload) }}
     onConfirm={(input) => onPrepare({ action, ...input })} />
   if (action === 'return_to_step') {
     const targets = productionDetailWorkflowReturnTargets(detail)
@@ -72,7 +74,7 @@ export function ProductionListActionFields({ detail, action, busy, files, onFile
       <div className="sticky bottom-0 z-10 -mx-4 flex justify-end border-t border-border bg-surface px-4 py-4 sm:-mx-5 sm:px-5"><UiButton disabled={busy || !target} variant="warning" onClick={() => onPrepare({ action, returnToStatus: target?.status, reason: reason.trim() })}>提交退回</UiButton></div>
     </div>
   }
-  const requiresProductImages = detail.needsProductImages !== false && payload.needsProductImages !== false
+  const requiresProductImages = detail.needsProductImages !== false && productionPayloadBoolean(payload, 'needsProductImages') !== false
   const skipProductImages = action === 'submit_sample_photos' && !requiresProductImages
   const options = action === 'confirm_cad' ? ['可生产', '重画']
     : action === 'confirm_sample' ? detail.orderType === '大货' ? requiresProductImages ? ['入库发货', '退回重交影像'] : ['入库发货'] : ['入库发货', '确认做大货', '重新做']

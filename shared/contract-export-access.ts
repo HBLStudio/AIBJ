@@ -25,15 +25,24 @@ export function contractExportDenial(laborStatus: string | null | undefined, con
   return null
 }
 
-export function contractUpdateLaborDenial(
-  laborStatus: string | null | undefined,
-  contractStatus: string | null | undefined,
-  hasLaborRecord = true,
-) {
-  if (!hasLaborRecord) return 'contract_update_labor_missing_labor'
-  const status = contractStatus?.trim() || '未下发'
-  if (status === '已作废') return 'contract_update_labor_not_allowed'
-  if (status === '已撤回') return 'contract_update_labor_status_forbidden'
-  if (laborStatus !== '审核通过') return 'contract_update_labor_status_forbidden'
+export function contractUpdateLaborDenial(contractStatus: string | null | undefined) {
+  return contractStatus?.trim() === '已作废' ? 'contract_update_labor_not_allowed' : null
+}
+
+export function contractUpdateLaborBusinessDenial(input: {
+  contractStatus: string | null | undefined
+  laborStatus: string | null | undefined
+  hasLabor: boolean
+  skipsLabor: boolean
+  productionStatus: string | null | undefined
+  closeStatus: string | null | undefined
+  productionVoidStatus: string | null | undefined
+}) {
+  if (contractUpdateLaborDenial(input.contractStatus)
+    || ['待确认作废', '已作废'].includes(input.productionStatus?.trim() || '')
+    || input.productionVoidStatus?.trim() === '作废') return 'contract_update_labor_not_allowed'
+  if (!input.hasLabor || input.skipsLabor) return 'contract_update_labor_missing_labor'
+  if (input.closeStatus?.trim() === '待审核') return 'contract_update_labor_close_pending'
+  if (input.contractStatus?.trim() === '已撤回' || input.laborStatus !== '审核通过') return 'contract_update_labor_status_forbidden'
   return null
 }

@@ -50,7 +50,7 @@ export async function exportCase(options: MeasurementOptions, directory: string,
         await book.xlsx.load(generated.value.buffer as unknown as Parameters<typeof book.xlsx.load>[0])
         const sheet = book.worksheets[0]!
         const images = sheet.getImages()
-        if (sheet.rowCount !== options.rows + 1 || sheet.columnCount !== 24
+        if (sheet.rowCount !== options.rows + 1 || sheet.columnCount !== 25
           || images.length !== expectedImages || generated.value.count !== options.rows) throw new Error('readback_failed')
         for (let index = 0; index < options.rows; index++) {
           if (sheet.getCell(index + 2, 1).value !== index + 1
@@ -59,7 +59,7 @@ export async function exportCase(options: MeasurementOptions, directory: string,
           if (expectedImages && (images[index]!.range.tl.nativeRow !== index + 1
             || images[index]!.range.tl.nativeCol !== 1)) throw new Error('image_position_failed')
         }
-        return { rows: options.rows, columns: 24, imageRows: images.length }
+        return { rows: options.rows, columns: 25, imageRows: images.length }
       })
       output.bytes = generated.value.buffer.length
       output.readback = checked.value

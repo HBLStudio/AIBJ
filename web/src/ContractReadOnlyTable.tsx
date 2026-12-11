@@ -60,7 +60,7 @@ export function ContractReadOnlyTable({ records, fields, columns, viewport, froz
           const withdrawn = isWithdrawnContract(record.contractStatus)
           const tone = workspaceStickyTone({ selected, withdrawn })
           const label = record.sku || record.businessId || record.feishuRecordId || record.id
-          const rowCanUpdateLabor = Boolean(canUpdateLabor && onUpdateLabor && !contractUpdateLaborDenial(record.laborStatus, record.contractStatus, record.hasLaborRecord !== false))
+          const rowCanUpdateLabor = Boolean(canUpdateLabor && onUpdateLabor && !contractUpdateLaborDenial(record.contractStatus))
           return <tr key={record.id} data-production-record={record.id} data-withdrawn={withdrawn || undefined} data-selected={selected || undefined} style={{ '--contract-row-height': rowHeight + 'px' } as CSSProperties} className={`group text-text ${withdrawnListRowTone({ withdrawn, selected }).row}`}>
             <td style={workspaceStickyStyle(frozenColumns.lefts.get('__checkbox'))} className={`${workspaceStickyClass({ tone })} ${withdrawn ? withdrawnContractAccentClass : ''} px-2 text-center`} onClick={() => { selection.clear(); onToggle(record.id) }}>
               <input type="checkbox" aria-label={`选择合同记录 ${record.businessId || record.feishuRecordId || record.id}`} checked={selected} onChange={() => { selection.clear(); onToggle(record.id) }} onClick={(event) => event.stopPropagation()} className="size-4 accent-brand" />

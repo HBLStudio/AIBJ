@@ -106,7 +106,7 @@ export async function registerProductionMediaTaskRoutes(app: FastifyInstance, co
       `SELECT po.id, production_business.business_id AS business_id,
         ${skuSql} AS sku, ${productionBusinessSkuSql} AS business_sku, ${followerSkuSql} AS follower_sku,
         ${productionListMabangOrderSql} AS mabang_order, ${productionListOrderTypeSql} AS order_type, (${productionStatusSql()}) AS status,
-        (po.payload->'needsProductImages' IS DISTINCT FROM 'false'::jsonb) AS needs_product_images,
+        (po.payload->>'needsProductImages' IS DISTINCT FROM 'false') AS needs_product_images,
         po.payload->'productImages' AS product_images,
         ${productionBusinessRequirementsSql} AS production_requirements, ${productionFollowerRequirementsSql} AS follower_requirements, po.created_at::text
         FROM ${productionListFromSql}

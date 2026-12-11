@@ -180,7 +180,11 @@ export function productionWorkflowSteps(status: string, orderType: string | null
   status = normalizeProductionStatus(status)
   const closed = status === '已结单'
   const closePending = status === '结单待审核'
-  const events = options.workflowEvents ?? []
+  const history = options.workflowEvents ?? []
+  const lastUpdate = history.slice().reverse().find((event) => event.phase !== 'sample' && productionEventAction(event) === 'contract_update_labor')
+  const resetIndex = lastUpdate ? history.lastIndexOf(lastUpdate) : -1
+  const events = resetIndex < 0 ? history : history.filter((event, index) => index >= resetIndex || event.phase === 'sample'
+    || !['submit_mold_photos', 'confirm_mold', 'submit_sample_photos', 'confirm_sample', 'confirm_remake'].includes(productionEventAction(event)))
   const lastMoldSubmission = events.filter((event) => event.phase !== 'sample' && productionEventAction(event) === 'submit_mold_photos').at(-1)
   const legacyMoldFlow = lastMoldSubmission?.afterStatus === '待确认样品'
     && ['待确认样品', '待重新做判断', '待提交样品图', '已完成', '已结单', '待确认作废', '已作废'].includes(status)
@@ -312,6 +316,9 @@ export function productionWorkflowSteps(status: string, orderType: string | null
         marker: 'x' as const,
       },
     ]
+  }
+  if (resetIndex >= 0 && ['工费确认中', '待合同下单'].includes(status)) {
+    return steps.filter((step) => step.phase === 'sample' || !['mold-media', 'mold-review', 'sample-media', 'sample-review', 'sample-remake', 'complete'].includes(baseStepKey(step.key)))
   }
   return steps
 }

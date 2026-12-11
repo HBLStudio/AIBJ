@@ -56,12 +56,15 @@ export function productionWorkflowStepReached(step: ProductionWorkflowStep, even
 }
 
 function currentSubmissionEvents<T extends ProductionWorkflowEventFacts>(step: ProductionWorkflowStep, events: readonly T[]) {
-  if (!['supplier', 'labor', 'contract'].includes(baseStepKey(step.key))) return events
+  const key = baseStepKey(step.key)
+  if (!['supplier', 'labor', 'contract', 'mold-media', 'mold-review', 'sample-media', 'sample-review', 'sample-remake'].includes(key)) return events
   let boundary = -1
   for (let index = events.length - 1; index >= 0; index--) {
     const event = events[index]!
-    if (productionEventAction(event) === 'withdraw_submission'
-      && (step.phase === 'sample' ? event.phase === 'sample' : event.phase !== 'sample')) {
+    const action = productionEventAction(event)
+    const resetsStep = (action === 'withdraw_submission' && ['supplier', 'labor', 'contract'].includes(key))
+      || (action === 'contract_update_labor' && key !== 'supplier')
+    if (resetsStep && (step.phase === 'sample' ? event.phase === 'sample' : event.phase !== 'sample')) {
       boundary = index
       break
     }

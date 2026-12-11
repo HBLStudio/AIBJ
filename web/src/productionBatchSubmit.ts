@@ -2,6 +2,8 @@ import { assignmentWorkflowValues } from './productionAssignmentValues'
 import { assertProductionListAction, productionFollowerValue, validateProductionListAction, type ProductionListActionInput } from './productionListAction'
 import { productionRowActions } from './productionRowAction'
 import { productionPayloadText, type ProductionDetail } from './productionWorkspaceTypes'
+import { productionNeedsLaborConfirmation } from '../../shared/production-labor-choice'
+import { productionPayloadBoolean } from '../../shared/production-payload-values'
 
 export type ProductionBatchSubmitMode = 'submit' | 'resubmit'
 
@@ -10,7 +12,7 @@ export function productionBatchSubmitPlan(detail: ProductionDetail, mode: Produc
   const task = mode === 'resubmit' ? actions.void?.action === 'resubmit' ? actions.void : null : actions.submit
   if (!task) throw new Error(mode === 'resubmit' ? '当前没有可执行的再次提交操作，或你没有本单办理权限。' : '当前环节没有可执行的提交操作，或你没有本单办理权限。')
   const payload = detail.payload && typeof detail.payload === 'object' ? detail.payload as Record<string, unknown> : {}
-  const needsProductImages = detail.needsProductImages !== false && payload.needsProductImages !== false
+  const needsProductImages = detail.needsProductImages !== false && productionPayloadBoolean(payload, 'needsProductImages') !== false
   if (task.action === 'submit_mold_photos' || (task.action === 'submit_sample_photos' && needsProductImages)) {
     throw new Error('产品影像和版种影像须使用手机逐单提交。')
   }
@@ -24,7 +26,7 @@ export function productionBatchSubmitPlan(detail: ProductionDetail, mode: Produc
   if (task.action === 'confirm_supplier') Object.assign(input, {
     supplier: detail.supplier || productionPayloadText(payload, 'supplier'),
     quoterUnionId: detail.quoter?.unionId || productionPayloadText(payload, 'quoterUnionId'),
-    ...(typeof payload.skipLaborConfirmation === 'boolean' ? { needLaborConfirmation: !payload.skipLaborConfirmation } : {}),
+    needLaborConfirmation: productionNeedsLaborConfirmation(payload),
   })
   const options = task.action === 'confirm_cad' ? ['可生产', '重画']
     : task.action === 'confirm_sample' ? detail.orderType === '大货' ? needsProductImages ? ['入库发货', '退回重交影像'] : ['入库发货'] : ['入库发货', '确认做大货', '重新做']

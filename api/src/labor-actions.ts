@@ -166,7 +166,7 @@ export async function applyLaborAction(
            FROM audit_logs
           WHERE entity_type = 'labor_fee_confirmation' AND entity_id = $1
             AND action IN ('labor.withdraw_approval', 'labor.update_labor', 'labor.contract_return_modification')
-            AND before_value->>'contractStatus' IN ('已下发', '已变更')
+            AND (before_value->>'contractStatus' IN ('已下发', '已变更', '已变更已下发') OR before_value->>'previouslyIssued' = 'true')
           ORDER BY created_at DESC, id DESC
           LIMIT 1`,
         [row.id],
@@ -282,6 +282,7 @@ export async function applyLaborAction(
         recordId: current.production_record_id,
         fields: productionProcurementOrderedAtFields(null),
         idempotencyKey: `feishu.production_order.labor:${row.id}:v${Number(current.version) + 1}:withdraw`,
+        preserveClosedOrder: nextLaborType === '更新工费',
       })
       if (action !== 'update_labor') {
         await revertProductionContractExportStatus(client, current.production_record_id)

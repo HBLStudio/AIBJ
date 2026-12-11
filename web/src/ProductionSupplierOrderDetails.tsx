@@ -7,6 +7,7 @@ import { ProductionProductImagesChoice } from './ProductionProductImagesChoice'
 import { ProductionDetailSection } from './ProductionDetailSection'
 import { UiButton } from './UiButton'
 import type { ProductionDetail } from './productionWorkspaceTypes'
+import { productionPayloadBoolean } from '../../shared/production-payload-values'
 
 export function ProductionSupplierOrderDetails({ detail, payload, busy, beforeSave, onRefresh, onBusyChange, onDirtyChange }: {
   detail: ProductionDetail
@@ -19,8 +20,8 @@ export function ProductionSupplierOrderDetails({ detail, payload, busy, beforeSa
 }) {
   const [orderType, setOrderType] = useState<'样品' | '大货' | null>(() => detail.orderType === '样品' || detail.orderType === '大货' ? detail.orderType : null)
   const [quantity, setQuantity] = useState(() => typeof payload.orderQuantity === 'number' || typeof payload.orderQuantity === 'string' ? String(payload.orderQuantity) : '')
-  const [needsMold, setNeedsMold] = useState<boolean | null>(() => typeof payload.needsMold === 'boolean' ? payload.needsMold : null)
-  const [needsProductImages, setNeedsProductImages] = useState<boolean | null>(() => typeof payload.needsProductImages === 'boolean' ? payload.needsProductImages : null)
+  const [needsMold, setNeedsMold] = useState<boolean | null>(() => productionPayloadBoolean(payload, 'needsMold') ?? null)
+  const [needsProductImages, setNeedsProductImages] = useState<boolean | null>(() => productionPayloadBoolean(payload, 'needsProductImages') ?? null)
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
@@ -29,8 +30,8 @@ export function ProductionSupplierOrderDetails({ detail, payload, busy, beforeSa
   const dirty = orderType !== initial.orderType || quantity !== initial.quantity || needsMold !== initial.needsMold || needsProductImages !== initial.needsProductImages
   const invalid = productionSupplierDetailsMissing(orderType, { ...payload, orderQuantity: quantity, needsMold, needsProductImages })
   const missingFields = productionSupplierDetailsMissingFields(detail.orderType, payload)
-  const imagesRequired = payload.workflowChoicesDeferred === true
-  const moldRequired = payload.workflowChoicesDeferred === true && orderType === '大货'
+  const imagesRequired = productionPayloadBoolean(payload, 'workflowChoicesDeferred') === true
+  const moldRequired = imagesRequired && orderType === '大货'
 
   useEffect(() => {
     onDirtyChange(dirty)

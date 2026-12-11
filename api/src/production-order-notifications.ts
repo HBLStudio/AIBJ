@@ -190,8 +190,8 @@ export async function notifyProductionAction(
               NULLIF(payload->>'handlerId', '') AS payload_handler,
               NULLIF(payload->>'quoterUnionId', '') AS quoter_union_id,
               NULLIF(payload->>'purchaserUnionId', '') AS purchaser_union_id,
-              payload->>'skipLaborConfirmation' AS skip_labor,
-              (payload->'needsProductImages' = 'false'::jsonb) AS skip_product_images
+              CASE WHEN payload->>'skipLaborConfirmation' IN ('true', 'false') THEN payload->>'skipLaborConfirmation' WHEN payload->>'laborFlow' IN ('直接合同下单', '否') THEN 'true' ELSE 'false' END AS skip_labor,
+              (payload->>'needsProductImages' = 'false') AS skip_product_images
          FROM production_orders WHERE id = $1 AND deleted_at IS NULL`,
       [input.orderId],
     )
@@ -317,7 +317,7 @@ export async function notifyProductionProcurementOrdered(
       `SELECT id, order_type, salesperson_union_id, handler_union_id,
               NULLIF(payload->>'handlerId', '') AS payload_handler,
               payload->>'needsMold' AS needs_mold,
-              (payload->'needsProductImages' = 'false'::jsonb) AS skip_product_images
+              (payload->>'needsProductImages' = 'false') AS skip_product_images
          FROM production_orders
         WHERE deleted_at IS NULL AND (id::text = $1 OR feishu_record_id = $1)
         LIMIT 1`,

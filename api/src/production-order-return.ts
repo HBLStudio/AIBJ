@@ -1,8 +1,9 @@
 import { productionWorkflowReturnTargets } from '../../shared/production-workflow-steps.js'
 import { productionNeedsCadConfirmation } from '../../shared/production-entry.js'
+import { productionPayloadBoolean } from '../../shared/production-payload-values.js'
+import { productionNeedsLaborConfirmation } from '../../shared/production-labor-choice.js'
 import { payloadRecord, type OrderRow } from './production-order-action-context.js'
 import { productionHasAttachment } from './production-order-fields.js'
-import { SKIP_LABOR_CONFIRMATION_KEY } from './production-order-skip-labor.js'
 import { productionWorkflowEvents } from './production-workflow-events.js'
 
 export function clearProductionCadForReassignment(payload: Record<string, unknown>) {
@@ -24,10 +25,10 @@ export function assertProductionReturnTarget(row: OrderRow, returnToStatus?: str
     remakeResult: row.remake_result,
     workflowEvents: productionWorkflowEvents(row.workflow_events),
     sourceSkipLaborConfirmation: row.source_skip_labor_confirmation,
-    needsMold: payload.needsMold === true,
-    needsProductImages: payload.needsProductImages !== false,
+    needsMold: productionPayloadBoolean(payload, 'needsMold') === true,
+    needsProductImages: productionPayloadBoolean(payload, 'needsProductImages') !== false,
     needsCadConfirmation: productionNeedsCadConfirmation(payload),
-    skipLaborConfirmation: payload[SKIP_LABOR_CONFIRMATION_KEY] === true,
+    skipLaborConfirmation: !productionNeedsLaborConfirmation(payload),
   })
   if (!returnToStatus || !targets.some((target) => target.status === returnToStatus)) {
     throw Object.assign(new Error('production_order_return_target_invalid'), { statusCode: 409 })

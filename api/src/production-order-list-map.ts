@@ -9,6 +9,7 @@ import { productionListActions } from './production-list-actions.js'
 import { productionRecordAccess, type ProductionSameOwnerPolicy } from './production-same-owner-access.js'
 import { productionDesignSyncActive } from './production-design-sync.js'
 import { productionPayloadObject } from './production-order-fields.js'
+import { productionPayloadBoolean } from '../../shared/production-payload-values.js'
 
 export type ProductionListRow = {
   design_salesperson?: boolean
@@ -106,7 +107,7 @@ export function mapProductionListRow(row: ProductionListRow, input: { roles: Set
     laborStatus: row.labor_status,
     laborReviewSubmitted: row.labor_review_submitted,
     needsCadConfirmation: row.payload_needs_cad_confirmation !== 'false',
-    needsProductImages: productionPayloadObject(row.list_payload).needsProductImages !== false,
+    needsProductImages: productionPayloadBoolean(row.list_payload, 'needsProductImages') !== false,
   }
   const voided = productionIsVoid(state)
   const complete = productionIsComplete(state)
@@ -118,7 +119,7 @@ export function mapProductionListRow(row: ProductionListRow, input: { roles: Set
     quoteSku: explicitSources ? null : row.quote_sku,
   })
   const productImages = listProductionImages(row.id, row.product_images, '产品图')
-  const statusInput = { createMethod: row.create_method, workflowStatus: row.workflow_status, closeStatus: row.close_status, salespersonUnionId: row.salesperson_union_id, handlerUnionId: row.handler_union_id, remakeResult: row.remake_result, voided, complete, cadResult: row.cad_result, orderType, sampleResult: row.sample_result, needsCadConfirmation: row.payload_needs_cad_confirmation !== 'false', needsProductImages: productionPayloadObject(row.list_payload).needsProductImages !== false }
+  const statusInput = { createMethod: row.create_method, workflowStatus: row.workflow_status, closeStatus: row.close_status, salespersonUnionId: row.salesperson_union_id, handlerUnionId: row.handler_union_id, remakeResult: row.remake_result, voided, complete, cadResult: row.cad_result, orderType, sampleResult: row.sample_result, needsCadConfirmation: row.payload_needs_cad_confirmation !== 'false', needsProductImages: productionPayloadBoolean(row.list_payload, 'needsProductImages') !== false }
   const listPayload = productionPayloadObject(row.list_payload)
   const supplierMissingDetails = productionSameOwnerSupplierStep(row.workflow_status, row.salesperson_union_id, row.handler_union_id)
     ? productionSupplierDetailsMissingFields(row.order_type, listPayload) : []

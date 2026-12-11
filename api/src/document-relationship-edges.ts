@@ -2,7 +2,7 @@ import type { DocumentDirection, DocumentKind } from '../../shared/document-rela
 
 const uuid = (expression: string) => `CASE WHEN ${expression} ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN (${expression})::uuid END`
 const productionLink = `(pq.production_order_id = po.id OR (pq.production_order_id IS NULL AND pq.production_record_id = po.feishu_record_id))`
-const skipsLabor = `COALESCE(po.payload->>'skipLaborConfirmation' = 'true', false)`
+const skipsLabor = `(CASE WHEN po.payload->>'skipLaborConfirmation' = 'true' THEN true WHEN po.payload->>'skipLaborConfirmation' = 'false' THEN false ELSE COALESCE(po.payload->>'laborFlow' IN ('直接合同下单', '否'), false) END)`
 const linkedQuote = `NULLIF(BTRIM(COALESCE(pq.payload #>> '{fields,关联报价ID,0,text}', pq.payload #>> '{fields,关联报价ID,0}', pq.payload #>> '{fields,关联报价ID}')), '')`
 
 type Edge = {

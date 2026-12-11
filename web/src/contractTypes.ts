@@ -1,6 +1,7 @@
 import { WORKSPACE_LIST_DATETIME_COLUMN_MIN_WIDTH, workspaceColumnHeaderMinWidth, type WorkspaceField } from './WorkspaceListControls'
 import { formatLaborAmount, laborRecordKey, laborTypeOptions, type LaborListRecord, type LaborPerson } from './laborTypes'
 import { contractStatusOptions, displayContractStatus } from './contractStatus'
+import { pinWorkspaceStatusColumn } from './workspaceStatusColumn'
 
 export { contractStatusOptions, displayContractStatus } from './contractStatus'
 
@@ -53,6 +54,7 @@ function contractField(id: string, label: string, type: WorkspaceField['type'], 
 }
 
 export const contractFields: WorkspaceField[] = [
+  contractField('contractStatus', '流程状态', 'status', 128, { options: contractStatusOptions }),
   contractField('image', '产品图', 'image', 120),
   contractField('materialStyle', '材质·款式', 'text', 176),
   contractField('sku', 'SKU', 'text', 160),
@@ -65,7 +67,6 @@ export const contractFields: WorkspaceField[] = [
   contractField('finalPrice', '核定工费', 'number', 128),
   contractField('finalPlateFee', '供应商版费', 'number', 148),
   contractField('sampleFee', '样品费', 'number', 128),
-  contractField('contractStatus', '流程状态', 'status', 128, { options: contractStatusOptions }),
   contractField('ownerConfirmedAt', '工费通过时间', 'time', WORKSPACE_LIST_DATETIME_COLUMN_MIN_WIDTH),
   contractField('exportedAt', '合同下发时间', 'time', WORKSPACE_LIST_DATETIME_COLUMN_MIN_WIDTH),
   contractField('voidedAt', '作废时间', 'time', WORKSPACE_LIST_DATETIME_COLUMN_MIN_WIDTH),
@@ -76,14 +77,14 @@ export const contractFields: WorkspaceField[] = [
 
 export const defaultContractColumnOrder = contractFields.map((field) => field.id)
 export const defaultContractVisibleFields = [
-  'image', 'materialStyle', 'sku', 'productionRequirements', 'supplier', 'quoter', 'purchaser',
-  'laborType', 'quantity', 'finalPrice', 'finalPlateFee', 'sampleFee', 'contractStatus', 'ownerConfirmedAt', 'exportedAt', 'voidedAt',
+  'contractStatus', 'image', 'materialStyle', 'sku', 'productionRequirements', 'supplier', 'quoter', 'purchaser',
+  'laborType', 'quantity', 'finalPrice', 'finalPlateFee', 'sampleFee', 'ownerConfirmedAt', 'exportedAt', 'voidedAt',
 ]
 export const contractColumnStorageKey = 'aibj.contract-table-columns.v2'
 export const contractFieldById = new Map(contractFields.map((field) => [field.id, field]))
 
 export function mergeContractColumnOrder(savedOrder: string[]): string[] {
-  const result = savedOrder.filter((id) => contractFieldById.has(id))
+  const result = pinWorkspaceStatusColumn(savedOrder.filter((id) => contractFieldById.has(id)), 'contractStatus')
   for (const id of defaultContractColumnOrder) {
     if (result.includes(id)) continue
     const defaultIndex = defaultContractColumnOrder.indexOf(id)

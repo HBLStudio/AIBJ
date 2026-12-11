@@ -1,13 +1,14 @@
 import { productionCurrentTask } from '../../shared/production-current-task'
 import { isProductionWorkflowStatus } from '../../shared/production-order-workflow'
 import { normalizeProductionStatus } from '../../shared/production-workspace-views'
+import { productionPayloadBoolean } from '../../shared/production-payload-values'
 import type { ProductionListRecord } from './productionWorkspaceTypes'
 
 type ProductionActionRecord = Pick<ProductionListRecord, 'status' | 'orderType' | 'complete' | 'voided' | 'actions' | 'designSalesperson' | 'canResubmit' | 'closeStatus'> & { needsProductImages?: boolean | null; payload?: unknown }
 export type ProductionRowTask = { action: string; label: string }
 
 function recordNeedsProductImages(record: { needsProductImages?: boolean | null; payload?: unknown }) {
-  return record.needsProductImages !== false && (record.payload as Record<string, unknown> | null | undefined)?.needsProductImages !== false
+  return record.needsProductImages !== false && productionPayloadBoolean(record.payload, 'needsProductImages') !== false
 }
 
 export function productionRowAction(record: Pick<ProductionListRecord, 'status' | 'orderType' | 'complete' | 'voided' | 'actions'> & { needsProductImages?: boolean | null; payload?: unknown }) {

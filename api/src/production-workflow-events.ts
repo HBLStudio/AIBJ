@@ -46,14 +46,14 @@ export function productionWorkflowEventsSql(orderAlias = 'po') {
 }
 
 export function productionSourceSkipLaborSql(orderAlias = 'po') {
-  return `(SELECT COALESCE(source.payload->>'skipLaborConfirmation', 'false') = 'true'
+  return `(SELECT (CASE WHEN source.payload->>'skipLaborConfirmation' = 'true' THEN true WHEN source.payload->>'skipLaborConfirmation' = 'false' THEN false ELSE COALESCE(source.payload->>'laborFlow' IN ('直接合同下单', '否'), false) END)
     FROM production_orders source
     WHERE ${orderAlias}.create_method = 'sample_to_bulk'
       AND source.id = ${orderAlias}.source_production_order_id AND source.deleted_at IS NULL)`
 }
 
 export function productionSourceNeedsProductImagesSql(orderAlias = 'po') {
-  return `(SELECT source.payload->'needsProductImages' IS DISTINCT FROM 'false'::jsonb
+  return `(SELECT source.payload->>'needsProductImages' IS DISTINCT FROM 'false'
     FROM production_orders source
     WHERE ${orderAlias}.create_method = 'sample_to_bulk'
       AND source.id = ${orderAlias}.source_production_order_id AND source.deleted_at IS NULL)`

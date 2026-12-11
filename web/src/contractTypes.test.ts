@@ -41,6 +41,8 @@ test('inserts newly added contract columns after their default predecessor', () 
   assert.deepEqual(mergeContractColumnOrder([]), defaultContractColumnOrder)
   const saved = ['image', 'materialStyle', 'laborType', 'quantity', 'finalPrice', 'finalPlateFee', 'contractStatus', 'ownerConfirmedAt', 'updatedAt', 'recordId', 'syncStatus']
   const merged = mergeContractColumnOrder(saved)
+  assert.equal(merged[0], 'contractStatus')
+  assert.equal(merged.filter((id) => id === 'contractStatus').length, 1)
   assert.equal(merged[merged.indexOf('ownerConfirmedAt') + 1], 'exportedAt')
   assert.equal(merged.indexOf('exportedAt') + 1, merged.indexOf('voidedAt'))
   assert.equal(merged.indexOf('voidedAt') + 1, merged.indexOf('updatedAt'))
@@ -53,7 +55,7 @@ test('hides updatedAt and record identity columns by default', () => {
   assert.equal(defaultContractVisibleFields.includes('recordId'), false)
   assert.equal(defaultContractVisibleFields.includes('syncStatus'), false)
   assert.deepEqual(
-    ['image', 'materialStyle', 'sku', 'productionRequirements', 'supplier', 'quoter', 'purchaser', 'laborType', 'quantity', 'finalPrice', 'finalPlateFee', 'sampleFee', 'contractStatus', 'ownerConfirmedAt', 'exportedAt', 'voidedAt'],
+    ['contractStatus', 'image', 'materialStyle', 'sku', 'productionRequirements', 'supplier', 'quoter', 'purchaser', 'laborType', 'quantity', 'finalPrice', 'finalPlateFee', 'sampleFee', 'ownerConfirmedAt', 'exportedAt', 'voidedAt'],
     defaultContractVisibleFields,
   )
   assert.equal(MAX_CONTRACT_EXPORT_RECORDS, 100)

@@ -72,7 +72,7 @@ test('real synthetic workload separates reads and workbook generation and verifi
     assert.ok(item.phases.imageRead)
     assert.ok(item.phases.readback)
     assert.equal(item.readback.rows, 4)
-    assert.equal(item.readback.columns, 24)
+    assert.equal(item.readback.columns, 25)
     assert.equal(item.readback.imageRows, item.expectedImages)
     assert.equal(item.phases.workbook.count, 2)
     assert.equal(item.phases.imageRead.count, 2)
