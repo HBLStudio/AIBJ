@@ -35,9 +35,9 @@ test('quote workflow dialog covers the viewport outside the sticky detail toolba
   } }))
 
   await page.goto(`/quotes/${recordId}`)
-  const trigger = page.getByRole('button', { name: '处理报价', exact: true })
+  const trigger = page.getByRole('button', { name: '审核报价', exact: true })
   await trigger.click()
-  const dialog = page.getByRole('dialog', { name: '处理报价', exact: true })
+  const dialog = page.getByRole('dialog', { name: '审核报价', exact: true })
   const overlay = page.locator('body > .ui-overlay').filter({ has: dialog })
   await expect(overlay).toHaveCount(1)
   await dialog.evaluate(async element => {
@@ -49,7 +49,7 @@ test('quote workflow dialog covers the viewport outside the sticky detail toolba
   const dialogBox = (await dialog.boundingBox())!
   expect(Math.abs(dialogBox.x + dialogBox.width / 2 - viewport.width / 2)).toBeLessThan(2)
   expect(Math.abs(dialogBox.y + dialogBox.height / 2 - viewport.height / 2)).toBeLessThan(2)
-  await expect(dialog.getByRole('heading', { name: '处理报价', exact: true })).toBeVisible()
+  await expect(dialog.getByRole('heading', { name: '审核报价', exact: true })).toBeVisible()
   await expect(dialog.getByRole('button', { name: '关闭弹窗' })).toBeFocused()
   await expect(dialog.getByRole('button', { name: '确认通过' })).toBeEnabled()
   expect(await overlay.evaluate(element => [

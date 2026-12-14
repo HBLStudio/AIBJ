@@ -51,6 +51,14 @@ async function mockContractPage(page: Page, review: Record<string, unknown>) {
         columnFilterFields: [],
       } })
     }
+    if (url.pathname === '/api/batch-preflight') {
+      expect(route.request().method()).toBe('POST')
+      expect(route.request().postDataJSON()).toEqual({ action: 'contract.export', ids: [contract.id] })
+      return route.fulfill({ json: {
+        action: 'contract.export', total: 1,
+        eligible: [{ id: contract.id, businessNo: 'HT-DIRECT', sku: contract.sku }], ineligible: [],
+      } })
+    }
     if (url.pathname === '/api/supplier-contracts/issue-image-review') return route.fulfill({ json: review })
     if (url.pathname === '/api/supplier-contracts/issue') {
       issueBodies.push(route.request().postDataJSON() as Record<string, unknown>)
@@ -112,6 +120,6 @@ test('direct contract issue offers contract-only issue when an original image is
   await page.getByRole('button', { name: '仅下发合同', exact: true }).click()
   expect((await download).suggestedFilename()).toBe('contract.xlsx')
   expect(issueBodies).toHaveLength(1)
-  expect(issueBodies[0]?.imagePolicy).toBe('pending')
+  expect(issueBodies[0]?.imagePolicy).toBe('none')
   expect(issueBodies[0]?.imageApprovals).toBeUndefined()
 })

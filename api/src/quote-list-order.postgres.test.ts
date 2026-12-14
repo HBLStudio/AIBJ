@@ -33,7 +33,7 @@ test('quote list and previous pending order execute on isolated PostgreSQL', { s
       review_submitted_at timestamptz, urgent_at timestamptz, upload_batch_id uuid, upload_seq int, final_amount numeric
     );
     CREATE TEMP TABLE quote_list_positions (quote_id uuid PRIMARY KEY REFERENCES quotes, position bigint UNIQUE NOT NULL);
-    CREATE TEMP TABLE quote_quoter_access (quote_id uuid, quoter_union_id text);
+    CREATE TEMP TABLE quote_quoter_access (quote_id uuid, quoter_union_id text, can_write boolean);
     CREATE TEMP TABLE business_record_ids (module text, record_id uuid, business_id text UNIQUE, PRIMARY KEY (module, record_id));
     CREATE TEMP TABLE users (id uuid, feishu_union_id text, name text, avatar_url text, is_active bool);
     CREATE TEMP TABLE roles (id uuid, code text);
@@ -215,7 +215,7 @@ test('quote list and previous pending order execute on isolated PostgreSQL', { s
     await quote(25, 49)
     await quote(26, 50, { status: 'approved' })
     await quote(27, 60, { urgentAt: urgentEarly })
-    await client.query('INSERT INTO quote_quoter_access VALUES ($1, $3), ($2, $3)', [id(26), id(22), 'on_test'])
+    await client.query('INSERT INTO quote_quoter_access VALUES ($1, $3, true), ($2, $3, true)', [id(26), id(22), 'on_test'])
     await client.query("INSERT INTO audit_logs VALUES ($1, $2, 'quote', $3, 'quote.approve', $4, $5)",
       [id(201), id(100), id(26), urgentLate, { status: 'quote_review', urgentAt: urgentEarly }])
     roles = ['quoter']
@@ -235,6 +235,8 @@ test('quote list and previous pending order execute on isolated PostgreSQL', { s
       [id(202), id(100), id(26), '2026-10-03T08:00:00Z', { status: 'quote_review' }])
     await previous('approve', businessId(26), 21) // ordinary anchor follows the last urgent row
     await client.query('DELETE FROM quote_quoter_access WHERE quote_id = $1', [id(26)])
+    await client.query(`UPDATE quotes SET payload = jsonb_set(payload, '{fields,报价员}', $2) WHERE id = $1`,
+      [id(26), JSON.stringify([{ id: 'on_other', id_type: 'union_id' }])])
     await previous('approve', businessId(26), null)
   })
 

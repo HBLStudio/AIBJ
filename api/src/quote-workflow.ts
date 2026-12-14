@@ -202,19 +202,9 @@ export async function registerQuoteWorkflowRoutes(app: FastifyInstance, config: 
             [quote.id, target.rows[0].feishu_union_id],
           )
         }
-        if (action === 'transfer') {
-          await client.query('UPDATE quote_quoter_access SET can_write = false, updated_at = now() WHERE quote_id = $1', [quote.id])
-          await client.query(
-            `INSERT INTO quote_quoter_access (quote_id, quoter_union_id, can_write)
-             VALUES ($1, $2, true)
-             ON CONFLICT (quote_id, quoter_union_id) DO UPDATE SET can_write = true, updated_at = now()`,
-            [quote.id, target.rows[0].feishu_union_id],
-          )
-        }
       }
       if (action === 'return') {
         payload.fields = { ...payload.fields, 退回标记: '退回业务' }
-        await client.query('UPDATE quote_quoter_access SET can_write = false, updated_at = now() WHERE quote_id = $1', [quote.id])
       }
       let approvedPricing: Awaited<ReturnType<typeof resolveQuotePricing>> | null = null
       if (action === 'approve') {
@@ -224,9 +214,6 @@ export async function registerQuoteWorkflowRoutes(app: FastifyInstance, config: 
         }
         await snapshotGoldPriceIfNeeded(client, quote.id, payload.fields)
       }
-      // Return/transfer deliberately revoke the actor's old write grant. Its row
-      // was locked and validated before those changes; keep checking live
-      // identity/action/scope without rejecting that action's own grant update.
       session = await authorizeLockedWorkflow(client, request, config, session, currentQuote, action, transition.policy, false)
       payload.fields = { ...payload.fields, 业务状态: quoteStatusLabels[transition.to] ?? '业务确认' }
       const reviewSubmittedSql = action === 'submit_review' ? ', review_submitted_at = now()' : ''
@@ -345,6 +332,18 @@ export async function registerQuoteWorkflowRoutes(app: FastifyInstance, config: 
         action: 'updated',
       })])
       session = await authorizeLockedWorkflow(client, request, config, session, currentQuote, action, transition.policy, false)
+      // Keep the actor's locked grant available until the final authorization check.
+      if (action === 'return' || action === 'transfer') {
+        await client.query('UPDATE quote_quoter_access SET can_write = false, updated_at = now() WHERE quote_id = $1', [quote.id])
+      }
+      if (action === 'transfer') {
+        await client.query(
+          `INSERT INTO quote_quoter_access (quote_id, quoter_union_id, can_write)
+           VALUES ($1, $2, true)
+           ON CONFLICT (quote_id, quoter_union_id) DO UPDATE SET can_write = true, updated_at = now()`,
+          [quote.id, clean(rawTargetUnionId, 200)],
+        )
+      }
       await client.query('COMMIT')
       return { ok: true, action, status: transition.to, commentId, auditId, saveRecordId }
     } catch (error) {

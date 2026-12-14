@@ -133,13 +133,24 @@ test('super admins can copy and delete quotes without a sales role', () => {
   assert.equal(quoteCanDelete(scope, quote), true)
 })
 
-test('quoter can read transferred records but only the current quoter can write', async () => {
+test('former quoter cannot read or write a transferred record with a historical grant', async () => {
   const pool = poolFor(['quoter'], ['quote-transferred'], [])
-  const scope = await getQuoteScope(pool, { userId: 'user-1', unionId: 'ou_original' })
+  const scope = await getQuoteScope(pool, { userId: 'user-1', unionId: 'on_original' })
 
-  assert.equal(await quoteBelongsToScope(pool, scope, { id: 'quote-transferred', payload: {} }), true)
-  assert.equal(await quoteCanWrite(pool, scope, { id: 'quote-transferred', payload: {} }), false)
+  for (const status of ['quote_review', 'approved', 'returned']) {
+    const quote = { id: 'quote-transferred', status, payload: { fields: { 报价员: [{ id: 'on_current' }] } } }
+    assert.equal(await quoteBelongsToScope(pool, scope, quote), false)
+    assert.equal(await quoteCanWrite(pool, scope, quote), false)
+  }
   assert.equal(await quoteBelongsToScope(pool, scope, { id: 'quote-unassigned', payload: {} }), false)
+})
+
+test('current quoter keeps read access after return without regaining write access', async () => {
+  const pool = poolFor(['quoter'], ['quote-returned'])
+  const scope = await getQuoteScope(pool, { userId: 'user-2', unionId: 'on_current' })
+  const quote = { id: 'quote-returned', status: 'returned', payload: { fields: { 报价员: [{ id: 'on_current' }] } } }
+  assert.equal(await quoteBelongsToScope(pool, scope, quote), true)
+  assert.equal(await quoteCanWrite(pool, scope, quote), false)
 })
 
 test('quoter cannot access a business-confirmation quote with a stale access row', async () => {
@@ -176,6 +187,7 @@ test('quotation SQL scope is parameterized for sales and quoter access', () => {
   )
   assert.match(condition ?? '', /\(q\.owner_id = \$1 OR .+业务员.+= \$2\)/)
   assert.match(condition ?? '', /报价员/)
+  assert.match(condition ?? '', /qqa\.can_write = true/)
   assert.match(condition ?? '', /LIKE 'ou_%'/)
   assert.deepEqual(values, ['user-1', 'ou_self', 'ou_self', 'ou_self'])
 })
@@ -218,5 +230,6 @@ test('quoteScopeCondition avoids duplicating test-record predicate when caller s
     () => '$1',
     { includeTestAccess: false },
   )
-  assert.match(quoterCondition ?? '', /q\.status <> 'business_confirmation' AND q\.id IN \(SELECT qqa\.quote_id FROM quote_quoter_access qqa WHERE qqa\.quoter_union_id = \$1 UNION SELECT q_assigned\.id FROM quotes q_assigned/)
+  assert.match(quoterCondition ?? '', /q\.status <> 'business_confirmation'/)
+  assert.match(quoterCondition ?? '', /qqa\.quoter_union_id = \$1 AND qqa\.can_write = true/)
 })

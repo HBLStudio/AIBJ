@@ -6,6 +6,7 @@ import { useProductionNotificationNavigation } from './useProductionNotification
 import { ProductionNotificationNotice } from './ProductionNotificationNotice'
 import { ProductionDraftBar } from './ProductionDraftBar'
 import { ProductionToolbarActions } from './ProductionToolbarActions'
+import { ProductionContractReturn } from './ProductionContractReturn'
 import { useProductionDraftTransition } from './useProductionDraftTransition'
 import { ProductionPersonalViews } from './ProductionPersonalViews'
 import { useWorkspaceTestScope } from './useWorkspaceTestScope'
@@ -335,6 +336,7 @@ function DesktopProductionWorkspace({
             const customExportControl = canUseProductionCustomExport(roleCodes) ? <div data-production-onboarding="custom-export"><ProductionCustomExportButton ready={Boolean(data)} selectedIds={selectedIds} visibleFieldIds={visibleColumns.map((field) => field.id)} canSeeSupplier={canSeeSupplier} canSeeConfirmedLaborFee={canSeeConfirmedLaborFee} listOrder={{ sorts, personalView: activePersonalViewId !== null }} /></div> : null
             return <WorkspaceBatchBar label="批量生产单操作" selectedCount={selectedIds.size} listActions={contextMenu && selectedIds.size === 0 ? customExportControl : undefined} persistent={<ProductionDraftBar editing={editing} />} selection={<WorkspaceSelectionStatus snapshot={headerSelection.snapshot} onClear={headerSelection.clear} />} end={showManualCreate && (contextMenu ? <WorkspaceActionButton variant="primary" icon={Plus} className="shrink-0" onClick={() => setCreateOpen(true)}>新建生产单</WorkspaceActionButton> : <div className="flex shrink-0 items-center gap-2 self-end md:self-auto"><WorkspaceActionButton variant="primary" icon={Plus} className="shrink-0" onClick={() => setCreateOpen(true)}>新建生产单</WorkspaceActionButton></div>)}>
             <ProductionToolbarActions selectedCount={selectedIds.size}>
+            {roleCodes.some(role => role === 'order_follower' || role === 'super_admin') && <ProductionContractReturn selectedIds={selectedIds} disabled={loading || editing.batchSaving || editing.saving > 0} onRequestOpen={run => transition.request(run, 'action')} onSaved={async () => { headerSelection.clear(); setCommentsRefreshKey(value => value + 1); await reload() }} />}
             {(!contextMenu || selectedIds.size > 0) && customExportControl}
             {canSeeSupplier && canExportProductionInventory(roleCodes) && <ProductionInventoryExportButton selectedIds={selectedIds} listOrder={{ sorts, personalView: activePersonalViewId !== null }} />}
             <ProductionBatchSubmitButton selectedIds={selectedIds} disabled={loading || editing.batchSaving || editing.saving > 0} supplierPreflightDefault={view === 'supplier'} onUnselectIds={(ids) => setSelectedIds((current) => new Set([...current].filter((id) => !ids.includes(id))))} onRequestOpen={run => transition.request(run, 'action')} onSaved={async () => { setCommentsRefreshKey(value => value + 1); await reload() }} />

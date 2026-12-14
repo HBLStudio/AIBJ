@@ -16,6 +16,9 @@ import { registerQuoteDetailRoutes } from './quote-details.js'
 import { registerQuotePricingRoutes } from './quote-pricing.js'
 import { registerQuoteImageRoutes } from './quote-image-routes.js'
 import { registerQuoteWorkflowRoutes } from './quote-workflow.js'
+import { registerQuoteCommentRoutes } from './quote-comments.js'
+import { registerQuoteExportRoute } from './quote-export.js'
+import { registerQuoteListRoutes } from './quote-list-routes.js'
 
 test('quotation workspace scopes enforce actual routes and persisted data after all migrations in isolated PostgreSQL',
   { skip: !process.env.TEST_DATABASE_URL }, async (t) => {
@@ -42,12 +45,19 @@ test('quotation workspace scopes enforce actual routes and persisted data after 
     const db = pool = new Pool({ connectionString: url.href, max: 4, statement_timeout: 15_000, application_name: schema })
     const migrations = (await readdir('db/migrations')).filter((file) => file.endsWith('.sql')).sort()
     assert.ok(migrations.includes('128_personnel_workspace_scopes.sql'))
-    for (const file of migrations) await db.query(await readFile('db/migrations/' + file, 'utf8'))
+    for (const file of migrations) {
+      const sql = await readFile('db/migrations/' + file, 'utf8')
+      if (sql.startsWith('-- online-indexes')) {
+        for (const statement of sql.split(';').map((item) => item.trim()).filter(Boolean)) await db.query(statement)
+      } else {
+        await db.query(sql)
+      }
+    }
     t.diagnostic(`Applied ${migrations.length} migrations including 128 in random schema ${schema}`)
 
     const people = {
       reader: randomUUID(), editor: randomUUID(), outside: randomUUID(), owner: randomUUID(),
-      repairer: randomUUID(), picker: randomUUID(),
+      repairer: randomUUID(), picker: randomUUID(), formerQuoter: randomUUID(), currentQuoter: randomUUID(),
     }
     type Actor = keyof typeof people
     const unionId = (actor: Actor) => 'quote-scope-' + people[actor]
@@ -70,6 +80,8 @@ test('quotation workspace scopes enforce actual routes and persisted data after 
     await assign('repairer', 'workspace_editor')
     await assign('picker', 'workspace_editor')
     await assign('picker', 'sales')
+    await assign('formerQuoter', 'quoter')
+    await assign('currentQuoter', 'quoter')
     await db.query(`INSERT INTO personnel_workspace_scopes(user_id,role_code,workspace) VALUES
       ($1,'workspace_reader','quotation'),($2,'workspace_editor','quotation'),($3,'workspace_editor','production')`,
     [people.reader, people.editor, people.outside])
@@ -94,10 +106,13 @@ test('quotation workspace scopes enforce actual routes and persisted data after 
     await app.register(multipart)
     await registerFeishuAuth(app, config, db)
     await registerQuoteRoutes(app, config, db)
+    await registerQuoteListRoutes(app, config, db)
     await registerQuoteDetailRoutes(app, config, db)
     await registerQuotePricingRoutes(app, config, db)
     await registerQuoteImageRoutes(app, config, db)
     await registerQuoteWorkflowRoutes(app, config, db)
+    await registerQuoteCommentRoutes(app, config, db)
+    await registerQuoteExportRoute(app, config, db)
     await app.ready()
     const cookies = (actor: Actor) => ({ quote_scope_test: sessionId(actor) })
     const detail = (actor: Actor, id = quotes.ordered, suffix = '') =>
@@ -154,6 +169,44 @@ test('quotation workspace scopes enforce actual routes and persisted data after 
         await pending?.catch(() => undefined)
       }
     }
+
+    await t.test('transfers revoke the prior quoter from list, selection, detail, comments, and export', async () => {
+      const review = randomUUID()
+      const ref = `/api/quotes/${review}`
+      const list = (actor: Actor, search = '') => app.inject({ url: `/api/quotes?status=${encodeURIComponent('报价核算中')}${search}`, cookies: cookies(actor) })
+      await db.query(`INSERT INTO quotes(id,status,payload) VALUES($1,'quote_review',$2)`,
+        [review, { fields: { 材质: '铜', 款式: '戒指', 报价员: [{ id: unionId('formerQuoter') }] } }])
+      await db.query('INSERT INTO quote_quoter_access (quote_id, quoter_union_id, is_original, can_write) VALUES ($1,$2,true,true)',
+        [review, unionId('formerQuoter')])
+      const initial = await list('formerQuoter')
+      assert.equal(initial.statusCode, 200, initial.body)
+      assert.equal(initial.json().total, 1)
+      assert.equal((await detail('formerQuoter', review)).statusCode, 200)
+
+      const response = await app.inject({ method: 'POST', url: ref + '/actions', cookies: cookies('formerQuoter'),
+        payload: { action: 'transfer', targetUnionId: unionId('currentQuoter'), reason: '转交回归' } })
+      assert.equal(response.statusCode, 200, response.body)
+      assert.equal(response.json().status, 'quote_review')
+      assert.equal((await db.query('SELECT can_write FROM quote_quoter_access WHERE quote_id=$1 AND is_original', [review])).rows[0].can_write, false)
+      const former = await list('formerQuoter')
+      assert.equal(former.statusCode, 200, former.body)
+      assert.deepEqual(former.json().quotes, [])
+      assert.equal(former.json().summary.quoteReview, 0)
+      const selected = await list('formerQuoter', '&idsOnly=1')
+      assert.equal(selected.statusCode, 200, selected.body)
+      assert.deepEqual(selected.json().ids, [])
+      for (const suffix of ['', '/detail-rows', '/comments']) {
+        assert.equal((await detail('formerQuoter', review, suffix)).statusCode, 404, suffix)
+        assert.equal((await detail('currentQuoter', review, suffix)).statusCode, 200, suffix)
+      }
+      const exportResult = await app.inject({ method: 'POST', url: '/api/quotes/export', cookies: cookies('formerQuoter'), payload: { recordIds: [review] } })
+      assert.equal(exportResult.statusCode, 403, exportResult.body)
+      assert.equal(exportResult.json().error, 'quote_export_record_forbidden')
+      const current = await list('currentQuoter')
+      assert.equal(current.statusCode, 200, current.body)
+      assert.equal(current.json().quotes[0]?.localId, review)
+      assert.equal((await detail('currentQuoter', review)).json().canEdit, true)
+    })
 
     await t.test('real auth exposes only migration-seeded data policies for the configured quotation scope', async () => {
       for (const actor of ['reader', 'editor', 'outside'] as const) {

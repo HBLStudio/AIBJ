@@ -26,7 +26,7 @@ test('quote status list, filters and live events agree on isolated PostgreSQL', 
       review_submitted_at timestamptz, urgent_at timestamptz, upload_batch_id uuid, upload_seq int, final_amount numeric
     );
     CREATE TEMP TABLE quote_list_positions (quote_id uuid PRIMARY KEY REFERENCES quotes, position bigint UNIQUE NOT NULL);
-    CREATE TEMP TABLE quote_quoter_access (quote_id uuid, quoter_union_id text);
+    CREATE TEMP TABLE quote_quoter_access (quote_id uuid, quoter_union_id text, can_write boolean);
     CREATE TEMP TABLE business_record_ids (module text, record_id uuid, business_id text UNIQUE, PRIMARY KEY (module, record_id));
     CREATE TEMP TABLE users (id uuid, feishu_union_id text, name text, avatar_url text, is_active bool);
     CREATE TEMP TABLE roles (id uuid, code text);

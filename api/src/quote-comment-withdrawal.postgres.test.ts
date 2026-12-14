@@ -36,7 +36,7 @@ test('real quote routes and delivery preserve withdrawal scope and original reci
   }
   await pool.query("INSERT INTO auth_sessions (id, union_id, name, expires_at, acting_as_role) VALUES ($1, 'admin', 'admin', now() + interval '1 hour', 'quoter')", [sessions.simulation])
   await pool.query(`INSERT INTO quotes (id, owner_id, status, payload) VALUES ($1, $2, 'quote_review', $3)`, [quoteId, author, { fields: { 业务员: [{ union_id: 'author' }], 报价员: [{ union_id: 'viewer' }] } }])
-  await pool.query('INSERT INTO quote_quoter_access (quote_id, quoter_union_id) VALUES ($1, $2), ($1, $3)', [quoteId, 'viewer', 'admin'])
+  await pool.query('INSERT INTO quote_quoter_access (quote_id, quoter_union_id, can_write) VALUES ($1, $2, true), ($1, $3, true)', [quoteId, 'viewer', 'admin'])
   const base = `/api/quotes/${quoteId}/comments`
   const headers = (name: string) => ({ cookie: `${config.AUTH_SESSION_COOKIE}=${sessions[name]}` })
   const list = (name: string) => app.inject({ method: 'GET', url: base, headers: headers(name) })

@@ -71,7 +71,7 @@ export function quoteScopeCondition(
   if (scope.hasQuoterRole) {
     const quoterAccess = addValue(scope.unionId)
     const assignedQuoter = `${personUnionIdSql('报价员', 'q_assigned')} = ${addValue(scope.unionId)}`
-    conditions.push(`(q.status <> 'business_confirmation' AND q.id IN (SELECT qqa.quote_id FROM quote_quoter_access qqa WHERE qqa.quoter_union_id = ${quoterAccess} UNION SELECT q_assigned.id FROM quotes q_assigned WHERE q_assigned.deleted_at IS NULL AND q_assigned.status = 'quote_review' AND ${assignedQuoter}))`)
+    conditions.push(`(q.status <> 'business_confirmation' AND q.id IN (SELECT qqa.quote_id FROM quote_quoter_access qqa WHERE qqa.quoter_union_id = ${quoterAccess} AND qqa.can_write = true UNION SELECT q_assigned.id FROM quotes q_assigned WHERE q_assigned.deleted_at IS NULL AND ${assignedQuoter}))`)
   }
   if (!conditions.length) return 'false'
   const roleCondition = `(${conditions.join(' OR ')})`
@@ -79,7 +79,7 @@ export function quoteScopeCondition(
 }
 
 function quoteAssignedToQuoter(scope: QuoteScope, quote: { status?: string; payload?: unknown }) {
-  if (!scope.hasQuoterRole || quote.status !== 'quote_review') return false
+  if (!scope.hasQuoterRole || quote.status === 'business_confirmation') return false
   const fields = quotePayloadFields(quote.payload)
   return personUnionId(fields.报价员) === scope.unionId
 }
@@ -106,7 +106,7 @@ export async function quoteBelongsToScope(pool: Pick<PoolClient, 'query'>, scope
   if (scope.isSuperAdmin || scope.hasWorkspaceReader || scope.hasWorkspaceEditor || quoteBelongsToSalesScope(scope, quote) || quoteAssignedToQuoter(scope, quote)) return true
   if (!scope.hasQuoterRole || quote.status === 'business_confirmation') return false
   const result = await pool.query(
-    'SELECT 1 FROM quote_quoter_access WHERE quote_id = $1 AND quoter_union_id = $2',
+    'SELECT 1 FROM quote_quoter_access WHERE quote_id = $1 AND quoter_union_id = $2 AND can_write = true',
     [quote.id, scope.unionId],
   )
   return Boolean(result.rows[0])
@@ -121,7 +121,7 @@ export async function quoteCanWrite(pool: Pick<PoolClient, 'query'>, scope: Quot
   }
   if (scope.isSuperAdmin) return true
   if (quoteBelongsToSalesScope(scope, quote)) return ['business_confirmation', 'returned'].includes(quote.status ?? '')
-  if (quoteAssignedToQuoter(scope, quote)) return true
+  if (quote.status === 'quote_review' && quoteAssignedToQuoter(scope, quote)) return true
   if (!scope.hasQuoterRole || quote.status === 'business_confirmation') return false
   const result = await pool.query(
     'SELECT 1 FROM quote_quoter_access WHERE quote_id = $1 AND quoter_union_id = $2 AND can_write = true',

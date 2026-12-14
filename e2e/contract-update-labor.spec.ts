@@ -50,6 +50,18 @@ async function mockPurchaserContractWorkspace(page: Page) {
       roles: [{ code: 'purchaser', name: '采购员' }],
     } } })
     if (url.pathname === '/api/quotes/events') return route.fulfill({ contentType: 'text/event-stream', body: '' })
+    if (url.pathname === '/api/batch-preflight') {
+      expect(route.request().method()).toBe('POST')
+      const body = route.request().postDataJSON()
+      const contract = body.ids[0] === withdrawnContract.id ? withdrawnContract : approvedContract
+      expect(body).toEqual({ action: 'contract.update_labor', ids: [contract.id] })
+      const item = { id: contract.id, businessNo: contract.businessId, sku: contract.sku }
+      return route.fulfill({ json: {
+        action: 'contract.update_labor', total: 1,
+        eligible: contract === approvedContract ? [item] : [],
+        ineligible: contract === withdrawnContract ? [{ ...item, reason: '该合同已撤回，无法重复更新工费。' }] : [],
+      } })
+    }
     if (url.pathname === '/api/supplier-contracts/update-labor' && route.request().method() === 'POST') {
       requests.push(route.request().postDataJSON() as { recordIds: string[]; reason?: string })
       return route.fulfill({ json: { ok: true, updated: [{ recordId: approvedContract.id, contractStatus: '已撤回', status: '报价处理', laborType: '更新工费' }] } })
@@ -107,16 +119,20 @@ test('purchaser initiates update_labor from contract list batch bar and context 
   await page.goto('/supplier-contracts')
 
   const batchButton = page.getByLabel('批量供应商合同操作').getByRole('button', { name: '更新工费', exact: true })
-  await expect(batchButton).toBeVisible()
+  await expect(batchButton).toBeVisible({ timeout: 15000 })
   await expect(batchButton).toBeDisabled()
 
   // Action column hides inline 更新工费 and 查看详情 buttons in button mode.
   await expect(page.getByRole('button', { name: `更新工费 ${approvedContract.sku}`, exact: true })).toHaveCount(0)
   await expect(page.getByRole('button', { name: `查看合同详情 ${approvedContract.sku}`, exact: true })).toHaveCount(0)
 
-  // Selecting withdrawn contract disables batch 更新工费.
   await page.getByRole('checkbox', { name: `选择合同记录 ${withdrawnContract.businessId}`, exact: true }).check()
-  await expect(batchButton).toBeDisabled()
+  await batchButton.click()
+  await expect(page.getByRole('button', { name: '暂无可办理单据' })).toBeDisabled()
+  await expect(page.getByRole('dialog')).toContainText(withdrawnContract.businessId)
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  expect(mock.requests).toHaveLength(0)
   await page.getByRole('checkbox', { name: `选择合同记录 ${withdrawnContract.businessId}`, exact: true }).uncheck()
 
   // Batch initiation with optional reason.

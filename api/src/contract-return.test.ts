@@ -150,6 +150,34 @@ test('closed, voided and close-pending orders cannot be returned', async () => {
   }
 })
 
+test('production selection resolves and locks only the linked contract before return', async () => {
+  const { pool, queries } = fakePool([returnRow(), returnRow({ contract_id: 'c2', production_order_id: 'po2', production_quote_id: 'pq2' })])
+  const result = await returnContractsForModification(pool, config, {
+    recordIds: ['po2', 'po1', 'po2'], fromProduction: true, reason: '调整工费',
+    actorUnionId: 'on-follower', actorName: '跟单员', actorUserId: 'user-follower',
+  })
+  assert.deepEqual(result.returned.map(row => row.contractId), ['c2', 'c1'])
+  const lookups = queries.filter(({ sql }) => sql.includes('SELECT c.id AS contract_id'))
+  assert.match(lookups[0].sql, /production_order\.production_order_id::text = ANY/)
+  assert.deepEqual(lookups[0].params, [['po2', 'po1']])
+  assert.deepEqual(lookups[1].params, [['c2', 'c1']])
+  assert.equal(queries.filter(({ sql }) => sql.includes('INSERT INTO notifications')).length, 4)
+})
+
+test('a missing or ambiguous production contract rejects the entire batch without writes', async () => {
+  for (const ambiguous of [false, true]) {
+    const rows = [returnRow()]
+    if (ambiguous) rows.push(returnRow({ contract_id: 'c2', production_order_id: 'po2' }), returnRow({ contract_id: 'c3', production_order_id: 'po2' }))
+    const { pool, queries } = fakePool(rows)
+    await assert.rejects(() => returnContractsForModification(pool, config, {
+      recordIds: ['po1', 'po2'], fromProduction: true, reason: '调整工费',
+      actorUnionId: 'on-follower', actorName: '跟单员', actorUserId: 'user-follower',
+    }), (error: unknown) => error instanceof ContractReturnError && error.code === (ambiguous ? 'contract_return_not_allowed' : 'contract_not_found'))
+    assert.equal(queries.at(-1)?.sql, 'ROLLBACK')
+    assert.equal(queries.some(({ sql }) => /^\s*(UPDATE|INSERT)/.test(sql)), false)
+  }
+})
+
 test('repeating a completed return does not duplicate notifications', async () => {
   const { pool, queries } = fakePool([returnRow({
     contract_status: '已撤回',

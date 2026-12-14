@@ -1484,8 +1484,8 @@ test('lists each transfer quoter once even if the assignee API repeats them', as
   })
 
   await page.goto('/quotes/e2e-local-001')
-  await page.getByRole('button', { name: '处理报价' }).click()
-  const dialog = page.getByRole('dialog', { name: '处理报价' })
+  await page.getByRole('button', { name: '审核报价' }).click()
+  const dialog = page.getByRole('dialog', { name: '审核报价' })
   await dialog.getByRole('button', { name: '转交' }).click()
   await dialog.getByRole('button', { name: '转交报价员' }).click()
   const list = dialog.getByRole('listbox', { name: '选择报价员' })
@@ -1586,9 +1586,9 @@ test('allows the quoter to edit pricing and open quote review actions', async ({
   await expect(formulaDialog).toBeHidden()
   await expect(formulaTrigger).toBeFocused()
 
-  const workflowTrigger = page.getByRole('button', { name: '处理报价' })
+  const workflowTrigger = page.getByRole('button', { name: '审核报价' })
   await workflowTrigger.click()
-  const dialog = page.getByRole('dialog', { name: '处理报价' })
+  const dialog = page.getByRole('dialog', { name: '审核报价' })
   await expect(dialog).toBeVisible()
   await expect(dialog.getByRole('button', { name: '关闭弹窗' })).toBeFocused()
   await page.keyboard.press('Tab')
@@ -1683,8 +1683,8 @@ test('saves pending gold price before product fields when approving a quote', as
   await expect(page.getByLabel('客户名称')).toHaveValue('审核前保存客户')
   await expect(page.getByRole('button', { name: '保存', exact: true })).toBeEnabled()
   await page.getByLabel('足金金价').fill('898.56')
-  await page.getByRole('button', { name: '处理报价' }).click()
-  await page.getByRole('dialog', { name: '处理报价' }).getByRole('button', { name: '确认通过' }).click()
+  await page.getByRole('button', { name: '审核报价' }).click()
+  await page.getByRole('dialog', { name: '审核报价' }).getByRole('button', { name: '确认通过' }).click()
 
   await expect(page.getByRole('status').filter({ hasText: '审核通过已完成' })).toBeVisible()
   expect(pricingBody).toMatchObject({ goldPrice: '898.56' })

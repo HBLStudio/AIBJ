@@ -21,6 +21,7 @@ import { testRecordAccessibleSql } from './test-record-scope.js'
 
 const returnBodySchema = z.object({
   recordIds: z.array(z.string().trim().min(1).max(200)).min(1).max(100),
+  fromProduction: z.boolean().optional(),
   reason: z.string().trim().max(2000).optional(),
 }).strict()
 
@@ -76,7 +77,7 @@ function returnAuditSnapshot(row: ContractReturnRow) {
   }
 }
 
-async function loadReturnRows(client: Pick<Pool, 'query'>, recordIds: string[], unionId: string) {
+async function loadReturnRows(client: Pick<Pool, 'query'>, recordIds: string[], unionId: string, fromProduction = false) {
   const result = await client.query<ContractReturnRow>(
     `SELECT c.id AS contract_id, contract_business.business_id AS business_id,
             c.status AS contract_status,
@@ -106,12 +107,12 @@ async function loadReturnRows(client: Pick<Pool, 'query'>, recordIds: string[], 
        ${contractBusinessIdJoinSql}
       WHERE c.deleted_at IS NULL AND pq.deleted_at IS NULL
         AND ${testRecordAccessibleSql('pq', unionId)}
-        AND (
+        AND ${fromProduction ? 'production_order.production_order_id::text = ANY($1::text[])' : `(
           c.id::text = ANY($1::text[])
           OR pq.id::text = ANY($1::text[])
           OR pq.feishu_record_id = ANY($1::text[])
           OR ${businessRecordIdSql('contract', 'c.id')} = ANY($1::text[])
-        )`,
+        )`}`,
     [recordIds],
   )
   return result.rows
@@ -266,6 +267,7 @@ export async function returnContractsForModification(
     actorUserId: string | null
     actingAsRole?: string | null
     allowAnyOwner?: boolean
+    fromProduction?: boolean
   },
 ) {
   const ids = [...new Set(input.recordIds.map((id) => id.trim()).filter(Boolean))]
@@ -273,11 +275,13 @@ export async function returnContractsForModification(
   const client = await pool.connect()
   try {
     await client.query('BEGIN')
-    const resolved = await loadReturnRows(client, ids, input.actorUnionId)
+    const resolved = await loadReturnRows(client, ids, input.actorUnionId, input.fromProduction)
     const selected: ContractReturnRow[] = []
     const seen = new Set<string>()
     for (const id of ids) {
-      const row = resolveRequestedRow(resolved, id)
+      const matches = input.fromProduction ? resolved.filter((item) => item.production_order_id === id) : []
+      if (matches.length > 1) throw new ContractReturnError('contract_return_not_allowed', 409)
+      const row = input.fromProduction ? matches[0] : resolveRequestedRow(resolved, id)
       if (!row) throw new ContractReturnError('contract_not_found', 404)
       if (seen.has(row.contract_id)) continue
       seen.add(row.contract_id)
@@ -285,7 +289,11 @@ export async function returnContractsForModification(
     }
     await lockReturnTargets(client, selected)
     const lockedRows = await loadReturnRows(client, selected.map((row) => row.contract_id), input.actorUnionId)
-    const locked = selected.map((row) => lockedRows.find((item) => item.contract_id === row.contract_id) ?? row)
+    const locked = selected.map((row) => {
+      const current = lockedRows.find((item) => item.contract_id === row.contract_id)
+      if (!current || current.production_order_id !== row.production_order_id || current.production_quote_id !== row.production_quote_id) throw new ContractReturnError('contract_not_found', 404)
+      return current
+    })
     for (const row of locked) {
       assertReturnAllowed(row, {
         actorUnionId: input.actorUnionId,
@@ -462,6 +470,7 @@ export async function registerContractReturnRoutes(app: FastifyInstance, config:
     try {
       return await returnContractsForModification(pool, config, {
         recordIds: parsed.data.recordIds,
+        fromProduction: parsed.data.fromProduction,
         reason: parsed.data.reason,
         actorUnionId: session.unionId,
         actorName: session.name?.trim() || '跟单员',

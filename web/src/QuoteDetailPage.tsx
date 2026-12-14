@@ -33,6 +33,7 @@ import { useQuoteDetailLoad } from './useQuoteDetailLoad'
 import { useUnsavedChangesWarning } from './useUnsavedChangesWarning'
 import { quoteUnsavedLabels } from './quoteUnsavedLabels'
 import { useDetailSaveFeedback } from './useDetailSaveFeedback'
+import { isDetailUnavailableError } from './workspaceReturnPath'
 import { useAuthorizedRecordScope, withWorkspaceRecordScope } from './workspaceRecordScope'
 
 export { getQuoteDetailId }
@@ -365,7 +366,9 @@ export function QuoteDetailPage({ recordId, embedded = false, onRecordIdChange, 
                   setQuote(next)
                   setPersistedMaterialStyle({ material: next.material ?? '', style: next.style ?? '' })
                   onUrgentChange?.(quoteIsUrgent(next.status, next.urgentAt))
-                }).catch(() => undefined)
+                }).catch((reason) => {
+                  if (isDetailUnavailableError(reason)) setReloadTick((current) => current + 1)
+                })
                 setPricingRefreshKey((current) => current + 1)
                 setOperationRecordsRefreshKey((current) => current + 1)
               }}

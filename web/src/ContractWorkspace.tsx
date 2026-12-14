@@ -82,7 +82,6 @@ export function ContractWorkspace({ canViewUnassignedPurchaser: initialCanViewUn
   const { previewUser } = useDocumentDetailAccess()
   const [canIssueContracts, setCanIssueContracts] = useState(false)
   const [canUpdateLabor, setCanUpdateLabor] = useState(false)
-  const [canReturnContracts, setCanReturnContracts] = useState(false)
   const [canViewUnassignedPurchaser, setCanViewUnassignedPurchaser] = useState(initialCanViewUnassigned)
   const location = useLocation()
   const listPageVerticalScroll = useListPageVerticalScroll()
@@ -155,12 +154,10 @@ export function ContractWorkspace({ canViewUnassignedPurchaser: initialCanViewUn
       setTestTotal(undefined)
       setCanIssueContracts(false)
       setCanUpdateLabor(false)
-      setCanReturnContracts(false)
     },
     onData(next) {
       setCanIssueContracts(next.canIssueContracts === true)
       setCanUpdateLabor(next.canUpdateLabor === true)
-      setCanReturnContracts(next.canReturnContracts === true)
       setCanViewUnassignedPurchaser(next.canViewUnassignedPurchaser ?? initialCanViewUnassigned)
       setRecords(next.records)
       setResultUrl(listUrl)
@@ -210,9 +207,6 @@ export function ContractWorkspace({ canViewUnassignedPurchaser: initialCanViewUn
     result: BatchPreflightResult
     onProceed: (eligibleIds: string[]) => void
   } | null>(null)
-  const [returnTargets, setReturnTargets] = useState<string[] | null>(null)
-  const [returnBusy, setReturnBusy] = useState(false)
-  const [returnError, setReturnError] = useState<string | null>(null)
   const [updateLaborTargets, setUpdateLaborTargets] = useState<string[] | null>(null)
   const [updateLaborReason, setUpdateLaborReason] = useState('')
   const [updateLaborBusy, setUpdateLaborBusy] = useState(false)
@@ -247,9 +241,6 @@ export function ContractWorkspace({ canViewUnassignedPurchaser: initialCanViewUn
   const canUpdateLaborFromCurrentContext = previewPermissions
     ? previewHasPermission(previewPermissions, 'contract', 'contract.update_labor')
     : canUpdateLabor
-  const canReturnFromCurrentContext = previewPermissions
-    ? previewHasPermission(previewPermissions, 'contract', 'contract.return_modification')
-    : canReturnContracts
   const canGenerateFile = canIssueFromCurrentContext && selectedIds.size > 0 && !exportTooMany && !fileOperationBusy && !issueImageBusy && !preflightBusy
   const canBatchUpdateLabor = canUpdateLaborFromCurrentContext && selectedIds.size > 0 && !exportTooMany && !updateLaborBusy && !preflightBusy && !updateLaborDisabledReason
   const toggleOne = (id: string) => setSelectedIds((current) => { const next = new Set(current); if (next.has(id)) next.delete(id); else next.add(id); return next })
@@ -359,63 +350,6 @@ export function ContractWorkspace({ canViewUnassignedPurchaser: initialCanViewUn
       })
       .catch((reason) => setIssueImageError(readableApiError(reason, '下发预检失败，请稍后重试。')))
       .finally(() => setPreflightBusy(false))
-  }
-  const openReturnConfirmWithPreflight = () => {
-    if (!canReturnFromCurrentContext || !selectedIds.size || returnBusy || preflightBusy) return
-    const ids = [...selectedIds]
-    setReturnError(null)
-    setIssueImageError(null)
-    setPreflightBusy(true)
-    requestBatchPreflight('contract.return', ids)
-      .then((result) => {
-        if (result.ineligible.length === 0) {
-          setReturnTargets(result.eligible.map((item) => item.id))
-          return
-        }
-        setPreflightState({
-          title: '合同退回修改',
-          actionLabel: '退回',
-          result,
-          onProceed: (eligibleIds) => {
-            setReturnError(null)
-            setReturnTargets(eligibleIds)
-          },
-        })
-      })
-      .catch((reason) => setIssueImageError(readableApiError(reason, '退回修改预检失败，请稍后重试。')))
-      .finally(() => setPreflightBusy(false))
-  }
-  const runReturnModification = () => {
-    const ids = returnTargets
-    if (!canReturnFromCurrentContext || !ids?.length || returnBusy) return
-    setReturnError(null)
-    setReturnBusy(true)
-    startOperation({
-      label: `退回修改（${ids.length} 条）`,
-      recordIds: ids,
-      entityPath: 'supplier-contracts',
-      successDetail: '合同已退回修改，采购员和报价员已收到通知。',
-      execute: async ({ setStage }) => {
-        try {
-          setStage('process')
-          await requestJson('/api/supplier-contracts/return-modification', {
-            method: 'POST',
-            headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({ recordIds: ids }),
-          })
-          setStage('finish')
-          setSelectedIds((current) => new Set([...current].filter((id) => !ids.includes(id))))
-          setListReloadKey((value) => value + 1)
-          setReturnTargets(null)
-          return ids[0]
-        } catch (reason) {
-          setReturnError(readableApiError(reason, '退回修改失败，请稍后重试。'))
-          throw reason
-        } finally {
-          setReturnBusy(false)
-        }
-      },
-    })
   }
 
   const openUpdateLaborConfirm = (ids: string[], runPreflight = false) => {
@@ -531,7 +465,6 @@ export function ContractWorkspace({ canViewUnassignedPurchaser: initialCanViewUn
         />}
       />
       <WorkspaceBatchBar label="批量供应商合同操作" selectedCount={selectedIds.size} selection={<WorkspaceSelectionStatus snapshot={headerSelection.snapshot} extra={exportTooMany ? `，一次最多 ${MAX_CONTRACT_EXPORT_RECORDS} 条` : undefined} onClear={headerSelection.clear} />}>
-        {canReturnFromCurrentContext && <UiButton icon={Undo2} disabled={!selectedIds.size || returnBusy || preflightBusy} onClick={openReturnConfirmWithPreflight}>{contextMenu ? '批量退回修改' : '退回修改'}</UiButton>}
         {canIssueFromCurrentContext && <>
           <UiButton variant="primary" disabled={!canGenerateFile || Boolean(issueDisabledReason)} title={issueDisabledReason} icon={Send} onClick={() => runFileOperation('issue')}>下发供应商（导出文件）</UiButton>
           <UiButton disabled={!canGenerateFile || Boolean(exportDisabledReason)} title={exportDisabledReason} icon={FileOutput} onClick={() => runFileOperation('export')}>导出合同（不变更状态）</UiButton>
@@ -559,17 +492,6 @@ export function ContractWorkspace({ canViewUnassignedPurchaser: initialCanViewUn
         executeFileOperation('issue', ids, { imagePolicy: 'none' })
       }}
       onCancel={() => setIssueImageFallback(null)}
-    />}
-    {returnTargets && <ConfirmDialog
-      title="退回修改"
-      message={`将所选 ${returnTargets.length} 份合同退回修改。\n合同将变为「${CONTRACT_PENDING_CHANGE_LABEL}」，生产流程回到「跟单提交供应商」。工费、合同资料、附件和历史记录都会保留，并通知采购员和报价员。`}
-      detailsLabel="本次退回后"
-      details={['合同状态：待提交变更', '生产流程：跟单提交供应商', '采购员、报价员收到飞书通知', '跟单修改后重新提交，需重新走工费审核和合同流程']}
-      confirmLabel="确认退回修改"
-      busy={returnBusy}
-      error={returnError}
-      onConfirm={runReturnModification}
-      onCancel={() => { if (!returnBusy) { setReturnTargets(null); setReturnError(null) } }}
     />}
     {preflightState && <BatchPreflightDialog
       title={preflightState.title}
