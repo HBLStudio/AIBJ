@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify'
 import type { Pool } from 'pg'
 import { z } from 'zod'
 import type { AppConfig } from '../../shared/config.js'
-import { contractExportDenial, contractUpdateLaborBusinessDenial } from '../../shared/contract-export-access.js'
+import { contractExportDenial } from '../../shared/contract-export-access.js'
 import { productionNeedsCadConfirmation } from '../../shared/production-entry.js'
 import { productionSameOwnerSupplierStep } from '../../shared/production-field-editing.js'
 import { productionNeedsLaborConfirmation } from '../../shared/production-labor-choice.js'
@@ -19,16 +19,15 @@ import { productionSupplierDetailsMissing } from '../../shared/production-suppli
 import { displayQuoteStatus } from '../../shared/workspace-status-labels.js'
 import { businessRecordIdSql } from './business-record-ids.js'
 import {
-  applyContractVisibility,
   contractCanExport,
   contractJobRoles,
   hasContractWorkspaceAccess,
   loadVisibleContractRows,
 } from './contract-access.js'
-import { contractListStatusSql } from './contract-void-status.js'
+import { canSubmitProductionUpdateLabor, loadUpdateLaborRows, resolveUpdateLaborRow, updateLaborDenial } from './contract-update-labor.js'
 import { getSessionUser } from './feishu-auth.js'
 import {
-  CONTRACT_WORKSPACE_VISIBLE_SQL, contractBusinessIdJoinSql, contractProductionOrderJoin,
+  contractBusinessIdJoinSql,
   getContractWorkspaceRoles,
   type LaborQueryRow,
   type WorkspaceRole,
@@ -63,7 +62,7 @@ import { canAccessTestRecord, testRecordAccessibleSql } from './test-record-scop
 
 export const BATCH_PREFLIGHT_ACTIONS = [
   'contract.export',
-  'contract.update_labor',
+  'production.update_labor',
   'contract.return',
   'production.confirm_supplier',
   'quote.submit',
@@ -209,115 +208,35 @@ async function preflightContractExport(
   }
 }
 
-type UpdateLaborPreflightRow = {
-  labor_id: string | null
-  labor_status: string | null
-  production_order_payload: unknown
-  production_order_workflow_status: string | null
-  production_order_void_status: string | null
-  production_order_close_status: string | null
-  contract_id: string
-  business_id: string | null
-  contract_status: string | null
-  production_quote_id: string
-  quote_feishu_record_id: string | null
-  purchaser_name: string | null
-  quote_payload: unknown
-}
-
-async function preflightContractUpdateLabor(
+async function preflightProductionUpdateLabor(
   pool: Pool,
+  config: AppConfig,
   session: NonNullable<Awaited<ReturnType<typeof getSessionUser>>>,
   uniqueIds: string[],
 ): Promise<{ status: number; body: BatchPreflightResponse | { error: string } }> {
-  const roles = await getContractWorkspaceRoles(pool, session)
-  if (!hasContractWorkspaceAccess(roles)
-    || (!roles.has('purchaser') && !roles.has('super_admin'))
-    || !await hasPolicyAction(pool, session, 'contract', 'contract.update_labor')) {
+  if (!await canSubmitProductionUpdateLabor(pool, session)) {
     return { status: 403, body: { error: 'contract_update_labor_forbidden' } }
   }
-  const scopeRoles = contractJobRoles(roles) as Set<WorkspaceRole>
-  const conditions = [
-    'c.deleted_at IS NULL',
-    'pq.deleted_at IS NULL',
-    CONTRACT_WORKSPACE_VISIBLE_SQL,
-    `(
-      c.id::text = ANY($1::text[])
-      OR pq.id::text = ANY($1::text[])
-      OR pq.feishu_record_id = ANY($1::text[])
-      OR ${businessRecordIdSql('contract', 'c.id')} = ANY($1::text[])
-    )`,
-  ]
-  const values: Array<string | number | string[]> = [uniqueIds]
-  applyContractVisibility(conditions, values, scopeRoles, session.unionId)
-  const result = await pool.query<UpdateLaborPreflightRow>(
-    `SELECT c.id AS contract_id, contract_business.business_id AS business_id,
-            ${contractListStatusSql} AS contract_status,
-            pq.id AS production_quote_id,
-            pq.feishu_record_id AS quote_feishu_record_id,
-            buyer.name AS purchaser_name,
-            pq.payload AS quote_payload, pq.labor_status,
-            l.id AS labor_id, production_order.production_order_payload,
-            production_order.production_order_workflow_status, production_order.production_order_void_status,
-            production_order.production_order_close_status
-       FROM supplier_contracts c
-       JOIN production_quotes pq ON pq.id = c.production_quote_id
-       LEFT JOIN users buyer ON buyer.feishu_union_id = pq.purchaser_union_id
-       LEFT JOIN LATERAL (SELECT id FROM labor_fee_confirmations WHERE production_quote_id = pq.id AND deleted_at IS NULL ORDER BY id LIMIT 1) l ON true
-       ${contractProductionOrderJoin}
-       ${contractBusinessIdJoinSql}
-      WHERE ${conditions.join(' AND ')}`,
-    values,
-  )
-
+  const rows = await loadUpdateLaborRows(pool, config, uniqueIds, session.unionId)
   const eligible: BatchPreflightEligibleItem[] = []
   const ineligible: BatchPreflightIneligibleItem[] = []
-
-  for (const reqId of uniqueIds) {
-    const row = result.rows.find(
-      (item) =>
-        item.contract_id === reqId
-        || item.business_id === reqId
-        || item.production_quote_id === reqId
-        || item.quote_feishu_record_id === reqId,
-    )
-    if (!row) {
-      ineligible.push({
-        id: reqId,
-        businessNo: reqId,
-        sku: '',
-        reason: '合同不存在或不在当前采购员权限范围内',
-      })
-      continue
-    }
-    const businessNo = row.business_id?.trim() || row.quote_feishu_record_id?.trim() || row.contract_id
-    const sku = payloadFieldText(payloadFields(row.quote_payload).SKU) ?? ''
-    const detailUrl = `/supplier-contracts/${encodeURIComponent(businessNo)}`
-    const ownerName = row.purchaser_name?.trim() || null
-
-    const denial = contractUpdateLaborBusinessDenial({
-      contractStatus: row.contract_status, laborStatus: row.labor_status,
-      hasLabor: Boolean(row.labor_id), skipsLabor: !productionNeedsLaborConfirmation(row.production_order_payload),
-      productionStatus: row.production_order_workflow_status, closeStatus: row.production_order_close_status,
-      productionVoidStatus: row.production_order_void_status,
-    })
-    if (denial) {
-      ineligible.push({
-        id: reqId,
-        businessNo,
-        sku,
-        reason: ({ contract_update_labor_not_allowed: '合同或生产单已作废，不能发起更新工费', contract_update_labor_missing_labor: '合同未关联需要审核的工费记录', contract_update_labor_close_pending: '生产单的结单申请正在审核', contract_update_labor_status_forbidden: '工费须审核通过且合同未撤回' } as Record<string, string>)[denial],
-        ownerName,
-        detailUrl,
-      })
-      continue
-    }
-    eligible.push({ id: reqId, businessNo, sku })
+  const reasons = {
+    contract_update_labor_missing_contract: '不是本人跟单的生产单，或未找到唯一的关联合同和工费',
+    contract_update_labor_not_allowed: '合同或生产单已作废或正在办理作废',
+    contract_update_labor_missing_labor: '生产单跳过了工费审核或未关联工费记录',
+    contract_update_labor_close_pending: '生产单的结单申请正在审核',
+    contract_update_labor_status_forbidden: '工费须审核通过且合同未撤回',
   }
-
+  for (const id of uniqueIds) {
+    const row = resolveUpdateLaborRow(rows, id)
+    const item = { id, businessNo: row?.business_id?.trim() || id, sku: row?.sku ?? '' }
+    const denial = updateLaborDenial(row)
+    if (denial) ineligible.push({ ...item, reason: reasons[denial] })
+    else eligible.push(item)
+  }
   return {
     status: 200,
-    body: { action: 'contract.update_labor', total: uniqueIds.length, eligible, ineligible },
+    body: { action: 'production.update_labor', total: uniqueIds.length, eligible, ineligible },
   }
 }
 
@@ -900,8 +819,8 @@ export async function runBatchPreflight(
   switch (action) {
     case 'contract.export':
       return preflightContractExport(pool, session, uniqueIds)
-    case 'contract.update_labor':
-      return preflightContractUpdateLabor(pool, session, uniqueIds)
+    case 'production.update_labor':
+      return preflightProductionUpdateLabor(pool, config, session, uniqueIds)
     case 'contract.return':
       return preflightContractReturn(pool, session, uniqueIds)
     case 'production.confirm_supplier':

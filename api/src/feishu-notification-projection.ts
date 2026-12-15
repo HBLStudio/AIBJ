@@ -25,7 +25,7 @@ export const notificationTypeDefinitions: Record<string, { name: string; startRo
   'contract.voided': { name: '供应商合同作废通知', startRole: '跟单员', receiveRole: '采购员', template: 'contract_void_card', relatedRecordType: '供应商合同' },
   'contract.return_modification': { name: '合同退回修改通知', startRole: '跟单员', receiveRole: '采购员', template: 'contract_change_card', relatedRecordType: '供应商合同' },
   'labor.return_modification': { name: '工费退回跟单修改通知', startRole: '跟单员', receiveRole: '报价员', template: 'labor_return_card', relatedRecordType: '工费确认记录' },
-  'labor.update_labor': { name: '合同发起更新工费通知', startRole: '采购员', receiveRole: '报价员', template: 'labor_return_card', relatedRecordType: '工费确认记录' },
+  'labor.update_labor': { name: '生产单更新工费通知', startRole: '跟单员', receiveRole: '报价员', template: 'labor_return_card', relatedRecordType: '工费确认记录' },
   'quote.approved_updated': { name: '已通过报价已更新', startRole: '报价员', receiveRole: '业务员', template: 'quote_status' },
   'quote.recognition_success': { name: '报价识别成功', startRole: '系统', receiveRole: '业务员', template: 'quote_status' },
   'quote.pre_recognition': { name: '生产要求预识别完成', startRole: '系统', receiveRole: '业务员', template: 'text' },

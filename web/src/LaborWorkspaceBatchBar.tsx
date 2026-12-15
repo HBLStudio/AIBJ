@@ -1,5 +1,5 @@
 import { Check, FileOutput, Pencil, Plus, RotateCcw, Send, Undo2, Zap } from 'lucide-react'
-import type { LaborBatchAction } from '../../shared/labor-actions'
+import { LABOR_BATCH_FINAL_RESULTS_MAX, type LaborBatchAction } from '../../shared/labor-actions'
 import { LaborBatchSync } from './LaborBatchSync'
 import { LaborExportAllButton } from './LaborExportAllButton'
 import { WorkspaceActionButton as UiButton } from './WorkspaceActionButton'
@@ -40,6 +40,7 @@ export function LaborWorkspaceBatchBar({
   const { canQuoterDetailExport, canReaderExport, canBatchFinalResults, canQuoterBatch, canBossBatch, canCreateLaborEntry } = permissions
   const readerExportTooMany = selectedIds.size > MAX_LABOR_READER_EXPORT_RECORDS
   const detailExportTooMany = selectedIds.size > MAX_LABOR_DETAIL_EXPORT_RECORDS
+  const finalLimitMessage = selectedIds.size > LABOR_BATCH_FINAL_RESULTS_MAX ? `一次最多修改 ${LABOR_BATCH_FINAL_RESULTS_MAX} 条工费记录，请分批勾选` : ''
   const actionHint = (condition: string) => selectedIds.size ? condition : '请先勾选工费记录'
   const allSelectedOnPage = selection.snapshot.offPageCount === 0 && selectedIds.size > 0 && Array.isArray(selectedStatusesOnPage)
   const hasStatus = (...statuses: string[]) => !allSelectedOnPage || selectedStatusesOnPage!.some((s) => s !== null && statuses.includes(s))
@@ -50,7 +51,8 @@ export function LaborWorkspaceBatchBar({
   return <WorkspaceBatchBar label="批量工费操作" selectedCount={selectedIds.size} listActions={<LaborExportAllButton enabled={canReaderExport} scope={scope} />} selection={<WorkspaceSelectionStatus snapshot={selection.snapshot} extra={canReaderExport && readerExportTooMany ? `，一次最多 ${MAX_LABOR_READER_EXPORT_RECORDS} 条` : undefined} onClear={selection.clear} />} end={canCreateLaborEntry ? <UiButton variant="primary" icon={Plus} className="shrink-0 self-end md:self-auto" onClick={onCreate}>新建工费单</UiButton> : undefined}>
     {canQuoterDetailExport && <UiButton disabled={!selectedIds.size || detailExportTooMany} title={detailExportTooMany ? `一次最多导出 ${MAX_LABOR_DETAIL_EXPORT_RECORDS} 条费用明细` : actionHint('导出所选工费记录的费用明细及图片')} icon={FileOutput} onClick={onDetailExport}>{contextMenu ? '批量导出费用明细' : '导出费用明细'}</UiButton>}
     {canReaderExport && <UiButton disabled={!selectedIds.size || readerExportTooMany} title={readerExportTooMany ? `一次最多导出 ${MAX_LABOR_READER_EXPORT_RECORDS} 条工费` : actionHint('按模板导出所选工费（不含图片）')} icon={FileOutput} onClick={onReaderExport}>{contextMenu ? '批量导出勾选（无图）' : '导出勾选（无图）'}</UiButton>}
-    {canBatchFinalResults && <UiButton disabled={!selectedIds.size || batchFinalBlocked} title={batchFinalBlocked ? '上一批修改正在处理或等待重试，请先完成该批次' : actionHint(`批量修改${batchFinalResultsStatusHint}状态记录的核定工费与供应商版费`)} icon={Pencil} onClick={onFinalResults}>批量改终价/版费</UiButton>}
+    {canBatchFinalResults && <UiButton disabled={!selectedIds.size || batchFinalBlocked || Boolean(finalLimitMessage)} title={finalLimitMessage || (batchFinalBlocked ? '上一批修改正在处理或等待重试，请先完成该批次' : actionHint(`批量修改${batchFinalResultsStatusHint}状态记录的核定工费与供应商版费`))} icon={Pencil} onClick={onFinalResults}>批量改终价/版费</UiButton>}
+    {canBatchFinalResults && finalLimitMessage && <span className="text-xs text-danger">{finalLimitMessage}</span>}
     {canQuoterBatch && <UiSplitButton disabled={!selectedIds.size || !canSubmitSelected} title={!selectedIds.size ? '请先勾选工费记录' : !canSubmitSelected ? '所选工费均不在工费核算中或已退回核算状态' : undefined} icon={Send} label={contextMenu ? '批量提交审核' : '提交审核'} menuAriaLabel="加急提交" items={[{ label: contextMenu ? '批量加急提交' : '加急提交', icon: Zap, onSelect: () => onBatch('submit_review', { urgent: true }) }]} onClick={() => onBatch('submit_review')} />}
     {canQuoterBatch && <UiButton disabled={!selectedIds.size || !canBossReviewSelected} title={!selectedIds.size ? '请先勾选工费记录' : !canBossReviewSelected ? '所选工费均不在工费终审中，无法加急' : '检查所选记录的加急条件'} icon={Zap} onClick={() => onBatch('urgent')}>{contextMenu ? '批量加急' : '加急'}</UiButton>}
     {canBossBatch && <UiButton disabled={!selectedIds.size || !canBossReviewSelected} title={!selectedIds.size ? '请先勾选工费记录' : !canBossReviewSelected ? '所选工费均不在工费终审中，无法审核通过' : '检查所选记录的审核状态'} icon={Check} onClick={() => onBatch('approve')}>{contextMenu ? '批量审核通过' : '审核通过'}</UiButton>}

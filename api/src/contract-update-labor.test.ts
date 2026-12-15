@@ -45,12 +45,13 @@ function contractRow(overrides?: Record<string, unknown>) {
   }
 }
 
-function fakePool(rows: Array<Record<string, unknown>>) {
+function fakePool(rows: Array<Record<string, unknown>>, role = 'order_follower') {
   const queries: Query[] = []
   let auditSequence = 0
   const client = {
     async query(sql: string, params?: unknown[]) {
       queries.push({ sql, params })
+      if (sql.includes('FROM role_assignments')) return { rows: [{ code: role, workspace: 'production' }] }
       if (sql === 'BEGIN' || sql === 'COMMIT' || sql === 'ROLLBACK') return { rows: [] }
       if (sql.includes('SELECT c.id AS contract_id')) return { rows }
       if (sql.startsWith('SELECT id FROM supplier_contracts')) return { rows: rows.map((row) => ({ id: row.contract_id })) }
@@ -75,6 +76,7 @@ function fakePool(rows: Array<Record<string, unknown>>) {
 
 const config = loadConfig({
   NODE_ENV: 'test',
+  PRODUCTION_WORKSPACE_TEST_ONLY: 'false',
   AUTH_SESSION_COOKIE: 'test_session',
   PUBLIC_BASE_URL: 'https://pcm.example',
   WEB_BASE_URL: 'http://127.0.0.1:5174',
@@ -87,19 +89,18 @@ test('contractUpdateLaborDenial rejects only void contracts', () => {
   assert.equal(contractUpdateLaborDenial('已作废'), 'contract_update_labor_not_allowed')
 })
 
-test('purchaser initiates update_labor from contract workspace, returns to 报价处理, sets contract 已撤回, and notifies quoter', async () => {
+const followerInput = { actorUnionId: 'on-follower', actorName: '跟单甲', actorUserId: 'user-follower' }
+
+test('assigned follower submits update_labor from production, notifying quoter and purchaser', async () => {
   const row = contractRow()
   const { pool, queries } = fakePool([row])
   const result = await initiateContractUpdateLabor(pool, config, {
-    recordIds: ['c1'],
+    recordIds: ['po1'],
     reason: '供应商反馈配件工费调整',
-    actorUnionId: 'on-buyer',
-    actorName: '采购甲',
-    actorUserId: 'user-buyer',
-    roles: new Set(['purchaser']),
+    ...followerInput,
   })
   assert.deepEqual(result.updated, [{
-    recordId: 'c1',
+    recordId: 'po1',
     contractId: 'c1',
     laborId: 'l1',
     status: '报价处理',
@@ -108,7 +109,9 @@ test('purchaser initiates update_labor from contract workspace, returns to 报�
   }])
 
   const loadQuery = queries.find(({ sql }) => sql.includes('SELECT c.id AS contract_id'))
-  assert.match(loadQuery?.sql ?? '', /pq\.purchaser_union_id/)
+  assert.match(loadQuery?.sql ?? '', /po\.handler_union_id/)
+  assert.deepEqual(loadQuery?.params, [['po1'], 'on-follower'])
+  assert.ok(queries.some(({ sql, params }) => sql.includes('SET workflow_status = $2') && params?.[1] === '工费确认中'))
 
   const quoteUpdate = queries.find(({ sql }) => sql.includes('UPDATE production_quotes'))
   assert.equal(quoteUpdate?.params?.[1], '报价处理')
@@ -142,45 +145,49 @@ test('purchaser initiates update_labor from contract workspace, returns to 报�
   assert.equal(comment?.params?.[3], '供应商反馈配件工费调整')
 
   const notifications = queries.filter(({ sql }) => sql.includes('INSERT INTO notifications'))
-  assert.equal(notifications.length, 1)
+  assert.equal(notifications.length, 2)
+  assert.equal(notifications[1]?.params?.[0], 'on-buyer')
+  assert.equal(notifications[1]?.params?.[1], 'contract.status_changed')
+  assert.match(String(notifications[1]?.params?.[3]), /跟单员在生产工作台提交更新工费/)
   assert.equal(notifications[0]?.params?.[0], 'on-quoter')
   assert.equal(notifications[0]?.params?.[1], 'labor.update_labor')
   assert.equal(notifications[0]?.params?.[6], 'https://pcm.example/labor-fee/GF202612080001')
-  assert.match(String(notifications[0]?.params?.[3]), /采购员采购甲已从合同管理发起更新工费/)
+  assert.match(String(notifications[0]?.params?.[3]), /跟单员跟单甲已在生产工作台提交更新工费/)
   assert.match(String(notifications[0]?.params?.[3]), /供应商反馈配件工费调整/)
 
   assert.equal(queries.at(-1)?.sql, 'COMMIT')
 })
 
-test('super_admin initiating update_labor notifies both quoter and assigned purchaser', async () => {
-  const row = contractRow()
-  const { pool, queries } = fakePool([row])
-  await initiateContractUpdateLabor(pool, config, {
-    recordIds: ['c1'],
-    actorUnionId: 'on-admin',
-    actorName: '超管甲',
-    actorUserId: 'user-admin',
-    roles: new Set(['super_admin']),
-  })
-  const notifications = queries.filter(({ sql }) => sql.includes('INSERT INTO notifications'))
-  assert.equal(notifications.length, 2)
-  assert.deepEqual(notifications.map(({ params }) => params?.[0]).sort(), ['on-buyer', 'on-quoter'])
-  assert.deepEqual(notifications.map(({ params }) => params?.[1]).sort(), ['contract.status_changed', 'labor.update_labor'])
+test('other roles cannot substitute for the assigned follower', async () => {
+  for (const role of ['purchaser', 'quoter', 'super_admin', 'workspace_editor', 'design_dev']) {
+    const { pool, queries } = fakePool([contractRow()], role)
+    await assert.rejects(initiateContractUpdateLabor(pool, config, { recordIds: ['po1'], ...followerInput }),
+      { code: 'contract_update_labor_forbidden' })
+    assert.equal(queries.some(({ sql }) => sql === 'BEGIN'), false)
+  }
+})
+
+test('ambiguous contract, mismatched contract id, and skipped labor cannot be submitted', async () => {
+  for (const rows of [[contractRow(), contractRow({ contract_id: 'other' })], [contractRow({ production_order_id: 'other' })],
+    [contractRow({ production_order_payload: { skipLaborConfirmation: true } })]]) {
+    const { pool, queries } = fakePool(rows)
+    await assert.rejects(initiateContractUpdateLabor(pool, config, { recordIds: ['po1'], ...followerInput }),
+      (error: unknown) => error instanceof ContractUpdateLaborError && error.status === 409)
+    assert.equal(queries.some(({ sql }) => sql.startsWith('UPDATE ') || sql.includes('INSERT INTO')), false)
+    assert.equal(queries.at(-1)?.sql, 'ROLLBACK')
+  }
 })
 
 test('updates labor on an unissued closed contract without reopening production', async () => {
   const row = contractRow({ contract_status: '未下发', quote_contract_status: '未下发', production_order_workflow_status: '已结单' })
   const { pool, queries } = fakePool([row])
   const result = await initiateContractUpdateLabor(pool, config, {
-    recordIds: ['c1'],
-    actorUnionId: 'on-buyer',
-    actorName: '采购甲',
-    actorUserId: 'user-buyer',
-    roles: new Set(['purchaser']),
+    recordIds: ['po1'],
+    ...followerInput,
   })
   assert.equal(result.updated[0]?.status, '报价处理')
   assert.equal(result.updated[0]?.contractStatus, '已撤回')
-  assert.equal(queries.some(({ sql }) => sql.includes("SET workflow_status = '工费确认中'")), false)
+  assert.equal(queries.some(({ sql }) => sql.includes('UPDATE production_orders')), false)
   assert.ok(queries.some(({ sql, params }) => sql.includes('INSERT INTO notifications') && params?.[0] === 'on-quoter'))
   assert.equal(queries.at(-1)?.sql, 'COMMIT')
 })
@@ -201,7 +208,7 @@ test('issued closed contract preserves production through labor reapproval', { s
   await registerLaborListRoutes(app, config, pool)
   await registerLaborWorkspaceActionRoutes(app, config, pool)
 
-  const sessions = await Promise.all(['purchaser', 'quoter', 'boss'].map(async (role) => {
+  const sessions = await Promise.all(['purchaser', 'quoter', 'boss', 'order_follower'].map(async (role) => {
     const unionId = `closed-update-${role}`
     const session = randomUUID()
     const user = await pool.query<{ id: string }>('INSERT INTO users (name, feishu_union_id) VALUES ($1, $1) RETURNING id', [unionId])
@@ -210,13 +217,13 @@ test('issued closed contract preserves production through labor reapproval', { s
     await pool.query("INSERT INTO auth_sessions (id, union_id, name, expires_at) VALUES ($1, $2, $2, now() + interval '1 hour')", [session, unionId])
     return { userId, unionId, cookie: `${config.AUTH_SESSION_COOKIE}=${session}` }
   }))
-  const [buyer, quoter, boss] = sessions as [typeof sessions[number], typeof sessions[number], typeof sessions[number]]
+  const [buyer, quoter, boss, follower] = sessions as [typeof sessions[number], typeof sessions[number], typeof sessions[number], typeof sessions[number]]
   const quoteId = randomUUID(), orderId = randomUUID(), sourceId = randomUUID(), laborId = randomUUID(), contractId = randomUUID()
   await pool.query("INSERT INTO quotes (id, owner_id, status, payload) VALUES ($1, $2, 'approved', '{}')", [quoteId, buyer.userId])
   await pool.query(`INSERT INTO production_orders (id, quote_id, quote_version, salesperson_union_id, handler_union_id,
     payload, order_type, workflow_status, close_status, close_reviewed_by_union_id, close_reviewed_at, close_review_note, sample_result, shipped)
-    VALUES ($1, $2, 1, 'closed-update-sales', 'closed-update-follower', $3, '大货', '已结单', '已通过', $4, now(), '同意结单', '入库发货', '已发货')`,
-  [orderId, quoteId, { workflowEntry: 'labor', samplePhotosSubmittedAt: '2026-11-01', sampleImages: [{ file_token: 'rec-original-image' }], fields: { 采购下单完成的时间: 1760000000000 } }, boss.unionId])
+    VALUES ($1, $2, 1, 'closed-update-sales', $5, $3, '大货', '已结单', '已通过', $4, now(), '同意结单', '入库发货', '已发货')`,
+  [orderId, quoteId, { workflowEntry: 'labor', samplePhotosSubmittedAt: '2026-11-01', sampleImages: [{ file_token: 'rec-original-image' }], fields: { 采购下单完成的时间: 1760000000000 } }, boss.unionId, follower.unionId])
   await pool.query(`INSERT INTO production_quotes (id, source_base_token, source_table_id, production_order_id, status,
     labor_status, labor_type, contract_status, supplier_name, purchaser_union_id, effective_quoter_union_id, payload)
     VALUES ($1, 'closed-update', 'closed-update', $2, '审核通过', '审核通过', '原始工费', '已变更', '验收供应商', $3, $4, $5)`,
@@ -232,11 +239,18 @@ test('issued closed contract preserves production through labor reapproval', { s
   }
   const snapshotOrder = async () => (await pool.query('SELECT * FROM production_orders WHERE id = $1', [orderId])).rows[0]
   const originalOrder = await snapshotOrder()
-  assert.equal((await request(buyer, `/api/supplier-contracts/${contractId}`)).canUpdateLabor, true)
-  const preflight = await request(buyer, '/api/batch-preflight', { action: 'contract.update_labor', ids: [contractId] })
-  assert.deepEqual(preflight.eligible.map((row: { id: string }) => row.id), [contractId])
+  const precheck = (ids: string[]) => request(follower, '/api/batch-preflight', { action: 'production.update_labor', ids })
+  const submit = (actor: typeof follower, recordIds: string[]) => app.inject({ method: 'POST', url: '/api/production-orders/update-labor', headers: { cookie: actor.cookie }, payload: { recordIds } })
+  assert.equal((await request(buyer, `/api/supplier-contracts/${contractId}`)).canUpdateLabor, false)
+  for (const actor of [buyer, quoter]) assert.equal((await submit(actor, [orderId])).statusCode, 403)
+  assert.equal((await submit(follower, [contractId])).statusCode, 409)
+  const preflight = await precheck([orderId])
+  assert.deepEqual(preflight.eligible.map((row: { id: string }) => row.id), [orderId])
   assert.deepEqual(preflight.ineligible, [])
-  const updated = await request(buyer, '/api/supplier-contracts/update-labor', { recordIds: [contractId] })
+  const updated = await request(follower, '/api/production-orders/update-labor', { recordIds: [orderId] })
+  assert.equal(updated.updated[0].recordId, orderId)
+  assert.equal(updated.updated[0].contractId, contractId)
+  assert.equal(updated.updated[0].laborId, laborId)
   assert.equal(updated.updated[0].status, '报价处理')
   assert.equal(updated.updated[0].contractStatus, '已撤回')
   const notification = await pool.query("SELECT id FROM notifications WHERE recipient_union_id = $1 AND notification_type = 'labor.update_labor'", [quoter.unionId])
@@ -247,10 +261,10 @@ test('issued closed contract preserves production through labor reapproval', { s
   assert.equal(preserved.shipped, originalOrder.shipped)
   assert.deepEqual(preserved.payload, originalOrder.payload)
   assert.equal(preserved.close_review_note, originalOrder.close_review_note)
-  const pending = await request(buyer, '/api/batch-preflight', { action: 'contract.update_labor', ids: [contractId] })
+  const pending = await precheck([orderId])
   assert.equal(pending.eligible.length, 0)
   assert.equal((await request(buyer, `/api/supplier-contracts/${contractId}`)).canUpdateLabor, false)
-  const duplicate = await app.inject({ method: 'POST', url: '/api/supplier-contracts/update-labor', headers: { cookie: buyer.cookie }, payload: { recordIds: [contractId] } })
+  const duplicate = await submit(follower, [orderId])
   assert.equal(duplicate.statusCode, 409)
   const laborQueue = await request(quoter, '/api/labor-fee-confirmations')
   assert.ok(laborQueue.records.some((row: { id: string }) => row.id === laborId))
@@ -263,28 +277,60 @@ test('issued closed contract preserves production through labor reapproval', { s
   const skippedOrderId = randomUUID(), skippedSourceId = randomUUID(), skippedContractId = randomUUID()
   await pool.query(`INSERT INTO production_orders (id, quote_id, quote_version, salesperson_union_id, handler_union_id,
     payload, order_type, workflow_status, close_status)
-    VALUES ($1, $2, 1, 'closed-update-sales', 'closed-update-follower', $3, '大货', '待合同下单', '待审核')`,
-  [skippedOrderId, quoteId, { workflowEntry: 'labor', skipLaborConfirmation: true, quoterUnionId: quoter.unionId }])
+    VALUES ($1, $2, 1, 'closed-update-sales', $4, $3, '大货', '待合同下单', '待审核')`,
+  [skippedOrderId, quoteId, { workflowEntry: 'labor', skipLaborConfirmation: true, quoterUnionId: quoter.unionId }, follower.unionId])
   await pool.query(`INSERT INTO production_quotes (id, source_base_token, source_table_id, production_order_id, status,
     labor_status, labor_type, contract_status, supplier_name, purchaser_union_id, payload)
     VALUES ($1, 'closed-update', 'closed-update', $2, '审核通过', '审核通过', '原始工费', '未下发', '验收供应商', $3, $4)`,
   [skippedSourceId, skippedOrderId, buyer.unionId, { fields: { SKU: 'SKIPPED-UPDATE-SKU' } }])
   await pool.query("INSERT INTO supplier_contracts (id, production_quote_id, status, supplier_name, final_amount) VALUES ($1, $2, '未下发', '验收供应商', 0)", [skippedContractId, skippedSourceId])
   assert.equal((await request(buyer, `/api/supplier-contracts/${skippedContractId}`)).canUpdateLabor, false)
-  const skipped = await app.inject({ method: 'POST', url: '/api/supplier-contracts/update-labor', headers: { cookie: buyer.cookie }, payload: { recordIds: [skippedContractId] } })
-  assert.equal(skipped.statusCode, 409)
-
+  const batch = [orderId, skippedOrderId]
+  assert.equal((await submit(follower, batch)).statusCode, 409)
+  assert.match((await precheck(batch)).ineligible[0].reason, /工费/)
+  await pool.query('INSERT INTO labor_fee_confirmations (id, production_quote_id, status, owner_id) VALUES ($1, $2, $3, $4)', [randomUUID(), skippedSourceId, '审核通过', quoter.userId])
+  await pool.query("UPDATE production_orders SET payload = payload - 'skipLaborConfirmation' WHERE id = $1", [skippedOrderId])
+  assert.match((await precheck(batch)).ineligible[0].reason, /结单申请/)
+  assert.equal((await submit(follower, batch)).statusCode, 409)
+  await pool.query("UPDATE production_orders SET close_status = NULL, handler_union_id = 'other-follower' WHERE id = $1", [skippedOrderId])
+  const foreign = await precheck(batch)
+  assert.equal(foreign.ineligible[0].sku, '')
+  assert.equal((await submit(follower, batch)).statusCode, 409)
+  assert.equal((await pool.query('SELECT status FROM labor_fee_confirmations WHERE id = $1', [laborId])).rows[0].status, '审核通过')
+  assert.equal((await pool.query("SELECT id FROM notifications WHERE recipient_union_id = $1 AND notification_type = 'labor.update_labor'", [quoter.unionId])).rowCount, 1)
+  await pool.query('UPDATE production_orders SET handler_union_id = $2 WHERE id = $1', [skippedOrderId, follower.unionId])
+  assert.equal((await precheck(batch)).eligible.length, 2)
+  const blocker = await pool.connect()
+  try {
+    await blocker.query('BEGIN')
+    await blocker.query('UPDATE production_orders SET handler_union_id = $2 WHERE id = $1', [skippedOrderId, 'other-follower'])
+    const waiting = submit(follower, batch)
+    for (let attempt = 0; attempt < 100; attempt++) {
+      const locked = await blocker.query(`SELECT 1 FROM pg_stat_activity WHERE pg_backend_pid() = ANY(pg_blocking_pids(pid))`)
+      if (locked.rowCount) break
+      assert.ok(attempt < 99, 'expected production update to wait on the reassigned order')
+      await new Promise(resolve => setTimeout(resolve, 20))
+    }
+    await blocker.query('COMMIT')
+    assert.equal((await waiting).statusCode, 409)
+  } finally {
+    await blocker.query('ROLLBACK')
+    blocker.release()
+  }
+  await pool.query('UPDATE production_orders SET handler_union_id = $2 WHERE id = $1', [skippedOrderId, follower.unionId])
+  const completed = await submit(follower, [...batch, orderId])
+  assert.equal(completed.statusCode, 200, completed.body)
+  assert.equal(completed.json().updated.length, 2)
+  assert.equal((await snapshotOrder()).workflow_status, '已结单')
+  assert.equal((await pool.query('SELECT workflow_status FROM production_orders WHERE id = $1', [skippedOrderId])).rows[0].workflow_status, '工费确认中')
 })
 
 test('rejects a batch containing a void contract atomically', async () => {
-    const { pool, queries } = fakePool([contractRow(), contractRow({ contract_id: 'c2', production_quote_id: 'pq2', labor_id: 'l2', contract_status: '已作废' })])
+    const { pool, queries } = fakePool([contractRow(), contractRow({ production_order_id: 'po2', contract_id: 'c2', production_quote_id: 'pq2', labor_id: 'l2', contract_status: '已作废' })])
     await assert.rejects(
       () => initiateContractUpdateLabor(pool, config, {
-        recordIds: ['c1', 'c2'],
-        actorUnionId: 'on-buyer',
-        actorName: '采购甲',
-        actorUserId: 'user-buyer',
-        roles: new Set(['purchaser']),
+        recordIds: ['po1', 'po2'],
+        ...followerInput,
       }),
       (error: unknown) => error instanceof ContractUpdateLaborError && error.code === 'contract_update_labor_not_allowed',
     )
@@ -293,7 +339,7 @@ test('rejects a batch containing a void contract atomically', async () => {
     assert.equal(queries.at(-1)?.sql, 'ROLLBACK')
 })
 
-test('HTTP routes allow purchaser on /api/supplier-contracts/update-labor and block follower and labor workspace update_labor', async (t) => {
+test('HTTP routes require follower production action and reject old contract and labor routes', async (t) => {
   const createApp = async (role: string, allowedActions: string[]) => {
     const row = contractRow()
     const query = async (sql: string, params?: unknown[]) => {
@@ -324,21 +370,24 @@ test('HTTP routes allow purchaser on /api/supplier-contracts/update-labor and bl
   }
 
   const purchaserApp = await createApp('purchaser', ['workspace.access', 'contract.update_labor'])
-  const ok = await purchaserApp.inject({
+  const old = await purchaserApp.inject({
     method: 'POST',
     url: '/api/supplier-contracts/update-labor',
     headers: { cookie: 'test_session=s1' },
     payload: { recordIds: ['c1'], reason: '重新核价' },
   })
+  assert.equal(old.statusCode, 403)
+  const authorized = await createApp('order_follower', ['workspace.access', 'production.update_labor'])
+  const ok = await authorized.inject({ method: 'POST', url: '/api/production-orders/update-labor', headers: { cookie: 'test_session=s1' }, payload: { recordIds: ['po1'] } })
   assert.equal(ok.statusCode, 200, ok.body)
-  assert.equal(ok.json().ok, true)
+  assert.equal(ok.json().updated[0].recordId, 'po1')
 
   const followerApp = await createApp('order_follower', ['workspace.access', 'contract.return_modification'])
   const followerDenied = await followerApp.inject({
     method: 'POST',
-    url: '/api/supplier-contracts/update-labor',
+    url: '/api/production-orders/update-labor',
     headers: { cookie: 'test_session=s2' },
-    payload: { recordIds: ['c1'] },
+    payload: { recordIds: ['po1'] },
   })
   assert.equal(followerDenied.statusCode, 403)
   assert.equal(followerDenied.json().error, 'contract_update_labor_forbidden')

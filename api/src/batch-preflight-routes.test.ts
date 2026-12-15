@@ -176,16 +176,18 @@ test('contract.export preflight splits eligible, status-denied, missing-supplier
   assert.equal(forbidden.status, 403)
 })
 
-test('contract.update_labor preflight accepts eligible and closed orders and rejects invalid orders', async () => {
+test('production.update_labor preflight uses production identifiers and checks all selected orders', async () => {
   const pool = mockPool({
-    roles: ['purchaser'],
+    roles: ['order_follower'],
     handlers(sql) {
       if (sql.includes('SELECT c.id AS contract_id')) {
         return {
           rows: [
             {
               contract_id: 'c-ok',
-              business_id: 'HT101',
+              production_order_id: 'po-ok',
+              business_id: 'SC101',
+              sku: 'SKU-1',
               contract_status: '已下发',
               quote_contract_status: '已下发',
               production_quote_id: 'pq-1',
@@ -202,7 +204,8 @@ test('contract.update_labor preflight accepts eligible and closed orders and rej
             },
             {
               contract_id: 'c-skip',
-              business_id: 'HT102',
+              production_order_id: 'po-skip',
+              business_id: 'SC102',
               contract_status: '已下发',
               quote_contract_status: '已下发',
               production_quote_id: 'pq-2',
@@ -219,7 +222,8 @@ test('contract.update_labor preflight accepts eligible and closed orders and rej
             },
             {
               contract_id: 'c-close',
-              business_id: 'HT103',
+              production_order_id: 'po-close',
+              business_id: 'SC103',
               contract_status: '已撤回',
               quote_contract_status: '已下发',
               production_quote_id: 'pq-3',
@@ -236,7 +240,9 @@ test('contract.update_labor preflight accepts eligible and closed orders and rej
             },
             {
               contract_id: 'c-closed',
-              business_id: 'HT104',
+              production_order_id: 'po-closed',
+              business_id: 'SC104',
+              sku: 'SKU-4',
               contract_status: '已变更',
               labor_status: '审核通过',
               labor_id: 'l-4',
@@ -246,7 +252,8 @@ test('contract.update_labor preflight accepts eligible and closed orders and rej
             },
             {
               contract_id: 'c-void',
-              business_id: 'HT105',
+              production_order_id: 'po-void',
+              business_id: 'SC105',
               contract_status: '已作废',
               labor_status: '审核通过',
               labor_id: 'l-5',
@@ -259,21 +266,25 @@ test('contract.update_labor preflight accepts eligible and closed orders and rej
     },
   })
 
-  const res = await runBatchPreflight(pool, config, sessionOf('on-buyer', '采购甲'), 'contract.update_labor', [
+  const res = await runBatchPreflight(pool, config, sessionOf('on-follower', '跟单甲'), 'production.update_labor', [
+    'po-ok',
+    'po-skip',
+    'po-close',
+    'po-closed',
+    'po-void',
     'c-ok',
-    'c-skip',
-    'c-close',
-    'c-closed',
-    'c-void',
   ])
   assert.equal(res.status, 200)
   const body = res.body as BatchPreflightResponse
   assert.deepEqual(body.eligible, [
-    { id: 'c-ok', businessNo: 'HT101', sku: 'SKU-1' },
-    { id: 'c-closed', businessNo: 'HT104', sku: 'SKU-4' },
+    { id: 'po-ok', businessNo: 'SC101', sku: 'SKU-1' },
+    { id: 'po-closed', businessNo: 'SC104', sku: 'SKU-4' },
   ])
-  assert.deepEqual(body.ineligible.map((item) => item.id), ['c-skip', 'c-close', 'c-void'])
+  assert.deepEqual(body.ineligible.map((item) => item.id), ['po-skip', 'po-close', 'po-void', 'c-ok'])
+  assert.match(body.ineligible[0]!.reason, /工费/)
+  assert.match(body.ineligible[1]!.reason, /结单申请/)
   assert.match(body.ineligible[2]!.reason, /作废/)
+  assert.equal(body.ineligible[3]!.sku, '')
 })
 
 test('contract.return preflight enforces follower ownership without leaking foreign contract SKU', async () => {

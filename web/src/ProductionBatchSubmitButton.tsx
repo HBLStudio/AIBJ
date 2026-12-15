@@ -3,6 +3,7 @@ import { Building2, ChevronDown, RotateCcw, Send } from 'lucide-react'
 import { BatchPreflightDialog } from './BatchPreflightDialog'
 import { requestBatchPreflight, type BatchPreflightResult } from './batchPreflight'
 import { readableApiError } from './errorMessages'
+import { useOperationNotify } from './OperationCenter'
 import type { ProductionBatchSubmitMode } from './productionBatchSubmit'
 import { uiButtonClass } from './UiButton'
 import { WorkspaceActionButton } from './WorkspaceActionButton'
@@ -30,6 +31,7 @@ export function ProductionBatchSubmitButton({
   const [preflightError, setPreflightError] = useState<string | null>(null)
   const [preflightResult, setPreflightResult] = useState<BatchPreflightResult | null>(null)
   const actionMenu = useWorkspaceActionMenu()
+  const notify = useOperationNotify()
   const [menuOpen, setMenuOpen] = useState(false)
   const root = useRef<HTMLDivElement>(null)
   const toggle = useRef<HTMLButtonElement>(null)
@@ -60,7 +62,11 @@ export function ProductionBatchSubmitButton({
           }
           setPreflightResult(result)
         })
-        .catch((cause) => setPreflightError(readableApiError(cause, '批量确认供应商预检失败，请稍后重试。')))
+        .catch((cause) => {
+          const message = readableApiError(cause, '批量确认供应商预检失败，请稍后重试。')
+          if (actionMenu) notify('failure', '批量确认供应商预检失败', message)
+          else setPreflightError(message)
+        })
         .finally(() => setPreflightBusy(false))
     })
   }

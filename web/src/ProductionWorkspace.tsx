@@ -7,6 +7,7 @@ import { ProductionNotificationNotice } from './ProductionNotificationNotice'
 import { ProductionDraftBar } from './ProductionDraftBar'
 import { ProductionToolbarActions } from './ProductionToolbarActions'
 import { ProductionContractReturn } from './ProductionContractReturn'
+import { ProductionUpdateLaborDialog } from './ProductionUpdateLaborDialog'
 import { useProductionDraftTransition } from './useProductionDraftTransition'
 import { ProductionPersonalViews } from './ProductionPersonalViews'
 import { useWorkspaceTestScope } from './useWorkspaceTestScope'
@@ -53,7 +54,7 @@ import { useProductionListQuery } from './useProductionListQuery'
 import { productionListConditions } from './productionListConditions'
 import { lazy, Suspense, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { useLocation } from 'react-router'
-import { MessageSquareText, Plus } from 'lucide-react'
+import { MessageSquareText, Plus, RefreshCw } from 'lucide-react'
 import { useListPageVerticalScroll, useOperationSettings, useSelectOnlyFromCheckboxColumn } from './operationSettings'
 import { WorkspaceActionMenu } from './WorkspaceActionMenu'
 import { WorkspaceActionButton } from './WorkspaceActionButton'
@@ -145,6 +146,7 @@ function DesktopProductionWorkspace({
   })
   const [createOpen, setCreateOpen] = useState(false)
   const [copyId, setCopyId] = useState<string | null>(null)
+  const [updateLaborIds, setUpdateLaborIds] = useState<string[] | null>(null)
   const [commentsRefreshKey, setCommentsRefreshKey] = useState(0)
   const columns = useProductionViewColumns(currentUnionId, activePersonalViewId !== null, settingsReturn?.columns)
   const { order: columnOrder, setOrder: setColumnOrder, visible: visibleFieldIds, setVisible: setVisibleFieldIds, frozen: frozenFieldIds, setFrozen: setFrozenFieldIds, columnWidths } = columns
@@ -194,6 +196,8 @@ function DesktopProductionWorkspace({
   const { record: commentRecord, collapsed: commentsCollapsed, select: selectCommentRecord } = comments
   const editing = useProductionTableEditing(reload, records, JSON.stringify([currentUnionId, roleCodes, data?.permissions]))
   const transition = useProductionDraftTransition(editing)
+  const canUpdateLabor = roleCodes.includes('order_follower') && data?.permissions?.actions?.includes('update_labor')
+  const openUpdateLabor = (ids: string[]) => transition.request(() => setUpdateLaborIds(ids), 'action')
   useProductionNotificationNavigation(next => transition.request(() => {
     testScope.change(false)
     setQuery(next.query); setSearchScope('all'); setView('all'); setCategory(''); setFilters([]); setFilterLogic('and'); setSorts([]); setPage(1); setSelectedIds(new Set()); setActivePersonalViewId(null)
@@ -247,7 +251,8 @@ function DesktopProductionWorkspace({
   const focusedCell = activeDraft && records.some((record) => record.id === activeDraft.record.id) && visibleColumnIds.includes(activeDraft.field) ? activeDraft : undefined
   const frozenColumns = workspaceFrozenColumnLefts(visibleColumns.map((field) => field.id), (id) => columnWidths.widthOf(id, productionFieldById.get(id)?.width ?? 128), orderedFrozenFieldIds)
   const contextMenu = useOperationSettings().workspaceActionMode === 'context-menu'
-  const actionColumnWidth = contextMenu ? 0 : actionColumn.expanded ? Math.max(PRODUCTION_ACTION_COLUMN_WIDTH, columnWidths.widthOf('__actions', PRODUCTION_ACTION_COLUMN_WIDTH)) : PRODUCTION_COMPACT_ACTION_WIDTH
+  const defaultActionWidth = PRODUCTION_ACTION_COLUMN_WIDTH + (canUpdateLabor ? 36 : 0)
+  const actionColumnWidth = contextMenu ? 0 : actionColumn.expanded ? Math.max(defaultActionWidth, columnWidths.widthOf('__actions', defaultActionWidth)) : PRODUCTION_COMPACT_ACTION_WIDTH
   const tableMinWidth = 96 + actionColumnWidth + visibleColumns.reduce((sum, field) => sum + columnWidths.widthOf(field.id, field.width ?? 128), 0)
   const filterMetaById = useMemo(
     () => mergeWorkspaceFilterMeta([...availableFields, productionOrderStatusFilterField], data?.columnFilterFields ?? [], (field) => records.map((record) => productionFieldValue(field, record))),
@@ -334,8 +339,11 @@ function DesktopProductionWorkspace({
           />
           {(() => {
             const customExportControl = canUseProductionCustomExport(roleCodes) ? <div data-production-onboarding="custom-export"><ProductionCustomExportButton ready={Boolean(data)} selectedIds={selectedIds} visibleFieldIds={visibleColumns.map((field) => field.id)} canSeeSupplier={canSeeSupplier} canSeeConfirmedLaborFee={canSeeConfirmedLaborFee} listOrder={{ sorts, personalView: activePersonalViewId !== null }} /></div> : null
-            return <WorkspaceBatchBar label="批量生产单操作" selectedCount={selectedIds.size} listActions={contextMenu && selectedIds.size === 0 ? customExportControl : undefined} persistent={<ProductionDraftBar editing={editing} />} selection={<WorkspaceSelectionStatus snapshot={headerSelection.snapshot} onClear={headerSelection.clear} />} end={showManualCreate && (contextMenu ? <WorkspaceActionButton variant="primary" icon={Plus} className="shrink-0" onClick={() => setCreateOpen(true)}>新建生产单</WorkspaceActionButton> : <div className="flex shrink-0 items-center gap-2 self-end md:self-auto"><WorkspaceActionButton variant="primary" icon={Plus} className="shrink-0" onClick={() => setCreateOpen(true)}>新建生产单</WorkspaceActionButton></div>)}>
+            return <WorkspaceBatchBar label="批量生产单操作" keepBatchMounted selectedCount={selectedIds.size} listActions={contextMenu && selectedIds.size === 0 ? customExportControl : undefined} persistent={<ProductionDraftBar editing={editing} />} selection={<WorkspaceSelectionStatus snapshot={headerSelection.snapshot} onClear={headerSelection.clear} />} end={showManualCreate && (contextMenu ? <WorkspaceActionButton variant="primary" icon={Plus} className="shrink-0" onClick={() => setCreateOpen(true)}>新建生产单</WorkspaceActionButton> : <div className="flex shrink-0 items-center gap-2 self-end md:self-auto"><WorkspaceActionButton variant="primary" icon={Plus} className="shrink-0" onClick={() => setCreateOpen(true)}>新建生产单</WorkspaceActionButton></div>)}>
             <ProductionToolbarActions selectedCount={selectedIds.size}>
+            {canUpdateLabor && <WorkspaceActionButton data-production-preserve-rows icon={RefreshCw} title="一次最多选择 100 条本人跟单的生产单"
+              disabled={loading || editing.batchSaving || editing.saving > 0 || !selectedIds.size || selectedIds.size > 100}
+              onClick={() => openUpdateLabor([...selectedIds])}>{contextMenu ? '批量更新工费' : '更新工费'}</WorkspaceActionButton>}
             {roleCodes.some(role => role === 'order_follower' || role === 'super_admin') && <ProductionContractReturn selectedIds={selectedIds} disabled={loading || editing.batchSaving || editing.saving > 0} onRequestOpen={run => transition.request(run, 'action')} onSaved={async () => { headerSelection.clear(); setCommentsRefreshKey(value => value + 1); await reload() }} />}
             {(!contextMenu || selectedIds.size > 0) && customExportControl}
             {canSeeSupplier && canExportProductionInventory(roleCodes) && <ProductionInventoryExportButton selectedIds={selectedIds} listOrder={{ sorts, personalView: activePersonalViewId !== null }} />}
@@ -366,7 +374,9 @@ function DesktopProductionWorkspace({
               </colgroup>
               <WorkspaceRecordTableHead fieldHeaderClassName={productionColumnHeaderClassName} columnAlignment={() => 'center'} wrapFieldLabels renderFieldLabel={(field) => <ProductionColumnHelpTooltip field={field} records={records} access={editAccess} wrap />} fields={visibleColumns} renderHeaderFilter={renderProductionHeaderFilter} onSelectColumn={selectColumn} focusedField={focusedCell?.field} checkbox={<WorkspaceSelectAllCheckbox snapshot={headerSelection.snapshot} noun="生产单" disabled={loading || !records.length} workspace="production" checkboxName="选择当前生产单" onToggle={selectAllRows} />} frozenColumns={frozenColumns} renderColumnResize={(field) => <ProductionColumnResizeHandle field={field.id} label={field.label} width={columnWidths.widthOf(field.id, field.width ?? 128)} onChange={columnWidths.change} onReset={columnWidths.reset} />} actionsLabel={<ProductionActionColumnToggle expanded={actionColumn.expanded} onToggle={actionColumn.toggle} />} actionsResizeHandle={actionColumn.expanded ? <ProductionColumnResizeHandle field="__actions" label="操作" width={actionColumnWidth} onChange={columnWidths.change} onReset={columnWidths.reset} /> : undefined} showActions />
               <SearchHighlightProvider query={query} scope={effectiveSearchScope} module="production">
-              <ProductionTableBody records={records} visibleColumns={visibleColumns} editAccess={editAccess} rowHeights={rowHeights} cellSelection={cellSelection} editing={editing} fill={fill} frozenColumns={frozenColumns} selectedIds={selectedIds} focusedRow={focusedCell?.record.id} focusedField={focusedCell?.field} page={page} pageSize={pageSize} selectOnlyFromCheckboxColumn={selectOnlyFromCheckboxColumn} selectCommentRecord={selectCommentRecord} toggleOne={toggleOne} showManualCreate={showManualCreate} roleCodes={roleCodes} currentUnionId={currentUnionId} actionsExpanded={actionColumn.expanded} onCopy={(id) => transition.request(() => setCopyId(id), 'action')} onAction={(record, task) => transition.request(() => setActionRecord({ record, task }), 'action')} />
+              <ProductionTableBody records={records} visibleColumns={visibleColumns} editAccess={editAccess} rowHeights={rowHeights} cellSelection={cellSelection} editing={editing} fill={fill} frozenColumns={frozenColumns} selectedIds={selectedIds} focusedRow={focusedCell?.record.id} focusedField={focusedCell?.field} page={page} pageSize={pageSize} selectOnlyFromCheckboxColumn={selectOnlyFromCheckboxColumn} selectCommentRecord={selectCommentRecord} toggleOne={toggleOne} showManualCreate={showManualCreate} roleCodes={roleCodes} currentUnionId={currentUnionId} actionsExpanded={actionColumn.expanded}
+                onUpdateLabor={canUpdateLabor ? id => openUpdateLabor([id]) : undefined}
+                onCopy={(id) => transition.request(() => setCopyId(id), 'action')} onAction={(record, task) => transition.request(() => setActionRecord({ record, task }), 'action')} />
               </SearchHighlightProvider>
             </table>
             {!records.length && !error && <p className="px-4 py-14 text-center text-sm text-muted">{loading ? <LoadingStatus>正在加载生产单...</LoadingStatus> : '当前没有符合条件的生产单。'}</p>}
@@ -377,6 +387,13 @@ function DesktopProductionWorkspace({
       {transition.dialog}
       {leaveWarning && <UnsavedChangesDialog warning={leaveWarning} busy={editing.batchSaving || editing.saving > 0} />}
       {actionRecord && <Suspense fallback={<div role="status" className="fixed bottom-5 right-5 z-50 rounded-lg border bg-white p-4 shadow-lg">正在加载办理弹窗…</div>}><ProductionListActionDialog record={actionRecord.record} task={actionRecord.task} onClose={() => setActionRecord(null)} onSaved={async () => { setCommentsRefreshKey((value) => value + 1); await reload() }} /></Suspense>}
+      {updateLaborIds && canUpdateLabor && <ProductionUpdateLaborDialog ids={updateLaborIds} onCancel={() => setUpdateLaborIds(null)} onSaved={() => {
+        setUpdateLaborIds(null)
+        setSelectedIds(current => new Set([...current].filter(id => !updateLaborIds.includes(id))))
+        setCommentsRefreshKey(value => value + 1)
+        notify('success', `已提交 ${updateLaborIds.length} 条生产单的工费更新。`)
+        void reload()
+      }} />}
       {copyId && <ProductionCopyDialog id={copyId} roles={roleCodes} unionId={currentUnionId} onClose={() => setCopyId(null)} onCreated={() => { setCopyId(null); void reload() }} />}
       {createOpen && <ProductionManualDialog roleCodes={roleCodes} currentUnionId={currentUnionId} authorizedRoles={data?.permissions?.creationRoles} onClose={() => setCreateOpen(false)} onCreated={() => { setCreateOpen(false); void reload() }} />}
       {!commentsCollapsed && <ProductionListCommentDrawer anchorRef={commentAnchorRef} record={commentRecord} canEdit={roleCodes.some((role) => ['sales', 'super_admin', 'order_follower', 'design_dev', 'quoter'].includes(role))} refreshKey={commentsRefreshKey} onToggleCollapsed={comments.toggle} />}

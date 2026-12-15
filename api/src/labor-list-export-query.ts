@@ -20,14 +20,24 @@ import { testRecordListSql, testRecordScopeError } from './test-record-scope.js'
 
 export type LaborListExportImageRef = LaborImageDownloadRef
 
-function listImageRef(row: LaborQueryRow, image: string | null): LaborListExportImageRef | null {
+type LaborListExportRow = LaborQueryRow & { sample_image_source?: Pick<LaborQueryRow,
+  'fields' | 'feishu_record_id' | 'source_base_token' | 'source_table_id'> | null }
+
+function listImageRef(row: LaborListExportRow, image: string | null): LaborListExportImageRef | null {
   if (!image) return null
   const key = decodeURIComponent(image.slice(image.lastIndexOf('/') + 1))
   const fields = payloadFields(row.fields)
   for (const fieldName of ['产品图', '包装图']) {
     const ref = laborImageAttachmentRefs(fields[fieldName], row, fieldName)
       .find(attachment => (attachment.assetId || attachment.fileToken) === key)
-    if (ref) return ref
+    if (!ref) continue
+    const sample = row.sample_image_source
+    if (!ref.assetId && !ref.source && sample) {
+      const sampleRef = laborImageAttachmentRefs(payloadFields(sample.fields)[fieldName], sample, fieldName)
+        .find(attachment => !attachment.assetId && attachment.fileToken === ref.fileToken && attachment.source)
+      if (sampleRef) return { ...ref, source: sampleRef.source, extra: sampleRef.extra ?? ref.extra }
+    }
+    return ref
   }
   throw new Error('labor_list_export_image_unavailable')
 }
@@ -51,7 +61,7 @@ export async function loadLaborListExportRows(pool: Pool, input: { roles: Set<Wo
     if (total === 0) throw new Error('labor_list_export_empty')
     if (!Number.isSafeInteger(total) || total < 0) throw new Error('labor_list_export_failed')
     if (total > 1_048_575) throw new Error('labor_list_export_too_large')
-    const result = await client.query<LaborQueryRow>(
+    const result = await client.query<LaborListExportRow>(
       `SELECT ${laborSelect},
               ${laborOrderTypeSql} AS list_order_type,
               related_quote.payload #> '{fields,业务员}' AS list_salesperson,
@@ -59,10 +69,24 @@ export async function loadLaborListExportRows(pool: Pool, input: { roles: Set<Wo
               ${laborListMaterialSql} AS list_material,
               ${laborListStyleSql} AS list_style,
               ${laborColumnFilterExpressions.supplierNotes.expression} AS list_supplier_notes,
-              ${laborListRequirementsSql} AS list_production_requirements
+              ${laborListRequirementsSql} AS list_production_requirements,
+              to_jsonb(sample_image_source) AS sample_image_source
          FROM ${laborFromSql}
          ${laborBusinessIdJoinSql}
          ${relatedQuoteBusinessJoinSql}
+         LEFT JOIN LATERAL (
+           SELECT sample.feishu_record_id, sample.source_base_token, sample.source_table_id,
+                  jsonb_build_object('产品图', sample.payload #> '{fields,产品图}',
+                                     '包装图', sample.payload #> '{fields,包装图}') AS fields
+             FROM production_quotes sample
+             JOIN labor_fee_confirmations sample_labor ON sample_labor.production_quote_id = sample.id
+            WHERE pq.feishu_record_id IS NULL
+              AND sample.id = aibj_sample_provenance_source_id(pq.payload)
+              AND sample_labor.id::text = pq.payload #>> '{source,design_sample_match,labor_id}'
+              AND sample.deleted_at IS NULL AND sample_labor.deleted_at IS NULL
+              AND sample.feishu_record_id IS NOT NULL
+              AND ${testRecordListSql('sample', input.scope)}
+         ) sample_image_source ON true
         WHERE ${where}
         ORDER BY (l.urgent_at IS NULL) ASC, l.urgent_at DESC, l.updated_at DESC NULLS LAST, l.id DESC`,
       values,

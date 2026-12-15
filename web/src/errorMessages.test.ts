@@ -151,11 +151,11 @@ test('maps quote urgent quota and admin setting errors to readable messages', ()
 test('maps labor confirmation amount errors to readable messages', () => {
   assert.equal(
     readableApiError(new ApiError('labor_final_price_invalid', 400, 'labor_final_price_invalid', 'labor-save-1'), '保存失败'),
-    '最终价格必须是不小于 0 的数字。 请求 ID：labor-save-1',
+    '核定工费必须是不小于 0 的数字。 请求 ID：labor-save-1',
   )
   assert.equal(
     readableApiError(new ApiError('labor_final_plate_fee_invalid', 400, 'labor_final_plate_fee_invalid', 'labor-save-2'), '保存失败'),
-    '最终版费必须是不小于 0 的数字。 请求 ID：labor-save-2',
+    '供应商版费必须是不小于 0 的数字。 请求 ID：labor-save-2',
   )
 })
 

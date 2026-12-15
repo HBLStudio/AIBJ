@@ -13,6 +13,19 @@ test('toggle +/- selects, switches, and deselects without submitting', () => {
   assert.equal(toggleLaborBatchDelta('add', 'sub'), 'sub')
 })
 
+test('invalid amounts block the whole edit, including other amounts and supplier changes', () => {
+  for (const finalPrice of ['-2.5', '1e2', '1E-2', '+5', '2.3.4', '0x11', 'Infinity']) {
+    const values = { supplier: '甲厂', finalPlateFee: '8', finalPrice }
+    assert.equal(canConfirmLaborBatchFinalResults(values), false, finalPrice)
+    assert.deepEqual(laborBatchFinalResultsBodies(values, ['a']), [])
+  }
+  assert.deepEqual(laborBatchFinalResultsBodies({ finalPlateFee: '0', finalPlateFeeOperation: 'sub', finalPrice: '1' }, ['a']), [])
+  assert.deepEqual(laborBatchFinalResultsBodies({ finalPrice: '', finalPlateFee: '0' }, ['a']), [{ recordIds: ['a'], finalPlateFee: 0 }])
+  const ids = Array.from({ length: 100 }, (_, index) => `record-${index}`)
+  assert.equal(laborBatchFinalResultsBodies({ finalPrice: '1.234' }, ids).length, 1)
+  assert.deepEqual(laborBatchFinalResultsBodies({ finalPrice: '1.234' }, [...ids, 'extra']), [])
+})
+
 test('confirm is disabled until a field has a usable value', () => {
   assert.equal(canConfirmLaborBatchFinalResults({}), false)
   assert.equal(canConfirmLaborBatchFinalResults({ finalPrice: '', finalPriceOperation: 'add' }), false)

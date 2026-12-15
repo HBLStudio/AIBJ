@@ -1,4 +1,5 @@
 import { formatDecimal } from "../../shared/decimal";
+import { isNonnegativeDecimal } from './decimalValidation';
 import { DETAIL_GROUPS } from "../../shared/detail-rules";
 import { normalizeStoredMaterial } from "../../shared/quote-product-options";
 import { isGoldMaterial } from "../../shared/quote-material";
@@ -27,6 +28,7 @@ export type DetailRow = {
   subtotal: string;
   note: string;
   fieldValues?: Record<string, string | undefined>;
+  invalidNumbers?: Record<string, string>;
 };
 
 export type Column = { key: string; label: string; editable: boolean };
@@ -216,7 +218,26 @@ export const numeric = (value: string) => {
   return Number.isFinite(parsed) ? parsed : null;
 };
 
-export const numericInputValue = (value: string) => value.replace(/[^0-9.]/g, "").replace(/(\..*)\./g, "$1");
+export function updateDetailCell(row: DetailRow, key: string, value: string, numericField: boolean): DetailRow {
+  if (numericField && value !== '' && !isNonnegativeDecimal(value)) {
+    return { ...row, invalidNumbers: { ...row.invalidNumbers, [key]: value } };
+  }
+  const next = {
+    ...row,
+    fieldValues: { ...row.fieldValues, [key]: value },
+    ...(key in row ? { [key]: value } : {}),
+  };
+  if (row.invalidNumbers?.[key] !== undefined) {
+    next.invalidNumbers = { ...row.invalidNumbers };
+    delete next.invalidNumbers[key];
+    if (!Object.keys(next.invalidNumbers).length) delete next.invalidNumbers;
+  }
+  return next;
+}
+
+export function detailNumberError(rows: DetailRow[]) {
+  return rows.some(row => row.invalidNumbers) ? 'quote_detail_number_invalid' : null;
+}
 export const unitMeters = (unit: string) => unit === "inch" || unit === "英寸" ? 0.0254 : unit === "cm" || unit === "厘米" ? 0.01 : 1;
 export const formatNumeric = (value: number) => formatDecimal(value);
 export const isChainInchUnit = (unit: string) => {

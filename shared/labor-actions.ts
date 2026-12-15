@@ -1,5 +1,6 @@
 export const LABOR_WORKSPACE_ACTIONS = ['save', 'withdraw_review', 'withdraw_approval', 'submit_review', 'urgent', 'approve', 'return', 'return_to_follower', 'update_labor', 'increase_labor'] as const
 export const LABOR_BATCH_ACTIONS = ['submit_review', 'urgent', 'withdraw_review', 'withdraw_approval', 'approve', 'return', 'return_to_follower'] as const
+export const LABOR_BATCH_FINAL_RESULTS_MAX = 100
 export const LABOR_URGENT_COOLDOWN_MS = 60 * 60 * 1000
 
 export type LaborWorkspaceAction = (typeof LABOR_WORKSPACE_ACTIONS)[number]

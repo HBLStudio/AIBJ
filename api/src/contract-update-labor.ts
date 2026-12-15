@@ -5,24 +5,22 @@ import type { AppConfig } from '../../shared/config.js'
 import { contractUpdateLaborBusinessDenial } from '../../shared/contract-export-access.js'
 import { laborFeishuFields, laborTransition } from '../../shared/labor-actions.js'
 import { businessRecordIdSql } from './business-record-ids.js'
-import { applyContractVisibility, contractJobRoles, hasContractWorkspaceAccess } from './contract-access.js'
+import { productionWorkspaceVisibleSql } from '../../shared/production-order-workflow.js'
 import { contractIssueStatusLabel, notifyLaborContractStatusChange } from './contract-change-notifications.js'
 import { insertContractSaveRecord } from './contract-save-records.js'
-import { contractListStatusSql } from './contract-void-status.js'
 import { getSessionUser } from './feishu-auth.js'
 import { enqueueJob } from './job-enqueue.js'
 import { laborStatusOccurrenceId } from './labor-fields.js'
 import { laborEntityUrl } from './labor-notifications.js'
 import { insertLaborFeishuStatus } from './labor-outbox.js'
 import { insertLaborSaveRecord } from './labor-save-records.js'
-import {
-  CONTRACT_WORKSPACE_VISIBLE_SQL, contractBusinessIdJoinSql, contractProductionOrderJoin,
-  getContractWorkspaceRoles,
-  type WorkspaceRole,
-} from './labor-workspace-access.js'
 import { firstAssignedPerson } from './new-quote-fields.js'
 import { writeNotification } from './notification-writer.js'
-import { hasPolicyAction } from './permission-policies.js'
+import { getPolicyRoles, type PermissionSession } from './permission-policies.js'
+import { applyProductionVisibility, getProductionWorkspaceRoles } from './production-order-access.js'
+import { productionCurrentQuoteLateralSql, productionListSkuSql } from './production-order-list-query.js'
+import { productionPolicyReader } from './production-same-owner-access.js'
+import { testRecordAccessibleSql } from './test-record-scope.js'
 import { enqueueProductionOrderFieldUpdate, setProductionWorkflowStatusByRecordId } from './production-order-actions.js'
 import { productionProcurementOrderedAtFields } from './production-order-fields.js'
 import { quotePayloadFields } from './quote-payload.js'
@@ -38,8 +36,7 @@ type ContractUpdateLaborRow = {
   contract_id: string
   business_id: string | null
   contract_status: string | null
-  quote_contract_status: string | null
-  contract_feishu_record_id: string | null
+  sku: string
   production_quote_id: string
   labor_type: string | null
   labor_status: string | null
@@ -47,20 +44,17 @@ type ContractUpdateLaborRow = {
   labor_version: string | number | null
   labor_business_id: string | null
   labor_feishu_record_id: string | null
-  production_record_id: string | null
-  production_order_id: string | null
+  production_order_id: string
   production_order_payload: unknown
   production_order_workflow_status: string | null
   production_order_void_status: string | null
   production_order_close_status: string | null
-  production_order_quote_id: string | null
   purchaser_union_id: string | null
   effective_quoter_union_id: string | null
   supplier_name: string | null
   quote_feishu_record_id: string | null
   quote_payload: unknown
   contract_payload: unknown
-  skip_labor_confirmation: boolean | null
 }
 
 export class ContractUpdateLaborError extends Error {
@@ -81,74 +75,68 @@ function jsonFields(value: unknown) {
   return recordValue(recordValue(value).fields)
 }
 
-async function loadUpdateLaborRows(
+export async function canSubmitProductionUpdateLabor(pool: Pool, session: PermissionSession) {
+  const roles = await getProductionWorkspaceRoles(pool, session)
+  if (!roles.has('order_follower')) return false
+  const permitted = await getPolicyRoles(pool, session, ['production'], 'production.update_labor', ['order_follower'])
+  return permitted.has('order_follower')
+}
+
+export async function loadUpdateLaborRows(
   client: Pick<Pool, 'query'>,
+  config: AppConfig,
   recordIds: string[],
-  scopeRoles: Set<WorkspaceRole>,
   unionId: string,
 ) {
   const conditions = [
-    'c.deleted_at IS NULL',
-    'pq.deleted_at IS NULL',
-    CONTRACT_WORKSPACE_VISIBLE_SQL,
-    `(
-      c.id::text = ANY($1::text[])
-      OR pq.id::text = ANY($1::text[])
-      OR pq.feishu_record_id = ANY($1::text[])
-      OR ${businessRecordIdSql('contract', 'c.id')} = ANY($1::text[])
-    )`,
+    'po.deleted_at IS NULL',
+    'po.id::text = ANY($1::text[])',
+    productionWorkspaceVisibleSql('po', config.PRODUCTION_WORKSPACE_TEST_ONLY),
+    testRecordAccessibleSql('pq', unionId),
   ]
   const values: Array<string | number | string[]> = [recordIds]
-  applyContractVisibility(conditions, values, scopeRoles, unionId)
+  applyProductionVisibility(conditions, values, ['order_follower'], unionId)
   const result = await client.query<ContractUpdateLaborRow>(
-    `SELECT c.id AS contract_id, contract_business.business_id AS business_id,
-            ${contractListStatusSql} AS contract_status,
-            pq.contract_status AS quote_contract_status,
-            c.feishu_record_id AS contract_feishu_record_id,
+    `SELECT c.id AS contract_id, ${businessRecordIdSql('production', 'po.id')} AS business_id,
+            ${productionListSkuSql} AS sku,
+            CASE WHEN c.status IN ('已作废', '已撤回') THEN c.status
+                 ELSE COALESCE(NULLIF(BTRIM(pq.contract_status), ''), c.status, '未下发') END AS contract_status,
             c.payload AS contract_payload,
-            pq.id AS production_quote_id, pq.labor_type, pq.labor_status,
-            COALESCE(pq.production_record_id, pq.production_order_id::text) AS production_record_id,
+            pq.id AS production_quote_id, pq.labor_type,
+            CASE WHEN l.status = '审核通过' THEN pq.labor_status END AS labor_status,
             pq.feishu_record_id AS quote_feishu_record_id,
             pq.purchaser_union_id, pq.effective_quoter_union_id, pq.supplier_name, pq.payload AS quote_payload,
             l.id AS labor_id, l.version AS labor_version,
             ${businessRecordIdSql('labor', 'l.id')} AS labor_business_id,
             l.feishu_record_id AS labor_feishu_record_id,
-            production_order.production_order_id,
-            production_order.production_order_payload,
-            production_order.production_order_workflow_status,
-            production_order.production_order_void_status,
-            production_order.production_order_close_status,
-            production_order.production_order_quote_id,
-            (CASE WHEN production_order.production_order_payload->>'skipLaborConfirmation' = 'true' THEN true WHEN production_order.production_order_payload->>'skipLaborConfirmation' = 'false' THEN false ELSE COALESCE(production_order.production_order_payload->>'laborFlow' IN ('直接合同下单', '否'), false) END) AS skip_labor_confirmation
-       FROM supplier_contracts c
-       JOIN production_quotes pq ON pq.id = c.production_quote_id
-       LEFT JOIN LATERAL (
-         SELECT id, version, feishu_record_id
-           FROM labor_fee_confirmations
-          WHERE production_quote_id = pq.id AND deleted_at IS NULL
-          ORDER BY id
-          LIMIT 1
-       ) l ON true
-       ${contractProductionOrderJoin}
-       ${contractBusinessIdJoinSql}
+            po.id AS production_order_id, po.payload AS production_order_payload,
+            po.workflow_status AS production_order_workflow_status,
+            po.void_status AS production_order_void_status,
+            po.close_status AS production_order_close_status
+       FROM production_orders po
+       LEFT JOIN quotes q ON q.id = po.quote_id
+       ${productionCurrentQuoteLateralSql()}
+       JOIN production_quotes pq ON pq.id = current_pq.id
+         AND (pq.production_order_id IS NULL OR pq.production_order_id = po.id)
+       JOIN supplier_contracts c ON c.production_quote_id = pq.id AND c.deleted_at IS NULL
+       LEFT JOIN labor_fee_confirmations l ON l.production_quote_id = pq.id AND l.deleted_at IS NULL
       WHERE ${conditions.join(' AND ')}`,
     values,
   )
   return result.rows
 }
 
-function resolveRequestedRow(rows: ContractUpdateLaborRow[], id: string) {
-  return rows.find((row) => row.contract_id === id
-    || row.business_id === id
-    || row.production_quote_id === id
-    || row.quote_feishu_record_id === id)
+export function resolveUpdateLaborRow(rows: ContractUpdateLaborRow[], id: string) {
+  const matches = rows.filter(row => row.production_order_id === id)
+  if (matches.length !== 1) return null
+  const row = matches[0]!
+  return rows.some(item => item.production_order_id !== id && item.contract_id === row.contract_id) ? null : row
 }
 
 async function lockUpdateLaborTargets(client: Pick<Pool, 'query'>, rows: ContractUpdateLaborRow[]) {
   const contractIds = [...new Set(rows.map((row) => row.contract_id))].sort()
   const quoteIds = [...new Set(rows.map((row) => row.production_quote_id))].sort()
-  const orderIds = [...new Set(rows.map((row) => row.production_order_id)
-    .filter((id): id is string => Boolean(id)))].sort()
+  const orderIds = rows.map(row => row.production_order_id).sort()
   for (const id of orderIds) {
     await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))', [id])
   }
@@ -176,8 +164,9 @@ async function lockUpdateLaborTargets(client: Pick<Pool, 'query'>, rows: Contrac
   }
 }
 
-function assertUpdateLaborAllowed(row: ContractUpdateLaborRow) {
-  const denial = contractUpdateLaborBusinessDenial({
+export function updateLaborDenial(row: ContractUpdateLaborRow | null) {
+  if (!row) return 'contract_update_labor_missing_contract'
+  return contractUpdateLaborBusinessDenial({
     contractStatus: row.contract_status,
     laborStatus: row.labor_status,
     hasLabor: Boolean(row.labor_id),
@@ -186,7 +175,6 @@ function assertUpdateLaborAllowed(row: ContractUpdateLaborRow) {
     closeStatus: row.production_order_close_status,
     productionVoidStatus: row.production_order_void_status,
   })
-  if (denial) throw new ContractUpdateLaborError(denial, 409)
 }
 
 function updateLaborQuoter(row: ContractUpdateLaborRow) {
@@ -226,11 +214,11 @@ async function notifyQuoterUpdateLabor(
   if (!quoter || quoter === input.actorUnionId) return
   const beforeLabel = contractIssueStatusLabel(input.beforeStatus)
   const reasonLine = input.reason ? `\n更新说明：${input.reason}` : ''
-  const body = `采购员${input.actorName}已从合同管理发起更新工费，本单已退回工费核算中。\n合同状态：待提交变更（原状态：${beforeLabel}）\n工费类型：更新工费\n下一步：请核对最新情况并重新核算工费，完成后提交老板审核。${reasonLine}`
+  const body = `跟单员${input.actorName}已在生产工作台提交更新工费，本单已退回工费核算中。\n合同状态：待提交变更（原状态：${beforeLabel}）\n工费类型：更新工费\n下一步：请核对最新情况并重新核算工费，完成后提交老板审核。${reasonLine}`
   const notificationId = await writeNotification(client, {
     recipientUnionId: quoter,
     notificationType: 'labor.update_labor',
-    title: '合同发起更新工费',
+    title: '跟单员已提交更新工费',
     body,
     entityType: 'labor_fee_confirmation',
     entityId: row.labor_id,
@@ -254,46 +242,42 @@ export async function initiateContractUpdateLabor(
     actorName: string
     actorUserId: string
     actingAsRole?: string | null
-    roles: Set<WorkspaceRole>
   },
 ) {
   const ids = [...new Set(input.recordIds.map((id) => id.trim()).filter(Boolean))]
   if (!ids.length) throw new ContractUpdateLaborError('contract_update_labor_empty', 400)
-  const scopeRoles = contractJobRoles(input.roles) as Set<WorkspaceRole>
-  if (!scopeRoles.size) throw new ContractUpdateLaborError('contract_update_labor_forbidden', 403)
+  const session = { userId: input.actorUserId, unionId: input.actorUnionId, actingAsRole: input.actingAsRole }
+  if (!await canSubmitProductionUpdateLabor(pool, session)) throw new ContractUpdateLaborError('contract_update_labor_forbidden', 403)
   const client = await pool.connect()
   try {
     await client.query('BEGIN')
-    const resolved = await loadUpdateLaborRows(client, ids, scopeRoles, input.actorUnionId)
-    const selected: ContractUpdateLaborRow[] = []
-    const seen = new Set<string>()
-    for (const id of ids) {
-      const row = resolveRequestedRow(resolved, id)
-      if (!row) throw new ContractUpdateLaborError('contract_not_found', 404)
-      if (seen.has(row.contract_id)) continue
-      seen.add(row.contract_id)
-      selected.push(row)
+    const resolveBatch = async () => {
+      const rows = await loadUpdateLaborRows(client, config, ids, input.actorUnionId)
+      return ids.map(id => {
+        const row = resolveUpdateLaborRow(rows, id)
+        const denial = updateLaborDenial(row)
+        if (!row || denial) throw new ContractUpdateLaborError(denial ?? 'contract_update_labor_missing_contract', 409)
+        return row
+      })
     }
+    const selected = await resolveBatch()
     await lockUpdateLaborTargets(client, selected)
-    const lockedRows = await loadUpdateLaborRows(
-      client,
-      selected.map((row) => row.contract_id),
-      scopeRoles,
-      input.actorUnionId,
-    )
-    const locked: ContractUpdateLaborRow[] = []
-    for (const row of selected) {
-      const fresh = lockedRows.find((item) => item.contract_id === row.contract_id)
-      if (!fresh) throw new ContractUpdateLaborError('contract_not_found', 404)
-      assertUpdateLaborAllowed(fresh)
-      locked.push(fresh)
+    if (!await canSubmitProductionUpdateLabor(productionPolicyReader(client.query.bind(client)), session)) {
+      throw new ContractUpdateLaborError('contract_update_labor_forbidden', 403)
     }
+    const locked = await resolveBatch()
+    locked.forEach((row, index) => {
+      const original = selected[index]!
+      if (row.contract_id !== original.contract_id || row.production_quote_id !== original.production_quote_id || row.labor_id !== original.labor_id) {
+        throw new ContractUpdateLaborError('contract_update_labor_missing_contract', 409)
+      }
+    })
 
     const reason = input.reason?.trim() ?? ''
     const actedAt = new Date().toISOString()
     const updated: Array<{ recordId: string; contractId: string; laborId: string; status: string; laborType: string; contractStatus: string }> = []
     for (const row of locked) {
-      const beforeStatus = textValue(row.quote_contract_status) || textValue(row.contract_status) || '未下发'
+      const beforeStatus = textValue(row.contract_status) || '未下发'
       const transition = laborTransition('update_labor', {
         laborStatus: row.labor_status,
         laborType: row.labor_type,
@@ -363,7 +347,7 @@ export async function initiateContractUpdateLabor(
 
       await enqueueIssuedContractsForQuoteIfEnabled(client, config, row.production_quote_id, '来源状态变化')
 
-      const productionRecordId = row.production_order_id ?? row.production_record_id
+      const productionRecordId = row.production_order_id
       if (row.production_order_workflow_status !== '已结单') {
         await setProductionWorkflowStatusByRecordId(client, productionRecordId, '工费确认中')
         await enqueueProductionOrderFieldUpdate(client, {
@@ -445,7 +429,7 @@ export async function initiateContractUpdateLabor(
       })
 
       updated.push({
-        recordId: row.contract_id,
+        recordId: row.production_order_id,
         contractId: row.contract_id,
         laborId,
         status: transition.laborStatus,
@@ -465,18 +449,13 @@ export async function initiateContractUpdateLabor(
 }
 
 export async function registerContractUpdateLaborRoutes(app: FastifyInstance, config: AppConfig, pool: Pool | null) {
-  app.post<{ Body: unknown }>('/api/supplier-contracts/update-labor', async (request, reply) => {
+  app.post('/api/supplier-contracts/update-labor', async (_request, reply) => {
+    return reply.code(403).send({ error: 'contract_update_labor_forbidden' })
+  })
+  app.post<{ Body: unknown }>('/api/production-orders/update-labor', async (request, reply) => {
     const session = await getSessionUser(request, config, pool)
     if (!session) return reply.code(401).send({ error: 'unauthenticated' })
     if (!pool || !session.userId) return reply.code(503).send({ error: 'database_not_configured' })
-    const roles = await getContractWorkspaceRoles(pool, session)
-    if (!hasContractWorkspaceAccess(roles)) return reply.code(403).send({ error: 'contract_workspace_forbidden' })
-    if (!roles.has('purchaser') && !roles.has('super_admin')) {
-      return reply.code(403).send({ error: 'contract_update_labor_forbidden' })
-    }
-    if (!await hasPolicyAction(pool, session, 'contract', 'contract.update_labor')) {
-      return reply.code(403).send({ error: 'contract_update_labor_forbidden' })
-    }
     const parsed = updateLaborBodySchema.safeParse(request.body ?? {})
     if (!parsed.success) return reply.code(400).send({ error: 'invalid_contract_update_labor_request' })
     try {
@@ -484,10 +463,9 @@ export async function registerContractUpdateLaborRoutes(app: FastifyInstance, co
         recordIds: parsed.data.recordIds,
         reason: parsed.data.reason,
         actorUnionId: session.unionId,
-        actorName: session.name?.trim() || '采购员',
+        actorName: session.name?.trim() || '',
         actorUserId: session.userId,
         actingAsRole: session.actingAsRole,
-        roles,
       })
     } catch (error) {
       const failure = error instanceof ContractUpdateLaborError

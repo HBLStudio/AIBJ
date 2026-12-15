@@ -10,8 +10,9 @@ import {
   displayQuoteUnitLabel,
   isChainInchUnit,
   isCtSwitchableStone,
-  numericInputValue,
+  updateDetailCell,
 } from "./quote-detail-model";
+import { DecimalInput } from './DecimalInput';
 import { columnsFor } from "./quote-detail-columns";
 import { formatDecimalText, formatUnitWeightText } from "../../shared/decimal";
 import { isPearlLengthUnit } from "../../shared/pearl-pricing";
@@ -104,7 +105,7 @@ function UnitSegmentedControl<T extends string>({
   </div>;
 }
 
-const compactNumberInputClass = "h-9 min-w-0 w-full rounded-md border border-border px-2 text-sm tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none";
+const compactNumberInputClass = "h-9 min-w-0 w-full rounded-md border border-border px-2 text-sm tabular-nums";
 
 function ManualOverrideHint({ hint }: { hint: string }) {
   return <span title={hint} aria-label={hint} className="shrink-0 text-[#d69e00]"><AlertTriangle size={16} aria-hidden="true" /></span>;
@@ -124,6 +125,7 @@ export function QuoteDetailGroupRow({ groupKey, row, index, material, columns, t
   const numeric = (key: string) => ["length", "quantity", "unitPrice", "stoneWeight", "loss", "subtotal"].includes(key);
   const hint = (key: string) => overrideHint(key, row, material);
   const displayedValue = (key: string) => {
+    if (row.invalidNumbers?.[key] !== undefined) return row.invalidNumbers[key];
     if (groupKey === "珍珠费" && (key === "quantity" || key === "length")) {
       const lengthUnit = isPearlLengthUnit(cellValue(row, "unit"));
       if (key === "quantity" && lengthUnit) return "";
@@ -139,11 +141,7 @@ export function QuoteDetailGroupRow({ groupKey, row, index, material, columns, t
     return key === "subtotal" ? cellValue(row, key) || computedSubtotal(row, material) : cellValue(row, key);
   };
   const updateCell = (key: string, value: string) => {
-    setRows((current) => current.map((item) => item.id === row.id ? {
-      ...item,
-      fieldValues: { ...item.fieldValues, [key]: value },
-      ...(key in item ? { [key]: value } : {}),
-    } : item));
+    setRows((current) => current.map((item) => item.id === row.id ? updateDetailCell(item, key, value, numeric(key)) : item));
     setDirty(true);
   };
   return <tr className="border-t border-border-subtle text-text">
@@ -160,7 +158,17 @@ export function QuoteDetailGroupRow({ groupKey, row, index, material, columns, t
     </td>}
     {columns.map((column) => <td key={column.key} className={`${["unit", "length", "quantity"].includes(column.key) ? "px-2.5" : "px-4"} py-3 align-top`}>
       {rowColumnKeys.has(column.key) ? editableCell(column.key) ? <>
-        {column.key === "subtotal" && groupKey === "石头明细" ? <StoneSubtotalField row={row} material={material} index={index} value={displayedValue(column.key)} inputClass={compactNumberInputClass} onChange={(value) => updateCell("subtotal", numericInputValue(value))} /> : column.key === "unit" && groupKey === "珍珠费" ? <UnitSegmentedControl units={["颗", "厘米"] as const} title="选择珍珠计价单位。PCS 按数量计价，CM 按长度计价；切换时保留已填数量和长度" isActive={(unit) => (isPearlLengthUnit(cellValue(row, column.key)) ? "厘米" : "颗") === unit} onSelect={() => { setRows((currentRows) => currentRows.map((item) => item.id === row.id ? togglePearlUnit(item) : item)); setDirty(true); }} /> : column.key === "unit" && groupKey === "石头明细" && isCtSwitchableStone(row) ? <UnitSegmentedControl units={["ct", "pcs"] as const} title="切换石头计价单位" isActive={(unit) => (cellValue(row, "unit").toLowerCase() || "ct") === unit} onSelect={(unit) => { setRows((current) => current.map((item) => item.id === row.id ? { ...item, fieldValues: { ...item.fieldValues, unit } } : item)); setDirty(true); }} /> : column.key === "unit" && groupKey === "链条明细" ? <UnitSegmentedControl units={["cm", "inch"] as const} title="选择佩戴长度单位，长度、单位重量和单位工费自动换算" isActive={(unit) => unit === "inch" ? isChainInchUnit(cellValue(row, column.key)) : !isChainInchUnit(cellValue(row, column.key))} onSelect={() => { setRows((currentRows) => currentRows.map((item) => item.id === row.id ? toggleChainUnit(item) : item)); setDirty(true); }} /> : <div className="flex min-w-0 items-center gap-1"><input aria-label={`第${index + 1}行${column.label}`} type={numeric(column.key) ? "number" : "text"} inputMode={numeric(column.key) ? "decimal" : undefined} min={numeric(column.key) ? "0" : undefined} step={numeric(column.key) ? "any" : undefined} value={displayedValue(column.key)} onChange={(event) => updateCell(column.key, numeric(column.key) ? numericInputValue(event.target.value) : event.target.value)} className={numeric(column.key) ? compactNumberInputClass : "h-9 min-w-0 flex-1 rounded-md border border-border px-2 text-sm"} />{hint(column.key) ? <ManualOverrideHint hint={hint(column.key)} /> : null}</div>}
+        {column.key === "subtotal" && groupKey === "石头明细" ? <StoneSubtotalField row={row} material={material} index={index} value={displayedValue(column.key)} inputClass={compactNumberInputClass} onChange={(value) => updateCell("subtotal", value)} />
+          : column.key === "unit" && groupKey === "珍珠费" ? <UnitSegmentedControl units={["颗", "厘米"] as const} title="选择珍珠计价单位。PCS 按数量计价，CM 按长度计价；切换时保留已填数量和长度" isActive={(unit) => (isPearlLengthUnit(cellValue(row, column.key)) ? "厘米" : "颗") === unit} onSelect={() => { setRows((currentRows) => currentRows.map((item) => item.id === row.id ? togglePearlUnit(item) : item)); setDirty(true); }} />
+          : column.key === "unit" && groupKey === "石头明细" && isCtSwitchableStone(row) ? <UnitSegmentedControl units={["ct", "pcs"] as const} title="切换石头计价单位" isActive={(unit) => (cellValue(row, "unit").toLowerCase() || "ct") === unit} onSelect={(unit) => updateCell("unit", unit)} />
+          : column.key === "unit" && groupKey === "链条明细" ? <UnitSegmentedControl units={["cm", "inch"] as const} title="选择佩戴长度单位，长度、单位重量和单位工费自动换算" isActive={(unit) => unit === "inch" ? isChainInchUnit(cellValue(row, column.key)) : !isChainInchUnit(cellValue(row, column.key))} onSelect={() => { setRows((currentRows) => currentRows.map((item) => item.id === row.id ? toggleChainUnit(item) : item)); setDirty(true); }} />
+          : <div className="flex min-w-0 items-center gap-1">
+            {numeric(column.key)
+              ? <DecimalInput label={`第${index + 1}行${column.label}`} value={displayedValue(column.key)} invalid={row.invalidNumbers?.[column.key] !== undefined} onChange={value => updateCell(column.key, value)} className={compactNumberInputClass} />
+              : <input aria-label={`第${index + 1}行${column.label}`} type="text" value={displayedValue(column.key)} onChange={event => updateCell(column.key, event.target.value)} className="h-9 min-w-0 flex-1 rounded-md border border-border px-2 text-sm" />}
+            {hint(column.key) ? <ManualOverrideHint hint={hint(column.key)} /> : null}
+          </div>}
+        {row.invalidNumbers?.[column.key] !== undefined && <div className="mt-1 text-xs text-danger">请输入非负整数或小数</div>}
         {groupKey === "石头明细" && column.key === "unitPrice" && <div className="mt-1.5 text-[11px] text-muted">{stonePriceUnit(row)}</div>}
       </> : <span className="inline-flex min-w-0 items-center gap-1 text-subtle">{displayedValue(column.key) || "—"}{hint(column.key) ? <ManualOverrideHint hint={hint(column.key)} /> : null}</span> : null}
     </td>)}

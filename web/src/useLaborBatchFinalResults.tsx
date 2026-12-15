@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react'
-import { requestJson } from './apiClient'
+import { useEffect, useMemo, useState, type Dispatch, type SetStateAction } from 'react'
+import { ApiError, requestJson } from './apiClient'
 import { useOperationCenter } from './OperationCenter'
 import { UiButton } from './UiButton'
 import {
@@ -11,12 +11,12 @@ import {
   persistLaborBatchFinalRecovery, releaseLaborBatchFinalRecovery,
 } from './laborBatchFinalRecovery'
 import type { LaborBatchFinalResultsValues } from './laborBatchFinalResults'
-import { failedLaborBatchIds, type LaborBatchResultItem } from './laborBatchResults'
+import { removeSuccessfulLaborIds, type LaborBatchResultItem } from './laborBatchResults'
 
 export function useLaborBatchFinalResults(options: {
   unionId: string | null
   refresh: () => Promise<void>
-  select: (ids: Set<string>) => void
+  select: Dispatch<SetStateAction<Set<string>>>
   openNew: () => void
 }) {
   const startOperation = useOperationCenter()
@@ -42,20 +42,23 @@ export function useLaborBatchFinalResults(options: {
       label: `批量修改（${ids.length} 条）`, recordIds: ids, entityPath: 'labor-fee',
       execute: async ({ setStage }) => {
         setStage('process')
-        let completed = false
+        let retainAttempt = true
         try {
           await executeLaborBatchFinalAttempt(attempt, (body) =>
             requestJson<{ results: LaborBatchResultItem[] }>('/api/labor-fee-confirmations/batch/final-results', {
               method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
             }), options.refresh, () => { persist(attempt) })
           setStage('finish')
-          completed = true
+          retainAttempt = false
           return ids[0]
+        } catch (reason) {
+          if (reason instanceof ApiError && reason.status === 400 && reason.code === 'labor_batch_too_many') retainAttempt = false
+          throw reason
         } finally {
           state.busy = false
           if (ownsLaborBatchFinalRecovery(state, attempt)) {
-            options.select(new Set(failedLaborBatchIds(laborBatchFinalAttemptResults(attempt))))
-            persist(attempt, completed ? null : attempt)
+            options.select(removeSuccessfulLaborIds(laborBatchFinalAttemptResults(attempt)))
+            persist(attempt, retainAttempt ? attempt : null)
           }
         }
       },

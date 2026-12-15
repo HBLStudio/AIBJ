@@ -2,7 +2,7 @@ import { requestJson } from './apiClient'
 
 export type BatchPreflightAction =
   | 'contract.export'
-  | 'contract.update_labor'
+  | 'production.update_labor'
   | 'contract.return'
   | 'production.confirm_supplier'
   | 'quote.submit'

@@ -28,7 +28,7 @@ import { DocumentHistoryButton } from './DocumentHistoryButton'
 import { canBatchUpdateLaborFinalResults, canCreateExcelProductionOrders, excelProductionOrderOriginsForRoles, hasLaborQuoterPowers, laborIsUrgent, type LaborBatchAction } from '../../shared/labor-actions'
 import { DesignDevProductionOrderModal } from './DesignDevProductionOrderModal'
 import {
-  failedLaborBatchIds,
+  removeSuccessfulLaborIds,
   formatLaborBatchSummary,
   formatLaborStatusMismatchWarning,
   selectedLaborStatusMismatches,
@@ -253,7 +253,7 @@ export function LaborWorkspace({ roleCodes = [], currentUnionId = null, canViewT
         const result = await requestJson<{ results: LaborBatchResultItem[]; ok: boolean }>('/api/labor-fee-confirmations/batch-actions', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ recordIds: ids, action, reason, ...(options?.urgent ? { urgent: true } : {}) }) })
         setStage('finish')
         await load()
-        setSelectedIds(new Set(failedLaborBatchIds(result.results)))
+        setSelectedIds(removeSuccessfulLaborIds(result.results))
         if (!result.ok) throw new Error(formatLaborBatchSummary(label, result.results))
         return ids[0]
       },

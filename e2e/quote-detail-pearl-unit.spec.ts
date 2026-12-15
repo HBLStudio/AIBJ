@@ -102,7 +102,7 @@ test('toggles pearl pricing between piece and centimeter without converting meas
 
   const pieceToggle = dialog.getByRole('button', { name: '切换为PCS' })
   const lengthToggle = dialog.getByRole('button', { name: '切换为CM' })
-  const numbers = dialog.locator('tbody input[type="number"]')
+  const numbers = dialog.locator('tbody').getByRole('spinbutton')
   await expect(pieceToggle).toHaveAttribute('aria-pressed', 'true')
   await expect(numbers).toHaveCount(3)
   await expect(numbers.nth(0)).toHaveValue('1.25')
@@ -190,7 +190,7 @@ test('rounds pearl catalog prices and keeps the centimeter rate after switching 
   await picker.getByRole('button', { name: '添加已选参考记录' }).click()
   await expect(picker).toBeHidden()
 
-  const numbers = dialog.locator('tbody input[type="number"]')
+  const numbers = dialog.locator('tbody').getByRole('spinbutton')
   await expect(numbers.nth(0)).toHaveValue('3.68')
   await dialog.getByRole('button', { name: '切换为CM' }).click()
   await expect(dialog.getByRole('button', { name: '切换为CM' })).toHaveAttribute('aria-pressed', 'true')

@@ -1,6 +1,7 @@
 import { ApiError } from './apiClient'
 import { combinedSaveError } from './errorMessages'
 import { laborDraftChanges } from './laborDetailDraft'
+import { isNonnegativeDecimal } from './decimalValidation'
 
 export type LaborDetailSaveState = {
   canSave: boolean
@@ -88,6 +89,10 @@ export async function saveLaborDetailChanges({
       }
 
       const fields = laborDraftChanges(currentDraft, originalDraftRef.current, requirementsOnly, allowedFields)
+      for (const [field, code] of Object.entries({ 最终价格: 'labor_final_price_invalid', 最终版费: 'labor_final_plate_fee_invalid', 样品费: 'labor_sample_fee_invalid' })) {
+        const value = fields[field]?.trim()
+        if (value && !isNonnegativeDecimal(value)) throw new ApiError(code, 400, code, null)
+      }
       if (Object.prototype.hasOwnProperty.call(fields, 'SKU')) {
         const sku = fields.SKU.trim()
         if (!sku) throw new ApiError('labor_sku_required', 400, 'labor_sku_required', null)

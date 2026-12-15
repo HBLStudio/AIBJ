@@ -7,6 +7,7 @@ import type { ReferenceTableRecord } from "./ReferenceTableModal";
 import { QuoteDetailContent } from "./QuoteDetailContent";
 import {
   CASTING_FEE_GROUP,
+  detailNumberError,
   groupLabel,
   type DetailRow,
   type PickerState,
@@ -19,7 +20,7 @@ import {
   syncCastingFeeRowForWeight,
   withCastingFeeRow,
 } from "./quote-detail-reference";
-import { requestJson } from "./apiClient";
+import { ApiError, requestJson } from "./apiClient";
 import { readableApiError } from "./errorMessages";
 import { runMutationWithReadReconciliation } from "./mutationReconcile";
 
@@ -288,6 +289,8 @@ export function QuoteDetailRows({
     });
   };
   const saveRows = async (nextRows: DetailRow[] = matchingRowsRef.current) => {
+    const numberError = detailNumberError(nextRows);
+    if (numberError) throw new ApiError(numberError, 400, numberError, null);
     const snapshot = JSON.stringify(nextRows);
     setSaving(true);
     try {
@@ -341,7 +344,7 @@ export function QuoteDetailRows({
   const saveRowsRef = useRef(saveRows);
   saveRowsRef.current = saveRows;
   const validateRowsRef = useRef<() => string | null>(() => null);
-  validateRowsRef.current = () => validateQuoteCalculationInputs(
+  validateRowsRef.current = () => detailNumberError(matchingRowsRef.current) ?? validateQuoteCalculationInputs(
     material,
     formulaCalculation?.inputs.fields ?? {
       ...(calculation?.inputs.fields ?? {}),

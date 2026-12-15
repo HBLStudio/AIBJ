@@ -113,3 +113,34 @@ test('failing name resolution fails the export rather than substituting an ident
   assert.ok(f.calls.includes('ROLLBACK'))
   assert.ok(f.isReleased())
 })
+
+test('an inherited image uses its recorded sample only when the sample still has the selected image in the same field', async () => {
+  const { loadLaborListExportRows } = await moduleUnderTest()
+  const inherited = { file_token: 'sample-product', extra: 'copied-context' }
+  const sample = {
+    feishu_record_id: 'rec-sample', source_base_token: 'base-sample', source_table_id: 'tbl-sample',
+    fields: { 产品图: [{ ...inherited, extra: 'sample-context' }] },
+  }
+  const target = { fields: { 产品图: [inherited] }, sample_image_source: sample }
+  const f = fixture({ sourceRows: [
+    { ...rows[0]!, ...target },
+    { ...rows[1]!, ...target, sample_image_source: { ...sample, fields: { 包装图: [inherited] } } },
+    { ...rows[2]!, ...target, feishu_record_id: 'rec-own' },
+    { ...rows[3]!, ...target, sample_image_source: null },
+  ] as never })
+  const result = await loadLaborListExportRows(f.pool, { roles: new Set(['labor_fee_reader']), unionId: 'on-reader' })
+  assert.deepEqual(result.imageRefs, [
+    { fileToken: 'sample-product', extra: 'sample-context', source: {
+      recordId: 'rec-sample', baseToken: 'base-sample', tableId: 'tbl-sample', fieldName: '产品图',
+    } },
+    { fileToken: 'sample-product', extra: 'copied-context' },
+    { fileToken: 'sample-product', extra: 'copied-context', source: {
+      recordId: 'rec-own', baseToken: undefined, tableId: undefined, fieldName: '产品图',
+    } },
+    { fileToken: 'sample-product', extra: 'copied-context' },
+  ])
+  const sql = f.calls.find(call => call.includes('AS sample_image_source'))!
+  assert.match(sql, /sample\.id = aibj_sample_provenance_source_id\(pq\.payload\)/)
+  assert.match(sql, /sample_labor\.id::text = pq\.payload #>> '\{source,design_sample_match,labor_id\}'/)
+  assert.match(sql, /NOT \(COALESCE\(sample\.payload->>'testRecordOwnerUnionId'/)
+})

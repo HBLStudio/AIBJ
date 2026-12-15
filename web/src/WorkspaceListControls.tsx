@@ -122,12 +122,12 @@ export function WorkspaceToolbar({
   )
 }
 
-export function WorkspaceBatchBar({ children, listActions, listLabel, end, label, persistent, selection, selectedCount }: { children: ReactNode; listActions?: ReactNode; listLabel?: string; end?: ReactNode; label: string; persistent?: ReactNode; selection?: ReactNode; selectedCount?: number }) {
+export function WorkspaceBatchBar({ children, listActions, listLabel, end, label, persistent, selection, selectedCount, keepBatchMounted }: { children: ReactNode; listActions?: ReactNode; listLabel?: string; end?: ReactNode; label: string; persistent?: ReactNode; selection?: ReactNode; selectedCount?: number; keepBatchMounted?: boolean }) {
   const menu = useWorkspaceActionMenu()
-  const listNodes = [end, ...Children.toArray(listActions)].filter(Boolean)
+  const listNodes = Children.toArray([end, listActions]).filter(Boolean)
   const hasActions = listNodes.length > 0 || Children.toArray(children).some(Boolean)
   if (menu) return <>
-    <WorkspaceListActionMenu label={label} listLabel={listLabel} listActions={listNodes.length > 0 ? listNodes : undefined} selectedCount={selectedCount} leading={selection} emptyMessage={hasActions ? undefined : '当前没有可用的列表操作'}>{children}</WorkspaceListActionMenu>
+    <WorkspaceListActionMenu label={label} listLabel={listLabel} listActions={listNodes.length > 0 ? listNodes : undefined} selectedCount={selectedCount} keepBatchMounted={keepBatchMounted} leading={selection} emptyMessage={hasActions ? undefined : '当前没有可用的列表操作'}>{children}</WorkspaceListActionMenu>
     {persistent ? <div data-workspace-batch-bar className="my-1 flex flex-wrap items-center gap-2 empty:hidden">{persistent}</div> : null}
   </>
   return (

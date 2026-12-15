@@ -128,6 +128,39 @@ async function mockLaborAuth(page: Parameters<typeof test>[0]['page'], options?:
   })
 }
 
+test('工费详情三项金额拒绝无效数字，改正后保留零值和有效小数', async ({ page }) => {
+  await mockLaborAuth(page)
+  const saves: Record<string, string>[] = []
+  await page.route('**/api/labor-fee-confirmations/e2e-labor-001', route => {
+    if (route.request().method() !== 'PUT') return route.fallback()
+    saves.push(route.request().postDataJSON().fields)
+    return route.fulfill({ json: { ok: true } })
+  })
+  await page.goto('/labor-fee/e2e-labor-001')
+  const section = page.locator('section[aria-labelledby="labor-fee-confirmation-title"]')
+  const price = section.getByRole('spinbutton', { name: /^核定工费/ })
+  const plate = section.getByRole('spinbutton', { name: /^供应商版费/ })
+  const sample = section.getByRole('spinbutton', { name: /^样品费/ })
+  await price.fill('-2.5')
+  await plate.pressSequentially('1e2')
+  await sample.fill('1.2.3')
+  await expect(price).toHaveValue('-2.5')
+  await expect(plate).toHaveValue('1e2')
+  await expect(sample).toHaveValue('1.2.3')
+  await expect(section.getByRole('alert')).toHaveCount(3)
+  const save = page.getByRole('button', { name: '保存', exact: true })
+  await save.click()
+  await expect(page.getByText(/核定工费必须是不小于 0/).first()).toBeVisible()
+  expect(saves).toEqual([])
+  await price.fill('3.547')
+  await plate.fill('0')
+  await sample.fill('5.55')
+  await save.click()
+  await expect.poll(() => saves.length).toBe(1)
+  expect(saves[0]).toMatchObject({ 最终价格: '3.547', 最终版费: '0', 样品费: '5.55' })
+  expect(parseLaborConfirmationAmounts(saves[0])).toMatchObject({ ok: true, finalPrice: 3.547, finalPlateFee: 0, sampleFee: 5.55 })
+})
+
 function laborFeeTotalTrigger(page: Parameters<typeof test>[0]['page']) {
   return page.locator('section[aria-labelledby="labor-fee-confirmation-title"]').locator('[data-labor-fee-total]')
 }

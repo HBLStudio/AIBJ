@@ -1,6 +1,7 @@
 import { automaticSubtotal, cellValue } from './quote-detail-calculations'
 import type { DetailRow } from './quote-detail-model'
 import { stoneType } from './quote-detail-model'
+import { DecimalInput } from './DecimalInput'
 
 export function stonePriceUnit(row: DetailRow) {
   if (!['莫桑', '天然钻', '培育钻'].includes(stoneType(row))) return '元/PCS'
@@ -21,10 +22,11 @@ function calculationHint(row: DetailRow, material: string) {
 export function StoneSubtotalField({ row, material, index, value, inputClass, onChange }: {
   row: DetailRow; material: string; index: number; value: string; inputClass: string; onChange: (value: string) => void
 }) {
-  const manual = Boolean(cellValue(row, 'subtotal').trim())
+  const invalid = row.invalidNumbers?.subtotal !== undefined
+  const manual = invalid || Boolean(cellValue(row, 'subtotal').trim())
   const hint = calculationHint(row, material)
   return <div className="space-y-1.5">
-    <input aria-label={`第${index + 1}行小计`} title={hint} type="number" inputMode="decimal" min="0" step="any" value={value} onChange={(event) => onChange(event.target.value)} className={`${inputClass} ${manual ? 'border-[#e4c994] bg-[#fffdf7]' : 'bg-[#f7fbf9]'}`} />
+    <DecimalInput label={`第${index + 1}行小计`} title={hint} invalid={invalid} value={value} onChange={onChange} className={`${inputClass} ${manual ? 'border-[#e4c994] bg-[#fffdf7]' : 'bg-[#f7fbf9]'}`} />
     <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] leading-4">
       <span title={hint} className={manual ? 'text-[#946723]' : 'text-brand'}>{manual ? '手填' : '自动'}</span>
       {manual && <button type="button" title={hint} onClick={() => onChange('')} className="whitespace-nowrap text-brand hover:underline">恢复自动</button>}

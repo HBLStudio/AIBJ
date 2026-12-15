@@ -1,6 +1,5 @@
-import { GitFork, History, RefreshCw } from 'lucide-react'
+import { GitFork, History } from 'lucide-react'
 import { useEffect, type CSSProperties, type ReactNode, type RefObject } from 'react'
-import { contractUpdateLaborDenial } from '../../shared/contract-export-access'
 import { contractCell, contractLeftAligned, contractRightAligned } from './ContractListCell'
 import { isWithdrawnContract, withdrawnContractAccentClass, withdrawnListRowTone, type ContractListRecord } from './contractTypes'
 import { ProductionColumnResizeHandle } from './ProductionColumnResizeHandle'
@@ -14,7 +13,7 @@ import type { WorkspaceField } from './workspaceListModel'
 import type { WorkspaceHeaderFilterConfig } from './WorkspaceListControls'
 import { workspaceStickyClass, workspaceStickyStyle, workspaceStickyTone, type workspaceFrozenColumnLefts } from './workspaceStickyColumns'
 
-export function ContractReadOnlyTable({ records, fields, columns, viewport, frozenColumns, selectedIds, page, pageSize, rowHeight, checkbox, onToggle, onClearRows, onHistory, canUpdateLabor = false, onUpdateLabor, renderHeaderFilter }: {
+export function ContractReadOnlyTable({ records, fields, columns, viewport, frozenColumns, selectedIds, page, pageSize, rowHeight, checkbox, onToggle, onClearRows, onHistory, renderHeaderFilter }: {
   records: ContractListRecord[]
   fields: WorkspaceField[]
   columns: ReturnType<typeof useContractTableColumns>
@@ -26,8 +25,6 @@ export function ContractReadOnlyTable({ records, fields, columns, viewport, froz
   onToggle: (id: string) => void
   onClearRows: () => void
   onHistory: (record: ContractListRecord, relationships: boolean) => void
-  canUpdateLabor?: boolean
-  onUpdateLabor?: (record: ContractListRecord) => void
   renderHeaderFilter?: (field: WorkspaceField) => WorkspaceHeaderFilterConfig | undefined
 }) {
   const menu = useWorkspaceActionMenu()
@@ -60,7 +57,6 @@ export function ContractReadOnlyTable({ records, fields, columns, viewport, froz
           const withdrawn = isWithdrawnContract(record.contractStatus)
           const tone = workspaceStickyTone({ selected, withdrawn })
           const label = record.sku || record.businessId || record.feishuRecordId || record.id
-          const rowCanUpdateLabor = Boolean(canUpdateLabor && onUpdateLabor && !contractUpdateLaborDenial(record.contractStatus))
           return <tr key={record.id} data-production-record={record.id} data-withdrawn={withdrawn || undefined} data-selected={selected || undefined} style={{ '--contract-row-height': rowHeight + 'px' } as CSSProperties} className={`group text-text ${withdrawnListRowTone({ withdrawn, selected }).row}`}>
             <td style={workspaceStickyStyle(frozenColumns.lefts.get('__checkbox'))} className={`${workspaceStickyClass({ tone })} ${withdrawn ? withdrawnContractAccentClass : ''} px-2 text-center`} onClick={() => { selection.clear(); onToggle(record.id) }}>
               <input type="checkbox" aria-label={`选择合同记录 ${record.businessId || record.feishuRecordId || record.id}`} checked={selected} onChange={() => { selection.clear(); onToggle(record.id) }} onClick={(event) => event.stopPropagation()} className="size-4 accent-brand" />
@@ -70,7 +66,6 @@ export function ContractReadOnlyTable({ records, fields, columns, viewport, froz
               <div className="contract-row-cell"><div className="contract-row-cell-scroll">{contractCell(field.id, record)}</div></div>
             </td>)}
             <WorkspaceRowActionMenu id={record.id} documentNo={record.businessId} sku={record.sku} cell={(contents) => <td data-production-actions style={{ position: 'sticky', right: 0, zIndex: 2 }} className={`${withdrawnListRowTone({ withdrawn, selected }).action} px-2 text-center align-middle shadow-[-1px_0_0_var(--color-border),-4px_0_10px_-4px_rgb(31_35_41/0.12)]`}><div className="flex items-center justify-center gap-1">{contents}</div></td>}>
-              {menu && menu.mode !== 'row-batch' && rowCanUpdateLabor && <WorkspaceIconAction menuLabel="更新工费" aria-label={`更新工费 ${label}`} title="更新工费" onClick={() => onUpdateLabor?.(record)}><RefreshCw size={15} /></WorkspaceIconAction>}
               <WorkspaceIconAction menuLabel="历史记录" aria-label={`单据关系与历史 ${label}`} title={menu ? '历史记录' : '单据关系与历史'} onClick={() => onHistory(record, !menu)} className="inline-grid size-8 shrink-0 place-items-center rounded-md text-[#52666d] hover:bg-[#e8f5f1] hover:text-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand">{menu ? <History size={16} aria-hidden="true" /> : <GitFork size={16} aria-hidden="true" />}</WorkspaceIconAction>
               {menu && <WorkspaceIconAction menuLabel="单据关系" onClick={() => onHistory(record, true)}><GitFork size={16} aria-hidden="true" /></WorkspaceIconAction>}
             </WorkspaceRowActionMenu>

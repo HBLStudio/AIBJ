@@ -6,8 +6,16 @@ import {
   formatLaborStatusMismatchWarning,
   laborBatchItemLabel,
   laborBatchItemReason,
+  removeSuccessfulLaborIds,
   selectedLaborStatusMismatches,
 } from './laborBatchResults'
+
+test('迟到的工费结果只移除已勾选的成功项，不清除新选择或恢复已清空的失败项', () => {
+  const update = removeSuccessfulLaborIds([{ recordId: 'first', ok: true }, { recordId: 'second', ok: false }])
+  assert.deepEqual([...update(new Set(['first', 'second', 'third']))], ['second', 'third'])
+  assert.deepEqual([...update(new Set(['third']))], ['third'])
+  assert.equal(update(new Set()).size, 0)
+})
 
 test('batch failure summary names SKU and readable reason', () => {
   const message = formatLaborBatchSummary('审核通过', [

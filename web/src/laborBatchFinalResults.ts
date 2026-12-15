@@ -1,4 +1,6 @@
 import type { LaborBatchResultItem } from './laborBatchResults'
+import { LABOR_BATCH_FINAL_RESULTS_MAX } from '../../shared/labor-actions'
+import { decimalInputError, isNonnegativeDecimal } from './decimalValidation'
 
 export type LaborBatchDeltaOperation = 'add' | 'sub'
 
@@ -25,6 +27,15 @@ export function toggleLaborBatchDelta(
   return current === next ? null : next
 }
 
+export function laborBatchAmountError(value: string | undefined, operation?: LaborBatchDeltaOperation | null) {
+  const trimmed = value?.trim()
+  if (!trimmed) return null
+  if (!isNonnegativeDecimal(trimmed)) return decimalInputError
+  if (Number(trimmed) >= 10 ** 16) return '金额过大，请核对金额。'
+  if (operation && Number(trimmed) === 0) return '增加或减少的金额必须大于 0。'
+  return null
+}
+
 function parsedField(
   value: string | undefined,
   operation: LaborBatchDeltaOperation | undefined,
@@ -45,7 +56,9 @@ export function laborBatchFinalResultsBodies(
   values: LaborBatchFinalResultsValues,
   recordIds: string[],
 ): LaborBatchFinalResultsBody[] {
-  if (!recordIds.length) return []
+  if (!recordIds.length || recordIds.length > LABOR_BATCH_FINAL_RESULTS_MAX) return []
+  if (laborBatchAmountError(values.finalPrice, values.finalPriceOperation)
+    || laborBatchAmountError(values.finalPlateFee, values.finalPlateFeeOperation)) return []
   const supplier = values.supplier?.trim() || null
   const price = parsedField(values.finalPrice, values.finalPriceOperation)
   const plate = parsedField(values.finalPlateFee, values.finalPlateFeeOperation)

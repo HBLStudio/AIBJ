@@ -149,7 +149,7 @@ test('update_labor notifies purchaser with pre-withdrawal status and operation d
   assert.equal(parsed.afterStatus, '撤回工费审核')
   assert.equal(parsed.operatorName, '黄晴晴')
   assert.equal(parsed.actedAtText, '2026-11-23 17:59:58')
-  assert.match(parsed.operationContent, /采购员发起更新工费/)
+  assert.match(parsed.operationContent, /跟单员在生产工作台提交更新工费/)
 })
 
 test('re-approval from withdrawn sends contract.status_changed without duplicating labor.supplier_contract', async () => {

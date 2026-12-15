@@ -9,10 +9,7 @@ import { sendAuthorizedImage } from './authorized-image-response.js'
 import { ResponseBodyTooLargeError } from './response-body.js'
 import { readStoredFileAsset } from './stored-file-asset.js'
 import { getSessionUser } from './feishu-auth.js'
-import { contractUpdateLaborBusinessDenial } from '../../shared/contract-export-access.js'
-import { productionNeedsLaborConfirmation } from '../../shared/production-labor-choice.js'
 import { hasContractWorkspaceAccess, loadVisibleContractRow } from './contract-access.js'
-import { supplierMatchesExtraContractNotify } from './supplier-contract-extra-notify.js'
 import { canReadPrivateCommentsAcrossScope } from './comment-privacy.js'
 import { commentListVisibleSql } from './comment-lifecycle.js'
 import { listLaborWorkspaceComments } from './labor-comment-list.js'
@@ -115,23 +112,9 @@ export async function registerContractReadRoutes(app: FastifyInstance, config: A
     detail.recognitionResult = recognitionResultText(relatedFields.识别结果)
     detail.recognitionDetails = await resolveRecognitionDetails(loaded.pool, detail.recognitionResult, detail.material, detail.style)
     await resolveLocalPeople(loaded.pool, [detail.salesperson, detail.follower, detail.purchaser, detail.quoter])
-    const inPurchaserScope = loaded.roles.has('super_admin')
-      || (loaded.roles.has('purchaser') && (
-        !loaded.roles.has('order_follower')
-        || loaded.row.purchaser_union_id === loaded.session.unionId
-        || supplierMatchesExtraContractNotify(loaded.row.supplier_name)
-      ))
-    const canUpdateLabor = inPurchaserScope
-      && !contractUpdateLaborBusinessDenial({
-        contractStatus: loaded.row.contract_status, laborStatus: loaded.row.labor_status,
-        hasLabor: Boolean(loaded.row.labor_id), skipsLabor: !productionNeedsLaborConfirmation(loaded.row.production_order_payload),
-        productionStatus: loaded.row.production_order_workflow_status, closeStatus: loaded.row.production_order_close_status,
-        productionVoidStatus: loaded.row.production_order_void_status,
-      })
-      && await hasPolicyAction(loaded.pool, loaded.session, 'contract', 'contract.update_labor')
     return {
       ...detail,
-      canUpdateLabor,
+      canUpdateLabor: false,
       editableFields: loaded.roles.has('workspace_editor') && await hasPolicyAction(loaded.pool, loaded.session, 'contract', 'contract.save')
         ? [...CONTRACT_MAINTAINABLE_FIELDS] : [],
       fieldSaveToken: contractFieldSaveToken(loaded.row),

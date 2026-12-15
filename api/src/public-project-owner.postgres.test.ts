@@ -343,6 +343,56 @@ test('migrated project creation: real routes, ownership, isolation, replay and p
     assert.equal(isTestRecord(markedPq), true)
     await assert.rejects(assertQuoteSyncSourceRange(pool, { unionId: 'on_project_owner_b', source_quote_id: source.id, source_labor_id: null, source_fields: snapshot }), /quote_not_found/)
   })
+  await t.test('design owner quotes their own labor without changing the default reviewer for quotes', async () => {
+    const owner = 'on_project_quoter'
+    const reviewer = 'on_project_quote_reviewer'
+    const key = 'design-owner-labor'
+    const originalGrants = config.PUBLIC_PROJECT_OWNER_GRANTS!
+    const grants = JSON.parse(originalGrants)
+    await pool.query('INSERT INTO users(name,feishu_union_id,is_active) VALUES ($1,$1,true)', [reviewer])
+    await pool.query(`INSERT INTO role_assignments(user_id,role_id,is_active)
+      SELECT u.id,r.id,true FROM users u CROSS JOIN roles r WHERE u.feishu_union_id=$1 AND r.code='quoter'`, [reviewer])
+    await pool.query('UPDATE users SET default_quoter_union_id=$1 WHERE feishu_union_id=$2', [reviewer, owner])
+    const grant = { ownerUnionId: owner, laborQuoterUnionId: undefined as string | undefined }
+    grants[0].owners.push(grant)
+    try {
+      config.PUBLIC_PROJECT_OWNER_GRANTS = JSON.stringify(grants)
+      const quote = await post('quote', { owner, key: 'design-owner-quote' })
+      assert.equal(quote.statusCode, 200, quote.body)
+      const before = await counts()
+      const blocked = await post('labor', { owner, key })
+      assert.equal(blocked.statusCode, 403)
+      assert.equal(blocked.json().error, 'labor_quoter_not_configured')
+      assert.deepEqual(await counts(), before)
+      grant.laborQuoterUnionId = owner
+      config.PUBLIC_PROJECT_OWNER_GRANTS = JSON.stringify(grants)
+      const labor = await post('labor', { owner, key })
+      assert.equal(labor.statusCode, 200, labor.body)
+      const record = labor.json().records[0]
+      assert.equal(record.ownerUnionId, owner)
+      assert.equal(record.quoterUnionId, owner)
+      const savedLabor = (await pool.query(`SELECT pq.payload, pq.primary_quoter_union_id, pq.effective_quoter_union_id, u.feishu_union_id
+        FROM labor_fee_confirmations l JOIN production_quotes pq ON pq.id=l.production_quote_id
+        JOIN users u ON u.id=l.owner_id WHERE l.id=$1`, [record.orderId])).rows[0]
+      assert.equal(savedLabor.payload.fields.业务员[0].id, owner)
+      assert.equal(savedLabor.payload.fields.报价员[0].id, owner)
+      assert.equal(savedLabor.primary_quoter_union_id, owner)
+      assert.equal(savedLabor.effective_quoter_union_id, owner)
+      assert.equal(savedLabor.feishu_union_id, owner)
+      const savedQuote = (await pool.query(`SELECT q.payload,u.default_quoter_union_id FROM quotes q
+        JOIN users u ON u.id=q.owner_id WHERE q.id=$1`, [quote.json().records[0].localId])).rows[0]
+      assert.equal(savedQuote.payload.fields.业务员[0].id, owner)
+      assert.equal(savedQuote.payload.fields.报价员, undefined)
+      assert.equal(savedQuote.default_quoter_union_id, reviewer)
+      const after = await counts()
+      const replay = await post('labor', { owner, key })
+      assert.equal(replay.statusCode, 200, replay.body)
+      assert.equal(replay.json().records[0].orderId, record.orderId)
+      assert.deepEqual(await counts(), after)
+    } finally {
+      config.PUBLIC_PROJECT_OWNER_GRANTS = originalGrants
+    }
+  })
   await t.test('real list/detail and notification scope use saved regular/test boundaries', async () => {
     await pool.query("INSERT INTO auth_sessions(id,union_id,name,expires_at) VALUES('project-test-session',$1,'隔离人员',now()+interval '1 hour')", [privateOwner])
     const quote = saved['quote-on_project_owner_b']

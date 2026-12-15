@@ -1287,7 +1287,7 @@ test('shows one failure toast when only detail save fails', async ({ page }) => 
   await page.goto('/quotes/e2e-local-001')
   await expect(page.getByRole('heading', { name: '产品信息' })).toBeVisible()
   const chainGroup = page.locator(`[id="quote-detail-group-${encodeURIComponent('链条明细')}"]`)
-  await chainGroup.locator('input[type="number"]').fill('160')
+  await chainGroup.getByRole('spinbutton').fill('160')
   await page.getByRole('button', { name: '保存', exact: true }).click()
   const failureToast = page.getByRole('alert').filter({ hasText: '保存报价失败' })
   await expect(failureToast).toHaveCount(1)

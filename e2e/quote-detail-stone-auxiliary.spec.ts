@@ -82,6 +82,64 @@ const stoneRows = {
   }],
 }
 
+test('报价数字保留错误原文，不改写试算，更正后可保存和重开', async ({ page }) => {
+  const initial = { ...stoneRows.rows[0], sourceType: 'custom', unitPrice: '55', subtotal: '', fieldValues: { unitPrice: '55', quantity: '1', subtotal: '' }, referenceBusinessId: undefined, referenceSnapshot: undefined }
+  let rows = [initial]
+  const writes: string[] = []
+  await page.route('**/api/auth/me', route => route.fulfill({ json: quoterUser }))
+  await page.route('**/api/quotes/events', route => route.fulfill({ contentType: 'text/event-stream', body: '' }))
+  await page.route('**/api/quotes/e2e-local-001', route => route.fulfill({ json: quotePayload }))
+  await page.route('**/api/quotes/e2e-quote-001/detail-rows', route => {
+    if (route.request().method() === 'PUT') {
+      rows = route.request().postDataJSON().rows
+      writes.push(rows[0].unitPrice)
+    }
+    return route.fulfill({ json: { initialized: true, rows } })
+  })
+  await page.route('**/api/quotes/e2e-quote-001/pricing-inputs**', route => route.fulfill({ json: {
+    semiFinishedWeight: '', silverPrice: '', silverPriceSource: 'auto', goldPrice: '', quoteQuantity: '', links: [], activeSilverPrice: null,
+    calculation, canEdit: true, canEditLinks: true, canEditGoldPrice: false, showLinks: true, showSemiFinishedWeight: false, showSilverPrice: true,
+    showGoldPrice: false, canManageSilverPrice: false,
+  } }))
+  await page.route('**/api/quotes/e2e-quote-001/operation-records', route => route.fulfill({ json: { records: [] } }))
+  await page.goto('/quotes/e2e-local-001')
+  const stone = page.getByRole('button', { name: /石头成本/ })
+  await stone.click()
+  const dialog = page.getByRole('dialog', { name: '石头明细' })
+  const price = dialog.getByRole('spinbutton', { name: '第1行单价', exact: true })
+  const subtotal = dialog.getByRole('spinbutton', { name: '第1行小计', exact: true })
+  const apply = dialog.getByRole('button', { name: '应用修改', exact: true })
+  await expect(subtotal).toHaveValue('55')
+  for (const amount of ['-2.5', '1e2', '1.2.3']) {
+    await price.fill(amount)
+    await expect(price).toHaveValue(amount)
+    await expect(subtotal).toHaveValue('55')
+    await expect(dialog.getByRole('alert')).toContainText('无效数字')
+    await expect(apply).toBeDisabled()
+  }
+  await price.clear()
+  await price.pressSequentially('1e2')
+  await expect(price).toHaveValue('1e2')
+  await expect(apply).toBeDisabled()
+  await price.fill('0')
+  await expect(subtotal).toHaveValue('0')
+  await price.fill('2.5')
+  await subtotal.fill('-8')
+  await expect(apply).toBeDisabled()
+  await dialog.getByRole('button', { name: '恢复自动' }).click()
+  await expect(subtotal).toHaveValue('2.5')
+  expect(writes).toEqual([])
+  await apply.click()
+  await page.keyboard.press('Control+s')
+  await expect.poll(() => writes).toEqual(['2.5'])
+  expect(rows[0].fieldValues.unitPrice).toBe('2.5')
+  expect(rows[0]).not.toHaveProperty('invalidNumbers')
+  await page.reload()
+  await stone.click()
+  await expect(price).toHaveValue('2.5')
+  await expect(subtotal).toHaveValue('2.5')
+})
+
 test('shows zircon auxiliary info from snapshot arrays and hides stone weight', async ({ page }) => {
   await page.route('**/api/auth/me', async (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(quoterUser) }))
   await page.route('**/api/quotes/events', async (route) => route.fulfill({ status: 200, contentType: 'text/event-stream', body: '' }))
@@ -307,7 +365,7 @@ test(`lets the quoter edit cultivated diamond CT stone weight and marks catalog 
   else await expect(dialog.getByText('培育钻 · 梨形', { exact: true })).toBeVisible()
   await expect(dialog.locator('thead').getByText('单颗重量（CT）', { exact: true })).toBeVisible()
 
-  const numbers = dialog.locator('tbody tr').first().locator('input[type="number"]')
+  const numbers = dialog.locator('tbody tr').first().getByRole('spinbutton')
   await expect(numbers).toHaveCount(4)
   await expect(numbers.nth(1)).toHaveValue('0.3')
   await expect(dialog.getByLabel('石头重量已手动修改，不是系统查询结果。参考值：0.3')).toHaveCount(0)

@@ -38,6 +38,11 @@ export function failedLaborBatchIds(results: LaborBatchResultItem[]) {
   return results.filter((item) => !item.ok).map((item) => item.recordId)
 }
 
+export function removeSuccessfulLaborIds(results: LaborBatchResultItem[]) {
+  const successful = new Set(results.filter(item => item.ok).map(item => item.recordId))
+  return (selected: Set<string>) => new Set([...selected].filter(id => !successful.has(id)))
+}
+
 export function selectedLaborStatusMismatches<T extends { id: string; sku?: string | null; laborStatus?: string | null }>(
   records: T[],
   selectedIds: Iterable<string>,

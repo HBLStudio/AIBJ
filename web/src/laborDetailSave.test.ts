@@ -57,6 +57,22 @@ function fixture(overrides: Partial<SaveLaborDetailContext> = {}) {
   return { context, state, originalDraftRef, draftState, detailSaveRef, inFlightRef }
 }
 
+test('工费任一金额非法时不写入其他字段和明细，修正为零或清空后可保存', async () => {
+  for (const [field, amount] of [['最终价格', '-2.5'], ['最终版费', '1e2'], ['样品费', '1.2.3']]) {
+    const { context, state, draftState, originalDraftRef } = fixture()
+    originalDraftRef.current[field] = '50'
+    draftState.current[field] = amount
+    await assert.rejects(saveLaborDetailChanges(context), (error: unknown) => error instanceof ApiError && Boolean(error.code?.endsWith('_invalid')))
+    assert.equal(state.savedFieldsHistory.length, 0)
+    assert.equal(state.detailSaveCalls, 0)
+    assert.equal(state.refreshes, 0)
+    draftState.current[field] = field === '最终价格' ? '0' : ''
+    await saveLaborDetailChanges(context)
+    assert.equal(state.savedFieldsHistory[0][field], draftState.current[field])
+    assert.equal(state.detailSaveCalls, 1)
+  }
+})
+
 test('commits already-saved fields when detail-rows save fails so retries do not duplicate field writes', async () => {
   let detailAttempts = 0
   const { context, state, originalDraftRef, detailSaveRef } = fixture()

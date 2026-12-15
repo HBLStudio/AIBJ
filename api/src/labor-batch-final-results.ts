@@ -2,7 +2,7 @@ import crypto from 'node:crypto'
 import type { FastifyInstance } from 'fastify'
 import type { Pool } from 'pg'
 import type { AppConfig } from '../../shared/config.js'
-import { canBatchUpdateLaborFinalResults, contractStatusAfterFinalAmountChange, laborWithinJobScope } from '../../shared/labor-actions.js'
+import { canBatchUpdateLaborFinalResults, contractStatusAfterFinalAmountChange, laborWithinJobScope, LABOR_BATCH_FINAL_RESULTS_MAX } from '../../shared/labor-actions.js'
 import { diffLaborFinalAmountChanges, enqueueLaborContractChangeNotifications } from './contract-change-list.js'
 import { notifyContractFieldsChanged, type ContractFieldChangeSummary } from './contract-change-notifications.js'
 import { laborFollowerUnionId } from './labor-notifications.js'
@@ -27,7 +27,7 @@ import {
   type LaborQueryRow,
 } from './labor-workspace-access.js'
 
-export const LABOR_BATCH_FINAL_RESULTS_MAX = 100
+export { LABOR_BATCH_FINAL_RESULTS_MAX }
 export const LABOR_BATCH_FINAL_OPERATIONS = ['set', 'add', 'sub'] as const
 
 export type LaborBatchFinalOperation = (typeof LABOR_BATCH_FINAL_OPERATIONS)[number]

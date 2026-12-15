@@ -2,6 +2,8 @@ import type { ReactNode } from 'react'
 import type { QuoteCalculation } from '../../shared/quote-calculation'
 import { LaborFeeTotalTrigger } from './LaborFeeTotalTrigger'
 import type { LaborDetail } from './laborTypes'
+import { DecimalInput } from './DecimalInput'
+import { decimalInputError, isNonnegativeDecimal } from './decimalValidation'
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return <label className="block"><span className="mb-1.5 block text-sm font-medium text-text">{label}</span>{children}</label>
@@ -11,22 +13,16 @@ function ReadValue({ value }: { value: string | null | undefined }) {
   return <div className="flex min-h-10 items-center rounded-md border border-border bg-surface-muted px-3 text-sm text-ink">{value?.trim() ? value : '—'}</div>
 }
 
-function numericInputValue(value: string) {
-  return value.replace(/[^0-9.]/g, '').replace(/(\..*)\./g, '$1')
-}
-
 function EditValue({ value, onChange }: { value: string; onChange: (value: string) => void }) {
-  return (
-    <input
-      type="number"
-      min="0"
-      step="any"
-      inputMode="decimal"
-      value={value}
-      onChange={(event) => onChange(numericInputValue(event.target.value))}
-      className="min-h-10 w-full rounded-md border border-border bg-white px-3 text-sm tabular-nums text-ink outline-none focus:border-brand-soft [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+  const text = String(value)
+  const invalid = Boolean(text.trim()) && !isNonnegativeDecimal(text.trim())
+  return <>
+    <DecimalInput
+      value={text} onChange={onChange} invalid={invalid}
+      className="min-h-10 w-full rounded-md border border-border bg-white px-3 text-sm tabular-nums text-ink outline-none focus:border-brand-soft"
     />
-  )
+    {invalid && <span role="alert" className="mt-1 block text-xs text-danger">{decimalInputError}</span>}
+  </>
 }
 
 export function LaborFeeConfirmationSection({

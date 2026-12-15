@@ -28,9 +28,10 @@ type Props = {
   selectOnlyFromCheckboxColumn: boolean; selectCommentRecord: (id: string, preserveCollapsed?: boolean) => void
   toggleOne: (id: string) => void; showManualCreate: boolean; roleCodes: string[]; currentUnionId?: string | null
   actionsExpanded: boolean; onCopy: (id: string) => void; onAction: (record: ProductionListRecord, task: ProductionRowTask) => void
+  onUpdateLabor?: (id: string) => void
 }
 
-export function ProductionTableBody({ records, visibleColumns, editAccess, rowHeights, cellSelection, editing, fill, frozenColumns, selectedIds, focusedRow, focusedField, page, pageSize, selectOnlyFromCheckboxColumn, selectCommentRecord, toggleOne, showManualCreate, roleCodes, currentUnionId, actionsExpanded, onCopy, onAction }: Props) {
+export function ProductionTableBody({ records, visibleColumns, editAccess, rowHeights, cellSelection, editing, fill, frozenColumns, selectedIds, focusedRow, focusedField, page, pageSize, selectOnlyFromCheckboxColumn, selectCommentRecord, toggleOne, showManualCreate, roleCodes, currentUnionId, actionsExpanded, onCopy, onAction, onUpdateLabor }: Props) {
   const menu = useWorkspaceActionMenu()
   const actions = useProductionCellActions(editing, fill, cellSelection, selectCommentRecord)
   const cellEditing = { ...editing, ...actions.editing, attachments: { ...editing.attachments, ...actions.attachments } }
@@ -77,7 +78,8 @@ export function ProductionTableBody({ records, visibleColumns, editAccess, rowHe
                         focusColumn={focusedField === field.id} focusCell={focusedRow === record.id && focusedField === field.id}
                         rangeSelected={cellSelection.isSelected(record.id, field.id)} selected={selected}
                         left={frozenColumns.lefts.get(field.id)} lastFrozen={frozenColumns.lastFrozenId === field.id} fillState={fill.cellState(field.id, record.id)} />)}
-                      <ProductionRowActions expanded={actionsExpanded} onCopy={showManualCreate && canCopyProduction(record, roleCodes, currentUnionId) ? () => onCopy(record.id) : undefined} record={record} selected={selected} rowHeight={displayRowHeight} blockedReason={editing.batchSaving || editing.saving ? '正在保存业务数据，请稍候' : undefined} saveBeforeAction={editing.hasUnsaved} onAction={(task) => onAction(record, task)} />
+                      <ProductionRowActions expanded={actionsExpanded} onCopy={showManualCreate && canCopyProduction(record, roleCodes, currentUnionId) ? () => onCopy(record.id) : undefined} record={record} selected={selected} rowHeight={displayRowHeight} blockedReason={editing.batchSaving || editing.saving ? '正在保存业务数据，请稍候' : undefined} saveBeforeAction={editing.hasUnsaved} onAction={(task) => onAction(record, task)}
+                        onUpdateLabor={onUpdateLabor && currentUnionId && record.handler?.unionId === currentUnionId && record.laborStatus === '审核通过' && !record.voided && record.closeStatus !== '待审核' ? () => onUpdateLabor(record.id) : undefined} />
                     </tr>
                   )
                 })}

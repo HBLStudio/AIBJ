@@ -15,6 +15,7 @@ import { QuoterCostFormula } from "./QuoterCostFormula";
 import { applyReferencePickerSelection } from "./quote-detail-reference";
 import {
   CASTING_FEE_GROUP,
+  detailNumberError,
   CATEGORIES,
   groupLabel,
   type DetailRow,
@@ -82,7 +83,7 @@ export function QuoteDetailContent({
   const [editor, setEditor] = useState<{ group: string; groupKeys: string[]; initialRows: DetailRow[]; rows: DetailRow[] } | null>(null);
   const canEditEditor = canEditRows && !isSalesView;
   const editorChanged = Boolean(editor && JSON.stringify(editor.initialRows) !== JSON.stringify(editor.rows));
-  const editorValidationCode = editor ? validateQuoteCalculationInputs(material, { 材质: material, 款式: style }, editor.rows) : null;
+  const editorValidationCode = editor ? detailNumberError(editor.rows) ?? validateQuoteCalculationInputs(material, { 材质: material, 款式: style }, editor.rows) : null;
   const editorValidationError = editorValidationCode
     ? readableApiError(new ApiError(editorValidationCode, 400, editorValidationCode, null), "明细校验未通过，请检查后重试。")
     : null;

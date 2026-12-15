@@ -181,9 +181,9 @@ export function WorkspaceListMenuTrigger() {
     }} title="也可在列表中点击鼠标右键">菜单</UiButton>
 }
 
-export function WorkspaceListActionMenu({ label, listLabel = '列表操作', listActions, leading, selectedCount, emptyMessage, children }: { label: string; listLabel?: string; listActions?: ReactNode; leading?: ReactNode; selectedCount?: number; emptyMessage?: string; children: ReactNode }) {
+export function WorkspaceListActionMenu({ label, listLabel = '列表操作', listActions, leading, selectedCount, keepBatchMounted, emptyMessage, children }: { label: string; listLabel?: string; listActions?: ReactNode; leading?: ReactNode; selectedCount?: number; keepBatchMounted?: boolean; emptyMessage?: string; children: ReactNode }) {
   const menu = useWorkspaceActionMenu()
-  if (!menu?.listSlot || menu.mode === 'row-single') return null
+  if (!menu?.listSlot || (menu.mode === 'row-single' && !keepBatchMounted)) return null
   const hasListActions = Children.toArray(listActions).some(Boolean)
   const hasBatchActions = Children.toArray(children).some(Boolean)
   const showListSection = menu.mode === 'list' && hasListActions
@@ -194,11 +194,12 @@ export function WorkspaceListActionMenu({ label, listLabel = '列表操作', lis
       {listActions}
     </div>}
     {showListSection && (showBatchActions || (menu.mode === 'list' && hasBatchActions)) && <div className="workspace-menu-separator" role="separator" />}
-    {showBatchActions ? <div data-workspace-batch-section>
+    {(showBatchActions || keepBatchMounted) && <div data-workspace-batch-section hidden={!showBatchActions}>
       <p className="workspace-menu-section-label">{label}</p>
       {leading}
       {children}
-    </div> : menu.mode === 'list' && hasBatchActions ? (
+    </div>}
+    {showBatchActions ? null : menu.mode === 'list' && hasBatchActions ? (
       <p data-workspace-batch-hint className="px-2.5 py-1.5 text-xs text-subtle">勾选记录后可进行批量操作</p>
     ) : !showListSection && emptyMessage ? (
       <p data-workspace-action-empty className="px-2.5 py-2 text-xs text-muted">{emptyMessage}</p>
