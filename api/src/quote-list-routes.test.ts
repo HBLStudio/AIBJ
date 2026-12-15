@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { loadConfig } from '../../shared/config.js'
+import { QUOTE_SEARCH_SCOPES } from '../../shared/workspace-search.js'
 import { buildApp } from './app.js'
 
 function assertSqlBindCount(sql: string, params?: unknown[]) {
   const indexes = [...sql.matchAll(/\$(\d+)/g)].map((match) => Number(match[1]))
   const required = indexes.length ? Math.max(...indexes) : 0
   const supplied = params?.length ?? 0
+  assert.equal(new Set(indexes).size, required, 'SQL parameter numbers must not have gaps')
   if (supplied === required) return
   throw Object.assign(
     new Error(`bind message supplies ${supplied} parameters, but prepared statement "" requires ${required}`),
@@ -60,6 +62,16 @@ async function captureQuoteList(url: string, listRow: Record<string, unknown> = 
   const count = captured.find((item) => item.sql.includes('COUNT(*)::text AS total FROM quotes q'))
   return { response, list, count, captured }
 }
+
+test('quote list binds only parameters used by each search scope with default sorting', async () => {
+  for (const { value: scope } of QUOTE_SEARCH_SCOPES) {
+    const { response, list } = await captureQuoteList(`/api/quotes?page=1&pageSize=10&query=MOC-&status=all&searchScope=${scope}`)
+    assert.equal(response.statusCode, 200, scope)
+    assert.ok(list && list.params?.includes('%moc-%'), scope)
+    if (scope === 'description') assert.doesNotMatch(list.sql, /AS search_rank/)
+    if (scope === 'customer') assert.match(list.sql, /客户名称.*THEN 0 WHEN .*客户名称.*THEN 1 ELSE 2 END/)
+  }
+})
 
 test('quote list accepts larger page sizes without silently clipping at 100', async () => {
   for (const pageSize of [100, 200, 500]) {

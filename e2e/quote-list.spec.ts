@@ -25,7 +25,7 @@ const quoterPayload = {
   },
 }
 
-const quoteSearchPlaceholder = '搜索记录 ID、旧系统ID、SKU、客户名称、产品描述、款式或材质；多个关键词用空格分隔'
+const quoteSearchPlaceholder = '搜索单据编号、原报价单号、SKU、客户名称、产品描述、款式、材质或人员；多个关键词用空格分隔'
 const quotePayload = {
   quotes: [{
     feishuRecordId: 'e2e-quote-001',
@@ -341,14 +341,34 @@ test('renders quote records and refetches when a status card is selected', async
   await expect(page.getByRole('columnheader', { name: '材质', exact: true })).toHaveCount(0)
   await expect(page.getByRole('columnheader', { name: '款式', exact: true })).toHaveCount(0)
   await expect(page.getByRole('columnheader', { name: /SKU/ })).toBeVisible()
-  await expect(page.getByRole('columnheader', { name: '旧报价ID' })).toBeVisible()
+  await expect(page.getByRole('columnheader', { name: '原报价单号' })).toBeVisible()
   await expect(page.getByRole('columnheader', { name: '业务员' })).toBeVisible()
   await expect(page.getByRole('columnheader', { name: '报价员' })).toBeVisible()
   await expect(page.getByText('GZR-E2E-1', { exact: true })).toBeVisible()
   await expect(page.locator('tbody').getByText('测试报价员', { exact: true })).toBeVisible()
   await expect(page.getByText('报价列表交互测试记录')).toBeVisible()
-  await page.getByRole('button', { name: /报价审核/ }).click()
+  await page.getByRole('button', { name: /报价核算中/ }).click()
   await expect.poll(() => quoteRequests.at(-1) ?? '').toContain('status=%E6%8A%A5%E4%BB%B7%E5%AE%A1%E6%A0%B8')
+})
+
+test('quote description and customer searches retain the keyword and default order', async ({ page }) => {
+  const queries: URLSearchParams[] = []
+  await mockAuthenticatedList(page, async (route) => {
+    const params = new URL(route.request().url()).searchParams
+    queries.push(params)
+    const scope = params.get('searchScope') ?? 'all'
+    await route.fulfill({ json: { ...quotePayload, quotes: [{ ...quotePayload.quotes[0], sku: `RESULT-${scope}` }] } })
+  })
+  await page.goto('/quotes')
+  const search = page.getByRole('textbox', { name: '搜索', exact: true })
+  for (const [label, scope] of [['描述', 'description'], ['客户', 'customer']] as const) {
+    await page.getByRole('combobox', { name: '搜索范围' }).click()
+    await page.getByRole('option', { name: label, exact: true }).click()
+    if (scope === 'description') await search.fill('MOC-')
+    await expect(page.getByText(`RESULT-${scope}`, { exact: true })).toBeVisible()
+    await expect(search).toHaveValue('MOC-')
+    expect(Object.fromEntries(queries.at(-1)!)).toEqual({ page: '1', pageSize: '10', query: 'MOC-', status: 'all', searchScope: scope })
+  }
 })
 
 test('cleared quote search stays empty after reload', async ({ page }) => {
@@ -971,24 +991,32 @@ test('searches, filters and sorts jewelry quote SKU', async ({ page }) => {
   await search.fill('GZR-E2E-1')
   await expect.poll(() => quoteRequests.some((url) => new URL(url).searchParams.get('query') === 'GZR-E2E-1')).toBe(true)
 
-  const opened = await openWorkspaceFieldFilter(page, 'SKU')
-  const filter = opened.row
-  await expect(filter.getByRole('button', { name: '包含文本' })).toBeVisible()
-  await filter.getByPlaceholder('输入要查找的内容').fill('GZR')
-  await filter.getByRole('button', { name: '应用' }).click()
-  await opened.panel.getByRole('button', { name: '应用', exact: true }).last().click()
+  const lastQuery = () => new URL(quoteRequests.at(-1)!).searchParams
+  await page.locator('[data-workspace-filter-trigger]').click()
+  const filter = page.getByRole('dialog', { name: '设置筛选条件' })
+  await filter.getByRole('button', { name: '添加条件' }).click()
+  await filter.getByRole('button', { name: '第1条筛选字段' }).click()
+  await page.getByRole('option', { name: 'SKU', exact: true }).click()
+  await expect(filter.getByRole('button', { name: '第1条筛选操作' })).toContainText('包含')
+  await filter.getByLabel('输入筛选内容').fill('GZR')
+  await page.keyboard.press('Escape')
+  await expect.poll(() => JSON.parse(lastQuery().get('columnFilters') ?? '[]')).toEqual([
+    expect.objectContaining({ field: 'sku', values: ['GZR'] }),
+  ])
+  await expect(page.locator('[data-workspace-filter-count]')).toHaveText('1')
 
-  await expect.poll(() => quoteRequests.length).toBeGreaterThan(1)
-  const filters = JSON.parse(new URL(quoteRequests.at(-1)!).searchParams.get('columnFilters') ?? '[]')
-  expect(filters).toEqual([expect.objectContaining({ field: 'sku', values: ['GZR'] })])
-  await expectWorkspaceCondition(page, 'SKU：GZR')
-
-  const sortPanel = await openWorkspaceFilterSortPanel(page)
-  await sortPanel.getByLabel('排序字段').selectOption({ label: 'SKU' })
-  await sortPanel.getByRole('button', { name: '升序' }).click()
-  await sortPanel.getByRole('button', { name: '应用', exact: true }).last().click()
-  await expectWorkspaceCondition(page, 'SKU：升序')
-  await expect.poll(() => new URL(quoteRequests.at(-1)!).searchParams.get('sortField')).toBe('sku')
+  await page.locator('[data-workspace-sort-trigger]').click()
+  const sortPanel = page.getByRole('dialog', { name: '设置排序条件' })
+  await sortPanel.getByRole('button', { name: '添加排序' }).click()
+  await sortPanel.getByRole('button', { name: '第1级排序字段' }).click()
+  await page.getByRole('option', { name: 'SKU', exact: true }).click()
+  await sortPanel.getByRole('button', { name: '升序', exact: true }).click()
+  await expect(sortPanel.getByRole('button', { name: '升序', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await page.keyboard.press('Escape')
+  await expect(page.locator('[data-workspace-sort-count]')).toHaveText('1')
+  await expect.poll(() => lastQuery().get('sortField')).toBe('sku')
+  await expect.poll(() => lastQuery().get('sortDirection')).toBe('asc')
+  expect(lastQuery().get('query')).toBe('GZR-E2E-1')
 })
 
 test('filters and sorts jewelry quote quoter like salesperson', async ({ page }) => {

@@ -73,12 +73,14 @@ test('quote list and previous pending order execute on isolated PostgreSQL', { s
     hiddenOwner?: boolean
     otherQuoter?: boolean
     customer?: string
+    description?: string
     deleted?: boolean
     recognizing?: boolean
   } = {}) {
     const payload = { fields: {
       业务员: [{ id: 'on_designer', id_type: 'union_id' }],
       客户名称: input.customer ?? 'A',
+      产品描述: input.description,
       报价员: [{ id: input.otherQuoter ? 'on_other' : 'on_test', id_type: 'union_id' }],
       ...(input.recognizing ? { 识别状态: '识别中' } : {}),
     } }
@@ -140,6 +142,21 @@ test('quote list and previous pending order execute on isolated PostgreSQL', { s
     await list({ sortField: 'customer', sortDirection: 'asc' }, [8, 6, 4, 2, 1, 9, 3], 7)
     await list({ sortRules: JSON.stringify([{ field: 'customer', direction: 'desc' }]) }, [3, 8, 6, 4, 2, 1, 9], 7)
     await list({}, [4, 3, 8, 6, 2, 1, 9], 7)
+  })
+
+  await t.test('description and customer searches filter independently and preserve their default order', async () => {
+    await client.query('TRUNCATE quotes, quote_list_positions, business_record_ids')
+    roles = ['sales']
+    await quote(1, 10, { description: 'MOC-银戒' })
+    await quote(2, 20, { description: '戒指 moc-02' })
+    await quote(3, 30, { customer: 'MOC-' })
+    await quote(4, 40, { customer: 'moc-客户' })
+    await quote(5, 50, { customer: '客户 MOC-' })
+    const search = { page: '1', pageSize: '10', query: 'MOC-', status: 'all' }
+    await list({ ...search, searchScope: 'description' }, [2, 1], 2)
+    await list({ ...search, searchScope: 'customer' }, [3, 4, 5], 3)
+    await list({ ...search, searchScope: 'description', query: 'MOC- 戒指' }, [2], 1)
+    await list({ ...search, searchScope: 'description', query: 'MOC-99' }, [], 0)
   })
 
   await t.test('submit uses the source position after the status changes, skips hidden and recognizing quotes, and rejects hidden anchors', async () => {

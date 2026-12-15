@@ -233,14 +233,14 @@ export function quoteSearchRankSql(terms: readonly string[], addValue: (value: s
   const primary = terms[0]
   if (!primary) return null
   const scope = normalizeWorkspaceSearchScope('quotation', searchScope)
+  if (scope === 'description') return null
   const exact = addValue(primary)
   const escaped = escapeLikePattern(primary)
   const prefix = addValue(`${escaped}%`)
-  const contains = addValue(`%${escaped}%`)
   if (scope === 'customer') {
     return `CASE WHEN ${quoteCustomerSearchSql} = ${exact} THEN 0 WHEN ${quoteCustomerSearchSql} LIKE ${prefix} ESCAPE '\\' THEN 1 ELSE 2 END`
   }
-  if (scope === 'description') return null
+  const contains = addValue(`%${escaped}%`)
   const exactId = businessRecordIdExactSql('quotation', 'q.id', primary, addValue)
   const prefixId = businessRecordIdPrefixSql('quotation', 'q.id', primary, addValue, { allowAnyTerm: scope === 'id' })
   const exactClauses = [`${quoteSkuSearchSql} = ${exact}`, `${quoteLegacyIdSearchSql} = ${exact}`, ...(exactId ? [exactId] : [])]
