@@ -36,6 +36,7 @@ export function FieldSelect({
   invalid = false,
   size = 'md',
   variant = 'field',
+  menuHint,
   renderValue,
   renderOption,
   onChange,
@@ -58,6 +59,7 @@ export function FieldSelect({
   invalid?: boolean
   size?: 'sm' | 'md'
   variant?: 'field' | 'search-scope'
+  menuHint?: string
   renderValue?: (option: FieldSelectOption) => ReactNode
   renderOption?: (option: FieldSelectOption) => ReactNode
   onChange: (value: string) => void
@@ -149,7 +151,7 @@ export function FieldSelect({
       const rect = anchor?.getBoundingClientRect()
       if (!rect) return
       // Keep long candidates readable while staying inside the viewport.
-      const width = Math.min(Math.max(rect.width, searchScope ? 156 : 220), Math.max(0, window.innerWidth - 16))
+      const width = Math.min(Math.max(rect.width, menuHint ? 300 : searchScope ? 156 : 220), Math.max(0, window.innerWidth - 16))
       const position = popupMenuPosition(rect, { width: window.innerWidth, height: window.innerHeight }, { menuWidth: width, preferredHeight: searchScope ? 300 : 320, gap: 4 })
       setMenuStyle({
         position: 'fixed',
@@ -167,13 +169,19 @@ export function FieldSelect({
       window.removeEventListener('resize', updatePosition)
       window.removeEventListener('scroll', updatePosition, true)
     }
-  }, [open, anchorSelector, menuZIndex, searchScope])
+  }, [open, anchorSelector, menuZIndex, searchScope, menuHint])
 
   useLayoutEffect(() => {
-    if (!open) return
+    if (!open || menuStyle.position !== 'fixed') return
     const option = menuRef.current?.querySelector('[data-highlighted="true"]')
-    if (option instanceof HTMLElement) option.scrollIntoView({ block: 'nearest' })
-  }, [highlighted, open])
+    if (!(option instanceof HTMLElement)) return
+    const scroller = menuHint || searchable ? option.parentElement : menuRef.current
+    if (!scroller) return
+    const bounds = scroller.getBoundingClientRect()
+    const target = option.getBoundingClientRect()
+    if (target.top < bounds.top) scroller.scrollTop += target.top - bounds.top
+    else if (target.bottom > bounds.bottom) scroller.scrollTop += target.bottom - bounds.bottom
+  }, [highlighted, open, menuStyle.position, menuStyle.maxHeight, menuHint, searchable])
 
   useEffect(() => {
     if (!open) setQuery('')
@@ -317,7 +325,7 @@ export function FieldSelect({
       ref={menuRef}
       data-field-select-menu="true"
       style={menuStyle}
-      className={`ui-menu rounded-md border border-border bg-white shadow-xl shadow-brand-ink/10 ${searchable ? 'flex flex-col p-1' : 'overflow-y-auto p-1'}`}
+      className={`ui-menu rounded-md border border-border bg-white shadow-xl shadow-brand-ink/10 ${searchable || menuHint ? 'flex flex-col p-1' : 'overflow-y-auto p-1'}`}
     >
       {searchable ? (
         <>
@@ -351,10 +359,11 @@ export function FieldSelect({
           </div>
         </>
       ) : (
-        <div id={listId} role="listbox" aria-label={ariaLabel}>
+        <div id={listId} role="listbox" aria-label={ariaLabel} className={menuHint ? 'min-h-0 overflow-y-auto' : undefined}>
           {optionsList}
         </div>
       )}
+      {menuHint && <p id={`${listId}-hint`} className="mt-1 max-h-[40%] shrink-0 overflow-y-auto border-t border-border px-2.5 py-2 text-xs leading-5 text-muted">{menuHint}</p>}
     </div>,
     document.body,
   ) : null
@@ -368,6 +377,7 @@ export function FieldSelect({
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={open ? listId : undefined}
+        aria-describedby={open && menuHint ? `${listId}-hint` : undefined}
         aria-activedescendant={searchScope && open ? `${listId}-${highlighted}` : undefined}
         aria-invalid={invalid || undefined}
         data-value={selected.value}

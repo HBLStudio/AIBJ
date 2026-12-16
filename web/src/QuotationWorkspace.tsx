@@ -24,6 +24,7 @@ import { UiSplitButton } from './UiSplitButton'
 import { MAX_QUOTE_EXPORT_RECORDS, type QuoteRow } from './quoteTypes'
 import { parseJsonObject } from '../../shared/json'
 import { QuoteListControls, defaultQuoteColumnOrder, mergeQuoteColumnOrder, quoteTableColumns, type QuoteColumnId } from './QuoteListControls'
+import { useProductionColumnNavigation } from './useProductionColumnNavigation'
 import { WorkspaceBatchBar, WorkspaceToolbar, type WorkspaceHeaderFilterConfig } from './WorkspaceListControls'
 import { SearchHighlightProvider } from './SearchHighlight'
 import { normalizeWorkspaceSearchScope, workspaceSearchScopeOptions } from '../../shared/workspace-search'
@@ -150,6 +151,10 @@ export function QuotationWorkspace({ canViewTestRecords = false, canCreateQuote 
   } = actions
   const headerSelection = useWorkspaceHeaderSelection({
     pageIds: pageQuoteIds,
+    dragIds: quoteRows.map(quote => {
+      const id = quote.feishuRecordId ?? quote.localId
+      return id && (!isQuoteRecognizing(quote) || selectedQuoteIds.has(id)) ? id : null
+    }),
     selectedIds: selectedQuoteIds,
     setSelectedIds: setSelectedQuoteIds,
   })
@@ -246,6 +251,10 @@ export function QuotationWorkspace({ canViewTestRecords = false, canCreateQuote 
     openQuoteRow(quote)
   }
   const toggleColumn = (id: QuoteColumnId) => { if (id === 'status') return; setVisibleColumnIds((current) => current.includes(id) ? (current.length === 1 ? current : current.filter((item) => item !== id)) : [...current, id]) }
+  const locateColumn = useProductionColumnNavigation(tableRef, visibleColumns, field => {
+    const id = availableColumnIds.find(column => column === field)
+    if (id && !visibleColumnIds.includes(id)) toggleColumn(id)
+  }, pageQuoteIds)
   const reorderColumns = (sourceId: QuoteColumnId, targetId: QuoteColumnId, placeAfter: boolean) => setColumnOrder((current) => {
     if (sourceId === 'status' || targetId === 'status' && !placeAfter) return current
     const sourceIndex = current.indexOf(sourceId)
@@ -283,7 +292,8 @@ export function QuotationWorkspace({ canViewTestRecords = false, canCreateQuote 
       />
     <section className={listLayout.section}>
       <div className="shrink-0">
-      <WorkspaceToolbar placeholder="搜索单据编号、原报价单号、SKU、客户名称、产品描述、款式、材质或人员；多个关键词用空格分隔" query={query} onQueryChange={setQuery} searchScope={searchScope} searchScopeOptions={workspaceSearchScopeOptions('quotation')} onSearchScopeChange={setSearchScope} action={<QuoteListControls compact columnOrder={columnOrder.filter((id) => availableColumnIds.includes(id))} visibleColumnIds={visibleColumnIds.filter((id) => availableColumnIds.includes(id))} onToggleColumn={toggleColumn} onReorderColumns={reorderColumns} onResetColumns={resetColumns} />}
+      <WorkspaceToolbar workspace="quotation" recordScope={scope}
+        placeholder="搜索单据编号、原报价单号、SKU、客户名称、产品描述、款式、材质或人员；多个关键词用空格分隔" query={query} onQueryChange={setQuery} searchScope={searchScope} searchScopeOptions={workspaceSearchScopeOptions('quotation')} onSearchScopeChange={setSearchScope} action={<QuoteListControls compact columnOrder={columnOrder.filter((id) => availableColumnIds.includes(id))} visibleColumnIds={visibleColumnIds.filter((id) => availableColumnIds.includes(id))} onLocate={locateColumn} onToggleColumn={toggleColumn} onReorderColumns={reorderColumns} onResetColumns={resetColumns} />}
         leading={<WorkspaceFilterSortControl
           fields={quoteFilterFields}
           filters={columnFilters}

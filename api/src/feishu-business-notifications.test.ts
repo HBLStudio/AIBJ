@@ -74,6 +74,32 @@ test('production close requests use an actionable Feishu review card', async (t)
   assert.match(serialized, /测试说明/)
 })
 
+test('product review Feishu cards show the confirmed SKU when business SKU is empty', async (t) => {
+  const cards: string[] = []
+  t.mock.method(globalThis, 'fetch', async (input: string | URL | Request, init?: RequestInit) => {
+    if (String(input).includes('/auth/')) return Response.json({ code: 0, tenant_access_token: 'test-token', expire: 7200 })
+    cards.push(JSON.parse(String(init?.body)).content)
+    return Response.json({ code: 0, data: { message_id: 'om-product-review' } })
+  })
+  const config = loadConfig({ NODE_ENV: 'test', FEISHU_APP_ID: 'product-review-app', FEISHU_APP_SECRET: 'test-secret' })
+  for (const orderType of ['样品', '大货']) {
+    const pool = { query: async (sql: string) => {
+      if (sql.includes('FROM notifications')) return { rows: [{ notification_type: 'production.submit_sample_photos',
+        recipient_union_id: 'recipient', title: `${orderType}待业务确认`, body: `${orderType}照片已提交（视频可选），等待业务确认${orderType}。`,
+        entity_id: id, business_id: 'SC202612150001', created_at: '2026-12-15T06:57:55Z', feishu_message_id: null }] }
+      if (sql.includes('FROM users')) return { rows: [{ id: 'recipient-user' }] }
+      if (sql.includes('FROM role_assignments')) return { rows: [{ code: 'sales' }] }
+      if (sql.includes('FROM production_orders')) return { rows: [{ id, business_sku: '', final_sku: 'CONFIRMED-001', order_type: orderType }] }
+      return { rows: [] }
+    } } as unknown as Pool
+    await sendBusinessNotification(pool, config, id)
+    assert.match(cards.at(-1)!, new RegExp(`${orderType}待业务确认`))
+    assert.match(cards.at(-1)!, /最终 SKU/)
+    assert.match(cards.at(-1)!, /CONFIRMED-001/)
+    assert.doesNotMatch(cards.at(-1)!, /业务 SKU|未填写/)
+  }
+})
+
 test('only media submission reminders omit record search; other production cards locate the notified order', async (t) => {
   const cards: Array<{ body: { elements: Array<{ behaviors?: Array<{ default_url: string }> }> } }> = []
   t.mock.method(globalThis, 'fetch', async (input: string | URL | Request, init?: RequestInit) => {

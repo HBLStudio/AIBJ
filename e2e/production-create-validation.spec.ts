@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { dismissProductionIntro } from './production-first-visit'
 
 test('manual create accepts an empty business SKU, explains missing required fields, and preserves the draft after an upload failure', async ({ page }, testInfo) => {
   await page.route('**/api/auth/me', (route) => route.fulfill({ json: { user: {
@@ -17,6 +18,7 @@ test('manual create accepts an empty business SKU, explains missing required fie
     } })
   })
   await page.goto('/production-orders')
+  await dismissProductionIntro(page)
   await page.getByRole('button', { name: '新建生产单', exact: true }).click()
   const form = page.getByRole('dialog', { name: '新建生产单', exact: true })
   const submit = form.getByRole('button', { name: '创建生产单', exact: true })

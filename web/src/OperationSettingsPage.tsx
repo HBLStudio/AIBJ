@@ -8,7 +8,7 @@ import {
   setWorkspaceActionMode,
   useOperationSettings,
 } from './operationSettings'
-import { CheckCircle2, FilePlus2, Monitor, Mouse, PanelTop, Save } from 'lucide-react'
+import { FilePlus2, Monitor, Mouse, PanelTop, Save } from 'lucide-react'
 import './referenceWorkspace.css'
 import { WpsImageSettings } from './WpsImageSettings'
 
@@ -18,14 +18,12 @@ export function OperationSettingsPage() {
 
   return <div data-reference-page className="operation-settings-page mx-auto w-full max-w-4xl pb-8">
     <header className="pb-2">
-      <div className="flex items-start justify-between gap-4">
-        <div><h1 className="text-xl font-semibold text-ink-strong">个人设置</h1><p className="mt-1 text-sm text-muted">个人偏好保存在当前浏览器，图片助手在本机单独管理。</p></div>
-        <div className="inline-flex shrink-0 items-center gap-1.5 rounded-control bg-brand-surface px-2.5 py-1.5 text-xs font-medium text-brand"><CheckCircle2 size={14} aria-hidden="true" /><span className="hidden sm:inline">偏好</span>已自动保存</div>
-      </div>
+      <h1 className="text-xl font-semibold text-ink-strong">个人设置</h1>
+      <p className="mt-1 text-sm text-muted">修改偏好后自动保存在当前浏览器。报价和工费详情是否自动保存，由「详情自动保存」单独控制。</p>
     </header>
 
     <section aria-label="当前配置" className="mt-3">
-      <div className="flex flex-wrap items-center gap-2"><span className="mr-1 text-xs font-medium text-muted">当前配置</span><span className="inline-flex items-center gap-1.5 rounded-full border border-border-strong bg-brand-surface px-2.5 py-1 text-xs font-medium text-brand">操作方式：{settings.workspaceActionMode === 'context-menu' ? '右键菜单' : '点击按钮'}</span><StatusChip label="新版表格" enabled={settings.useGridCreateForms} /><StatusChip label="新标签页" enabled={settings.openRecordsInNewTab} /><StatusChip label="自动保存" enabled={settings.autoSaveDetailEdits} /></div>
+      <div className="flex flex-wrap items-center gap-2"><span className="mr-1 text-xs font-medium text-muted">当前配置</span><span className="inline-flex items-center gap-1.5 rounded-full border border-border-strong bg-brand-surface px-2.5 py-1 text-xs font-medium text-brand">操作方式：{settings.workspaceActionMode === 'context-menu' ? '右键菜单' : '点击按钮'}</span><StatusChip label="新版表格" enabled={settings.useGridCreateForms} /><StatusChip label="新标签页" enabled={settings.openRecordsInNewTab} /><StatusChip label="详情自动保存" enabled={settings.autoSaveDetailEdits} /></div>
     </section>
 
     <div className="mt-5 space-y-4">

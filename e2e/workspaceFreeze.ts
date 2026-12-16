@@ -5,9 +5,9 @@ export async function scrollWorkspaceFilterTriggerIntoView(locator: Locator) {
     el.scrollIntoView({ inline: 'center', block: 'nearest' })
     const table = el.closest('table')
     const scroller = table?.closest<HTMLElement>('[data-workspace-table-scroll]')
-    const header = el.closest('th')
-    if (!table || !scroller || !header) return
-    const style = getComputedStyle(header)
+    const cell = el.closest('th,td')
+    if (!table || !scroller || !cell) return
+    const style = getComputedStyle(cell)
     if (style.left !== 'auto' || style.right !== 'auto') return
     const bounds = scroller.getBoundingClientRect()
     let left = bounds.left

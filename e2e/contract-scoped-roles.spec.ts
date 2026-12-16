@@ -45,7 +45,7 @@ async function setup(page: Page, role: 'workspace_editor' | 'workspace_reader', 
 test('contract editor saves only maintainable fields, keeps failed drafts and cannot issue contracts', async ({ page }) => {
   const f = await setup(page, 'workspace_editor')
   await page.goto('/supplier-contracts/contract-role-test')
-  const price = page.getByLabel('最终价格', { exact: true })
+  const price = page.getByLabel('核定工费', { exact: true })
   await expect(price).toBeEditable()
   await price.fill('0')
   await page.getByRole('textbox', { name: '生产要求', exact: true }).fill('保留草稿的新要求')
@@ -79,7 +79,7 @@ test('contract reader sees the detail without save or workflow controls', async 
 test('labor editor edits record fields without gaining global silver-price administration', async ({ page }) => {
   await setup(page, 'workspace_editor', 'labor')
   await page.goto('/labor-fee/labor-role-test')
-  await expect(page.getByLabel('最终价格', { exact: true })).toBeEditable()
+  await expect(page.getByLabel('核定工费', { exact: true })).toBeEditable()
   await expect(page.getByLabel('银价', { exact: true })).toBeEditable()
   await expect(page.getByRole('button', { name: '管理银价', exact: true })).toHaveCount(0)
 })

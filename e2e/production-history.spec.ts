@@ -3,7 +3,13 @@ import { cell, edit, fixture } from './production-table-fixture'
 import type { ProductionHistoryEntry } from '../shared/production-order-history'
 
 const entry = (id = 'change-1'): ProductionHistoryEntry => ({ id, kind: 'change', label: '修改业务资料', actorName: '历史操作人', createdAt: '2026-10-29T03:00:00Z', reason: null, changes: [{ label: '下单数量', before: '25', after: '0' }, { label: '是否需要版种', before: '是', after: '否' }] })
-const open = (page: Page, label: string) => page.getByRole('button', { name: '历史 ' + label, exact: true }).click()
+const historyTrigger = (page: Page, label: string) => page.getByRole('button', { name: '单据关系与历史 ' + label, exact: true })
+const open = async (page: Page, label: string) => {
+  await historyTrigger(page, label).click()
+  const history = page.getByRole('dialog', { name: '历史', exact: true }).getByRole('button', { name: '历史记录', exact: true })
+  await history.click()
+  await expect(history).toHaveAttribute('aria-pressed', 'true')
+}
 
 test('mold submission and confirmation remain separate readable history entries', async ({ page }) => {
   const f = await fixture(page, 'sales', false, false, ['sku'])
@@ -58,7 +64,7 @@ test('history shows original and updated images files and legacy unavailable att
   expect((await download).suggestedFilename()).toBe(file.name)
   await page.screenshot({ path: info.outputPath('history-images-and-files.png') })
   await dialog.getByRole('button', { name: '放大查看 ' + image.name, exact: true }).click()
-  const preview = page.getByRole('dialog', { name: '图片预览', exact: true })
+  const preview = page.getByRole('dialog', { name: image.name, exact: true })
   await expect(preview).toBeVisible()
   await expect(preview.getByRole('img', { name: image.name, exact: true })).toBeVisible()
   await preview.getByRole('button', { name: '放大图片', exact: true }).click()
@@ -117,7 +123,7 @@ test('each row opens its own history with saved changes and approval actions', a
   await page.screenshot({ path: info.outputPath('production-row-history.png') })
   await page.keyboard.press('Escape')
   await expect(dialog).toHaveCount(0)
-  await expect(page.getByRole('button', { name: '历史 ' + f.records[0]!.businessId, exact: true })).toBeFocused()
+  await expect(historyTrigger(page, f.records[0]!.businessId)).toBeFocused()
   await open(page, f.records[1]!.businessId)
   await expect(dialog).toContainText('暂无历史记录')
   await expect(dialog).not.toContainText('历史操作人')

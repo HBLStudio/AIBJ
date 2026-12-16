@@ -1,4 +1,5 @@
 import { Gem } from 'lucide-react'
+import { displayWorkspaceSyncStatus } from './workspaceSyncStatus'
 import { AppRecordLink } from './AppRecordLink'
 import { formatBeijingDateTime } from './dateTime'
 import { bindImageHover, useImagePreview } from './ImagePreview'
@@ -14,17 +15,7 @@ import { DisplayImage } from './DisplayImage'
 import { HighlightedText } from './SearchHighlight'
 import { displayLaborStatus } from '../../shared/workspace-status-labels'
 
-export const laborActionLabels = {
-  submit_review: '提交审核',
-  urgent: '加急',
-  withdraw_review: '撤回提交',
-  withdraw_approval: '撤销通过',
-  approve: '审核通过',
-  return: '退回报价员',
-  return_to_follower: '退回跟单',
-  update_labor: '更新工费',
-  increase_labor: '涨价工费',
-} as const
+export { laborActionLabels } from './laborActionLabels'
 
 export const batchReasonCopy = {
   return: { title: '退回报价员', message: '请填写退回原因后再继续。', confirmLabel: '退回报价员' },
@@ -80,6 +71,6 @@ export function displayValue(field: string, record: LaborListRecord) {
   if (field === 'sampleFee') return formatLaborAmount(record.sampleFee ?? null)
   if (field === 'createdAt' || field === 'updatedAt') return formatBeijingDateTime(record[field]) || '—'
   if (field === 'recordId') return <AppRecordLink to={detailHref}><HighlightedText text={record.businessId || record.feishuRecordId || record.id} field="recordId" /></AppRecordLink>
-  return record.syncStatus
+  return displayWorkspaceSyncStatus(record.syncStatus)
 }
 

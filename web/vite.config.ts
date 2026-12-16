@@ -24,9 +24,26 @@ function xlsxDownloadHeaders(): Plugin {
 function e2eApiGuard(): Plugin {
   return {
     name: 'e2e-api-guard',
+    enforce: 'pre',
     configureServer(server) {
+      const retiredPreview = server.config.plugins.some((plugin) => plugin.name === 'local-read-only-samples')
       server.middlewares.use((req, res, next) => {
         const path = req.url?.split('?')[0] ?? ''
+        if (retiredPreview) {
+          const pages = ['/quotes', '/production-orders', '/labor-fee', '/supplier-contracts', '/settings']
+          const page = pages.includes(path) ? path : '/quotes'
+          res.setHeader('Cache-Control', 'no-store')
+          if (path === '/api' || path.startsWith('/api/') || (req.method !== 'GET' && req.method !== 'HEAD')) {
+            res.writeHead(410, { 'Content-Type': 'application/json; charset=utf-8' })
+            res.end(JSON.stringify({ error: 'preview_retired' }))
+            return
+          }
+          if (path === '/' || pages.includes(path) || req.headers['sec-fetch-mode'] === 'navigate') {
+            res.writeHead(302, { Location: `http://127.0.0.1:5174${page}`, 'Referrer-Policy': 'no-referrer' })
+            res.end()
+            return
+          }
+        }
         if (path !== '/api' && !path.startsWith('/api/')) return next()
         if (req.method === 'GET' && path === '/api/auth/me') {
           res.statusCode = 401

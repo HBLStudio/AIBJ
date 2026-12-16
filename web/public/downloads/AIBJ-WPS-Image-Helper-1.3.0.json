@@ -1,0 +1,15 @@
+{
+  "version": "1.3.0",
+  "architecture": "x64",
+  "nodeVersion": "v24.16.0",
+  "inputHash": "129e1a957f81fb5b1cf90439ba4a6085be8fc0b1f09db9fd0631026dc83ccb3a",
+  "sha256": "089fa497d23eb760c4f05bd686fb9830b5cca706591eec1a6a3645996a928876",
+  "bytes": 34544849,
+  "installerSha256": "4feb5484881c095f25d59bd27c38962646772a89216b5951472664f355361b68",
+  "installerBytes": 34554880,
+  "origins": [
+    "http://127.0.0.1:5174",
+    "http://localhost:5174",
+    "https://mongo.u622068.nyat.app:19092"
+  ]
+}

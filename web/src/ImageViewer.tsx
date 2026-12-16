@@ -187,7 +187,7 @@ export function ImageViewer({ images, index, onClose, onIndexChange, zIndex }: I
 
   return createPortal(
     <div className="ui-overlay fixed inset-0 z-[80] grid place-items-center overflow-hidden overscroll-none bg-[#162328]/65 p-4 sm:p-8" style={zIndex === undefined ? undefined : { zIndex }} onClick={(event) => { event.stopPropagation(); onClose() }}>
-      <div ref={dialogRef} role="dialog" aria-modal="true" aria-label={image.name || '图片预览'} onClick={(event) => event.stopPropagation()} className="ui-dialog flex h-[min(820px,calc(100vh-2rem))] w-[min(1180px,calc(100vw-2rem))] flex-col overflow-hidden rounded-panel bg-surface-muted shadow-2xl sm:h-[min(820px,calc(100vh-4rem))] sm:w-[min(1180px,calc(100vw-4rem))]">
+      <div ref={dialogRef} data-image-viewer-dialog role="dialog" aria-modal="true" aria-label={image.name || '图片预览'} onClick={(event) => event.stopPropagation()} className="ui-dialog flex h-[min(820px,calc(100vh-2rem))] w-[min(1180px,calc(100vw-2rem))] flex-col overflow-hidden rounded-panel bg-surface-muted shadow-2xl sm:h-[min(820px,calc(100vh-4rem))] sm:w-[min(1180px,calc(100vw-4rem))]">
         <div className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-border bg-surface px-3">
           <div className="flex shrink-0 items-center gap-1.5 text-text">
             <button type="button" aria-label="缩小图片" title="缩小图片" onClick={() => applyZoom(zoomRef.current / ZOOM_STEP)} className="grid size-8 place-items-center rounded-control border border-border transition-colors hover:border-border-strong hover:bg-brand-surface hover:text-brand"><ZoomOut size={16} /></button>

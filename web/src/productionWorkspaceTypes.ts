@@ -199,6 +199,15 @@ export const defaultProductionFrozenFieldIds = ['status', 'sku', 'image'] as con
 export const productionOrderStatusFilterField = productionField('orderStatus', '关联进度', 'status', 128, { options: ['未下发', '已下发', '已变更', '已撤回'] })
 export const productionColumnStorageKey = 'aibj.production-table-columns.v2'
 export const productionFieldById = new Map(productionFields.map((field) => [field.id, field]))
+
+export function isMissingSupplierDetail(record: Pick<ProductionListRecord, 'supplierMissingDetails'>, field: string) {
+  const missing = record.supplierMissingDetails
+  if (!missing?.length) return false
+  if (field === 'needsProductImages' && missing.includes('是否需要提供产品影像')) return true
+  if (field === 'needsMold' && missing.includes('需要确认版种')) return true
+  const label = productionFieldById.get(field)?.label
+  return Boolean(label && missing.includes(label))
+}
 export const productionLeftAlignedFields = new Set(productionFields.filter((field) => ['text', 'time', 'person'].includes(field.type)).map((field) => field.id))
 
 export function productionAvailableFields(canSeeSupplier: boolean, canSeeConfirmedLaborFee = canSeeSupplier, canUseSameOwnerFields = false) {

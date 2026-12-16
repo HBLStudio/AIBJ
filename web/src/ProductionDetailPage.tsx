@@ -19,6 +19,7 @@ import { ProductionDetailCadUpload } from './ProductionDetailCadUpload'
 import { productionFollowerFieldsEditableBeforeLabor } from '../../shared/production-field-editing'
 import { productionPayloadBoolean } from '../../shared/production-payload-values'
 import { ProductionDetailImagePane } from './ProductionDetailImagePane'
+import { ProductionImageCompare } from './ProductionImageCompare'
 import { ProductionDetailProductInfo } from './ProductionDetailProductInfo'
 import { ProductionDetailSection } from './ProductionDetailSection'
 import { ProductionSampleCapture } from './ProductionSampleCapture'
@@ -53,6 +54,9 @@ export function ProductionDetailPage({
   onSkuChange,
   onDirtyChange,
   onCloseEmbedded,
+  toolsHost,
+  onBusyChange,
+  onSaved,
   canSalesAct = false,
   canFollowAct = false,
   canCloseAct = false,
@@ -65,6 +69,9 @@ export function ProductionDetailPage({
   onSkuChange?: (sku: string | null) => void
   onDirtyChange?: (dirty: boolean) => void
   onCloseEmbedded?: () => void
+  toolsHost?: HTMLElement | null
+  onBusyChange?: (busy: boolean) => void
+  onSaved?: () => void
   canSalesAct?: boolean
   canFollowAct?: boolean
   canCloseAct?: boolean
@@ -89,6 +96,7 @@ export function ProductionDetailPage({
   const [followerSku, setFollowerSku] = useState('')
   const [followerRequirements, setFollowerRequirements] = useState('')
   const [supplierDetailsDirty, setSupplierDetailsDirty] = useState(false)
+  const [scopedState, setScopedState] = useState({ dirty: false, busy: false })
   const attachments = useProductionDetailAttachments(orderId)
   const { cadFiles, setCadFiles, sampleFiles, setSampleFiles, moldFiles, setMoldFiles, finalFiles, setFinalFiles } = attachments
   const [commentsRefreshKey, setCommentsRefreshKey] = useState(0)
@@ -177,7 +185,10 @@ export function ProductionDetailPage({
   ))
   const busy = actionRefreshing || saveMutation.isPending || actionMutation.isPending
   const productionDirty = (dirty || supplierDetailsDirty) && !busy
-  useEffect(() => { onDirtyChange?.(productionDirty) }, [productionDirty, onDirtyChange])
+  const scopedDirty = Boolean(detail?.workspaceEditor && scopedState.dirty)
+  const saving = busy || Boolean(detail?.workspaceEditor && scopedState.busy)
+  useEffect(() => { onDirtyChange?.(productionDirty || scopedDirty) }, [productionDirty, scopedDirty, onDirtyChange])
+  useEffect(() => { onBusyChange?.(saving) }, [saving, onBusyChange])
   const leaveWarning = useUnsavedChangesWarning(productionDirty)
   useDetailSaveShortcut({
     canInvoke: !busy && dirty && canSaveLegacyFields,
@@ -196,6 +207,7 @@ export function ProductionDetailPage({
 
   const refreshDetail = async () => {
     setActionRefreshing(true)
+    onSaved?.()
     try {
       const result = await detailQuery.refetch()
       if (result.error) throw result.error
@@ -411,7 +423,7 @@ export function ProductionDetailPage({
         : null
   const isMobileSampleWorkspace = mobileClient && (action === 'submit_sample_photos' || action === 'submit_mold_photos')
   const WorkflowWorkspace = isMobileSampleWorkspace ? ProductionMobileSampleWorkspace : ProductionWorkflowWorkspace
-  const productInfo = detail?.workspaceEditor ? <ProductionScopedFields ref={scopedFields} key={detail.id} detail={detail} onSaved={refreshDetail} disabled={busy} /> : detail && !(action === 'confirm_order' && canEditSalesFields) ? (
+  const productInfo = detail?.workspaceEditor ? <ProductionScopedFields ref={scopedFields} key={detail.id} detail={detail} onSaved={refreshDetail} disabled={busy} onStateChange={setScopedState} /> : detail && !(action === 'confirm_order' && canEditSalesFields) ? (
     <ProductionDetailProductInfo
       detail={detail} businessDraft={assignmentDraft}
       sku={sku}
@@ -430,6 +442,7 @@ export function ProductionDetailPage({
 
   return (
     <section data-detail-page className="flex min-h-0 min-w-0 flex-1 flex-col items-stretch gap-4 overflow-y-auto xl:h-auto xl:flex-row xl:overflow-hidden">
+      {detail && toolsHost && !detailQuery.error && <ProductionImageCompare host={toolsHost} detail={detail} />}
       {detailQuery.isPending && <>
         <div aria-label="生产流程进度" className="hidden rounded-panel border border-border bg-surface p-4 shadow-panel xl:block xl:h-full xl:w-64">
           <div aria-hidden="true" className="space-y-4 motion-safe:animate-pulse">

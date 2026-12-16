@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { contractColumnStorageKey, defaultContractColumnOrder } from '../web/src/contractTypes'
+import { contractColumnStorageKey, defaultContractColumnOrder, defaultContractVisibleFields } from '../web/src/contractTypes'
 import { OPERATION_SETTINGS_STORAGE_KEY } from '../web/src/operationSettings'
 
 const cell = (page: Page, field: string, row = 0) => page.locator('.contract-workspace-table tbody tr').nth(row).locator(`[data-production-field="${field}"]`)
@@ -31,7 +31,12 @@ async function fixture(page: Page, count = 3) {
     if (!['GET', 'HEAD'].includes(route.request().method())) writes.push({ path: url.pathname, body: route.request().postDataJSON() })
     if (url.pathname === '/api/auth/me') return route.fulfill({ json: { user: { unionId: 'buyer', name: '只读验收用户', roles: [{ code: 'purchaser', name: '采购员' }] } } })
     if (url.pathname === '/api/quotes/events') return route.fulfill({ status: 204 })
-    if (url.pathname === '/api/supplier-contracts') return route.fulfill(failing ? { status: 503, json: { error: 'service_unavailable' } } : { json: { records, total: records.length, page: 1, pageSize: 10, summary: { total: 3, byStatus: { 未下发: 2, 已撤回: 1 } } } })
+    if (url.pathname === '/api/supplier-contracts') return route.fulfill(failing ? { status: 503, json: { error: 'service_unavailable' } } : { json: { records, canIssueContracts: true, total: records.length, page: 1, pageSize: 10, summary: { total: 3, byStatus: { 未下发: 2, 已撤回: 1 } } } })
+    if (url.pathname === '/api/document-relationships/contract/contract-0/graph') {
+      const { id, businessId, sku } = records[0]
+      const root = { kind: 'contract', id, businessId, sku }
+      return route.fulfill({ json: { root, nodes: [root], edges: [] } })
+    }
     if (url.pathname.endsWith('/history')) return route.fulfill({ json: { approvals: [], exports: [], changes: [] } })
     return route.fulfill({ json: { users: [], records: [], notifications: [], unreadCount: 0 } })
   })
@@ -66,7 +71,8 @@ test('contract ranges copy text and HTML, support keyboard navigation and never 
   await sku.dblclick()
   await expect(sku.locator('input,textarea,[contenteditable="true"]')).toHaveCount(0)
   await sku.press('Control+a')
-  await expect(page.locator('[data-range-selected="true"]')).toHaveCount(42)
+  await expect(page.locator('[data-range-selected="true"]')).toHaveCount(f.records.length * defaultContractVisibleFields.length)
+  await expect(page.locator('tbody [data-production-field]:not([data-range-selected="true"])')).toHaveCount(0)
   await page.keyboard.press('Escape')
   expect(f.writes).toEqual([])
 })
@@ -82,10 +88,12 @@ test('drag, whole column selection, row checkboxes and history are independent',
   expect((await copy(cell(page, 'sku'))).text).toBe('00123\nSKU-1\nSKU-2')
   await page.getByRole('checkbox', { name: '选择合同记录 HT202611030001', exact: true }).check()
   await expect(page.locator('[data-range-selected="true"]')).toHaveCount(0)
-  await expect(page.getByRole('button', { name: '导出供应商合同', exact: true })).toBeEnabled()
+  await expect(page.getByRole('button', { name: '下发供应商（导出文件）', exact: true })).toBeEnabled()
+  await expect(page.getByRole('button', { name: '导出合同（不变更状态）', exact: true })).toBeEnabled()
   await cell(page, 'sku').click()
   await expect(page.getByRole('checkbox', { name: '选择合同记录 HT202611030001', exact: true })).not.toBeChecked()
-  await page.getByRole('button', { name: '查看合同历史 00123', exact: true }).click()
+  await page.getByRole('button', { name: '单据关系与历史 00123', exact: true }).click()
+  await page.getByRole('button', { name: '历史记录', exact: true }).click()
   await expect(page.getByRole('dialog', { name: '合同历史', exact: true })).toContainText('暂无导出记录')
   await page.getByRole('button', { name: '关闭合同历史', exact: true }).click()
   expect(f.writes).toEqual([])
@@ -113,7 +121,8 @@ test('contract history locks background scrolling and restores it after closing'
     document.body.style.minHeight = '2200px'
     document.documentElement.style.overflow = 'auto'
   })
-  await page.getByRole('button', { name: '查看合同历史 00123', exact: true }).click()
+  await page.getByRole('button', { name: '单据关系与历史 00123', exact: true }).click()
+  await page.getByRole('button', { name: '历史记录', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: '合同历史', exact: true })
   await expect(dialog).toContainText('暂无导出记录')
   await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).overflow)).toBe('hidden')
@@ -223,7 +232,7 @@ test('contract workflow status stays first and frozen with an older display layo
   await expect(status).toHaveText('待提交变更')
 })
 
-test('invalid preferences recover and failed refresh retains records with a retry', async ({ page }) => {
+test('invalid preferences recover and a failed new search hides stale records until retry', async ({ page }) => {
   await page.addInitScript(({ key, order }) => {
     if (sessionStorage.getItem('preferences-seeded')) return
     localStorage.setItem(key, JSON.stringify({ order, hidden: order, frozen: [] }))
@@ -235,9 +244,11 @@ test('invalid preferences recover and failed refresh retains records with a retr
   f.fail()
   await page.getByRole('textbox', { name: '搜索', exact: true }).fill('00123')
   await expect(page.getByRole('alert')).toContainText('重试')
-  await expect(cell(page, 'sku')).toHaveText('00123')
+  await expect(cell(page, 'sku')).toHaveCount(0)
+  await expect(page.getByRole('textbox', { name: '搜索', exact: true })).toHaveValue('00123')
   f.recover()
   await page.getByRole('button', { name: '重试', exact: true }).click()
   await expect(page.getByRole('alert')).toHaveCount(0)
+  await expect(cell(page, 'sku')).toHaveText('00123')
   expect(f.writes).toEqual([])
 })

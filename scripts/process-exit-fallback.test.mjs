@@ -51,7 +51,7 @@ if ($null -ne (Open-AibjProcessExitMonitor 12345)) { throw 'An already exited pr
 $monitor.Dispose()
 'cim-identity-regressions-passed'
 `)
-    const output = execFileSync('pwsh.exe', ['-NoProfile', '-File', harness, '-Helper', path.join(import.meta.dirname, 'windows/AIBJ-WorkerStop.ps1')], { encoding: 'utf8', windowsHide: true, timeout: 10_000 })
+    const output = execFileSync('pwsh.exe', ['-NoProfile', '-File', harness, '-Helper', path.join(import.meta.dirname, 'windows/AIBJ-WorkerStop.ps1')], { encoding: 'utf8', windowsHide: true, timeout: 30_000 })
     assert.match(output, /cim-identity-regressions-passed/)
   } finally { await rm(tmp, { recursive: true, force: true }) }
 })

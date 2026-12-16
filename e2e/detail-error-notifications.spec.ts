@@ -88,12 +88,13 @@ test('pricing save preserves the original failure and request ID without inline 
 })
 
 for (const scope of ['quotes', 'labor-fee-confirmations'] as const) {
-  test(scope + ' detail load errors appear only in notifications with a retry entry', async ({ page }) => {
+  test(scope + ' detail load exposes a retry and keeps the request ID in notifications', async ({ page }) => {
     await mockDetail(page, scope, 'load')
     await expect(page.locator('[data-operation-toast]').getByRole('alert')).toContainText('load-request')
     await expect(page.locator('section[data-detail-page]')).not.toContainText('load-request')
-    await expect(page.locator('section[data-detail-page]').getByRole('alert')).toHaveCount(0)
-    await expect(page.getByRole('button', { name: '重新加载详情' })).toBeVisible()
+    const retry = page.locator('section[data-detail-page]').getByRole('alert')
+    await expect(retry).toContainText('详情暂时无法读取，请稍后重试。')
+    await expect(retry.getByRole('button', { name: '重新加载详情' })).toBeVisible()
   })
   test(scope + ' fee load errors use notifications and retain retry', async ({ page }) => {
     await mockDetail(page, scope, 'rows')
@@ -120,7 +121,7 @@ test('pricing load failure has a notification and retry without inline text', as
 
 test('sync modal errors stay in notifications above the modal', async ({ page }) => {
   await mockDetail(page)
-  await page.getByRole('button', { name: '从其他报价同步' }).click()
+  await page.getByRole('button', { name: '复用其他报价明细' }).click()
   const dialog = page.getByRole('dialog', { name: '从其他报价同步' })
   await expect(dialog).toBeVisible()
   const toast = page.locator('[data-operation-toast]').getByRole('alert')

@@ -214,6 +214,7 @@ test('dropdown keeps checked orders, supports keyboard closing and never moves t
   await toggle.focus()
   await toggle.press('ArrowDown')
   const item = page.getByRole('menuitem', { name: '批量重新提交', exact: true })
+  await expect(page.getByRole('menuitem', { name: '批量确认供应商', exact: true })).toHaveCount(0)
   await expect(item).toBeFocused()
   await expect(page.getByRole('checkbox', { name: /^选择生产单 /, checked: true })).toHaveCount(2)
   expect((await page.locator('thead').boundingBox())!.y).toBe(header!.y)

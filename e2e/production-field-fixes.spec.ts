@@ -2,6 +2,7 @@ import { expect, type Page } from '@playwright/test'
 import { test } from './wps-helper-fixture'
 import { readFile } from 'node:fs/promises'
 import { PRODUCTION_ONBOARDING_VERSION, productionOnboardingStorageKey } from '../web/src/productionOnboardingModel'
+import { revealProductionCell } from '../web/src/productionCellViewport'
 
 async function setup(page: Page, role = 'super_admin', complete = false) {
   await page.addInitScript(({ key, version }) => localStorage.setItem(key, JSON.stringify({ version, started: true, completed: true })), {
@@ -14,7 +15,10 @@ async function setup(page: Page, role = 'super_admin', complete = false) {
   })
   await page.route('**/api/**', (route) => route.fulfill({ json: {} }))
   await page.route('**/api/production-workspace/public-columns', (route) => route.fulfill({ json: { columns: null } }))
-  await page.route('**/api/auth/me', (route) => route.fulfill({ json: { user: { unionId: 'on_field_fixes', name: '字段修复验证', grayEnabled: true, roles: [{ code: role, name: role }] } } }))
+  await page.route('**/api/auth/me', (route) => route.fulfill({ json: { user: {
+    unionId: 'on_field_fixes', name: '字段修复验证', grayEnabled: true, roles: [{ code: role, name: role }],
+    ...(role === 'workspace_reader' ? { workspaceScopes: { read: ['production'], edit: [] } } : {}),
+  } } }))
   await page.route('**/api/quotes/events', (route) => route.fulfill({ status: 204 }))
   await page.route('**/mock-files/*.png', (route) => route.fulfill({ contentType: 'image/png', body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jryIAAAAASUVORK5CYII=', 'base64') }))
   const file = (name: string) => ({ name, url: '/mock-files/' + name, fileToken: name, contentType: name.endsWith('.webm') ? 'video/webm' : 'image/png' })
@@ -41,7 +45,7 @@ function fieldCell(page: Page, field: string, row = 0) {
 
 test('media configuration finds product and mold media and preserves hidden product media on reload', async ({ page }, info) => {
   test.setTimeout(90_000)
-  const f = await setup(page, 'production_reader', true)
+  const f = await setup(page, 'workspace_reader', true)
   await page.goto('/production-orders')
   await expect(page.locator('tbody tr')).toHaveCount(2, { timeout: 20_000 })
   const dismiss = page.getByRole('button', { name: '以后再说', exact: true })
@@ -51,7 +55,8 @@ test('media configuration finds product and mold media and preserves hidden prod
   await config.getByRole('textbox', { name: '搜索字段' }).fill('影像')
   await expect(config.getByRole('button', { name: '定位产品影像列', exact: true })).toBeVisible()
   await expect(config.getByRole('button', { name: '定位版种影像列', exact: true })).toBeVisible()
-  await expect(config.getByRole('button', { name: /定位.*列/ })).toHaveCount(2)
+  await expect(config.getByRole('button', { name: '定位需产品影像列', exact: true })).toBeVisible()
+  await expect(config.getByRole('button', { name: /定位.*列/ })).toHaveCount(3)
   await page.screenshot({ path: info.outputPath('media-field-search.png') })
   await config.getByRole('button', { name: '隐藏产品影像', exact: true }).click()
   await page.keyboard.press('Escape')
@@ -63,6 +68,7 @@ test('media configuration finds product and mold media and preserves hidden prod
   await config.getByRole('textbox', { name: '搜索字段' }).fill('影像')
   await config.getByRole('button', { name: '显示产品影像', exact: true }).click()
   await page.keyboard.press('Escape')
+  await fieldCell(page, 'sampleImages').evaluate(revealProductionCell)
   await fieldCell(page, 'sampleImages').getByRole('button', { name: '查看产品影像 sample.png', exact: true }).click()
   await expect(page.getByRole('dialog', { name: '产品影像', exact: true }).getByRole('img', { name: 'sample.png', exact: true })).toBeVisible()
   expect(f.writes).toEqual([])
@@ -75,6 +81,7 @@ test('currency remains visible and preselected without a sale amount', async ({ 
   await expect(cell).toContainText('EUR')
   await expect(fieldCell(page, 'salePrice')).toHaveText('—')
   await expect(fieldCell(page, 'saleCurrency', 1)).toHaveText('—')
+  await cell.evaluate(revealProductionCell)
   await cell.getByRole('button', { name: /^编辑 / }).click()
   await expect(cell.getByRole('combobox')).toContainText('EUR')
   await page.keyboard.press('Escape')
@@ -83,19 +90,21 @@ test('currency remains visible and preselected without a sale amount', async ({ 
 })
 
 test('completed orders keep read-only photo and playable video viewing with download', async ({ page }, info) => {
-  const f = await setup(page, 'production_reader', true)
+  const f = await setup(page, 'workspace_reader', true)
   const video = await readFile(new URL('./fixtures/mold-preview.webm', import.meta.url))
   expect(video.length).toBeGreaterThan(500)
   await info.attach('preview-video', { body: video, contentType: 'video/webm' })
   await page.route('**/mock-files/mold.webm', (route) => route.fulfill({ contentType: 'video/webm', body: Buffer.from(video) }))
   await page.goto('/production-orders')
   const sample = fieldCell(page, 'sampleImages')
+  await sample.evaluate(revealProductionCell)
   await sample.getByRole('button', { name: '查看产品影像 sample.png' }).click()
   const photoDialog = page.getByRole('dialog', { name: '产品影像', exact: true })
   await expect(photoDialog.getByRole('img', { name: 'sample.png', exact: true })).toBeVisible()
   await expect(photoDialog.getByText('只读查看；上传请通过当前流程操作办理。')).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(photoDialog).toHaveCount(0)
+  await fieldCell(page, 'moldImages').evaluate(revealProductionCell)
   await fieldCell(page, 'moldImages').getByRole('button', { name: '查看版种影像 mold.webm' }).click()
   const dialog = page.getByRole('dialog', { name: '版种影像', exact: true })
   const player = dialog.locator('video')
@@ -117,9 +126,10 @@ test('completed orders keep read-only photo and playable video viewing with down
 })
 
 test('failed media preview shows retry and download without losing the record', async ({ page }) => {
-  const f = await setup(page, 'production_reader', true)
+  const f = await setup(page, 'workspace_reader', true)
   await page.route('**/mock-files/mold.webm', (route) => route.abort())
   await page.goto('/production-orders')
+  await fieldCell(page, 'moldImages').evaluate(revealProductionCell)
   await fieldCell(page, 'moldImages').getByRole('button', { name: '查看版种影像 mold.webm' }).click()
   const dialog = page.getByRole('dialog', { name: '版种影像', exact: true })
   await expect(dialog.getByRole('alert')).toHaveText('附件暂时无法预览，请重试或下载查看。')
@@ -143,7 +153,7 @@ for (const role of ['sales', 'design_dev', 'order_follower', 'production_reader'
     const config = page.getByRole('dialog', { name: '字段配置', exact: true })
     await config.getByRole('textbox', { name: '搜索字段' }).fill('工费')
     await expect(config.getByRole('button', { name: '定位确认工费列', exact: true })).toHaveCount(0)
-    await expect(config.getByRole('button', { name: '定位需要工费审核列', exact: true })).toBeVisible()
+    await expect(config.getByRole('button', { name: '定位需工费审核列', exact: true })).toBeVisible()
     await config.getByRole('button', { name: '恢复默认', exact: true }).click()
     await expect(fieldCell(page, 'confirmedLaborFee')).toHaveCount(0)
     if (role === 'super_admin') await page.screenshot({ path: info.outputPath('retired-production-labor-fee.png') })

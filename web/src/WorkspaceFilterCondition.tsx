@@ -23,6 +23,7 @@ import {
 import type { WorkspaceFilterEditorArgs, WorkspaceFilterFieldOption } from './workspaceFilterTypes'
 import { WorkspaceFilterPopover } from './WorkspaceFilterPopover'
 import { WorkspaceDateValuePicker } from './WorkspaceDateValuePicker'
+import { displayWorkspaceSyncStatus } from './workspaceSyncStatus'
 
 const preferredFieldOrder = [
   'status', 'laborStatus', 'orderStatus',
@@ -257,8 +258,11 @@ export function WorkspaceInlineValueEditor({
     ...(isEmptyOperator(operator) ? { empty: operator } : { operator: operator as Exclude<WorkspaceFilterOperator, 'empty' | 'not_empty'> }),
   })
   if (isEmptyOperator(operator) || type === 'image') return null
-  if (type === 'select') return <SearchableValuePicker key={field} label="候选值" values={values} options={meta?.options ?? []} displayValue={displayValue} onChange={(next) => commit(next)} />
-  if (type === 'materialStyle' || type === 'dualSelect') return <div className="grid min-w-0 grid-cols-2 gap-1.5"><SearchableValuePicker key={`${field}:material`} label="材质" values={values} options={meta?.options ?? []} displayValue={displayValue} onChange={(next) => commit(next, secondaryValues)} /><SearchableValuePicker key={`${field}:style`} label="款式" values={secondaryValues} options={meta?.secondaryOptions ?? []} displayValue={displaySecondaryValue} onChange={(next) => commit(values, next)} secondary /></div>
+  if (type === 'select') return <SearchableValuePicker key={field} label="候选值" values={values} options={meta?.options ?? []} displayValue={field === 'syncStatus' ? displayWorkspaceSyncStatus : displayValue} onChange={(next) => commit(next)} />
+  if (type === 'materialStyle' || type === 'dualSelect') return <div className="grid min-w-0 grid-cols-2 gap-1.5">
+    <SearchableValuePicker key={`${field}:material`} label="材质" placeholder="选材质" values={values} options={meta?.options ?? []} displayValue={displayValue} onChange={(next) => commit(next, secondaryValues)} />
+    <SearchableValuePicker key={`${field}:style`} label="款式" placeholder="选款式" values={secondaryValues} options={meta?.secondaryOptions ?? []} displayValue={displaySecondaryValue} onChange={(next) => commit(values, next)} secondary />
+  </div>
   if (type === 'number') {
     const end = operator === 'between' ? values[1] ?? '' : ''
     return <div className="grid min-w-0 grid-cols-2 gap-1.5"><ValueInput value={values[0] ?? ''} type="number" label="输入数值" onChange={(next) => commit([next, ...(operator === 'between' ? [end] : [])])} />{operator === 'between' && <ValueInput value={end} type="number" label="输入结束数值" onChange={(next) => commit([values[0] ?? '', next])} />}</div>

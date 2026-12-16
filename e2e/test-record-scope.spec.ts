@@ -13,7 +13,7 @@ for (const workspace of scopeWorkspaces) {
     const state = await mockTestScopes(page, workspace)
     await page.goto(workspace.path)
     const bar = page.getByRole('region', { name: workspace.region, exact: true })
-    const testTab = bar.getByRole('button', { name: /^测试\s/ })
+    const testTab = bar.getByRole('button', { name: /^测试数据\s/ })
     await expect(testTab).toBeVisible()
     await expect(page.locator('tbody')).toContainText('formal-SKU-1')
     const height = (await bar.boundingBox())!.height
@@ -65,7 +65,7 @@ for (const workspace of scopeWorkspaces) {
       page: 1, pageSize: 10, status: '', category: '', scope: 'test', selectedIds: ['test-1'],
     })), workspace.key)
     await page.goto(workspace.path + '?scope=test')
-    await expect(page.getByRole('region', { name: workspace.region }).getByRole('button', { name: /^测试\s/ })).toHaveCount(0)
+    await expect(page.getByRole('region', { name: workspace.region }).getByRole('button', { name: /^测试数据(?:\s|$)/ })).toHaveCount(0)
     await expect(page.locator('tbody')).toContainText('formal-SKU-1')
     expect(state.requests.every(url => !url.searchParams.has('scope'))).toBe(true)
     await expect(page).not.toHaveURL(/scope=test/)
@@ -77,7 +77,7 @@ for (const workspace of scopeWorkspaces) {
     state.emptyTest = true
     await page.goto(workspace.path + '?scope=test')
     const bar = page.getByRole('region', { name: workspace.region, exact: true })
-    const testTab = bar.getByRole('button', { name: /^测试\s0$/ })
+    const testTab = bar.getByRole('button', { name: /^测试数据\s0$/ })
     await expect(testTab).toHaveAttribute('aria-pressed', 'true')
     await expect(bar.getByRole('button', { name: '全部', exact: true }).locator('strong')).toBeHidden()
     await expect(page.locator('tbody')).not.toContainText('formal-SKU')
@@ -95,7 +95,7 @@ for (const workspace of scopeWorkspaces) {
     await select.click()
     state.delay = new Promise<void>(resolve => { releaseList = resolve })
     try {
-      await page.getByRole('region', { name: workspace.region }).getByRole('button', { name: /^测试\s/ }).click()
+      await page.getByRole('region', { name: workspace.region }).getByRole('button', { name: /^测试数据\s/ }).click()
       await expect(page).toHaveURL(/scope=test/)
       await expect(page.locator('tbody')).not.toContainText('formal-SKU')
       await expect(page.getByText(/已选择 \d+ 条/)).toHaveCount(0)
@@ -140,7 +140,7 @@ for (const actualOwner of [false, true]) {
     await page.getByRole('button', { name: '身份切换', exact: true }).click()
     await page.getByRole('dialog', { name: '身份切换与权限预览' }).getByRole('button', { name: /预览目标账号/ }).click()
     await expect(page.getByRole('button', { name: /预览：预览目标账号/ })).toBeVisible()
-    const testTab = page.getByRole('region', { name: '报价工作台分类筛选' }).getByRole('button', { name: /^测试\s/ })
+    const testTab = page.getByRole('region', { name: '报价工作台分类筛选' }).getByRole('button', { name: /^测试数据\s/ })
     if (actualOwner) {
       await expect(testTab).toBeVisible()
       await testTab.click()
@@ -167,7 +167,7 @@ test('quotation: personnel events remove rows and selection using authoritative 
   await expect(page.locator('tbody')).not.toContainText('formal-SKU')
   await expect(page.getByText(/已选择 \d+ 条/)).toHaveCount(0)
   state.testCount = 1
-  await page.getByRole('region', { name: '报价工作台分类筛选' }).getByRole('button', { name: /^测试\s/ }).click()
+  await page.getByRole('region', { name: '报价工作台分类筛选' }).getByRole('button', { name: /^测试数据\s/ }).click()
   await expect(page.locator('tbody')).toContainText('test-SKU-1')
 })
 
@@ -195,12 +195,12 @@ test('production: scope transitions keep the existing draft confirmation in both
   await expect(page.locator('tbody')).toContainText('GSE2554-1')
   await (await edit(page, 'mabangOrder')).fill('未保存测试草稿')
   const bar = page.getByRole('region', { name: '生产状态筛选' })
-  await bar.getByRole('button', { name: /^测试\s/ }).click()
+  await bar.getByRole('button', { name: /^测试数据\s/ }).click()
   const dialog = page.getByRole('dialog', { name: '切换视图前保存业务数据' })
   await expect(dialog).toBeVisible()
   await expect(page).not.toHaveURL(/scope=test/)
   await dialog.getByRole('button', { name: '返回编辑', exact: true }).click()
-  await bar.getByRole('button', { name: /^测试\s/ }).click()
+  await bar.getByRole('button', { name: /^测试数据\s/ }).click()
   await dialog.getByRole('button', { name: '放弃并切换', exact: true }).click()
   await expect(page).toHaveURL(/scope=test/)
   await (await edit(page, 'mabangOrder')).fill('测试范围未保存草稿')

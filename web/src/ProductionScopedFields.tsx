@@ -1,4 +1,4 @@
-import { forwardRef, useImperativeHandle, useMemo, useState } from 'react'
+import { forwardRef, useEffect, useImperativeHandle, useMemo, useState } from 'react'
 import { Save, Undo2, Redo2 } from 'lucide-react'
 import { useProductionTableEditing } from './useProductionTableEditing'
 import { useProductionScopedTableChoices } from './productionScopedTableChoices'
@@ -16,8 +16,8 @@ import { UiButton } from './UiButton'
 export type ProductionScopedFieldsHandle = { save: () => Promise<boolean> }
 
 /** Reuse the list's field policies, save endpoints, original-image lists and retry receipts on phones. */
-export const ProductionScopedFields = forwardRef<ProductionScopedFieldsHandle, { detail: ProductionDetail; onSaved: () => Promise<unknown>; disabled: boolean }>(
-  function ProductionScopedFields({ detail, onSaved, disabled }, ref) {
+export const ProductionScopedFields = forwardRef<ProductionScopedFieldsHandle, { detail: ProductionDetail; onSaved: () => Promise<unknown>; disabled: boolean; onStateChange?: (state: { dirty: boolean; busy: boolean }) => void }>(
+  function ProductionScopedFields({ detail, onSaved, disabled, onStateChange }, ref) {
     const records = useMemo(() => [{ ...detail, businessSku: detail.sku,
       followerSku: productionPayloadText(detail.payload, 'followerSku'),
       followerRequirements: productionPayloadText(detail.payload, 'followerRequirements'),
@@ -31,6 +31,7 @@ export const ProductionScopedFields = forwardRef<ProductionScopedFieldsHandle, {
     const access = { ...baseAccess, choices: choices.choices }
     const editing = useProductionTableEditing(onSaved, records, JSON.stringify(baseAccess))
     const busy = disabled || editing.batchSaving || editing.saving > 0
+    useEffect(() => { onStateChange?.({ dirty: editing.hasUnsaved, busy }) }, [onStateChange, editing.hasUnsaved, busy])
     const warning = useUnsavedChangesWarning(editing.hasUnsaved && !busy)
     const [confirmDiscard, setConfirmDiscard] = useState(false)
     useImperativeHandle(ref, () => ({ save: () => editing.saveAll() }))

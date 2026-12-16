@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { dismissProductionIntro } from './production-first-visit'
 import { readFile } from 'node:fs/promises'
 import ExcelJS from 'exceljs'
 import { readSheet } from 'read-excel-file/browser'
@@ -18,6 +19,7 @@ async function openGrid(page: Page) {
   await page.route('**/api/production-workspace/public-columns', (route) => route.fulfill({ json: { columns: null } }))
   await page.route('**/api/production-workspace/personal-views', (route) => route.fulfill({ json: { views: [], maxViews: 20 } }))
   await page.goto('/production-orders')
+  await dismissProductionIntro(page)
   await page.getByRole('button', { name: '新建生产单', exact: true }).click()
   return page.getByRole('dialog', { name: '新建生产单', exact: true })
 }

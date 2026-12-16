@@ -1,4 +1,4 @@
-import { createContext, useContext, type ReactNode } from 'react'
+import { createContext, useContext, useMemo, type ReactNode } from 'react'
 import { highlightedFieldsForScope, parseWorkspaceSearchTerms, type WorkspaceSearchModule } from '../../shared/workspace-search'
 
 type SearchHighlightContextValue = {
@@ -26,10 +26,10 @@ export function SearchHighlightProvider({
   module: WorkspaceSearchModule | 'data'
   children: ReactNode
 }) {
-  const terms = parseWorkspaceSearchTerms(query)
-  const value: SearchHighlightContextValue = terms.length
-    ? { query, terms, highlightedFields: highlightedFieldsForScope(module, scope) }
-    : EMPTY_CONTEXT
+  const value = useMemo(() => {
+    const terms = parseWorkspaceSearchTerms(query)
+    return terms.length ? { query, terms, highlightedFields: highlightedFieldsForScope(module, scope) } : EMPTY_CONTEXT
+  }, [query, module, scope])
   return <SearchHighlightContext.Provider value={value}>{children}</SearchHighlightContext.Provider>
 }
 

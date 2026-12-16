@@ -1,8 +1,8 @@
 import { expectWorkspaceCondition } from './workspace-condition-assertions'
 import { expect, test } from '@playwright/test'
 import { clickOpensNewTab } from './newTab'
-import { expectMaterialStyleCell, expectWorkspaceIdentityColumnsFrozen } from './workspaceFreeze'
-import { openWorkspaceFieldFilter, openWorkspaceFilterSortPanel } from './workspace-condition-assertions'
+import { expectMaterialStyleCell, expectWorkspaceIdentityColumnsFrozen, scrollWorkspaceFilterTriggerIntoView } from './workspaceFreeze'
+import { openWorkspaceFieldFilter, openWorkspaceFilterSortPanel, selectWorkspaceFilterOption, selectWorkspaceSortField } from './workspace-condition-assertions'
 
 const userPayload = {
   user: {
@@ -172,12 +172,15 @@ test('keeps labor filters in the shared toolbar and preserves field editors', as
 
   const { panel, row } = await openWorkspaceFieldFilter(page, '工费类型')
   await expect(row.getByRole('button', { name: '候选值' })).toBeVisible()
-  await expect(row.getByText('原始工费')).toBeVisible()
+  await row.getByRole('button', { name: '候选值', exact: true }).click()
+  await expect(page.getByRole('listbox', { name: '候选值', exact: true }).getByRole('option', { name: '原始工费', exact: true })).toBeVisible()
   const panelBox = await panel.boundingBox()
   expect(panelBox).toBeTruthy()
   expect(panelBox!.x).toBeGreaterThanOrEqual(0)
   expect(panelBox!.x + panelBox!.width).toBeLessThanOrEqual(page.viewportSize()!.width)
-  await panel.getByRole('button', { name: '取消', exact: true }).click()
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Escape')
+  await expect(panel).toBeHidden()
 })
 
 test('opens the old-system labor record in the shared large dialog by default', async ({ page }) => {
@@ -196,6 +199,7 @@ test('opens the old-system labor record in the shared large dialog by default', 
   await page.goto('/labor-fee')
   const legacyLink = page.getByRole('link', { name: 'recLegacyLaborE2E01' })
   await expect(legacyLink).toBeVisible()
+  await scrollWorkspaceFilterTriggerIntoView(legacyLink)
   await legacyLink.click()
 
   const dialog = page.getByRole('dialog', { name: '旧系统工费 · recLegacyLaborE2E01' })
@@ -212,37 +216,22 @@ test('filters labor images by empty or not empty and amounts by number', async (
   await page.goto('/labor-fee')
   await expect(page.getByText('GZR1127-14K-50-2.5U')).toBeVisible()
 
-  let opened = await openWorkspaceFieldFilter(page, '产品图')
-  const imageFilter = opened.row
-  await expect(imageFilter.getByRole('button', { name: '为空', exact: true })).toBeVisible()
-  await expect(imageFilter.getByRole('button', { name: '不为空', exact: true })).toBeVisible()
-  await expect(imageFilter.getByRole('button', { name: '包含文本' })).toHaveCount(0)
+  const { row: imageFilter } = await openWorkspaceFieldFilter(page, '产品图')
+  await imageFilter.getByRole('button', { name: '第1条筛选操作' }).click()
+  const operators = page.getByRole('listbox', { name: '第1条筛选操作' })
+  await expect(operators.getByRole('option')).toHaveText(['为空', '不为空'])
   await expect(imageFilter.getByText('包含内容')).toHaveCount(0)
-  await opened.panel.getByRole('button', { name: '取消', exact: true }).click()
-
-  opened = await openWorkspaceFieldFilter(page, '最终价格')
-  const numberFilter = opened.row
-  await expect(numberFilter.getByRole('button', { name: '按数值' })).toBeVisible()
-  await expect(numberFilter.getByText('包含内容')).toHaveCount(0)
-  await expect(numberFilter.getByPlaceholder('输入数值')).toBeVisible()
-  await opened.panel.getByRole('button', { name: '取消', exact: true }).click()
-
-  opened = await openWorkspaceFieldFilter(page, '采购成本')
-  const purchaseCostFilter = opened.row
-  await expect(purchaseCostFilter.getByRole('button', { name: '按数值' })).toBeVisible()
-  await opened.panel.getByRole('button', { name: '取消', exact: true }).click()
+  await operators.getByRole('option', { name: '不为空', exact: true }).click()
+  await expect(imageFilter.getByRole('button', { name: '第1条筛选操作' })).toHaveText('不为空')
 
   const customerPlateFeeHeader = page.locator('th[data-workspace-column="plateFee"]')
-  await expect(customerPlateFeeHeader.getByText('业务报给客户的版费', { exact: true })).toBeAttached()
+  await expect(customerPlateFeeHeader.getByText('客户版费', { exact: true })).toBeAttached()
   await expect(page.getByRole('columnheader', { name: '版费', exact: true })).toHaveCount(0)
-  opened = await openWorkspaceFieldFilter(page, '业务报给客户的版费')
-  const plateFeeFilter = opened.row
-  await expect(plateFeeFilter.getByRole('button', { name: '按数值' })).toBeVisible()
-  await opened.panel.getByRole('button', { name: '取消', exact: true }).click()
-
-  opened = await openWorkspaceFieldFilter(page, '最终版费')
-  const finalPlateFeeFilter = opened.row
-  await expect(finalPlateFeeFilter.getByRole('button', { name: '按数值' })).toBeVisible()
+  for (const label of ['核定工费', '采购成本', '客户版费', '供应商版费']) {
+    const { row } = await openWorkspaceFieldFilter(page, label)
+    await expect(row.getByRole('spinbutton', { name: '输入数值', exact: true })).toBeVisible()
+    await expect(row.getByText('包含内容')).toHaveCount(0)
+  }
 })
 
 test('keeps labor status card totals after selecting a status', async ({ page }) => {
@@ -255,27 +244,27 @@ test('keeps labor status card totals after selecting a status', async ({ page })
   })
 
   await page.goto('/labor-fee')
-  const stats = page.locator('.workspace-stats')
-  await expect(stats.getByRole('button', { name: /全部工费/ })).toContainText('2')
-  await expect(stats.getByRole('button', { name: /报价处理/ })).toContainText('1')
-  await expect(stats.getByRole('button', { name: /审核通过/ })).toContainText('1')
+  const stats = page.getByRole('region', { name: '工费审核工作台分类筛选', exact: true })
+  await expect(stats.getByRole('button', { name: /^全部\s/ })).toContainText('2')
+  await expect(stats.getByRole('button', { name: /工费核算中/ })).toContainText('1')
+  await expect(stats.getByRole('button', { name: /工费已通过/ })).toContainText('1')
   await expect(page.getByLabel('批量工费操作').getByRole('button', { name: '批量导出' })).toHaveCount(0)
   await expect(page.getByText('SKU-PROCESSING')).toBeVisible()
   await expect(page.getByText('SKU-APPROVED')).toBeVisible()
   await expect(page.getByRole('link', { name: 'SKU-PROCESSING' })).toHaveCount(0)
   await expect(page.getByRole('link', { name: 'SKU-APPROVED' })).toHaveCount(0)
   const table = page.locator('table')
-  await expect(table.getByText('报价处理', { exact: true })).toHaveClass(/#2d6a7e/)
-  await expect(table.getByText('审核通过', { exact: true })).toHaveClass(/(^|\s)text-brand(\s|$)/)
+  await expect(table.locator('[data-workspace-status]').filter({ hasText: '工费核算中' })).toHaveClass(/#2d6a7e/)
+  await expect(table.locator('[data-workspace-status]').filter({ hasText: '工费已通过' })).toHaveClass(/(^|\s)text-brand(\s|$)/)
 
-  await stats.getByRole('button', { name: /审核通过/ }).click()
+  await stats.getByRole('button', { name: /工费已通过/ }).click()
   await expect(page.getByText('SKU-APPROVED')).toBeVisible()
   await expect(page.getByText('SKU-PROCESSING')).toHaveCount(0)
-  await expect(page.getByText('¥120.00')).toBeVisible()
-  await expect(page.getByText('¥50.00')).toBeVisible()
-  await expect(stats.getByRole('button', { name: /全部工费/ })).toContainText('2')
-  await expect(stats.getByRole('button', { name: /报价处理/ })).toContainText('1')
-  await expect(stats.getByRole('button', { name: /审核通过/ })).toContainText('1')
+  await expect(table.getByText('¥120.000', { exact: true })).toBeVisible()
+  await expect(table.getByText('¥50.00', { exact: true })).toBeVisible()
+  await expect(stats.getByRole('button', { name: /^全部\s/ })).toContainText('2')
+  await expect(stats.getByRole('button', { name: /工费核算中/ })).toContainText('1')
+  await expect(stats.getByRole('button', { name: /工费已通过/ })).toContainText('1')
 })
 
 test('shows increase labor icon and hides update labor on approved rows for the assigned quoter', async ({ page }) => {
@@ -336,24 +325,25 @@ test('hides labor row actions from boss', async ({ page }) => {
   }))
   await page.goto('/labor-fee')
   await expect(page.getByText('SKU-APPROVED')).toBeVisible()
-  await expect(page.getByRole('columnheader', { name: '操作' })).toHaveCount(0)
+  await expect(page.getByRole('columnheader', { name: '操作', exact: true })).toBeVisible()
+  await expect(page.locator('tbody').getByRole('button', { name: '单据关系与历史', exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: '更新工费' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: '涨价工费' })).toHaveCount(0)
   await expect(page.getByLabel('批量工费操作').getByRole('button', { name: '提交审核' })).toHaveCount(0)
   await expect(page.getByLabel('批量工费操作').getByRole('button', { name: '退回跟单' })).toHaveCount(0)
-  await expect(page.getByLabel('批量工费操作').getByRole('button', { name: '同步报价' })).toHaveCount(0)
-  await expect(page.getByLabel('批量工费操作').getByRole('button', { name: '批量修改' })).toBeVisible()
-  await expect(page.getByLabel('批量工费操作').getByRole('button', { name: '批量修改' })).toBeDisabled()
-  const withdrawApproval = page.getByLabel('批量工费操作').getByRole('button', { name: '撤回审核' })
+  await expect(page.getByLabel('批量工费操作').getByRole('button', { name: '复用工费明细' })).toHaveCount(0)
+  await expect(page.getByLabel('批量工费操作').getByRole('button', { name: '批量改终价/版费' })).toBeVisible()
+  await expect(page.getByLabel('批量工费操作').getByRole('button', { name: '批量改终价/版费' })).toBeDisabled()
+  const withdrawApproval = page.getByLabel('批量工费操作').getByRole('button', { name: '撤销通过', exact: true })
   await expect(withdrawApproval).toBeVisible()
   await expect(withdrawApproval).toBeDisabled()
   await expect(page.getByLabel('批量工费操作').getByRole('button', { name: '批量导出' })).toHaveCount(0)
-  await expect(page.getByLabel('批量工费操作').getByRole('button')).toHaveText(['批量修改', '审核通过', '退回报价', '撤回审核'])
+  await expect(page.getByLabel('批量工费操作').getByRole('button')).toHaveText(['批量改终价/版费', '审核通过', '退回报价员', '撤销通过'])
   await expect(page.getByLabel('批量工费操作').getByRole('button', { name: '审核通过' })).toHaveClass(/border-border-strong/)
   await expect(page.getByLabel('批量工费操作').getByRole('button', { name: '退回报价' })).toHaveCSS('color', 'rgb(100, 106, 115)')
 })
 
-test('hides labor row actions from labor fee readers', async ({ page }) => {
+test('hides labor row actions from labor fee readers except relationships and history', async ({ page }) => {
   await page.route('**/api/auth/me', async (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(readerPayload) }))
   await page.route('**/api/labor-fee-confirmations**', async (route) => route.fulfill({
     status: 200,
@@ -361,19 +351,22 @@ test('hides labor row actions from labor fee readers', async ({ page }) => {
     body: JSON.stringify({ records: [approvedRecord], summary: { total: 1, byStatus: { 审核通过: 1 } } }),
   }))
   await page.goto('/labor-fee')
-  await expect(page.getByText('SKU-APPROVED')).toBeVisible()
-  await expect(page.getByRole('columnheader', { name: '操作' })).toHaveCount(0)
+  const row = page.getByRole('row').filter({ hasText: 'SKU-APPROVED' })
+  await expect(row).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByRole('columnheader', { name: '操作', exact: true })).toBeVisible()
+  await expect(row.getByRole('button')).toHaveCount(1)
+  await expect(row.getByRole('button', { name: '单据关系与历史', exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: '更新工费' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: '涨价工费' })).toHaveCount(0)
   await expect(page.getByLabel('批量工费操作').getByRole('button', { name: '提交审核' })).toHaveCount(0)
   await expect(page.getByLabel('批量工费操作').getByRole('button', { name: '退回跟单' })).toHaveCount(0)
-  await expect(page.getByLabel('批量工费操作').getByRole('button', { name: '同步报价' })).toHaveCount(0)
-  await expect(page.getByLabel('批量工费操作').getByRole('button', { name: '批量修改' })).toHaveCount(0)
-  await expect(page.getByLabel('批量工费操作').getByRole('button', { name: '撤回审核' })).toHaveCount(0)
-  const exportButton = page.getByLabel('批量工费操作').getByRole('button', { name: '批量导出' })
+  await expect(page.getByLabel('批量工费操作').getByRole('button', { name: '复用工费明细' })).toHaveCount(0)
+  await expect(page.getByLabel('批量工费操作').getByRole('button', { name: '批量改终价/版费' })).toHaveCount(0)
+  await expect(page.getByLabel('批量工费操作').getByRole('button', { name: /撤回提交|撤销通过/ })).toHaveCount(0)
+  const exportButton = page.getByLabel('批量工费操作').getByRole('button', { name: '导出勾选（无图）', exact: true })
   await expect(exportButton).toBeVisible()
   await expect(exportButton).toBeDisabled()
-  await expect(page.getByLabel('批量工费操作').getByRole('button')).toHaveText(['批量导出', '一键导出全部'])
+  await expect(page.getByLabel('批量工费操作').getByRole('button')).toHaveText(['导出全部（含图）', '导出勾选（无图）'])
 })
 
 test('lets a labor fee reader export selected records with the confirmation template', async ({ page }) => {
@@ -401,7 +394,7 @@ test('lets a labor fee reader export selected records with the confirmation temp
   })
 
   await page.goto('/labor-fee')
-  const exportButton = page.getByLabel('批量工费操作').getByRole('button', { name: '批量导出' })
+  const exportButton = page.getByLabel('批量工费操作').getByRole('button', { name: '导出勾选（无图）', exact: true })
   await expect(exportButton).toBeDisabled()
   await page.getByRole('checkbox', { name: '选择工费记录 recvLaborApproved' }).check()
   await expect(page.getByText('已选择 1 条')).toBeVisible()
@@ -450,7 +443,7 @@ test('lets a labor fee reader export only the selected current-page records', as
   await expect(page.getByText('已选择', { exact: true })).toHaveCount(0)
   await headerCheckbox.click()
   await expect(page.getByText('已选择 10 条（当前页）')).toBeVisible()
-  const exportButton = page.getByLabel('批量工费操作').getByRole('button', { name: '批量导出' })
+  const exportButton = page.getByLabel('批量工费操作').getByRole('button', { name: '导出勾选（无图）', exact: true })
   await expect(exportButton).toBeEnabled()
   const downloadPromise = page.waitForEvent('download')
   await exportButton.click()
@@ -473,27 +466,26 @@ test('labor list sends page, pageSize, sort and columnFilters to the server', as
   const first = new URL(listUrls[0]!)
   expect(first.searchParams.get('page')).toBe('1')
   expect(first.searchParams.get('pageSize')).toBe('10')
-  let panel = await openWorkspaceFilterSortPanel(page)
-  await panel.getByLabel('排序字段').selectOption({ label: '更新时间' })
-  await panel.getByRole('button', { name: '升序' }).click()
-  await panel.getByRole('button', { name: '应用', exact: true }).last().click()
+  const panel = await openWorkspaceFilterSortPanel(page, 'sort')
+  await panel.getByRole('button', { name: '添加排序', exact: true }).click()
+  await selectWorkspaceSortField(panel, 0, '更新时间')
+  await panel.getByRole('button', { name: '升序', exact: true }).click()
   await expect.poll(() => listUrls.some((url) => new URL(url).searchParams.get('sortField') === 'updatedAt')).toBe(true)
   expect(listUrls.some((url) => new URL(url).searchParams.get('sortDirection') === 'asc')).toBe(true)
   await expectWorkspaceCondition(page, '更新时间：升序')
   const opened = await openWorkspaceFieldFilter(page, '工费类型')
-  await expect(opened.row.getByRole('checkbox', { name: '原始工费' })).toBeVisible()
-  await opened.row.getByRole('checkbox', { name: '原始工费' }).click()
-  await opened.row.getByRole('button', { name: '应用' }).click()
-  await opened.panel.getByRole('button', { name: '应用', exact: true }).last().click()
+  await opened.row.getByRole('button', { name: '候选值', exact: true }).click()
+  await selectWorkspaceFilterOption(page, '原始工费')
   await expect.poll(() => listUrls.some((url) => {
     const filters = new URL(url).searchParams.get('columnFilters')
     return Boolean(filters && filters.includes('laborType') && filters.includes('原始工费'))
   })).toBe(true)
   await expectWorkspaceCondition(page, '工费类型：原始工费')
   await expectWorkspaceCondition(page, '更新时间：升序')
-  await page.getByRole('group', { name: '已应用筛选和排序', exact: true }).getByRole('button', { name: /^查看全部\d+项条件$/ }).click()
-  await expect(page.getByRole('dialog', { name: '筛选和排序条件', exact: true }).getByRole('button', { name: '清除全部', exact: true })).toBeVisible()
-  await page.keyboard.press('Escape')
+  const filters = await openWorkspaceFilterSortPanel(page)
+  await filters.getByRole('button', { name: '清除', exact: true }).click()
+  await expect.poll(() => new URL(listUrls.at(-1)!).searchParams.get('columnFilters')).toBeNull()
+  await expectWorkspaceCondition(page, '更新时间：升序')
 })
 
 test('shows full labor list headers and keeps the toolbar flush with the table', async ({ page }) => {
@@ -506,10 +498,11 @@ test('shows full labor list headers and keeps the toolbar flush with the table',
 
   await page.goto('/labor-fee')
   await expect(page.getByText('SKU-PROCESSING')).toBeVisible()
-  await expect(page.getByPlaceholder('搜索记录 ID、SKU、供应商、生产要求、款式或材质；多个关键词用空格分隔')).toBeVisible()
+  const search = page.getByRole('textbox', { name: '搜索', exact: true })
+  await expect(search).toBeVisible()
   await expect(page.getByRole('button', { name: '重置筛选' })).toHaveCount(0)
 
-  for (const name of ['材质·款式', '工费类型', '状态', '最终价格', '采购成本', '业务报给客户的版费', '最终版费', '更新时间', '关联报价']) {
+  for (const name of ['材质·款式', '工费类型', '状态', '核定工费', '采购成本', '客户版费', '供应商版费', '样品费', '更新时间', '关联报价']) {
     const header = page.locator('th[data-workspace-column]').filter({ hasText: name }).first()
     await header.scrollIntoViewIfNeeded()
     await expect(header.getByText(name, { exact: true })).toBeVisible()
@@ -522,7 +515,7 @@ test('shows full labor list headers and keeps the toolbar flush with the table',
 
   const batchBar = page.getByLabel('批量工费操作')
   const batch = batchBar.getByRole('button', { name: '提交审核' })
-  const returnToFollower = batchBar.getByRole('button', { name: '工费退回跟单', exact: true })
+  const returnToFollower = batchBar.getByRole('button', { name: '退回跟单', exact: true })
   await expect(batch).toBeDisabled()
   const tableTop = page.locator('[data-workspace-table-top-scroll]')
   const batchBox = await batchBar.boundingBox()
@@ -532,14 +525,14 @@ test('shows full labor list headers and keeps the toolbar flush with the table',
   expect(tableBox!.y - (batchBox!.y + batchBox!.height)).toBeLessThan(20)
   await expect(returnToFollower).toBeVisible()
   await expect(returnToFollower).toBeDisabled()
-  await expect(batchBar.getByRole('button', { name: '同步报价' })).toBeVisible()
-  await expect(batchBar.getByRole('button', { name: '同步报价' })).toBeDisabled()
+  await expect(batchBar.getByRole('button', { name: '复用工费明细' })).toBeVisible()
+  await expect(batchBar.getByRole('button', { name: '复用工费明细' })).toBeDisabled()
   await expect(batchBar.getByRole('button', { name: '审核通过' })).toHaveCount(0)
   await expect(batchBar.getByRole('button', { name: '退回报价' })).toHaveCount(0)
-  await expect(batchBar.getByRole('button', { name: '批量修改' })).toBeDisabled()
+  await expect(batchBar.getByRole('button', { name: '批量改终价/版费' })).toBeDisabled()
   await expect(batchBar.getByRole('button', { name: '批量导出' })).toHaveCount(0)
-  await expect(batchBar.getByRole('button')).toHaveText(['导出明细', '批量修改', '提交审核', '加急提交', '加急', '同步报价', '工费退回跟单', '撤回审核'])
-  const listSection = page.getByPlaceholder('搜索记录 ID、SKU、供应商、生产要求、款式或材质；多个关键词用空格分隔').locator('xpath=ancestor::section[1]')
+  await expect(batchBar.getByRole('button')).toHaveText(['导出费用明细', '批量改终价/版费', '提交审核', '加急提交', '加急', '复用工费明细', '退回跟单', '撤回提交'])
+  const listSection = search.locator('xpath=ancestor::section[1]')
   expect(await listSection.evaluate((el) => getComputedStyle(el).backgroundColor)).toMatch(/rgba\(0,\s*0,\s*0,\s*0\)|transparent/)
 })
 
@@ -612,7 +605,7 @@ test('batch sync selects one matching labor record and applies immediately to ev
 
   await page.goto('/labor-fee')
   await page.getByRole('checkbox', { name: '选择当前工费记录' }).check()
-  await page.getByLabel('批量工费操作').getByRole('button', { name: '同步报价' }).click()
+  await page.getByLabel('批量工费操作').getByRole('button', { name: '复用工费明细' }).click()
 
   const sourceDialog = page.getByRole('dialog', { name: '选择批量同步来源' })
   await expect(sourceDialog).toBeVisible()
@@ -742,11 +735,11 @@ test('quoter can batch withdraw review from 老板审核', async ({ page }) => {
 
   await page.goto('/labor-fee')
   await expect(page.getByText('SKU-PENDING')).toBeVisible()
-  const withdrawButton = page.getByLabel('批量工费操作').getByRole('button', { name: '撤回审核' })
+  const withdrawButton = page.getByLabel('批量工费操作').getByRole('button', { name: '撤回提交', exact: true })
   await expect(withdrawButton).toBeDisabled()
   await page.getByRole('checkbox', { name: '选择当前工费记录' }).check()
   await withdrawButton.click()
-  await expect(page.getByRole('status').filter({ hasText: '批量撤回审核' })).toBeVisible()
+  await expect(page.getByRole('status').filter({ hasText: /撤回提交.*(成功|完成)/ })).toBeVisible()
   expect(posted).toEqual({ recordIds: [pendingReviewRecord.id], action: 'withdraw_review', reason: '' })
 })
 
@@ -858,7 +851,7 @@ test('quoter batch withdraw warns when mixed statuses are selected', async ({ pa
   await page.goto('/labor-fee')
   await expect(page.getByText('SKU-PENDING')).toBeVisible()
   await page.getByRole('checkbox', { name: '选择当前工费记录' }).check()
-  await page.getByLabel('批量工费操作').getByRole('button', { name: '撤回审核' }).click()
+  await page.getByLabel('批量工费操作').getByRole('button', { name: '撤回提交', exact: true }).click()
   const warning = page.getByRole('dialog', { name: '部分记录状态不允许此操作' })
   await expect(warning).toBeVisible()
   await expect(warning).toContainText('SKU-PROCESSING（报价处理）')
@@ -890,24 +883,35 @@ test('boss can batch withdraw approval from 审核通过', async ({ page }) => {
   await page.goto('/labor-fee')
   await expect(page.getByText('SKU-APPROVED')).toBeVisible()
   await expect(page.getByRole('button', { name: '新建工费单' })).toHaveCount(0)
-  const withdrawButton = page.getByLabel('批量工费操作').getByRole('button', { name: '撤回审核' })
+  const withdrawButton = page.getByLabel('批量工费操作').getByRole('button', { name: '撤销通过', exact: true })
   await expect(withdrawButton).toBeDisabled()
   await page.getByRole('checkbox', { name: '选择当前工费记录' }).check()
   await withdrawButton.click()
-  await expect(page.getByRole('status').filter({ hasText: '批量撤回审核' })).toBeVisible()
+  await expect(page.getByRole('status').filter({ hasText: /撤销通过.*(成功|完成)/ })).toBeVisible()
   expect(posted).toEqual({ recordIds: [approvedRecord.id], action: 'withdraw_approval', reason: '' })
 })
 
-test('super admin batch withdraws approval as 撤回审核通过', async ({ page }) => {
+test('super admin batch withdraws approval only for 审核通过 and withdraws submission only for 老板审核', async ({ page }) => {
   await page.route('**/api/auth/me', async (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(userPayload) }))
   await page.route('**/api/labor-fee-confirmations**', async (route) => route.fulfill({
     status: 200,
     contentType: 'application/json',
-    body: JSON.stringify({ records: [approvedRecord], summary: { total: 1, byStatus: { 审核通过: 1 } }, total: 1 }),
+    body: JSON.stringify({ records: [approvedRecord, pendingReviewRecord], summary: { total: 2, byStatus: { 审核通过: 1, 老板审核: 1 } }, total: 2 }),
   }))
   await page.goto('/labor-fee')
-  await expect(page.getByLabel('批量工费操作').getByRole('button', { name: '撤回审核', exact: true })).toBeVisible()
-  await expect(page.getByLabel('批量工费操作').getByRole('button', { name: '撤回审核通过' })).toBeVisible()
+  const actions = page.getByLabel('批量工费操作')
+  const withdraw = actions.getByRole('button', { name: '撤回提交', exact: true })
+  const revoke = actions.getByRole('button', { name: '撤销通过', exact: true })
+  await expect(withdraw).toBeDisabled()
+  await expect(revoke).toBeDisabled()
+  const approved = page.getByRole('checkbox', { name: `选择工费记录 ${approvedRecord.feishuRecordId}` })
+  await approved.check()
+  await expect(withdraw).toBeDisabled()
+  await expect(revoke).toBeEnabled()
+  await approved.uncheck()
+  await page.getByRole('checkbox', { name: `选择工费记录 ${pendingReviewRecord.feishuRecordId}` }).check()
+  await expect(withdraw).toBeEnabled()
+  await expect(revoke).toBeDisabled()
 })
 
 test('withdrawn labor rows use a left accent until re-approved', async ({ page }) => {
@@ -959,23 +963,24 @@ test('boss can batch update final price and plate fee', async ({ page }) => {
 
   await page.goto('/labor-fee')
   await expect(page.getByText('SKU-PENDING')).toBeVisible()
-  const batchButton = page.getByLabel('批量工费操作').getByRole('button', { name: '批量修改' })
+  const batchButton = page.getByLabel('批量工费操作').getByRole('button', { name: '批量改终价/版费' })
   await expect(batchButton).toBeDisabled()
   await page.getByRole('checkbox', { name: '选择当前工费记录' }).check()
   await batchButton.click()
-  const dialog = page.getByRole('dialog', { name: '批量修改' })
+  const dialog = page.getByRole('dialog', { name: '批量改终价/版费' })
   await expect(dialog).toBeVisible()
   await expect(dialog.getByRole('button', { name: '确认修改' })).toBeDisabled()
-  await expect(dialog.getByRole('button', { name: '最终价格增加' })).toBeEnabled()
-  await expect(dialog.getByRole('button', { name: '最终价格减少' })).toBeEnabled()
-  await dialog.getByRole('button', { name: '最终价格增加' }).click()
+  await expect(dialog.getByRole('button', { name: '核定工费增加' })).toBeEnabled()
+  await expect(dialog.getByRole('button', { name: '核定工费减少' })).toBeEnabled()
+  await dialog.getByRole('button', { name: '核定工费增加' }).click()
   await expect(dialog).toBeVisible()
   expect(posted).toBeNull()
-  await dialog.getByRole('button', { name: '最终价格增加' }).click()
-  await dialog.getByRole('spinbutton', { name: '最终价格' }).fill('88')
+  await dialog.getByRole('button', { name: '核定工费增加' }).click()
+  await dialog.getByLabel('核定工费', { exact: true }).fill('88')
   await dialog.getByRole('button', { name: '确认修改' }).click()
   await expect(dialog).toHaveCount(0)
-  await expect(page.getByRole('status').filter({ hasText: '批量修改' })).toBeVisible()
+  await expect(page.getByRole('status').filter({ hasText: '批量修改正在提交' })).toHaveCount(0)
+  await expect(page.getByRole('status').filter({ hasText: /批量修改.*(完成|成功)/ })).toBeVisible()
   expect(posted).toEqual({ recordIds: [pendingReviewRecord.id, approvedRecord.id], finalPrice: 88, requestId: expect.any(String) })
 })
 
@@ -1009,23 +1014,23 @@ test('boss can batch increase selected final prices', async ({ page }) => {
   await page.goto('/labor-fee')
   await expect(page.getByText('SKU-PENDING')).toBeVisible()
   await page.getByRole('checkbox', { name: '选择当前工费记录' }).check()
-  await page.getByLabel('批量工费操作').getByRole('button', { name: '批量修改' }).click()
-  const dialog = page.getByRole('dialog', { name: '批量修改' })
+  await page.getByLabel('批量工费操作').getByRole('button', { name: '批量改终价/版费' }).click()
+  const dialog = page.getByRole('dialog', { name: '批量改终价/版费' })
   await expect(dialog).toBeVisible()
-  await expect(dialog.getByRole('button', { name: '最终价格增加' })).toBeEnabled()
-  await dialog.getByRole('button', { name: '最终价格增加' }).click()
-  await expect(dialog.getByRole('button', { name: '最终价格增加' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(dialog.getByRole('button', { name: '核定工费增加' })).toBeEnabled()
+  await dialog.getByRole('button', { name: '核定工费增加' }).click()
+  await expect(dialog.getByRole('button', { name: '核定工费增加' })).toHaveAttribute('aria-pressed', 'true')
   await expect(dialog).toBeVisible()
   expect(posted).toBeNull()
-  await dialog.getByRole('spinbutton', { name: '最终价格' }).fill('0.5')
+  await dialog.getByLabel('核定工费', { exact: true }).fill('0.5')
   await expect(dialog.getByRole('button', { name: '确认修改' })).toBeEnabled()
   await dialog.getByRole('button', { name: '确认修改' }).click()
   await expect(dialog).toHaveCount(0)
-  await expect(page.getByRole('status').filter({ hasText: '批量修改' })).toBeVisible()
+  await expect(page.locator('[data-operation-toast]').getByRole('status').filter({ hasText: /批量修改.*(完成|成功)/ })).toBeVisible()
   expect(posted).toEqual({ recordIds: [pendingReviewRecord.id, approvedRecord.id], finalPrice: 0.5, operation: 'add', requestId: expect.any(String) })
 })
 
-test('resets labor search and column filters from the toolbar', async ({ page }) => {
+test('resets labor search from the toolbar without adding filters or sorting', async ({ page }) => {
   const listUrls: string[] = []
   await page.route('**/api/auth/me', async (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(userPayload) }))
   await page.route('**/api/labor-fee-confirmations**', async (route) => {
@@ -1034,9 +1039,11 @@ test('resets labor search and column filters from the toolbar', async ({ page })
     return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(laborPayload) })
   })
 
+  const firstPage = page.waitForResponse(response => new URL(response.url()).pathname === '/api/labor-fee-confirmations' && response.request().method() === 'GET')
   await page.goto('/labor-fee')
+  expect((await firstPage).ok()).toBe(true)
   await expect(page.getByText('GZR1127-14K-50-2.5U')).toBeVisible()
-  const search = page.getByPlaceholder('搜索记录 ID、SKU、供应商、生产要求、款式或材质；多个关键词用空格分隔')
+  const search = page.getByRole('textbox', { name: '搜索', exact: true })
   await search.fill('SKU-1')
   await expect.poll(() => listUrls.some((url) => new URL(url).searchParams.get('query') === 'SKU-1')).toBe(true)
   const afterQueryCount = listUrls.length
@@ -1060,7 +1067,7 @@ test('downloads the design-dev production order template without leaving the dia
   await page.getByRole('button', { name: '新建工费单' }).click()
   const dialog = page.getByRole('dialog', { name: '新建工费单' })
   await expect(dialog).toBeVisible()
-  await expect(dialog.getByText('填写 SKU，添加产品图或包装图后创建工费单，进入报价处理，由本人提交老板审核；报价员为本人。其他字段选填。')).toBeVisible()
+  await expect(dialog.getByText('填写 SKU，选择订单类型（样品／大货），添加产品图或包装图后创建工费单，进入报价处理，由本人提交老板审核；报价员为本人。其他字段选填。')).toBeVisible()
   await expect(dialog.getByText('不走珠宝报价')).toHaveCount(0)
   await expect(dialog.getByRole('button', { name: '下载 Excel 模板' })).toBeVisible()
   const downloadPromise = page.waitForEvent('download')

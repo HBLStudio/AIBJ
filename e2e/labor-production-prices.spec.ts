@@ -31,9 +31,9 @@ for (const scenario of [
     })
     await page.goto('/labor-fee/labor-prices')
     const confirmation = page.locator('section[aria-labelledby="labor-fee-confirmation-title"]')
-    await expect(confirmation.locator('label').filter({ hasText: '销售价格' }).locator('div')).toHaveText(scenario.price)
-    await expect(confirmation.locator('label').filter({ hasText: '业务报给客户的版费' }).locator('div')).toHaveText(scenario.fee)
-    await expect(confirmation.locator('label span')).toHaveText(['销售价格', '业务报给客户的版费', '最终价格', '最终版费'])
+    await expect(confirmation.locator('label').filter({ hasText: '客户售价' }).locator('div')).toHaveText(scenario.price)
+    await expect(confirmation.locator('label').filter({ hasText: '客户版费' }).locator('div')).toHaveText(scenario.fee)
+    await expect(confirmation.locator('label span')).toHaveText(['客户售价', '客户版费', '核定工费', '供应商版费', '样品费'])
     if (scenario.origin === 'local_production_order' && scenario.price !== '0') {
       await confirmation.scrollIntoViewIfNeeded()
       await page.screenshot({ path: testInfo.outputPath('labor-production-prices.png') })

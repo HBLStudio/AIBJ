@@ -1,12 +1,12 @@
 import { ChevronLeft, ChevronRight, Download, Eye, FileText, ImageOff } from 'lucide-react'
 import { useState } from 'react'
-import { isProductionVideoAttachment } from '../../shared/production-media'
+import { isProductionImageAttachment, isProductionVideoAttachment } from '../../shared/production-media'
 import { bindImageHover, useImagePreview } from './ImagePreview'
 import type { ProductionAttachment } from './productionWorkspaceTypes'
 import { DisplayImage } from './DisplayImage'
 
-function isImage(item: ProductionAttachment) {
-  return item.contentType?.startsWith('image/') || /\.(jpe?g|png|gif|webp|avif|heic)$/i.test(item.name)
+export function isProductionGalleryImage(item: ProductionAttachment) {
+  return !isProductionVideoAttachment(item) && (isProductionImageAttachment(item) || item.fileToken === 'product')
 }
 
 export function ProductionAttachmentGallery({
@@ -36,10 +36,13 @@ export function ProductionAttachmentGallery({
               <video key={current.url} src={current.url} controls playsInline preload="metadata" aria-label={current.name || label} onError={() => setFailedUrl(current.url)} className="max-h-[min(65vh,640px)] w-full" />
               <span className="max-w-full truncate px-3 py-2 text-xs text-white/80">{current.name}</span>
             </div>
-          ) : isImage(current) && !zoom ? (
+          ) : isProductionGalleryImage(current) && !zoom ? (
             <img src={current.url} alt={current.name || label} onError={() => setFailedUrl(current.url)} className="max-h-[min(65vh,640px)] max-w-full object-contain" />
-          ) : isImage(current) ? (
-            <button type="button" aria-label={`放大查看 ${current.name || label}`} onClick={() => preview.open(images.filter(isImage).map((item) => ({ url: item.url, name: item.name })), images.filter(isImage).findIndex((item) => item.fileToken === current.fileToken))} {...bindImageHover(preview, { url: current.url, name: current.name })} className="group relative grid size-full min-h-[280px] place-items-center cursor-zoom-in">
+          ) : isProductionGalleryImage(current) ? (
+            <button type="button" aria-label={`放大查看 ${current.name || label}`} onClick={() => {
+              const pictures = images.filter(isProductionGalleryImage)
+              preview.open(pictures, pictures.indexOf(current))
+            }} {...bindImageHover(preview, { url: current.url, name: current.name })} className="group relative grid size-full min-h-[280px] place-items-center cursor-zoom-in">
               <DisplayImage src={current.url} size="detail" alt={current.name || label} onError={() => setFailedUrl(current.url)} className="max-h-[min(65vh,640px)] max-w-full object-contain" />
               <span className="absolute inset-0 grid place-items-center bg-ink-strong/0 text-white opacity-0 transition group-hover:bg-ink-strong/20 group-hover:opacity-100"><Eye size={26} /></span>
             </button>

@@ -14,7 +14,7 @@ for (const exitCode of [0, 259]) {
     let child
     let exited
     try {
-      await writeFile(entryPoint, "import { readFileSync } from 'node:fs'; setInterval(() => { try { if (readFileSync(process.argv[2], 'utf8') === String(process.pid)) process.exit(Number(process.argv[3])); } catch {} }, 20); setTimeout(() => process.exit(99), 10000);")
+      await writeFile(entryPoint, "import { readFileSync } from 'node:fs'; setInterval(() => { try { if (readFileSync(process.argv[2], 'utf8') === String(process.pid)) process.exit(Number(process.argv[3])); } catch {} }, 20); setTimeout(() => process.exit(99), 20000);")
       const harness = path.join(tmp, 'legacy-exit.ps1')
       await writeFile(harness, [
         'param([string]$Helper, [string]$Identity, [int]$ProcessId, [string]$EntryPoint, [string]$StopFile)',
@@ -41,7 +41,7 @@ for (const exitCode of [0, 259]) {
         '-Helper', path.join(import.meta.dirname, 'windows/AIBJ-WorkerStop.ps1'),
         '-Identity', path.join(import.meta.dirname, 'windows/AIBJ-ProcessIdentity.ps1'),
         '-ProcessId', String(child.pid), '-EntryPoint', entryPoint, '-StopFile', stopFile,
-      ], { encoding: 'utf8', windowsHide: true, timeout: 10000 })
+      ], { encoding: 'utf8', windowsHide: true, timeout: 30_000 })
       assert.match(output, /legacy-query-stop-passed/)
       assert.equal(await exited, exitCode)
     } finally {

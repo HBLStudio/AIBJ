@@ -81,7 +81,7 @@ export async function quoteListSseFixture() {
     log: { warn: () => void; error: () => void }
   }
   const request = (query: Record<string, string> = {}, identity = 'self'): Request => ({
-    query, cookies: { review_test: identity }, raw: new EventEmitter(), log: { warn: () => undefined, error: () => undefined },
+    query, cookies: { review_test: identity }, raw: Object.assign(new EventEmitter(), { aborted: false, socket: { destroyed: false } }), log: { warn: () => undefined, error: () => undefined },
   })
   function response() {
     const writes: string[] = []

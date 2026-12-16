@@ -18,16 +18,19 @@ export async function registerQuoteEventRoutes(app: FastifyInstance, config: App
   const permissionReadConcurrency = Math.max(1, Math.min(2, config.DB_POOL_MAX - 2))
   const permissionReadLimiter = createAsyncTaskLimiter(permissionReadConcurrency)
   app.get<{ Querystring: { scope?: string } }>('/api/quotes/events', async (request, reply) => {
+    const disconnected = () => request.raw.aborted || request.raw.socket.destroyed || reply.raw.destroyed || reply.raw.writableEnded
     const session = await getSessionUser(request, config, pool)
+    if (disconnected()) return
     if (!session) return reply.code(401).send({ error: 'unauthenticated' })
     if (!pool) return reply.code(503).send({ error: 'database_not_configured' })
     const scopeError = testRecordScopeError(request.query.scope, session.unionId)
     if (scopeError) return reply.code(scopeError.statusCode).send({ error: scopeError.error })
     const scope = await getQuoteScope(pool, session)
+    if (disconnected()) return
     reply.hijack()
     reply.raw.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive' })
     reply.raw.flushHeaders()
-    const sseConnection = { end: () => reply.raw.end() }
+    const sseConnection = { end: () => cleanup() }
     const lifecycle = app as FastifyInstance & {
       __aibjSseConnections?: Set<{ end: () => void }>
       __aibjIsDraining?: () => boolean
@@ -57,12 +60,13 @@ export async function registerQuoteEventRoutes(app: FastifyInstance, config: App
       unsubscribeQuote()
       unsubscribePreRecognition()
       connectionRegistry?.delete(sseConnection)
-      if (!reply.raw.writableEnded) reply.raw.end()
+      if (!reply.raw.writableEnded && !reply.raw.destroyed) reply.raw.end()
     }
     connectionRegistry?.add(sseConnection)
     request.raw.once('close', cleanup)
     request.raw.once('aborted', cleanup)
     reply.raw.once('close', cleanup)
+    reply.raw.once('finish', cleanup)
     const revalidate = async () => {
       if (closed || reply.raw.writableEnded || reply.raw.destroyed) return false
       return permissionReadLimiter.run(async () => {
@@ -158,15 +162,15 @@ export async function registerQuoteEventRoutes(app: FastifyInstance, config: App
         cleanup()
       }
     }
-    if (!closed && !lifecycle.__aibjIsDraining?.()) {
-      heartbeat = setInterval(() => {
-        if (!closed && !reply.raw.writableEnded && !reply.raw.destroyed) reply.raw.write(': heartbeat\n\n')
-      }, 25_000)
-      permissionCheck = setTimeout(() => {
-        void revalidate()
-        permissionCheck = setInterval(() => { void revalidate() }, 25_000)
-      }, Math.floor(Math.random() * 5_000))
-    }
-    if (lifecycle.__aibjIsDraining?.()) cleanup()
+    if (closed || disconnected() || lifecycle.__aibjIsDraining?.()) return cleanup()
+    heartbeat = setInterval(() => {
+      if (disconnected()) return cleanup()
+      reply.raw.write(': heartbeat\n\n')
+    }, 25_000).unref()
+    permissionCheck = setTimeout(() => {
+      if (closed || disconnected()) return cleanup()
+      void revalidate()
+      permissionCheck = setInterval(() => { void revalidate() }, 25_000).unref()
+    }, Math.floor(Math.random() * 5_000)).unref()
   })
 }

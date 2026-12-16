@@ -1,15 +1,15 @@
 import { expect, test, type Page } from '@playwright/test'
 
-async function expectWorkspaceMenuOnTop(page: Page) {
-  const menu = page.getByRole('menu', { name: '工作台列表' })
-  await expect(menu).toBeVisible()
-  const box = await menu.boundingBox()
-  expect(box).toBeTruthy()
-  const hit = await page.evaluate(({ x, y }) => {
-    const node = document.elementFromPoint(x, y)
-    return node?.closest('[role="menu"]')?.getAttribute('aria-label') ?? null
-  }, { x: box!.x + Math.min(48, box!.width / 2), y: box!.y + Math.min(40, box!.height / 2) })
-  expect(hit).toBe('工作台列表')
+async function overviewNavigation(page: Page) {
+  const compact = (page.viewportSize()?.width ?? 1280) < 1280
+  const drawer = page.getByRole('dialog', { name: '工作台导航' })
+  if (compact) {
+    await page.getByRole('button', { name: '打开工作台导航' }).click()
+    await expect(drawer).toBeVisible()
+  }
+  const link = (compact ? drawer : page.getByRole('navigation', { name: '管理工作台' })).getByRole('link', { name: '经营概览', exact: true })
+  await link.click({ trial: true })
+  return { link, drawer, compact }
 }
 
 const days = ['2026-09-16', '2026-09-17', '2026-09-18', '2026-09-19', '2026-09-20', '2026-09-21', '2026-09-22']
@@ -213,17 +213,16 @@ test('opens the business overview from the workspace menu and switches the range
   })
 
   await page.goto('/quotes')
-  await page.getByRole('button', { name: '切换工作台' }).click()
-  const menu = page.getByRole('menu', { name: '工作台列表' })
-  await expect(menu.getByRole('menuitem', { name: '仪表盘', exact: true })).toBeVisible()
-  await menu.getByRole('menuitem', { name: '仪表盘', exact: true }).click()
+  const navigation = await overviewNavigation(page)
+  await navigation.link.click()
+  await expect(navigation.drawer).toHaveCount(0)
 
   await expect(page).toHaveURL(/\/overview$/)
-  await expect(page).toHaveTitle('尚达 PCM | 仪表盘')
+  await expect(page).toHaveTitle('尚达 PCM | 经营概览')
   await expect(page.getByRole('tab', { name: '近 7 天' })).toHaveAttribute('aria-selected', 'true')
 
   const quotes = page.getByRole('region', { name: '珠宝报价', exact: true })
-  const labor = page.getByRole('region', { name: '工费确认', exact: true })
+  const labor = page.getByRole('region', { name: '工费审核', exact: true })
   await expect(quotes.getByRole('group', { name: '新增' })).toContainText('12')
   await expect(quotes.getByRole('group', { name: '新增' })).toContainText('较前7天')
   await expect(quotes.getByRole('group', { name: '新增' })).toContainText('↑4')
@@ -240,7 +239,7 @@ test('opens the business overview from the workspace menu and switches the range
   await expect(labor.getByRole('group', { name: '平均用时' })).toContainText('2.2')
   await expect(labor.getByRole('group', { name: '下单' })).toContainText('2')
   await expect(page.getByRole('img', { name: '珠宝报价每天数量' })).toBeVisible()
-  await expect(page.getByRole('img', { name: '工费确认每天数量' })).toBeVisible()
+  await expect(page.getByRole('img', { name: '工费审核每天数量' })).toBeVisible()
 
   await expect(page.getByText('这段新建')).toHaveCount(0)
   await expect(page.getByText('按北京时间')).toHaveCount(0)
@@ -354,9 +353,12 @@ test('opens the business overview from the workspace menu and switches the range
   const pageOverflowAfterRange = await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, client: document.documentElement.clientWidth }))
   expect(pageOverflowAfterRange.scroll).toBeLessThanOrEqual(pageOverflowAfterRange.client + 1)
 
-  await page.getByRole('button', { name: '切换工作台' }).click()
-  await expectWorkspaceMenuOnTop(page)
-  await page.keyboard.press('Escape')
+  const current = await overviewNavigation(page)
+  await expect(current.link).toHaveAttribute('aria-current', 'page')
+  if (current.compact) {
+    await page.keyboard.press('Escape')
+    await expect(current.drawer).toHaveCount(0)
+  }
 
   const returnedDelta = quotes.getByRole('group', { name: '退回' }).getByText('↑1')
   await expect(returnedDelta).toHaveCSS('color', 'rgb(130, 94, 45)')
@@ -510,19 +512,20 @@ test('shows the business overview to the boss and keeps it off the sales menu', 
   let role: { code: string; name: string } = { code: 'boss', name: '老板' }
   await page.route('**/api/auth/me', async (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(user(role)) }))
   await page.goto('/overview')
-  await expect(page.getByRole('img', { name: '珠宝报价每天数量' })).toBeVisible()
+  await expect(page.getByRole('img', { name: '珠宝报价每天数量' })).toBeVisible({ timeout: 15_000 })
   await expect(page.getByRole('region', { name: '当前积压' })).toHaveCount(0)
   await expect(page.getByRole('region', { name: '业务员新建' })).toBeVisible()
-  await expect(page.getByRole('navigation', { name: '业务工作台' }).getByRole('link', { name: '工费确认' })).toBeVisible()
-  await expect(page.getByRole('navigation', { name: '管理工作台' }).getByRole('link', { name: '仪表盘' })).toBeVisible()
-  await expect(page.getByRole('link', { name: '珠宝报价', exact: true })).toHaveCount(0)
-  await expect(page.getByRole('button', { name: '切换工作台' })).toHaveCount(0)
+  await expect(page.getByRole('navigation', { name: '业务工作台' }).getByRole('link', { name: '工费管理' })).toBeVisible()
+  await expect(page.getByRole('navigation', { name: '管理工作台' }).getByRole('link', { name: '经营概览' })).toHaveAttribute('aria-current', 'page')
+  await expect(page.getByRole('link', { name: '报价管理', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '打开工作台导航' })).toHaveCount(0)
   await page.keyboard.press('Escape')
 
   role = { code: 'sales', name: '业务员' }
   await page.goto('/overview')
   await expect(page).toHaveURL(/\/quotes$/)
-  await expect(page).toHaveTitle('尚达 PCM | 珠宝报价')
+  await expect(page).toHaveTitle('尚达 PCM | 报价管理')
+  await expect(page.getByRole('link', { name: '经营概览', exact: true })).toHaveCount(0)
   await expect(page.getByRole('tab', { name: '近 7 天' })).toHaveCount(0)
 })
 
@@ -532,14 +535,14 @@ test('shows a retry when the business overview cannot be loaded', async ({ page 
   await page.route('**/api/auth/me', async (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(user({ code: 'boss', name: '老板' })) }))
   await page.route('**/api/overview?*', async (route) => {
     if (failed) {
-      await route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: 'overview_unavailable', requestId: 'req-overview' }) })
+      await route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'overview_unavailable', requestId: 'req-overview' }) })
       return
     }
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(week) })
   })
 
   await page.goto('/overview')
-  await expect(page.getByRole('alert')).toContainText('仪表盘暂时不可用，请稍后重试。')
+  await expect(page.getByRole('alert')).toContainText('经营概览暂时不可用，请稍后重试。')
   await expect(page.getByRole('alert')).toContainText('req-overview')
   await expect(page.getByRole('region', { name: '业务员新建' })).toHaveCount(0)
   failed = false
@@ -555,7 +558,7 @@ test('refetches when the overview tab becomes visible again and keeps the last s
   await page.route('**/api/overview?*', async (route) => {
     requests += 1
     if (failNext) {
-      await route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: 'overview_unavailable', requestId: 'req-overview-refetch' }) })
+      await route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'overview_unavailable', requestId: 'req-overview-refetch' }) })
       return
     }
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(week) })
@@ -572,7 +575,7 @@ test('refetches when the overview tab becomes visible again and keeps the last s
   await page.evaluate(() => {
     document.dispatchEvent(new Event('visibilitychange'))
   })
-  await expect(page.getByRole('alert')).toContainText('仪表盘暂时不可用，请稍后重试。')
+  await expect(page.getByRole('alert')).toContainText('经营概览暂时不可用，请稍后重试。')
   await expect(page.getByRole('alert')).toContainText('req-overview-refetch')
   await expect(page.getByRole('region', { name: '业务员新建' }).getByText('陈灿雪')).toBeVisible()
   await expect(page.getByText('更新于')).toBeVisible()

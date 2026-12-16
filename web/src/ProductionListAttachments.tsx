@@ -1,7 +1,7 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Download, FileText, Film, ImageOff, RotateCcw, X } from 'lucide-react'
 import { isProductionVideoAttachment } from '../../shared/production-media'
-import { bindImageHover, useImagePreview } from './ImagePreview'
+import { useImagePreview } from './ImagePreview'
 import { ProductionAttachmentGrid } from './ProductionAttachmentGrid'
 import type { ProductionAttachment, ProductionListRecord } from './productionWorkspaceTypes'
 import { DisplayImage } from './DisplayImage'
@@ -39,13 +39,26 @@ export function ProductionListProductImage({ record, edit }: { record: Productio
 
 export function ProductionListAttachments({ files, download, edit, layout = 'cell' }: { files: ProductionAttachment[]; download: boolean; edit?: ProductionAttachmentCellEdit; layout?: 'cell' | 'thumbnails' }) {
   const preview = useImagePreview()
+  const hoverTimer = useRef<number | undefined>(undefined)
+  const cancelHover = () => window.clearTimeout(hoverTimer.current)
+  useEffect(() => cancelHover, [])
   const available = files.filter((file) => file.url)
   const images = available.filter((file) => !fileTile(file))
   if (!available.length) return <span className="production-attachment-empty">—</span>
   if (download) return <div className="production-attachment-files">{available.map((file, index) => <div key={`${file.url}:${index}`} className={'flex min-w-0 max-w-full items-center gap-1 ' + (edit?.removedFileTokens.has(file.fileToken) ? 'opacity-50' : '')}><div className="min-w-0 flex-1"><AttachmentDownload file={file} showName /></div><AttachmentRemovalButton file={file} edit={edit} /></div>)}</div>
   const thumbnails = layout === 'thumbnails'
   const tiles = available.map((file, index) => <div key={`${file.url}:${index}`} className={'relative min-w-0 min-h-0 ' + (thumbnails ? 'h-28 w-36 max-w-full' : 'size-full')}>
-      {fileTile(file) ? <a href={file.url} target="_blank" rel="noopener noreferrer" aria-label={`打开附件 ${file.name}`} title={file.name} onClick={(event) => event.stopPropagation()} className="flex size-full min-h-0 flex-col items-center justify-center gap-1 overflow-hidden rounded border border-border bg-surface-muted p-1 text-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand">{isProductionVideoAttachment(file) ? <Film size={20} className="shrink-0" /> : <FileText size={20} className="shrink-0" />}<span className="max-w-full truncate text-[10px]">{file.name}</span></a> : <button type="button" title={file.name} aria-label={`放大查看 ${file.name}`} onClick={(event) => { event.stopPropagation(); preview.open(images, images.indexOf(file)) }} {...(thumbnails ? {} : bindImageHover(preview, file))} className={'block size-full overflow-hidden rounded border border-border bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand' + (thumbnails ? ' cursor-zoom-in' : '')}>
+      {fileTile(file) ? <a href={file.url} target="_blank" rel="noopener noreferrer" aria-label={`打开附件 ${file.name}`} title={file.name} onClick={(event) => event.stopPropagation()} className="flex size-full min-h-0 flex-col items-center justify-center gap-1 overflow-hidden rounded border border-border bg-surface-muted p-1 text-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand">{isProductionVideoAttachment(file) ? <Film size={20} className="shrink-0" /> : <FileText size={20} className="shrink-0" />}<span className="max-w-full truncate text-[10px]">{file.name}</span></a> : <button type="button" aria-label={`放大查看 ${file.name}`}
+        onClick={(event) => { event.stopPropagation(); cancelHover(); preview.open(images, images.indexOf(file)) }}
+        onMouseEnter={thumbnails ? undefined : (event) => {
+          const anchor = event.currentTarget
+          cancelHover()
+          hoverTimer.current = window.setTimeout(() => {
+            if (anchor.isConnected && anchor.matches(':hover') && anchor.querySelector('img')) preview.showHover(file, anchor.getBoundingClientRect())
+          }, 300)
+        }}
+        onMouseLeave={() => { cancelHover(); preview.hideHover() }}
+        className="block size-full cursor-zoom-in overflow-hidden rounded border border-border bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand">
         <AttachmentImage file={file} />
       </button>}
       <AttachmentDownload file={file} />

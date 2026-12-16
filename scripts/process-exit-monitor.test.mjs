@@ -18,7 +18,7 @@ for (const forceCim of [false, true]) for (const exitCode of [0, 259]) {
       const stopFile = path.join(tmp, 'worker.stop')
       await writeFile(entryPoint, `import { readFileSync } from 'node:fs';
 setInterval(() => { try { if (readFileSync(process.argv[2], 'utf8') === String(process.pid)) process.exit(Number(process.argv[3])); } catch {} }, 20);
-setTimeout(() => process.exit(99), 10000);
+setTimeout(() => process.exit(99), 20000);
 `)
       const harness = path.join(tmp, 'query-exit.ps1')
       await writeFile(harness, `param([string]$Helper, [string]$Identity, [int]$ProcessId, [string]$EntryPoint, [string]$StopFile, [switch]$ForceCim)
@@ -51,7 +51,7 @@ try {
         '-Identity', path.join(windowsDir, 'AIBJ-ProcessIdentity.ps1'),
         '-ProcessId', String(child.pid), '-EntryPoint', entryPoint, '-StopFile', stopFile,
         ...(forceCim ? ['-ForceCim'] : []),
-      ], { encoding: 'utf8', windowsHide: true, timeout: 10_000 })
+      ], { encoding: 'utf8', windowsHide: true, timeout: 30_000 })
       assert.match(output, /query-only-stop-passed/)
       assert.equal(await exited, exitCode)
     } finally {

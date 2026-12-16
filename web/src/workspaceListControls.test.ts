@@ -16,11 +16,22 @@ test('keeps an overflowing menu next to the column instead of the page header', 
   )
 })
 
-test('never flips the menu above the trigger', () => {
+test('keeps the trigger position without viewport measurements', () => {
   assert.deepEqual(
     columnFilterMenuPosition({ left: 200, bottom: 788 }, { width: 1440 }),
     { left: 200, top: 792 },
   )
+})
+
+test('header filters use the space above a low header or the available short window', () => {
+  const viewport = { width: 900, height: 560 }
+  assert.deepEqual(columnFilterMenuPosition({ left: 50, top: 90, bottom: 130 }, viewport), { left: 50, top: 134, maxHeight: 418 })
+  assert.deepEqual(columnFilterMenuPosition({ left: 820, top: 450, bottom: 490 }, viewport), {
+    left: 608, top: 446, maxHeight: 438, transform: 'translateY(-100%)',
+  })
+  assert.deepEqual(columnFilterMenuPosition({ left: 100, top: 300, bottom: 340 }, { ...viewport, height: 480 }), {
+    left: 100, top: 8, maxHeight: 464,
+  })
 })
 
 test('caps menu height to the remaining viewport instead of flipping above the trigger', () => {

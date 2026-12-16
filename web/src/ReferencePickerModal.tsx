@@ -119,7 +119,7 @@ export function ReferencePickerModal({ label, category, records, page, pageSize,
     const handleKeyDown = (event: KeyboardEvent) => {
       const target = event.target instanceof HTMLElement ? event.target : null
       const filterMenu = target?.closest<HTMLElement>('[data-reference-filter-menu]')
-      const imageDialog = target?.closest<HTMLElement>('[role="dialog"][aria-label="图片预览"]')
+      const imageDialog = target?.closest<HTMLElement>('[data-image-viewer-dialog]')
       if (imageDialog) return
       if (event.key === 'Escape') {
         if (filterMenu) {

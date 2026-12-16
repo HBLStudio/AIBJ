@@ -75,17 +75,17 @@ async function fixture(page: Page, unavailableStorage = false, holdReplay = fals
 
 async function submit(page: Page, amount: string) {
   await page.getByRole('checkbox', { name: '选择当前工费记录' }).check()
-  await page.getByRole('button', { name: '批量修改', exact: true }).click()
-  const dialog = page.getByRole('dialog', { name: '批量修改', exact: true })
-  await dialog.getByRole('spinbutton', { name: '最终价格', exact: true }).fill(amount)
-  await dialog.getByRole('button', { name: '最终价格增加' }).click()
+  await page.getByRole('button', { name: '批量改终价/版费', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: '批量改终价/版费', exact: true })
+  await dialog.getByLabel('核定工费', { exact: true }).fill(amount)
+  await dialog.getByRole('button', { name: '核定工费增加' }).click()
   await dialog.getByRole('button', { name: '确认修改', exact: true }).click()
 }
 
 async function remount(page: Page) {
-  await page.getByRole('link', { name: '仪表盘', exact: true }).click()
+  await page.getByRole('link', { name: '经营概览', exact: true }).click()
   await expect(retry(page)).toHaveCount(0)
-  await page.getByRole('link', { name: '工费审核', exact: true }).click()
+  await page.getByRole('link', { name: '工费管理', exact: true }).click()
 }
 
 for (const oldSuccess of [true, false]) {

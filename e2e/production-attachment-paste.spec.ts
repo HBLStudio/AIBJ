@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { cell, fixture, saveChanges } from './production-table-fixture'
+import { cell, fixture, saveChanges, visibleCell } from './production-table-fixture'
 
 const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j7mQAAAAASUVORK5CYII='
 test.setTimeout(60_000)
@@ -26,7 +26,7 @@ test('hovering a cell pastes images and attachments into that row without openin
   expect(await pasteFiles(page, [{ name: 'product.png', type: 'image/png', content: png }])).toBe(true)
   await expect(cell(page, 'image')).toContainText('product.png')
   await expect(page.getByRole('dialog')).toHaveCount(0)
-  await cell(page, 'dxfFiles', 1).hover()
+  await (await visibleCell(page, 'dxfFiles', 1)).hover()
   expect(await pasteFiles(page, [{ name: 'drawing.dxf', type: 'application/dxf' }, { name: 'spec.pdf', type: 'application/pdf' }])).toBe(true)
   await expect(cell(page, 'dxfFiles', 1)).toContainText('drawing.dxf')
   await expect(cell(page, 'dxfFiles', 1)).toContainText('spec.pdf')
@@ -39,7 +39,7 @@ test('hovering a cell pastes images and attachments into that row without openin
 
 test('pasted images remain editable until removed or explicitly saved', async ({ page }) => {
   await fixture(page, 'sales', true)
-  await cell(page, 'customerLogos', 2).hover()
+  await (await visibleCell(page, 'customerLogos', 2)).hover()
   expect(await pasteFiles(page, [{ name: 'clipboard-image.png', type: 'image/png', content: png }])).toBe(true)
   await expect(cell(page, 'customerLogos', 2)).toContainText('clipboard-image.png')
   await expect(cell(page, 'customerLogos', 0)).not.toContainText('clipboard-image.png')
@@ -54,7 +54,7 @@ test('paste respects ownership, read-only attachment sources, current pointer an
   const files = [{ name: 'safe.png', type: 'image/png', content: png }]
   await cell(page, 'image', 4).hover()
   expect(await pasteFiles(page, files)).toBe(false)
-  await cell(page, 'packagingImages').hover()
+  await (await visibleCell(page, 'packagingImages')).hover()
   expect(await pasteFiles(page, files)).toBe(false)
   await cell(page, 'image').hover()
   await page.locator('thead').hover()
@@ -62,7 +62,7 @@ test('paste respects ownership, read-only attachment sources, current pointer an
   Object.assign(f.records[0], { productImages: [{ url: 'data:image/png;base64,' + png, name: 'safe.png', fileToken: 'preview-only' }] })
   await page.reload()
   await cell(page, 'image').getByRole('button', { name: '放大查看 safe.png' }).click()
-  await expect(page.getByRole('dialog', { name: '图片预览' })).toBeVisible()
+  await expect(page.getByRole('dialog', { name: 'safe.png', exact: true })).toBeVisible()
   expect(await pasteFiles(page, [{ name: 'spec.pdf', type: 'application/pdf' }])).toBe(false)
   await page.getByRole('button', { name: '关闭图片预览' }).click()
   expect(f.writes).toHaveLength(0)
@@ -102,7 +102,7 @@ test('same order files are grouped and a failed order retains files without repe
     return route.fulfill({ status: rejected ? 503 : 200, json: rejected ? { error: 'service_unavailable' } : { ok: true } })
   })
   for (const [field, row, name, type] of [['image', 0, 'first.png', 'image/png'], ['dxfFiles', 0, 'first.dxf', 'application/dxf'], ['dxfFiles', 1, 'retry.pdf', 'application/pdf']] as const) {
-    await cell(page, field, row).hover()
+    await (await visibleCell(page, field, row)).hover()
     expect(await pasteFiles(page, [{ name, type, content: type === 'image/png' ? png : undefined }])).toBe(true)
   }
   await saveChanges(page)
@@ -133,10 +133,10 @@ test('invalid file types and count limits preserve the files already staged', as
   await pasteFiles(page, [{ name: 'wrong.pdf', type: 'application/pdf' }])
   await expect(page.getByRole('alert').filter({ hasText: '此栏仅支持图片文件' })).toBeVisible()
   await expect(page.getByRole('button', { name: /^保存/ })).toHaveCount(0)
-  await cell(page, 'dxfFiles').hover()
+  await (await visibleCell(page, 'dxfFiles')).hover()
   await pasteFiles(page, Array.from({ length: 10 }, (_, i) => ({ name: 'part-' + i + '.dxf', type: 'application/dxf' })))
   await expect(cell(page, 'dxfFiles')).toContainText('待保存 10 个')
-  await cell(page, 'dxfFiles').hover()
+  await (await visibleCell(page, 'dxfFiles')).hover()
   expect(await pasteFiles(page, [{ name: 'overflow.dxf', type: 'application/dxf' }])).toBe(true)
   await expect(page.getByRole('alert').filter({ hasText: '最多保存 10 个文件' })).toBeVisible()
   await expect(cell(page, 'dxfFiles')).not.toContainText('overflow.dxf')
@@ -153,7 +153,7 @@ test('CAD clipboard PDF follows the current follower permission and replaces ten
     if (route.request().method() === 'PATCH') { uploaded = route.request().postData() ?? ''; return route.fulfill({ json: { ok: true } }) }
     return route.fulfill({ json: { ...f.records[5], cadImages: Array.from({ length: 10 }, (_, i) => ({ fileToken: 'old-' + i, name: 'old.png', url: '/old.png' })) } })
   })
-  await cell(page, 'cadImages', 5).hover()
+  await (await visibleCell(page, 'cadImages', 5)).hover()
   expect(await pasteFiles(page, [{ name: 'new-version.pdf', type: 'application/pdf' }])).toBe(true)
   await expect(cell(page, 'cadImages', 5)).toContainText('替换当前版本')
   expect(uploaded).toBe('')

@@ -3,6 +3,7 @@ import { CopyRequestErrorButton } from './CopyRequestErrorButton'
 import { ProductionTableSpecialCell } from './ProductionTableSpecialCell'
 import { ProductionReadonlyCell } from './ProductionReadonlyCell'
 import { ProductionCellDisplay } from './ProductionCellDisplay'
+import { ProductionMabangCell } from './ProductionMabangCell'
 import { ProductionBooleanCell } from './ProductionBooleanCell'
 import { ProductionPersonCellDisplay } from './ProductionPersonCellDisplay'
 import { ProductionPersonValue } from './ProductionPersonValue'
@@ -12,7 +13,7 @@ import { useEffect, useRef, type ReactNode } from 'react'
 import { ChevronDown, LoaderCircle, Save, TriangleAlert } from 'lucide-react'
 import { productionCellEditor, productionCellInputValue, type ProductionTableAccess } from './productionTableEditing'
 import type { ProductionTableEditing } from './useProductionTableEditing'
-import type { ProductionListRecord } from './productionWorkspaceTypes'
+import { isMissingSupplierDetail, type ProductionListRecord } from './productionWorkspaceTypes'
 import { ProductionCellFillHandle } from './ProductionCellFillHandle'
 import type { ProductionTableFill } from './useProductionTableFill'
 import { FieldSelect, type FieldSelectOption } from './FieldSelect'
@@ -61,14 +62,14 @@ export function ProductionEditableCell({ field, label, record, access, editing, 
   const name = (record.businessId || record.sku || record.id) + ' ' + label
   const fillHandle = <ProductionCellFillHandle fill={fill} field={field} label={label} record={record} disabled={draft?.status === 'saving' || editing.batchSaving} />
   const booleanValue = draft?.value ?? productionCellInputValue(field, record)
-  if (!active && (['needsCadConfirmation', 'needsProductImages', 'needsMold'].includes(field) && ['是', '否'].includes(booleanValue) && (draft || !record.supplierMissingDetails?.includes(label)) || field === 'laborFlow')) return <><ProductionBooleanCell name={name} value={booleanValue} disabled={draft?.status === 'saving' || editing.batchSaving || editing.saving > 0 || fill.applying} pending={draft?.status === 'pending'} busy={draft?.status === 'saving'} error={draft?.status === 'error' ? draft.error : undefined} onChange={(value) => {
+  if (!active && (['needsCadConfirmation', 'needsProductImages', 'needsMold'].includes(field) && ['是', '否'].includes(booleanValue) && (draft || !isMissingSupplierDetail(record, field)) || field === 'laborFlow')) return <><ProductionBooleanCell name={name} value={booleanValue} disabled={draft?.status === 'saving' || editing.batchSaving || editing.saving > 0 || fill.applying} pending={draft?.status === 'pending'} busy={draft?.status === 'saving'} error={draft?.status === 'error' ? draft.error : undefined} onChange={(value) => {
     editing.begin(key, field, label, record, editor)
     editing.change(key, value)
     editing.finish(key)
   }} />{fillHandle}</>
   if (editor.kind === 'text' || editor.kind === 'textarea') return <><ProductionTextCellEditor field={field} label={label} name={name} record={record} editor={editor} editing={editing} focused={focused} active={active} disabled={draft?.status === 'saving' || editing.batchSaving || editing.saving > 0 || fill.applying} control={control} root={editingRoot} onCancel={cancelEditing}>
     <ProductionCellDisplay name={name} label={label} disabled={draft?.status === 'saving' || editing.batchSaving || editing.saving > 0 || fill.applying} busy={draft?.status === 'saving'} error={draft?.status === 'error' ? draft.error : undefined} pending={draft?.status === 'pending'} number={false} onEdit={() => editing.begin(key, field, label, record, editor)}>
-      <span className="min-w-0 flex-1">{draft ? <span className={'line-clamp-3 whitespace-pre-wrap leading-5' + (field === 'mabangOrder' ? ' break-all' : '')} style={workspaceListTextClampStyle}>{draft.value || '—'}</span> : children}</span>
+      <span className="min-w-0 flex-1">{draft ? field === 'mabangOrder' && draft.value ? <ProductionMabangCell key={draft.value} value={draft.value} /> : <span className="line-clamp-3 whitespace-pre-wrap leading-5" style={workspaceListTextClampStyle}>{draft.value || '—'}</span> : children}</span>
     </ProductionCellDisplay>
   </ProductionTextCellEditor>{fillHandle}</>
   if (active && draft) {

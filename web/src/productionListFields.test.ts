@@ -1,7 +1,25 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { allGridColumns, allGridAttachmentColumns } from './productionOrderGridModel'
-import { productionAvailableFields, productionFields, defaultProductionVisibleFields, productionFieldValue, productionColumnStorageKey, type ProductionListRecord } from './productionWorkspaceTypes'
+import { productionSupplierDetailsMissingFields } from '../../shared/production-supplier-details'
+import { productionAvailableFields, productionFields, defaultProductionVisibleFields, productionFieldValue, productionColumnStorageKey, isMissingSupplierDetail, type ProductionListRecord } from './productionWorkspaceTypes'
+
+test('supplier confirmation distinguishes missing choices from explicit no and zero in the production list', () => {
+  const deferred = { workflowChoicesDeferred: true, orderQuantity: 0 }
+  const bulk = { supplierMissingDetails: productionSupplierDetailsMissingFields('大货', deferred) }
+  assert.equal(isMissingSupplierDetail(bulk, 'needsProductImages'), true)
+  assert.equal(isMissingSupplierDetail(bulk, 'needsMold'), true)
+  assert.equal(isMissingSupplierDetail(bulk, 'needsCadConfirmation'), false)
+  assert.equal(isMissingSupplierDetail(bulk, 'orderQuantity'), false)
+  const sample = { supplierMissingDetails: productionSupplierDetailsMissingFields('样品', { ...deferred, needsProductImages: false, orderQuantity: '' }) }
+  assert.equal(isMissingSupplierDetail(sample, 'needsProductImages'), false)
+  assert.equal(isMissingSupplierDetail(sample, 'needsMold'), false)
+  assert.equal(isMissingSupplierDetail(sample, 'orderQuantity'), true)
+  const complete = { supplierMissingDetails: productionSupplierDetailsMissingFields('大货', { ...deferred, orderQuantity: '0', needsProductImages: false, needsMold: false }) }
+  assert.deepEqual(complete.supplierMissingDetails, [])
+  assert.equal(isMissingSupplierDetail(complete, 'needsMold'), false)
+  assert.equal(isMissingSupplierDetail({}, 'needsProductImages'), false)
+})
 
 test('current sales creation fields and attachments have configurable list columns visible by default', () => {
   const ids = productionFields.map(({ id }) => id)

@@ -5,6 +5,33 @@ import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
 import { sealReleaseRuntime, verifyReleaseRuntime } from './release-runtime.mjs'
+import { mapRuntimeFiles } from './release-runtime-files.mjs'
+import { setImmediate as nextTurn } from 'node:timers/promises'
+
+test('bounded runtime operations preserve manifest order without starting all files at once', async () => {
+  const items = Array.from({ length: 31 }, (_, index) => index)
+  let active = 0
+  let peak = 0
+  const result = await mapRuntimeFiles(items, async index => {
+    peak = Math.max(peak, ++active)
+    if (index % 2 === 0) await nextTurn()
+    active--
+    return index
+  })
+  assert.ok(peak > 1 && peak <= 6)
+  assert.deepEqual(result, items)
+})
+
+test('a failed runtime operation drains active copies before cleanup and stops taking work', async () => {
+  const finished = []
+  const items = Array.from({ length: 40 }, (_, index) => index)
+  await assert.rejects(mapRuntimeFiles(items, async index => {
+    if (index === 0) throw new Error('copy failed')
+    await nextTurn()
+    finished.push(index)
+  }), /copy failed/)
+  assert.deepEqual(finished, [1, 2, 3, 4, 5])
+})
 
 async function fixture(run) {
   const root = await mkdtemp(path.join(os.tmpdir(), 'aibj-runtime-seal-'))

@@ -1,6 +1,6 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { productionVisibleRows, productionWindowAllowed } from './productionVisibleRows'
+import { productionVisibleRows, productionWindowAllowed, productionWindowItems } from './productionVisibleRows'
 
 /** Only manages DOM lifetime. The owning page still owns all records and drafts. */
 export function useProductionVisibleRows(input: {
@@ -12,6 +12,7 @@ export function useProductionVisibleRows(input: {
   const { records, pageSize, layoutKey, needsCompleteRows } = input
   const bodyRef = useRef<HTMLTableSectionElement>(null)
   const [widths, setWidths] = useState('')
+  const [focusedCheckbox, setFocusedCheckbox] = useState<string | null>(null)
   const [interaction, setInteraction] = useState({ focus: false, pointer: false, text: false, print: false })
   const [metrics, setMetrics] = useState({ scrollTop: 0, viewportHeight: 0, revision: 0 })
   const candidate = productionWindowAllowed(records.length, pageSize, false)
@@ -80,14 +81,24 @@ export function useProductionVisibleRows(input: {
     const body = bodyRef.current
     const table = body?.closest('table')
     if (!body || !table) return
-    const focus = () => setInteraction((current) => ({ ...current, focus: body.contains(document.activeElement) }))
-    const pointerDown = () => setInteraction((current) => ({ ...current, pointer: true }))
+    const focus = () => {
+      const active = document.activeElement
+      const inside = body.contains(active)
+      const checkbox = inside ? active?.closest?.<HTMLElement>('[data-production-select]')?.dataset?.productionSelect : null
+      setFocusedCheckbox(checkbox ?? null)
+      const complete = inside && !checkbox
+      setInteraction((current) => current.focus === complete ? current : { ...current, focus: complete })
+    }
+    const pointerDown = (event: PointerEvent) => {
+      if ((event.target as Element)?.closest?.<HTMLElement>('[data-production-select]')?.dataset?.productionSelect) return
+      setInteraction((current) => ({ ...current, pointer: true }))
+    }
     const selection = () => {
       const selected = window.getSelection()
       const text = Boolean(selected && !selected.isCollapsed && (body.contains(selected.anchorNode) || body.contains(selected.focusNode)))
       setInteraction((current) => current.text === text ? current : { ...current, text })
     }
-    const pointerUp = () => { selection(); setInteraction((current) => ({ ...current, pointer: false })) }
+    const pointerUp = () => { selection(); setInteraction((current) => current.pointer ? { ...current, pointer: false } : current) }
     const print = () => flushSync(() => setInteraction((current) => ({ ...current, print: true })))
     const afterPrint = () => {
       // Print styles may have changed wrapping; remeasure the screen layout.
@@ -129,5 +140,5 @@ export function useProductionVisibleRows(input: {
   const range = allowed && measurements.ready
     ? productionVisibleRows({ heights: records.map((record) => measurements.heights.get(record.id)!), ...metrics })
     : { start: 0, end: records.length, topPad: 0, bottomPad: 0 }
-  return { bodyRef, ...range }
+  return { bodyRef, ...range, items: productionWindowItems(records, range, measurements.heights, focusedCheckbox) }
 }

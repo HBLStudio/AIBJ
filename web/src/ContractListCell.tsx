@@ -1,4 +1,5 @@
 import { Gem } from 'lucide-react'
+import { displayWorkspaceSyncStatus } from './workspaceSyncStatus'
 import { AppRecordLink } from './AppRecordLink'
 import { bindImageHover, useImagePreview } from './ImagePreview'
 import { PersonBadge } from './PersonBadge'
@@ -43,7 +44,7 @@ export function contractCell(field: string, record: ContractListRecord) {
   if (field === 'voidedAt') return formatBeijingDateTime(record.voidedAt) || '—'
   if (field === 'updatedAt') return formatBeijingDateTime(record.updatedAt) || '—'
   if (field === 'recordId') return <AppRecordLink to={detailHref}><HighlightedText text={record.businessId || record.feishuRecordId || record.id} field="recordId" /></AppRecordLink>
-  return record.syncStatus
+  return displayWorkspaceSyncStatus(record.syncStatus)
 }
 
 export const contractLeftAligned = new Set(['productionRequirements', 'supplier', 'quoter', 'purchaser', 'recordId'])

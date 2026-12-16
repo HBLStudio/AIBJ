@@ -31,11 +31,10 @@ export function ClampedTextarea({
     const el = ref.current
     if (!el) return
     const parent = el.parentElement
-    const observerBox: { current?: ResizeObserver } = {}
     let lastWidth = parent?.clientWidth ?? 0
+    let pendingFrame: number | undefined
 
     const apply = () => {
-      observerBox.current?.disconnect()
       el.style.overflowY = 'hidden'
       // Collapse first so scrollHeight is the content, not the current box.
       el.style.height = '0px'
@@ -44,19 +43,25 @@ export function ClampedTextarea({
       el.style.overflowY = next.scrollable ? 'auto' : 'hidden'
       setHeight(next.height)
       setScrollable(next.scrollable)
-      if (parent && observerBox.current) observerBox.current.observe(parent)
     }
 
     apply()
     if (!parent || typeof ResizeObserver === 'undefined') return undefined
-    observerBox.current = new ResizeObserver(() => {
-      const width = parent.clientWidth
-      if (width === lastWidth) return
-      lastWidth = width
-      apply()
+    const observer = new ResizeObserver(() => {
+      if (pendingFrame !== undefined || parent.clientWidth === lastWidth) return
+      pendingFrame = requestAnimationFrame(() => {
+        pendingFrame = undefined
+        const width = parent.clientWidth
+        if (width === lastWidth) return
+        lastWidth = width
+        apply()
+      })
     })
-    observerBox.current.observe(parent)
-    return () => observerBox.current?.disconnect()
+    observer.observe(parent)
+    return () => {
+      observer.disconnect()
+      if (pendingFrame !== undefined) cancelAnimationFrame(pendingFrame)
+    }
   }, [value])
 
   return (

@@ -173,8 +173,17 @@ for (const status of [401, 409]) {
     const sku = await edit(page, 'businessSku')
     await sku.fill('UNSAVED-' + status)
     await sku.press('Tab')
-  await saveChanges(page)
-    await expect(page.getByRole('alert')).toBeVisible()
+    await saveChanges(page)
+    if (status === 401) {
+      const checkLogin = page.getByRole('button', { name: '我已登录，重新检查', exact: true })
+      await expect(checkLogin).toBeVisible()
+      await expect(cell(page, 'businessSku')).toContainText('UNSAVED-401')
+      expect(f.writes).toHaveLength(1)
+      await checkLogin.click()
+      await expect(checkLogin).toHaveCount(0)
+    } else {
+      await expect(page.getByRole('alert')).toBeVisible()
+    }
     await expect(cell(page, 'businessSku')).toContainText('UNSAVED-' + status)
     expect(f.records[0].sku).toBe('GSE2554-1')
     await page.getByRole('button', { name: '取消修改', exact: true }).click()

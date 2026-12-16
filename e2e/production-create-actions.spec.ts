@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { dismissProductionIntro } from './production-first-visit'
 
 for (const cadResult of ['可生产', '重画', '作废']) {
 test(`CAD confirmation keeps dropdown actions without a standalone void button: ${cadResult}`, async ({ page }, testInfo) => {
@@ -98,6 +99,7 @@ test('pasted cell rows keep attachments and partial results and retry only faile
     } })
   })
   await page.goto('/production-orders')
+  await dismissProductionIntro(page)
   await page.getByRole('button', { name: '新建生产单', exact: true }).click()
   await page.getByLabel('第1行 业务SKU', { exact: true }).evaluate((target) => {
     const clipboardData = new DataTransfer()

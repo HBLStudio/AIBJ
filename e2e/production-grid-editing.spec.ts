@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { dismissProductionIntro } from './production-first-visit'
 import { MATERIAL_OPTIONS, STYLE_OPTIONS } from '../shared/quote-product-options'
 import { makePng } from '../shared/test-image-bytes'
 
@@ -15,7 +16,8 @@ async function openGrid(page: Page, copyRecord?: Record<string, unknown>) {
   await page.route('**/api/production-workspace/public-columns', (route) => route.fulfill({ json: { columns: null } }))
   await page.route('**/api/production-workspace/personal-views', (route) => route.fulfill({ json: { views: [], maxViews: 20 } }))
   await page.goto('/production-orders')
-  await page.getByRole('link', { name: '生产数据', exact: true }).click()
+  await expect(page.getByRole('link', { name: '生产管理', exact: true })).toBeVisible()
+  await dismissProductionIntro(page)
   if (!copyRecord) await page.getByRole('button', { name: '新建生产单', exact: true }).click()
 }
 
@@ -43,7 +45,7 @@ async function pasteText(page: Page, label: string, text: string, html = '') {
 
 test('workflow choices visibly distinguish not selected, yes, and no', async ({ page }) => {
   await openGrid(page)
-  for (const label of ['第1行需要确认CAD图', '第1行是否需要提供产品影像']) {
+  for (const label of ['第1行需确认CAD图', '第1行需产品影像']) {
     const control = gridControl(page, label)
     await expect(control).toHaveText('请选择')
     await chooseGridOption(page, label, '否')
@@ -106,7 +108,7 @@ test('business SKU is optional while material and style remain required', async 
   await expect(page.getByRole('listbox', { name: '第1行款式', exact: true }).getByRole('option').filter({ hasNotText: /^请选择$/ })).toHaveCount(STYLE_OPTIONS.length)
   await page.keyboard.press('Escape')
   await chooseGridOption(page, '第1行订单类型', '大货')
-  await chooseGridOption(page, '第1行需要确认CAD图', '是')
+  await chooseGridOption(page, '第1行需确认CAD图', '是')
   await chooseGridOption(page, '第1行需要确认版种', '是')
   await chooseGridOption(page, '第1行紧急程度', '正常交期')
   await page.getByLabel('第1行下单数量', { exact: true }).fill('2')
@@ -136,7 +138,7 @@ test('business SKU is optional while material and style remain required', async 
   await page.getByRole('button', { name: '提交生产单', exact: true }).click()
   await expect(page.getByRole('alert')).toContainText('请选择是否需要提供产品影像')
   expect(submitted).toBeUndefined()
-  const productImages = gridControl(page, '第1行是否需要提供产品影像')
+  const productImages = gridControl(page, '第1行需产品影像')
   await expect(productImages).toBeFocused()
   await expect(productImages).toBeInViewport({ ratio: 1 })
   await expect(productImages).toHaveAttribute('aria-invalid', 'true')
@@ -172,7 +174,7 @@ test('partial creation keeps unfinished data, links to the exact cell, and never
   const submit = dialog.getByRole('button', { name: '提交生产单', exact: true })
   await submit.click()
   const report = dialog.getByRole('alert')
-  const imageChoice = gridControl(page, '第2行是否需要提供产品影像')
+  const imageChoice = gridControl(page, '第2行需产品影像')
   await expect(report).toContainText('已创建 1 行，不会重复提交。')
   await expect(report).toContainText('第 2 行（未提交）')
   await expect(report).toContainText('请选择材质。')
@@ -183,7 +185,7 @@ test('partial creation keeps unfinished data, links to the exact cell, and never
   await expect(imageChoice).toBeFocused()
   await expect(imageChoice).toBeInViewport({ ratio: 1 })
   await page.screenshot({ path: testInfo.outputPath('production-grid-validation.png') })
-  await chooseGridOption(page, '第2行是否需要提供产品影像', '是')
+  await chooseGridOption(page, '第2行需产品影像', '是')
   await chooseGridOption(page, '第2行材质', 'S925')
   await report.getByRole('button', { name: '请在「产品图」上传图片。' }).click()
   const upload = dialog.getByRole('button', { name: '第2行上传产品图' })
@@ -197,7 +199,7 @@ test('partial creation keeps unfinished data, links to the exact cell, and never
   await expect(imageChoice).toBeFocused()
   await expect(imageChoice).toHaveAttribute('aria-invalid', 'true')
   await expect(dialog.getByLabel('第2行业务生产要求', { exact: true })).toHaveValue('二行保留')
-  await chooseGridOption(page, '第2行是否需要提供产品影像', '否')
+  await chooseGridOption(page, '第2行需产品影像', '否')
   await submit.click()
   await expect(dialog).toHaveCount(0)
   expect(posts.map(({ payload }) => payload.sku)).toEqual(['GRID-1', 'GRID-2', 'GRID-2'])
@@ -315,7 +317,7 @@ test('switches all row heights from the toolbar and retains drafts and attachmen
   await expect(requirements).toHaveValue(text)
   await expect(page.getByLabel('第1行 业务SKU', { exact: true })).toHaveValue('HEIGHT-1')
   await expect(page.getByLabel('第2行 业务SKU', { exact: true })).toHaveValue('HEIGHT-2')
-  await expect(page.getByLabel('第1行DXF附件单元格', { exact: true })).toContainText('客户LOGO.dxf')
+  await expect(page.getByLabel('第1行DXF图纸附件单元格', { exact: true })).toContainText('客户LOGO.dxf')
 })
 
 test('custom row height applies to every row and presets remain available', async ({ page }, testInfo) => {

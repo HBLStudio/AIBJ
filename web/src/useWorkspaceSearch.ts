@@ -47,13 +47,20 @@ export function useWorkspaceSearch(query: string, onQueryChange: (value: string)
       if (!value.trim() && !compositionRef.current) commit('')
     },
     clear: () => { setDraftQuery(''); commit('') },
+    restore: (value: string) => { setDraftQuery(value); commit(value) },
     flush: () => { if (!compositionRef.current) commit(draftQuery.trim()) },
     onCompositionStart: () => { compositionRef.current = true; cancel(); setComposing(true) },
     onCompositionEnd: (value: string) => { compositionRef.current = false; setDraftQuery(value); setComposing(false) },
-    onKeyDown: (event: KeyboardEvent<HTMLInputElement>) => {
+    onKeyDown: (event: KeyboardEvent<HTMLInputElement>, onConfirm?: (value: string) => void) => {
       const isComposing = compositionRef.current || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229
       if (isComposing) return
-      if (event.key === 'Enter') { event.preventDefault(); commit(draftQuery.trim()); return }
+      if (event.key === 'Enter') {
+        event.preventDefault()
+        const value = draftQuery.trim()
+        commit(value)
+        onConfirm?.(value)
+        return
+      }
       handleSearchInputEscape(event, draftQuery, {
         onClear: () => { setDraftQuery(''); commit('') }, onBlur: () => event.currentTarget.blur(),
       })

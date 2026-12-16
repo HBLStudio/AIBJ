@@ -45,7 +45,8 @@ export function useProductionColumnNavigation(viewport: RefObject<HTMLDivElement
     focusTarget.focus({ preventScroll: true })
     clearFlash()
     void target.offsetWidth
-    const cells = [...scroller.querySelectorAll<HTMLElement>('tbody [data-production-field]')].filter((cell) => cell.dataset.productionField === pending.field)
+    const column = (target as HTMLTableCellElement).cellIndex
+    const cells = [...scroller.querySelectorAll<HTMLTableRowElement>('tbody tr')].map(row => row.cells[column]).filter(cell => cell?.colSpan === 1)
     flashing.current = cellTarget ? [cellTarget] : [target, ...cells]
     flashing.current.forEach((element) => element.classList.add('production-column-navigation-flash'))
     requestFrame.current = window.setTimeout(clearFlash, 2050)

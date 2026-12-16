@@ -76,7 +76,7 @@ for (const role of ['sales', 'order_follower']) test(`${role} missing supplier o
   await expect(form).toBeVisible()
   await expect(form.getByRole('radiogroup', { name: '需要确认CAD图' })).toHaveCount(0)
   await page.getByRole('textbox', { name: '生产要求（业务填写）', exact: true }).fill('未保存业务要求')
-  await page.getByRole('textbox', { name: '生产单业务备注', exact: true }).fill('未保存备注')
+  await page.getByRole('textbox', { name: '业务备注', exact: true }).fill('未保存备注')
   await form.getByRole('radio', { name: '大货', exact: true }).click()
   await form.getByRole('spinbutton', { name: '下单数量', exact: true }).fill('0')
   const save = form.getByRole('button', { name: '保存订单资料', exact: true })

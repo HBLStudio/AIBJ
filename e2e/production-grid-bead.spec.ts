@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { dismissProductionIntro } from './production-first-visit'
 import { makePng } from '../shared/test-image-bytes'
 
 async function openGrid(page: Page) {
@@ -14,6 +15,7 @@ async function openGrid(page: Page) {
   await page.route('**/api/production-workspace/public-columns', (route) => route.fulfill({ json: { columns: null } }))
   await page.route('**/api/production-workspace/personal-views', (route) => route.fulfill({ json: { views: [], maxViews: 20 } }))
   await page.goto('/production-orders')
+  await dismissProductionIntro(page)
   await page.getByRole('button', { name: '新建生产单', exact: true }).click()
   return page.getByRole('dialog', { name: '新建生产单', exact: true })
 }
@@ -37,8 +39,8 @@ test('bead choice is visible, skips workflow controls, and resets requirements w
   await type.press('End')
   await type.press('Enter')
   await expect(type).toHaveAttribute('data-value', '串珠款')
-  const cad = dialog.getByRole('combobox', { name: '第1行需要确认CAD图', exact: true })
-  const images = dialog.getByRole('combobox', { name: '第1行是否需要提供产品影像', exact: true })
+  const cad = dialog.getByRole('combobox', { name: '第1行需确认CAD图', exact: true })
+  const images = dialog.getByRole('combobox', { name: '第1行需产品影像', exact: true })
   await expect(cad).toHaveText('不适用')
   await expect(images).toHaveText('不适用')
   await expect(cad).toBeDisabled()
@@ -49,11 +51,11 @@ test('bead choice is visible, skips workflow controls, and resets requirements w
   await expect(cad).toBeEnabled()
   await expect(cad).toHaveAttribute('data-value', '')
   await expect(images).toHaveAttribute('data-value', '')
-  await choose(page, '是否需要提供产品影像', '是')
+  await choose(page, '需产品影像', '是')
   await expect(images).toHaveAttribute('data-value', '是')
-  await choose(page, '是否需要提供产品影像', '否')
+  await choose(page, '需产品影像', '否')
   await expect(images).toHaveAttribute('data-value', '否')
-  await expect(dialog.getByRole('combobox', { name: '第1行需要确认版种', exact: true })).toHaveAttribute('data-value', '')
+  await expect(dialog.getByRole('combobox', { name: '第1行需确认版种', exact: true })).toHaveAttribute('data-value', '')
   await choose(page, '订单类型', '样品')
   await expect(cad).toBeEnabled()
   await expect(dialog.getByLabel('第1行需要确认版种', { exact: true })).toHaveAttribute('aria-disabled', 'true')

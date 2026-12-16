@@ -44,8 +44,28 @@ for (const workspace of uiWorkspaces) {
       expect(bounds.x).toBeGreaterThanOrEqual(0)
       expect(bounds.x + bounds.width).toBeLessThanOrEqual(page.viewportSize()!.width)
     }
+    const checkLargePage = ['/production-orders', '/supplier-contracts'].includes(workspace.path)
+    const checkbox = (index: number) => page.locator(`tr[data-production-record="page-${index}"] td:first-child input[type=checkbox]`)
+    if (checkLargePage) {
+      const queries = sizes.length
+      await checkbox(0).check()
+      await expect(checkbox(0)).toBeFocused()
+      if (workspace.path === '/production-orders') expect(await page.locator('tbody tr[data-production-record]').count()).toBeLessThan(50)
+      await page.locator('[data-workspace-table-scroll]').first().evaluate(node => {
+        if (node.dataset.pageVerticalScroll === 'false') node.scrollTop = node.scrollHeight
+        else window.scrollTo(0, document.body.scrollHeight)
+      })
+      await checkbox(499).check()
+      await expect(page.locator('[data-workspace-selection-summary]')).toContainText('已选择 2 条')
+      expect(sizes).toHaveLength(queries)
+    }
     await page.getByRole('button', { name: '下一页', exact: true }).click()
     await expect(page.locator('[data-workspace-pagination]')).toContainText('显示 501-507 条，共 507 条')
+    if (checkLargePage) {
+      await checkbox(506).check()
+      await expect(page.locator('[data-workspace-selection-summary]')).toContainText('已选择 3 条（含其他页）')
+      await expect(checkbox(500)).not.toBeChecked()
+    }
     await page.reload()
     await expect(select).toBeVisible({ timeout: 30_000 })
     await expect(page.getByRole('combobox', { name: '每页条数', exact: true })).toHaveValue('500')

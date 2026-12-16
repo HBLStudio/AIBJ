@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 
-export const PRODUCTION_COMPACT_ACTION_WIDTH = 100
+export const PRODUCTION_COMPACT_ACTION_WIDTH = 124
 
 export function useProductionActionColumn(unionId?: string | null) {
   const key = 'aibj.production-actions-expanded.v1:' + encodeURIComponent(unionId || 'anonymous')

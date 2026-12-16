@@ -1,6 +1,7 @@
 import { expect, type Page } from '@playwright/test'
 import { productionFields, type ProductionListResponse } from '../web/src/productionWorkspaceTypes'
 import { PRODUCTION_ONBOARDING_VERSION, productionOnboardingStorageKey } from '../web/src/productionOnboardingModel'
+import { revealProductionCell } from '../web/src/productionCellViewport'
 import { mockInstalledWpsHelper } from './wps-helper-fixture'
 
 export async function fixture(page: Page, role = 'sales', allColumns = false, createManual = false, visibleFields?: string[], onboarding: 'skip' | 'fresh' = 'skip', expandActions = true) {
@@ -138,8 +139,14 @@ export async function fixture(page: Page, role = 'sales', allColumns = false, cr
 }
 
 export const cell = (page: Page, field: string, row = 0) => page.locator('.production-workspace-table tbody tr').nth(row).locator('[data-production-field="' + field + '"]')
-export async function edit(page: Page, field: string, row = 0) {
+export async function visibleCell(page: Page, field: string, row = 0) {
   const target = cell(page, field, row)
+  await target.evaluate(revealProductionCell)
+  return target
+}
+
+export async function edit(page: Page, field: string, row = 0) {
+  const target = await visibleCell(page, field, row)
   if (field === 'handler' || field === 'quoter') await target.click({ position: { x: 3, y: 3 } })
   const trigger = target.getByRole('button', { name: /^编辑 / })
   if (await trigger.isVisible()) await trigger.click()

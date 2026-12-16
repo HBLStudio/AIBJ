@@ -111,7 +111,7 @@ const apiErrorMessages: Record<string, string> = {
   design_dev_order_idempotency_in_progress: '相同工费单正在创建，请稍后查看列表。',
   labor_workspace_forbidden: '当前账号没有工费审核工作台权限。',
   overview_forbidden: '当前账号不能查看仪表盘。',
-  overview_unavailable: '仪表盘暂时不可用，请稍后重试。',
+  overview_unavailable: '经营概览暂时不可用，请稍后重试。',
   invalid_overview_range: '统计范围无效，请重新选择。',
   data_workspace_forbidden: '当前账号没有数据管理工作台权限。',
   data_workspace_view_invalid: '视图内容无效，请检查后重试。',

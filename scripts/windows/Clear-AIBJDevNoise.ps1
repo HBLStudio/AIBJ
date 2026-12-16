@@ -1,99 +1,94 @@
 param(
+  [ValidateRange(1, 3650)]
   [int]$Days = 30,
   [switch]$Apply,
-  [switch]$IncludeRecentTmp
+  [switch]$Daily
 )
 
 $ErrorActionPreference = 'Stop'
-$expectedRoot = 'C:\Users\28400\Documents\ChatGPT\AIBJ'
-if (-not (Test-Path -LiteralPath $expectedRoot -PathType Container)) { throw "项目目录不存在：$expectedRoot" }
-$projectRoot = (Resolve-Path -LiteralPath $expectedRoot).Path
-if ($projectRoot -ne $expectedRoot) { throw "项目目录解析结果不符：$projectRoot" }
-if ($Days -lt 1) { throw 'Days 必须大于等于 1' }
-
-$cutoff = (Get-Date).AddDays(-$Days)
-$wholeTargets = @(
-  (Join-Path $projectRoot 'test-results'),
-  (Join-Path $projectRoot 'playwright-report')
-)
-$trimTargets = @(
-  (Join-Path $projectRoot 'logs\archive')
-)
-$tmpRoot = Join-Path $projectRoot '.tmp'
-$tmpKeepNames = @('worktree-before-stash-restore-20261207-153026')
-$tmpKeepExtensions = @('.sql', '.ts', '.mjs', '.cjs', '.png', '.html')
-
-function Measure-Path([string]$Path) {
-  $files = Get-ChildItem -LiteralPath $Path -Recurse -File -Force -ErrorAction SilentlyContinue
-  $total = ($files | Measure-Object Length -Sum).Sum
-  $bytes = if ($null -eq $total) { [long]0 } else { [long]$total }
-  [pscustomobject]@{ Bytes = $bytes; Files = @($files).Count }
+$root = Get-Item -LiteralPath (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) -Force
+if ($root.Attributes -band [IO.FileAttributes]::ReparsePoint) {
+  $root = $root.ResolveLinkTarget($true)
 }
-
-function Remove-Tree([string]$Path) {
-  Get-ChildItem -LiteralPath $Path -Recurse -File -Force -ErrorAction SilentlyContinue |
-    ForEach-Object { $_.IsReadOnly = $false }
-  [System.IO.Directory]::Delete($Path, $true)
-}
-
+$prefix = $root.FullName.TrimEnd('\') + '\'
+$cutoff = [DateTime]::UtcNow.AddDays(-$Days)
 $plannedBytes = [long]0
 $plannedFiles = 0
-$plannedCount = 0
 
-Write-Host ("[clean] 项目：{0}" -f $projectRoot)
-Write-Host ("[clean] 保留最近 {0} 天；模式：{1}" -f $Days, $(if ($Apply) { '执行删除' } else { '仅统计，不删除' }))
+function Get-LocalFolder([string]$Relative) {
+  $folder = $root
+  foreach ($part in $Relative.Split('\')) {
+    if (!$part -or $part -in '.', '..' -or $part -match '[:/]') { throw 'Invalid test output path' }
+    $path = Join-Path $folder.FullName $part
+    if (-not (Test-Path -LiteralPath $path -PathType Container)) { return }
+    $folder = Get-Item -LiteralPath $path -Force
+    if ($folder.Attributes -band [IO.FileAttributes]::ReparsePoint) { return }
+  }
+  if (!$folder.FullName.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase)) { throw 'Test output escaped project' }
+  return $folder
+}
 
-foreach ($path in $wholeTargets) {
-  if (-not (Test-Path -LiteralPath $path)) { continue }
-  $size = Measure-Path $path
-  $plannedBytes += $size.Bytes
-  $plannedFiles += $size.Files
-  $plannedCount += 1
-  Write-Host ("[clean] {0}  {1} MB  {2} 个文件" -f $path, [math]::Round($size.Bytes / 1MB), $size.Files)
+function Get-ExpiredOutput([string]$Relative) {
+  $target = Get-LocalFolder $Relative
+  if (!$target -or $target.LastWriteTimeUtc -ge $cutoff) { return }
+  $pending = [Collections.Generic.Stack[IO.DirectoryInfo]]::new()
+  $pending.Push($target)
+  $bytes = [long]0
+  $files = 0
+  while ($pending.Count) {
+    foreach ($item in $pending.Pop().EnumerateFileSystemInfos()) {
+      if (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -or $item.LastWriteTimeUtc -ge $cutoff) { return }
+      if ($item -is [IO.DirectoryInfo]) { $pending.Push($item) }
+      else { $files++; $bytes += $item.Length }
+    }
+  }
+  return [pscustomobject]@{ Path = $target.FullName; Files = $files; Bytes = $bytes }
+}
+
+$temp = Get-LocalFolder '.tmp'
+if ($Daily) {
+  if (!$Apply -or $Days -lt 30) { throw 'Daily cleanup requires -Apply and at least 30 days of retention' }
+  if (!$temp) { return }
+  $stamp = Join-Path $temp.FullName 'last-dev-cleanup'
+  if (Test-Path -LiteralPath $stamp) {
+    $last = Get-Item -LiteralPath $stamp -Force
+    if ($last.Attributes -band [IO.FileAttributes]::ReparsePoint -or !$last.PSIsContainer) { return }
+    if ($last.LastWriteTimeUtc -gt [DateTime]::UtcNow.AddDays(-1)) { Write-Output '[clean] already checked'; return }
+  }
+}
+$targets = @('test-results', 'playwright-report')
+if ($temp) {
+  foreach ($folder in $temp.EnumerateDirectories('pcm-speed-*')) {
+    if ($folder.Name -notmatch '^pcm-speed-[a-zA-Z0-9]{6}$') { continue }
+    foreach ($part in 'node_modules', 'releases\control', 'releases\candidate') {
+      $targets += ".tmp\$($folder.Name)\$part"
+    }
+  }
+  $drill = Get-LocalFolder '.tmp\drill-temp'
+  if ($drill) {
+    foreach ($folder in $drill.EnumerateDirectories()) {
+      if ($folder.Name -match '^(aibj-(native-setup|real-setup|wps-(install|setup|test|watch))-[a-z0-9]{6}|node-compile-cache|tsx-\d+)$') {
+        $targets += ".tmp\drill-temp\$($folder.Name)"
+      }
+    }
+  }
+}
+
+foreach ($relative in $targets) {
+  $item = Get-ExpiredOutput $relative
+  if (!$item) { continue }
   if ($Apply) {
-    try { Remove-Tree $path }
-    catch { Write-Warning ("[clean] 跳过 {0}：{1}" -f $path, $_.Exception.Message); $plannedBytes -= $size.Bytes; $plannedFiles -= $size.Files; $plannedCount -= 1 }
+    $check = Get-ExpiredOutput $relative
+    if (!$check -or $check.Path -ne $item.Path -or $check.Files -ne $item.Files -or $check.Bytes -ne $item.Bytes) { continue }
+    Remove-Item -LiteralPath $check.Path -Force -Recurse -ErrorAction Stop
   }
+  $plannedFiles += $item.Files
+  $plannedBytes += $item.Bytes
+  Write-Output "[clean] $relative ($($item.Files) files)"
 }
-
-foreach ($path in $trimTargets) {
-  if (-not (Test-Path -LiteralPath $path)) { continue }
-  foreach ($item in Get-ChildItem -LiteralPath $path -Force -ErrorAction SilentlyContinue) {
-    if ($item.LastWriteTime -ge $cutoff) { continue }
-    $size = Measure-Path $item.FullName
-    $plannedBytes += $size.Bytes
-    $plannedFiles += $size.Files
-    $plannedCount += 1
-    Write-Host ("[clean] {0}  {1} MB  {2} 个文件" -f $item.FullName, [math]::Round($size.Bytes / 1MB), $size.Files)
-    if ($Apply) {
-      try {
-        if ($item.PSIsContainer) { Remove-Tree $item.FullName }
-        else { $item.IsReadOnly = $false; [System.IO.File]::Delete($item.FullName) }
-      } catch { Write-Warning ("[clean] 跳过 {0}：{1}" -f $item.FullName, $_.Exception.Message); $plannedBytes -= $size.Bytes; $plannedFiles -= $size.Files; $plannedCount -= 1 }
-    }
-  }
+$mode = if ($Apply) { 'removed' } else { 'preview' }
+if ($Daily) {
+  $marker = [IO.Directory]::CreateDirectory($stamp)
+  if (!($marker.Attributes -band [IO.FileAttributes]::ReparsePoint)) { $marker.LastWriteTimeUtc = [DateTime]::UtcNow }
 }
-
-if ($IncludeRecentTmp -and (Test-Path -LiteralPath $tmpRoot)) {
-  Write-Host ("[clean] 清理 {0} 中除保留项外的历史残留" -f $tmpRoot)
-  foreach ($item in Get-ChildItem -LiteralPath $tmpRoot -Force -ErrorAction SilentlyContinue) {
-    if ($tmpKeepNames -contains $item.Name) { Write-Host ("[clean] 保留 {0}" -f $item.Name); continue }
-    if (-not $item.PSIsContainer -and $item.LastWriteTime -ge $cutoff -and $tmpKeepExtensions -contains $item.Extension) {
-      Write-Host ("[clean] 保留近 {0} 天排查证据 {1}" -f $Days, $item.Name)
-      continue
-    }
-    $size = Measure-Path $item.FullName
-    $plannedBytes += $size.Bytes
-    $plannedFiles += $size.Files
-    $plannedCount += 1
-    Write-Host ("[clean] {0}  {1} MB  {2} 个文件" -f $item.FullName, [math]::Round($size.Bytes / 1MB), $size.Files)
-    if ($Apply) {
-      try {
-        if ($item.PSIsContainer) { Remove-Tree $item.FullName }
-        else { $item.IsReadOnly = $false; [System.IO.File]::Delete($item.FullName) }
-      } catch { Write-Warning ("[clean] 跳过 {0}：{1}" -f $item.FullName, $_.Exception.Message); $plannedBytes -= $size.Bytes; $plannedFiles -= $size.Files; $plannedCount -= 1 }
-    }
-  }
-}
-
-Write-Host ("[clean] 合计 {0} 项，{1} MB，{2} 个文件。{3}" -f $plannedCount, [math]::Round($plannedBytes / 1MB), $plannedFiles, $(if ($Apply) { '已清理。' } else { '确认后加 -Apply 执行。' }))
+Write-Output ("[clean] {0}: {1} files, {2:N2} MiB" -f $mode, $plannedFiles, ($plannedBytes / 1MB))

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { dismissProductionIntro } from './production-first-visit'
 
 async function openGrid(page: Page, roles = ['sales'], order?: string[]) {
   await page.route('**/api/**', (route) => {
@@ -8,20 +9,21 @@ async function openGrid(page: Page, roles = ['sales'], order?: string[]) {
     } } : pathname === '/api/production-orders/handlers' ? { users: [{ unionId: 'on-order-follower', name: '排序跟单员' }] } : { records: [], total: 0, page: 1, pageSize: 10, summary: { all: 0 }, permissions: { createManual: true, actions: [] } } })
   })
   await page.goto('/production-orders')
+  await dismissProductionIntro(page)
   if (order) await page.evaluate((value) => localStorage.setItem('aibj.production-create.columns.v2.sales', JSON.stringify(value)), order)
   await page.getByRole('button', { name: '新建生产单', exact: true }).click()
   await expect(page.getByRole('dialog', { name: '新建生产单', exact: true })).not.toContainText('按正常生产流程创建。')
 }
 
-test('sales defaults include all twenty requested fields and replace the legacy browser order', async ({ page }, testInfo) => {
+test('sales defaults include all workflow choices and replace the legacy browser order', async ({ page }, testInfo) => {
   await page.addInitScript(() => localStorage.setItem('aibj.production-create.columns.v1.sales', JSON.stringify(['productImages', 'sku'])))
   await openGrid(page)
   const grid = page.getByRole('dialog', { name: '新建生产单', exact: true }).getByLabel('生产单编辑表格', { exact: true })
   const headers = grid.getByRole('columnheader')
-  await expect(headers).toHaveCount(22)
+  await expect(headers).toHaveCount(23)
   expect((await headers.allTextContents()).map((label) => label.replace(/[\s*]/g, ''))).toEqual([
-    '行号', '业务SKU', '业务生产要求', '马帮订单', '报价明细', '产品图', 'LOGO图', 'DXF', '跟单员', '款式', '材质',
-    '订单类型', '紧急程度', '需要确认版种', '需要确认CAD', '下单数量', '预计大货数量', '售价', '售价单位', '客户版费', '业务备注', '操作',
+    '行号', '业务SKU', '业务生产要求', '马帮单号', '报价明细', '产品图', 'LOGO图', 'DXF图纸', '跟单员', '款式', '材质',
+    '订单类型', '紧急程度', '需确认版种', '需确认CAD图', '需产品影像', '下单数量', '预计大货数量', '客户售价', '售价币种', '客户版费', '业务备注', '操作',
   ])
   await page.screenshot({ path: testInfo.outputPath('sales-default-field-order.png'), animations: 'disabled' })
 })
@@ -108,7 +110,7 @@ test('super admin production creation shows sales fields without an identity sel
   const settings = page.getByRole('dialog', { name: '字段顺序', exact: true })
   await expect(settings.getByText('包装图', { exact: true })).toHaveCount(0)
   await expect(settings.getByText('单价', { exact: true })).toHaveCount(0)
-  await expect(settings.getByText('售价', { exact: true })).toBeVisible()
+  await expect(settings.getByText('客户售价', { exact: true })).toBeVisible()
 })
 
 test('storage failure keeps the new order usable and reports the persistence limitation', async ({ page }) => {

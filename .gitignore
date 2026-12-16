@@ -20,6 +20,8 @@ releases/
 logs/
 
 # Local audit exports, screenshots, and Figma handoff artifacts.
+/.local/
+/output/
 outputs/
 tmp-design/
 tmp_gif_frames/

@@ -1,9 +1,10 @@
 import { GitFork, History } from 'lucide-react'
-import { useEffect, type CSSProperties, type ReactNode, type RefObject } from 'react'
+import { memo, useEffect, type CSSProperties, type ReactNode, type RefObject } from 'react'
 import { contractCell, contractLeftAligned, contractRightAligned } from './ContractListCell'
 import { isWithdrawnContract, withdrawnContractAccentClass, withdrawnListRowTone, type ContractListRecord } from './contractTypes'
 import { ProductionColumnResizeHandle } from './ProductionColumnResizeHandle'
 import { useContractCellSelection } from './useContractCellSelection'
+import type { useCheckboxDrag } from './useCheckboxDrag'
 import { contractMinColumnWidth, type useContractTableColumns } from './useContractTableColumns'
 import { WorkspaceRecordTableHead } from './WorkspaceRecordTableHead'
 import { WorkspaceRowActionMenu, WorkspaceRowMenuTrigger } from './WorkspaceActionMenu'
@@ -13,7 +14,12 @@ import type { WorkspaceField } from './workspaceListModel'
 import type { WorkspaceHeaderFilterConfig } from './WorkspaceListControls'
 import { workspaceStickyClass, workspaceStickyStyle, workspaceStickyTone, type workspaceFrozenColumnLefts } from './workspaceStickyColumns'
 
-export function ContractReadOnlyTable({ records, fields, columns, viewport, frozenColumns, selectedIds, page, pageSize, rowHeight, checkbox, onToggle, onClearRows, onHistory, renderHeaderFilter }: {
+const ContractCellContent = memo(function ContractCellContent({ field, record }: { field: string; record: ContractListRecord }) {
+  return <div className="contract-row-cell"><div className="contract-row-cell-scroll">{contractCell(field, record)}</div></div>
+})
+
+export function ContractReadOnlyTable({ drag, records, fields, columns, viewport, frozenColumns, selectedIds, page, pageSize, rowHeight, checkbox, onToggle, onClearRows, onHistory, renderHeaderFilter }: {
+  drag: ReturnType<typeof useCheckboxDrag>
   records: ContractListRecord[]
   fields: WorkspaceField[]
   columns: ReturnType<typeof useContractTableColumns>
@@ -58,12 +64,12 @@ export function ContractReadOnlyTable({ records, fields, columns, viewport, froz
           const tone = workspaceStickyTone({ selected, withdrawn })
           const label = record.sku || record.businessId || record.feishuRecordId || record.id
           return <tr key={record.id} data-production-record={record.id} data-withdrawn={withdrawn || undefined} data-selected={selected || undefined} style={{ '--contract-row-height': rowHeight + 'px' } as CSSProperties} className={`group text-text ${withdrawnListRowTone({ withdrawn, selected }).row}`}>
-            <td style={workspaceStickyStyle(frozenColumns.lefts.get('__checkbox'))} className={`${workspaceStickyClass({ tone })} ${withdrawn ? withdrawnContractAccentClass : ''} px-2 text-center`} onClick={() => { selection.clear(); onToggle(record.id) }}>
+            <td {...drag(index, selection.clear)} style={workspaceStickyStyle(frozenColumns.lefts.get('__checkbox'))} className={`${workspaceStickyClass({ tone })} ${withdrawn ? withdrawnContractAccentClass : ''} px-2 text-center`} onClick={() => { selection.clear(); onToggle(record.id) }}>
               <input type="checkbox" aria-label={`选择合同记录 ${record.businessId || record.feishuRecordId || record.id}`} checked={selected} onChange={() => { selection.clear(); onToggle(record.id) }} onClick={(event) => event.stopPropagation()} className="size-4 accent-brand" />
             </td>
             <td style={workspaceStickyStyle(frozenColumns.lefts.get('__index'))} className={`${workspaceStickyClass({ last: frozenColumns.lastFrozenId === '__index', tone })} px-2 text-center tabular-nums text-muted`}><WorkspaceRowMenuTrigger id={record.id} label={label}>{(page - 1) * pageSize + index + 1}</WorkspaceRowMenuTrigger></td>
             {fields.map((field, column) => <td key={field.id} tabIndex={0} aria-readonly="true" data-production-field={field.id} data-range-selected={selection.isSelected(index, column) || undefined} data-active-cell={selection.range?.focus.row === record.id && selection.range.focus.field === field.id || undefined} onPointerDown={(event) => selection.onPointerDown(event, record.id, field.id)} onPointerEnter={() => selection.onPointerEnter(record.id, field.id)} style={workspaceStickyStyle(frozenColumns.lefts.get(field.id))} className={`${frozenColumns.lefts.has(field.id) ? workspaceStickyClass({ last: frozenColumns.lastFrozenId === field.id, tone }) : 'relative'} max-w-0 border-r border-border-subtle px-2 align-middle outline-none ${contractRightAligned.has(field.id) ? 'text-right font-semibold tabular-nums text-ink' : contractLeftAligned.has(field.id) ? 'text-left' : 'text-center'} text-sm text-muted`}>
-              <div className="contract-row-cell"><div className="contract-row-cell-scroll">{contractCell(field.id, record)}</div></div>
+              <ContractCellContent field={field.id} record={record} />
             </td>)}
             <WorkspaceRowActionMenu id={record.id} documentNo={record.businessId} sku={record.sku} cell={(contents) => <td data-production-actions style={{ position: 'sticky', right: 0, zIndex: 2 }} className={`${withdrawnListRowTone({ withdrawn, selected }).action} px-2 text-center align-middle shadow-[-1px_0_0_var(--color-border),-4px_0_10px_-4px_rgb(31_35_41/0.12)]`}><div className="flex items-center justify-center gap-1">{contents}</div></td>}>
               <WorkspaceIconAction menuLabel="历史记录" aria-label={`单据关系与历史 ${label}`} title={menu ? '历史记录' : '单据关系与历史'} onClick={() => onHistory(record, !menu)} className="inline-grid size-8 shrink-0 place-items-center rounded-md text-[#52666d] hover:bg-[#e8f5f1] hover:text-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand">{menu ? <History size={16} aria-hidden="true" /> : <GitFork size={16} aria-hidden="true" />}</WorkspaceIconAction>

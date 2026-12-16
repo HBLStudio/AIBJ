@@ -5,7 +5,7 @@ import { lstat, mkdir, readFile, realpath, rename, rm, writeFile } from 'node:fs
 import path from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
-import { copyChecked, copyTree, digest, safeFile, within } from './release-runtime-files.mjs'
+import { copyChecked, copyTree, digest, mapRuntimeFiles, safeFile, within } from './release-runtime-files.mjs'
 import { identifyLoggingHelpers } from './release-logging-versions.mjs'
 
 const moduleRoot = path.dirname(fileURLToPath(import.meta.url))
@@ -67,10 +67,10 @@ export async function verifyReleaseRuntime(releaseDir) {
       !Array.isArray(manifest.files) || !Array.isArray(manifest.entrypoints) || !Array.isArray(manifest.directDependencies)) {
     throw new Error('runtime_manifest_incompatible')
   }
-  for (const item of manifest.files) {
+  await mapRuntimeFiles(manifest.files, async item => {
     const file = await safeFile(release, item.path)
     if ((await lstat(file)).size !== item.bytes || await digest(file) !== item.sha256) throw new Error(`runtime_file_changed:${item.path}`)
-  }
+  })
   const helperNames = ['log-sink.mjs', 'log-archive.mjs']
   const helperFiles = manifest.files.filter(item => helperNames.some(name => item.path === `.runtime/${name}`))
   let logging = null
@@ -87,7 +87,7 @@ export async function verifyReleaseRuntime(releaseDir) {
   if (manifest.logging && (!logging || manifest.logging.helperVersion !== logging.helperVersion ||
       manifest.logging.directoryName !== logging.directoryName)) throw new Error('runtime_logging_manifest_invalid')
   const nodeExe = await safeFile(release, manifest.nodePath)
-  const version = execFileSync(nodeExe, ['--version'], { encoding: 'utf8', windowsHide: true, timeout: 10_000 }).trim()
+  const version = execFileSync(nodeExe, ['--version'], { encoding: 'utf8', windowsHide: true, timeout: 30_000 }).trim()
   if (version !== manifest.nodeVersion) throw new Error('runtime_node_version_changed')
   return { nodeExe, logging, dependencies: manifest.dependencies.length, resolutions: await resolveEntrypoints(release, manifest, nodeExe) }
 }

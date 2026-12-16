@@ -1,10 +1,11 @@
 import { expect, test, type Page } from '@playwright/test'
 
-async function mockContracts(page: Page) {
+async function mockContracts(page: Page, extraIssued = 0) {
   const requests: URL[] = []
   const fileRequests: Array<{ action: string; recordIds: string[] }> = []
   let failCategory = false
   const records = [
+    ...Array.from({ length: extraIssued }, (_, index) => ({ id: `issued-${index}`, contractStatus: '已下发' })),
     { id: 'pending', contractStatus: '已变更' },
     { id: 'reissued', contractStatus: '已变更已下发' },
     { id: 'withdrawn', contractStatus: '已撤回' },
@@ -63,9 +64,11 @@ async function mockContracts(page: Page) {
       const changed = records.filter(record => ['已变更', '已变更已下发'].includes(record.contractStatus))
       const categoryRecords = url.searchParams.get('category') === 'changed' ? changed : records
       const selected = categoryRecords.filter(record => !url.searchParams.get('status') || record.contractStatus === url.searchParams.get('status'))
+      const pageNumber = Number(url.searchParams.get('page') || 1)
+      const pageSize = Number(url.searchParams.get('pageSize') || 10)
       return route.fulfill({ json: {
         canIssueContracts: true,
-        records: selected, total: selected.length, page: Number(url.searchParams.get('page') || 1), pageSize: 10,
+        records: selected.slice((pageNumber - 1) * pageSize, pageNumber * pageSize), total: selected.length, page: pageNumber, pageSize,
         summary: { total: records.length, byStatus: categoryRecords.reduce<Record<string, number>>((counts, record) => {
           counts[record.contractStatus] = (counts[record.contractStatus] ?? 0) + 1
           return counts
@@ -123,6 +126,18 @@ test('contract download and issue are separate and reissue moves to its own tab'
   await page.screenshot({ path: test.info().outputPath('contract-separated-actions.png'), fullPage: true })
 })
 
+test('已下发合同有第二页时保留页码，切换变更合同才回到第一页', async ({ page }) => {
+  const { requests } = await mockContracts(page, 10)
+  await page.goto('/supplier-contracts?status=已下发&page=2&pageSize=10')
+  await expect(page.getByRole('checkbox', { name: '选择合同记录 unchanged', exact: true })).toBeVisible({ timeout: 15_000 })
+  expect(requests.at(-1)?.searchParams.get('page')).toBe('2')
+  await expect(page.getByRole('checkbox', { name: '选择合同记录 issued-0', exact: true })).toHaveCount(0)
+  await page.getByRole('button', { name: /^变更合同 2$/ }).click()
+  await expect(page.getByRole('checkbox', { name: '选择合同记录 reissued', exact: true })).toBeVisible()
+  expect(requests.at(-1)?.searchParams.get('page')).toBe('1')
+  expect(requests.at(-1)?.searchParams.get('category')).toBe('changed')
+})
+
 test('contract change category excludes pending changes until approved and survives refresh', async ({ page }) => {
   const { requests } = await mockContracts(page)
   await page.goto('/supplier-contracts?status=已下发&page=2')
@@ -131,7 +146,9 @@ test('contract change category excludes pending changes until approved and survi
   const pending = bar.getByRole('button', { name: /^变更待下发 1$/ })
   await expect(changed).toBeVisible({ timeout: 15000 })
   await expect(pending).toBeVisible()
-  await expect.poll(() => requests.at(-1)?.searchParams.get('page')).toBe('2')
+  expect(requests[0]?.searchParams.get('page')).toBe('2')
+  await expect.poll(() => requests.at(-1)?.searchParams.get('page')).toBe('1')
+  expect(requests.at(-1)?.searchParams.get('status')).toBe('已下发')
   const existingSelection = page.getByRole('checkbox', { name: '选择合同记录 unchanged', exact: true })
   await existingSelection.check()
   await changed.click()

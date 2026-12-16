@@ -1,6 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
 import { contractColumnStorageKey } from '../web/src/contractTypes'
-import { openWorkspaceFilterSortPanel } from './workspace-condition-assertions'
 
 async function fixture(page: Page) {
   const requests: URL[] = []
@@ -41,8 +40,8 @@ test('void view and status share scope; migrated time column stays readable and 
   const f = await fixture(page)
   await page.goto('/supplier-contracts')
   const bar = page.getByRole('region', { name: '合同工作台分类筛选' })
-  const view = bar.getByRole('button', { name: /^作废 2$/ })
-  const status = bar.getByRole('button', { name: /^已作废 2$/ })
+  const view = bar.locator('[data-workspace-primary]').getByRole('button', { name: /^已作废 2$/ })
+  const status = bar.getByRole('group', { name: '流程状态' }).getByRole('button', { name: /^已作废 2$/ })
   await expect(view).toBeVisible()
   await expect(status).toBeVisible()
   await expect(page.locator('th[data-workspace-column="voidedAt"]')).toHaveCount(1)
@@ -68,11 +67,15 @@ test('void view and status share scope; migrated time column stays readable and 
   await expect(time).toHaveAttribute('aria-readonly', 'true')
   await expect(page.locator('[data-production-record="missing"] [data-production-field="voidedAt"]')).toHaveText('—')
   await page.screenshot({ path: test.info().outputPath('contract-void-view.png'), fullPage: true })
-  const filterSort = await openWorkspaceFilterSortPanel(page)
-  await filterSort.getByLabel('排序字段').selectOption({ label: '作废时间' })
+  await page.getByRole('button', { name: '排序', exact: true }).click()
+  const filterSort = page.getByRole('dialog', { name: '设置排序条件' })
+  await filterSort.getByRole('button', { name: '添加排序' }).click()
+  await filterSort.getByRole('button', { name: '第1级排序字段' }).click()
+  await page.getByRole('listbox', { name: '第1级排序字段' }).getByRole('option', { name: '作废时间', exact: true }).click()
   await filterSort.getByRole('button', { name: '降序', exact: true }).click()
-  await filterSort.getByRole('button', { name: '应用', exact: true }).last().click()
   await expect.poll(() => f.requests.at(-1)?.searchParams.get('sortField')).toBe('voidedAt')
+  await expect.poll(() => f.requests.at(-1)?.searchParams.get('sortDirection')).toBe('desc')
+  await page.keyboard.press('Escape')
   await status.click()
   await expect(status).toHaveAttribute('aria-pressed', 'true')
   expect(f.requests.at(-1)?.searchParams.get('category')).toBeNull()
@@ -93,7 +96,7 @@ test('void view and status share scope; migrated time column stays readable and 
 test('void view failure retries without changing counts or leaking active records', async ({ page }) => {
   const f = await fixture(page)
   await page.goto('/supplier-contracts')
-  const view = page.getByRole('button', { name: /^作废 2$/ })
+  const view = page.locator('[data-workspace-primary]').getByRole('button', { name: /^已作废 2$/ })
   await expect(view).toBeVisible()
   f.setFail(true)
   await view.click()

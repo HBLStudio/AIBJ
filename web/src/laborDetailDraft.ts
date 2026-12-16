@@ -49,15 +49,3 @@ export function laborCalculationFieldOverrides(draft: Record<string, string>) {
     ...(draft.规格?.trim() ? { 规格: draft.规格 } : {}),
   }
 }
-
-export const laborActionLabels: Record<string, string> = {
-  submit_review: '提交审核',
-  urgent: '加急',
-  withdraw_review: '撤回审核',
-  withdraw_approval: '撤回审核',
-  approve: '审核通过',
-  return: '退回报价',
-  return_to_follower: '退回跟单',
-  update_labor: '更新工费',
-  increase_labor: '涨价工费',
-}

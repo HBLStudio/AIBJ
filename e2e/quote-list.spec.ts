@@ -25,7 +25,7 @@ const quoterPayload = {
   },
 }
 
-const quoteSearchPlaceholder = '搜索单据编号、原报价单号、SKU、客户名称、产品描述、款式、材质或人员；多个关键词用空格分隔'
+const quoteSearchPlaceholder = '搜索 SKU 或单号'
 const quotePayload = {
   quotes: [{
     feishuRecordId: 'e2e-quote-001',
@@ -129,15 +129,18 @@ test('hides batch submit review from quoters', async ({ page }) => {
   await expect(page.getByRole('button', { name: '提交审核' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: '加急提交' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: '加急', exact: true })).toHaveCount(0)
-  await expect(page.getByRole('button', { name: '批量下单' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '批量转生产单' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: '导出Excel' })).toBeVisible()
   await expect(page.getByRole('button', { name: '导出Excel' })).toBeDisabled()
-  await expect(page.getByRole('button', { name: '批量处理' })).toBeVisible()
-  await expect(page.getByRole('button', { name: '同步报价' })).toBeVisible()
-  await expect(page.getByLabel('批量报价操作').getByRole('button')).toHaveText(['导出Excel', '批量处理', '同步报价'])
+  await expect(page.getByRole('button', { name: '批量审核', exact: true })).toBeDisabled()
+  await expect(page.getByRole('button', { name: '复用报价明细', exact: true })).toBeDisabled()
+  await expect(page.getByLabel('批量报价操作').getByRole('button')).toHaveText(['导出Excel', '批量审核', '复用报价明细'])
   await expect(page.getByLabel('批量报价操作').getByRole('button').first()).toHaveClass(/border-border-strong/)
   await expect(page.getByRole('button', { name: '新建报价' })).toHaveCount(0)
-  await expect(page.getByRole('columnheader', { name: '操作' })).toHaveCount(0)
+  await expect(page.getByRole('columnheader', { name: '操作', exact: true })).toBeVisible()
+  const rowActions = page.getByRole('row').filter({ hasText: 'GZR-E2E-1' }).getByRole('cell').last()
+  await expect(rowActions.getByRole('button')).toHaveCount(1)
+  await expect(rowActions.getByRole('button', { name: '单据关系与历史', exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: /复制 e2e-quote-001/ })).toHaveCount(0)
   await expect(page.getByRole('button', { name: /删除 e2e-quote-001/ })).toHaveCount(0)
 })
@@ -229,15 +232,15 @@ test('hides batch review from sales', async ({ page }) => {
 
   await page.goto('/quotes')
 
-  await expect(page.getByRole('button', { name: '批量处理' })).toHaveCount(0)
-  await expect(page.getByRole('button', { name: '批量下单' })).toBeVisible()
+  await expect(page.getByRole('button', { name: '批量审核', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '批量转生产单' })).toBeVisible()
   await expect(page.getByRole('button', { name: '导出Excel' })).toBeVisible()
   await expect(page.getByRole('button', { name: '导出Excel' })).toBeDisabled()
   await expect(page.getByRole('button', { name: '提交审核' })).toBeVisible()
-  await expect(page.getByRole('button', { name: '同步报价' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '复用报价明细', exact: true })).toHaveCount(0)
   await expect(page.getByRole('button', { name: '复制报价' })).toBeVisible()
   await expect(page.getByRole('button', { name: '删除报价' })).toBeVisible()
-  await expect(page.getByLabel('批量报价操作').getByRole('button')).toHaveText(['导出Excel', '批量下单', '提交审核', '加急提交', '加急', '复制报价', '删除报价'])
+  await expect(page.getByLabel('批量报价操作').getByRole('button')).toHaveText(['导出Excel', '批量转生产单', '提交审核', '加急提交', '加急', '复制报价', '删除报价'])
   await expect(page.getByLabel('批量报价操作').getByRole('button', { name: '删除报价' })).toHaveCSS('color', 'rgb(100, 106, 115)')
   await expect(page.getByRole('button', { name: '新建报价' })).toHaveCSS('background-color', 'rgb(18, 122, 95)')
 })
@@ -316,7 +319,7 @@ test('lets a salesperson delete a returned quote from the list', async ({ page }
   })
 
   await page.goto('/quotes')
-  await expect(page.getByRole('table').getByText('退回业务')).toBeVisible()
+  await expect(page.getByRole('table').locator('[data-workspace-workflow-status][data-status="退回提交"]')).toBeVisible()
   await expect(page.getByRole('button', { name: /删除 e2e-quote-001/ })).toBeVisible()
   await page.getByRole('checkbox', { name: '选择报价 e2e-quote-001' }).check()
   await page.getByRole('button', { name: '删除报价' }).click()
@@ -477,6 +480,7 @@ test('moves keyboard focus between quote rows with arrow keys', async ({ page })
 
 test('distinguishes quote business statuses with different badge colors', async ({ page }) => {
   const statuses = ['业务确认', '报价审核', '审核通过', '退回业务'] as const
+  const displayedStatus = { 业务确认: '业务审核中', 报价审核: '报价核算中', 审核通过: '报价已通过', 退回业务: '退回提交' }
   const colorByStatus = { 业务确认: /#2d6a7e/, 报价审核: /#8a5b13/, 审核通过: /(^|\s)text-brand(\s|$)/, 退回业务: /text-warning/ }
   await mockAuthenticatedList(page, async (route) => route.fulfill({
     status: 200,
@@ -498,7 +502,10 @@ test('distinguishes quote business statuses with different badge colors', async 
   await page.goto('/quotes')
   const table = page.locator('table')
   for (const status of statuses) {
-    await expect(table.locator('[data-workspace-status]').filter({ has: page.locator(`[data-workspace-workflow-status][data-status="${status}"]`) })).toHaveClass(colorByStatus[status])
+    const row = table.getByRole('row').filter({ hasText: `${status} 色标` })
+    const badge = row.locator('[data-workspace-status]')
+    await expect(badge.locator('[data-workspace-workflow-status]')).toContainText(displayedStatus[status])
+    await expect(badge).toHaveClass(colorByStatus[status])
   }
 })
 
@@ -576,6 +583,10 @@ test('keeps row clicks opening details after selection and restores checks on re
   await expect(popup.getByRole('checkbox', { name: '选择报价 e2e-quote-002' })).not.toBeChecked()
 })
 
+function quoteImageDialog(page: Parameters<typeof test>[0]['page']) {
+  return page.getByRole('dialog').filter({ has: page.getByRole('button', { name: '关闭图片预览', exact: true }) })
+}
+
 test('keeps keyboard focus around the image preview dialog', async ({ page }) => {
   const imageQuotePayload = { ...quotePayload, quotes: [{ ...quotePayload.quotes[0], image: 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==' }] }
   await mockAuthenticatedList(page, async (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(imageQuotePayload) }))
@@ -584,15 +595,17 @@ test('keeps keyboard focus around the image preview dialog', async ({ page }) =>
 
   const trigger = page.getByRole('button', { name: '放大查看 E2E 测试戒指 产品图' })
   await trigger.click()
-  await expect(page.getByRole('dialog', { name: '图片预览' })).toBeVisible()
+  const viewer = quoteImageDialog(page)
+  await expect(viewer).toBeVisible()
+  await expect(viewer).toHaveAccessibleName('E2E 测试戒指 产品图')
   await expect(page.getByRole('button', { name: '关闭图片预览' })).toBeFocused()
   await page.keyboard.press('Escape')
-  await expect(page.getByRole('dialog', { name: '图片预览' })).toHaveCount(0)
+  await expect(viewer).toHaveCount(0)
   await expect(trigger).toBeFocused()
 
   await trigger.click()
   await page.locator('.fixed.inset-0.z-\\[80\\]').click({ position: { x: 4, y: 4 } })
-  await expect(page.getByRole('dialog', { name: '图片预览' })).toHaveCount(0)
+  await expect(viewer).toHaveCount(0)
   await expect(trigger).toBeFocused()
 })
 
@@ -607,13 +620,14 @@ test('shows a side hover preview on list thumbnails and still opens the click vi
   const hoverPreview = page.locator('[data-image-hover-preview]')
   await expect(hoverPreview).toBeVisible()
   await expect(hoverPreview.locator('img')).toHaveAttribute('src', pixel)
-  await expect(page.getByRole('dialog', { name: '图片预览' })).toHaveCount(0)
+  const viewer = quoteImageDialog(page)
+  await expect(viewer).toHaveCount(0)
 
   await trigger.click()
   await expect(hoverPreview).toHaveCount(0)
-  await expect(page.getByRole('dialog', { name: '图片预览' })).toBeVisible()
+  await expect(viewer).toBeVisible()
   await page.keyboard.press('Escape')
-  await expect(page.getByRole('dialog', { name: '图片预览' })).toHaveCount(0)
+  await expect(viewer).toHaveCount(0)
 })
 
 test('browses every product image from the quote list thumbnail', async ({ page }) => {
@@ -633,10 +647,12 @@ test('browses every product image from the quote list thumbnail', async ({ page 
 
   await page.goto('/quotes')
   await page.getByRole('button', { name: '放大查看 E2E 测试戒指 产品图' }).click()
-  const viewer = page.getByRole('dialog', { name: '图片预览' })
+  const viewer = quoteImageDialog(page)
+  await expect(viewer).toHaveAccessibleName('正面.png')
   await expect(viewer.getByRole('img', { name: '正面.png' })).toBeVisible()
   await expect(viewer.getByRole('button', { name: '下一张图片' })).toBeVisible()
   await viewer.getByRole('button', { name: '下一张图片' }).click()
+  await expect(viewer).toHaveAccessibleName('侧面.png')
   await expect(viewer.getByRole('img', { name: '侧面.png' })).toBeVisible()
 })
 
@@ -663,7 +679,8 @@ test('shows CAD drawings in a separate configurable column with an existing layo
   await expect(page.getByLabel('无CAD图')).toHaveText('—')
   await expect(page.getByRole('button', { name: /放大查看.*产品图/ })).toHaveCount(1)
   await page.getByRole('button', { name: '查看CAD图（2张）' }).click()
-  const viewer = page.getByRole('dialog', { name: '图片预览' })
+  const viewer = quoteImageDialog(page)
+  await expect(viewer).toHaveAccessibleName('正面CAD图.png')
   await expect(viewer.getByRole('img', { name: '正面CAD图.png' })).toHaveAttribute('src', `${pixel}#cad-front`)
   await viewer.getByRole('button', { name: '下一张图片' }).click()
   await expect(viewer.getByRole('img', { name: '侧面CAD图.png' })).toHaveAttribute('src', `${pixel}#cad-side`)
@@ -698,7 +715,7 @@ test('zooms the image preview with the mouse wheel without scrolling the page', 
 
   await page.goto('/quotes')
   await page.getByRole('button', { name: '放大查看 E2E 测试戒指 产品图' }).click()
-  const viewer = page.getByRole('dialog', { name: '图片预览' })
+  const viewer = quoteImageDialog(page)
   await expect(viewer).toBeVisible()
   await expect(viewer.getByLabel('缩放比例')).toHaveValue('100')
 
@@ -1114,7 +1131,7 @@ test('copies jewelry quote SKU into the production order form', async ({ page })
 
   await page.goto('/quotes')
   await expect(page.getByText('GZR-E2E-1', { exact: true })).toBeVisible()
-  await page.getByRole('button', { name: '创建生产单' }).click()
+  await page.getByRole('button', { name: '转生产单', exact: true }).click()
   await expect(page.getByRole('heading', { name: '创建生产单' })).toBeVisible()
   await expect(page.getByLabel('报价明细')).toHaveValue('银价：16')
   await expect(page.getByLabel('业务 SKU')).toHaveValue('GZR-E2E-1')
@@ -1136,16 +1153,24 @@ test('gray-enabled quote production order uses the production grid fields and re
   })
 
   await page.goto('/quotes')
-  await page.getByRole('button', { name: '创建生产单' }).click()
+  await page.getByRole('button', { name: '转生产单', exact: true }).click()
   const form = page.getByRole('dialog', { name: '创建生产单' })
-  await expect(form.getByLabel('款式')).toHaveValue('戒指')
-  await expect(form.getByLabel('材质')).toHaveValue('S925')
+  for (const [name, value] of [['款式', '戒指'], ['材质', 'S925']]) {
+    const sourceField = form.getByRole('textbox', { name, exact: true })
+    await expect(sourceField).toHaveAttribute('aria-readonly', 'true')
+    await expect(sourceField).toHaveText(value)
+  }
   await expect(form.getByLabel('业务 SKU')).toHaveValue('GZR-E2E-1')
+  await form.getByRole('button', { name: '创建生产单', exact: true }).click()
+  await expect(form.getByRole('alert')).toContainText('请选择订单类型')
+  await form.getByRole('radiogroup', { name: '订单类型', exact: true }).getByRole('radio', { name: '样品', exact: true }).click()
   await form.getByRole('button', { name: '创建生产单', exact: true }).click()
   await expect(form.getByRole('alert')).toContainText('请选择是否需要确认CAD图')
   await form.getByRole('radiogroup', { name: '需要确认CAD图', exact: true }).getByRole('radio', { name: '需要', exact: true }).click()
   await form.getByRole('button', { name: '创建生产单', exact: true }).click()
-  await expect(form.getByRole('alert')).toContainText('请选择订单类型')
+  await expect(form.getByRole('alert')).toContainText('请选择是否需要提供产品影像')
+  await form.getByRole('radiogroup', { name: '是否需要提供产品影像', exact: true }).getByRole('radio', { name: '需要', exact: true }).click()
+  await form.getByRole('button', { name: '创建生产单', exact: true }).click()
   await expect(form.getByRole('alert')).toContainText('请选择紧急程度')
   await expect(form.getByRole('alert')).toContainText('请填写下单数量')
   expect(creates).toBe(0)
@@ -1173,16 +1198,19 @@ test('removes selected original quote images from the production order', async (
   })
 
   await page.goto('/quotes')
-  await page.getByRole('button', { name: '创建生产单' }).click()
+  await page.getByRole('button', { name: '转生产单', exact: true }).click()
   const form = page.locator('form.ui-dialog')
   await expect(form.getByRole('button', { name: '删除one.png' })).toBeVisible()
   await form.getByRole('button', { name: '删除one.png' }).click()
   await expect(form.getByRole('button', { name: '恢复one.png' })).toBeVisible()
   await form.getByRole('radiogroup', { name: '订单类型', exact: true }).getByRole('radio', { name: '样品', exact: true }).click()
   await form.getByRole('radiogroup', { name: '需要确认CAD图', exact: true }).getByRole('radio', { name: '需要', exact: true }).click()
+  await form.getByRole('radiogroup', { name: '是否需要提供产品影像', exact: true }).getByRole('radio', { name: '不需要', exact: true }).click()
+  await form.getByRole('radiogroup', { name: '紧急程度', exact: true }).getByRole('radio', { name: '正常交期', exact: true }).click()
+  await form.getByLabel('下单数量').fill('5')
   await form.getByRole('button', { name: '创建生产单' }).click()
   await expect.poll(() => submittedPayload).not.toBeNull()
-  expect(submittedPayload?.productImageKeepIds).toEqual(['asset:quote-image-2'])
+  expect(submittedPayload).toMatchObject({ productImageKeepIds: ['asset:quote-image-2'], needsProductImages: false, urgency: '正常交期', orderQuantity: '5' })
 })
 
 test('does not submit the production order form with Enter', async ({ page }) => {
@@ -1211,7 +1239,7 @@ test('does not submit the production order form with Enter', async ({ page }) =>
   })
 
   await page.goto('/quotes')
-  await page.getByRole('button', { name: '创建生产单' }).click()
+  await page.getByRole('button', { name: '转生产单', exact: true }).click()
   const form = page.locator('form.ui-dialog')
   await expect(form.getByRole('heading', { name: '创建生产单' })).toBeVisible()
   await expect(form.getByLabel('报价明细')).toHaveValue('银价：16')
@@ -1276,7 +1304,7 @@ test('sample hides mold confirmation while bulk requires an explicit choice', as
   })
 
   await page.goto('/quotes')
-  await page.getByRole('button', { name: '创建生产单' }).click()
+  await page.getByRole('button', { name: '转生产单', exact: true }).click()
   const form = page.locator('form.ui-dialog')
   const sample = form.getByRole('radio', { name: '样品' })
   const bulk = form.getByRole('radio', { name: '大货' })
@@ -1544,7 +1572,7 @@ test(`batch sync selects one matching ${sourceType} source and applies the exist
 
   await page.goto('/quotes')
   await page.getByRole('checkbox', { name: '选择当前页报价' }).check()
-  await page.getByRole('button', { name: '同步报价' }).click()
+  await page.getByRole('button', { name: '复用报价明细', exact: true }).click()
 
   const sourceDialog = page.getByRole('dialog', { name: '选择批量同步来源' })
   await expect(sourceDialog).toBeVisible()
@@ -1710,7 +1738,7 @@ test('blocks opening a recognizing quote and shows duration on the thumbnail', a
   await expect(page).toHaveURL(/\/quotes$/)
 
   await page.getByRole('button', { name: '放大查看 E2E 测试戒指 产品图' }).click()
-  await expect(page.getByRole('dialog', { name: '图片预览' })).toBeVisible()
+  await expect(quoteImageDialog(page)).toBeVisible()
   await page.keyboard.press('Escape')
 
   await page.getByRole('button', { name: /复制 e2e-quote-001/ }).click()

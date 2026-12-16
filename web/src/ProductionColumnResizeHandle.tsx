@@ -1,6 +1,27 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent } from 'react'
 import { PRODUCTION_MAX_COLUMN_WIDTH, productionMinColumnWidth } from './productionColumnWidths'
 
+function fitColumn(handle: HTMLElement, label: string, minWidth: number, maxWidth: number) {
+  const header = handle.closest('th')
+  const table = header?.closest('table')
+  const context = document.createElement('canvas').getContext('2d')
+  if (!header || !table || !context) return
+  context.font = getComputedStyle(header).font
+  let measured = context.measureText(label).width + 56
+  for (const body of table.tBodies) {
+    for (const row of body.rows) {
+      const cell = row.cells[header.cellIndex]
+      if (!cell || cell.colSpan !== 1) continue
+      context.font = getComputedStyle(cell).font
+      const text = cell.innerText.trim()
+      if (cell.querySelector('img,video')) measured = Math.max(measured, 160)
+      for (const line of text.split('\n')) measured = Math.max(measured, context.measureText(line).width + 36)
+      if (measured >= maxWidth) return maxWidth
+    }
+  }
+  return Math.min(maxWidth, Math.max(minWidth, Math.ceil(measured)))
+}
+
 export function ProductionColumnResizeHandle({ field, label, width, onChange, onReset, minWidth = productionMinColumnWidth(field), maxWidth = PRODUCTION_MAX_COLUMN_WIDTH }: {
   field: string; label: string; width: number; onChange: (field: string, width: number) => void; onReset: (field: string) => void
   minWidth?: number; maxWidth?: number
@@ -11,6 +32,10 @@ export function ProductionColumnResizeHandle({ field, label, width, onChange, on
   latest.current = { field, onChange }
   const preview = useRef<{ frame: number; width: number } | null>(null)
   const [dragging, setDragging] = useState(false)
+  const fit = (handle: HTMLElement) => {
+    const next = fitColumn(handle, label, minWidth, maxWidth)
+    if (next !== undefined && next !== width) onChange(field, next)
+  }
   const finish = useCallback((cancel = false) => {
     const current = drag.current
     if (!current) return
@@ -53,7 +78,7 @@ export function ProductionColumnResizeHandle({ field, label, width, onChange, on
     setDragging(true)
   }
   return <div ref={element} role="separator" aria-label={'调整' + label + '列宽'} aria-orientation="vertical" aria-valuenow={width} aria-valuemin={minWidth} aria-valuemax={maxWidth} tabIndex={0}
-    title="拖动调整列宽；双击恢复默认；方向键微调" data-column-resize={field}
+    title={field === '__actions' ? '拖动调整列宽；双击恢复默认；方向键微调' : '拖动调整列宽；双击恢复默认；按住 Shift 双击或按回车适应可见内容；方向键微调'} data-column-resize={field}
     onPointerDown={start} onPointerMove={(event) => {
       const current = drag.current
       if (!current || current.pointerId !== event.pointerId) return
@@ -66,8 +91,15 @@ export function ProductionColumnResizeHandle({ field, label, width, onChange, on
       }) }
     }}
     onPointerUp={(event) => { if (drag.current?.pointerId === event.pointerId) finish() }} onPointerCancel={() => finish(true)} onLostPointerCapture={() => finish(true)}
-    onClick={(event) => event.stopPropagation()} onDoubleClick={(event) => { event.preventDefault(); event.stopPropagation(); onReset(field) }}
-    onKeyDown={(event) => { if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') { event.preventDefault(); event.stopPropagation(); onChange(field, width + (event.key === 'ArrowRight' ? 1 : -1) * (event.shiftKey ? 50 : 10)) } }}
+    onClick={(event) => event.stopPropagation()} onDoubleClick={(event) => {
+      event.preventDefault(); event.stopPropagation()
+      if (event.shiftKey && field !== '__actions') fit(event.currentTarget)
+      else onReset(field)
+    }}
+    onKeyDown={(event) => {
+      if (event.key === 'Enter' && field !== '__actions') { event.preventDefault(); event.stopPropagation(); fit(event.currentTarget) }
+      if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') { event.preventDefault(); event.stopPropagation(); onChange(field, width + (event.key === 'ArrowRight' ? 1 : -1) * (event.shiftKey ? 50 : 10)) }
+    }}
     className={'group/resize absolute inset-y-0 right-0 z-20 flex w-2 cursor-col-resize touch-none items-center justify-end outline-none focus-visible:bg-brand-surface-hover ' + (dragging ? 'bg-brand-surface-hover' : 'hover:bg-brand-surface-hover')}>
     <span aria-hidden="true" className={'h-full w-px ' + (dragging ? 'bg-brand' : 'bg-border group-hover/resize:bg-brand group-focus-visible/resize:bg-brand')} />
   </div>

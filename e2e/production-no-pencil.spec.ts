@@ -1,11 +1,11 @@
 import { expect, test } from '@playwright/test'
-import { cell, fixture, saveChanges } from './production-table-fixture'
+import { cell, fixture, saveChanges, visibleCell } from './production-table-fixture'
 
 test('text and number cells show no pencil but retain keyboard and double click editing', async ({ page }) => {
-  const f = await fixture(page, 'sales', false, false, ['sku', 'orderQuantity', 'remark'])
+  const f = await fixture(page, 'sales', false, false, ['businessSku', 'orderQuantity', 'remark'])
   const table = page.locator('.production-workspace-table')
   await expect(table.locator('.lucide-pencil')).toHaveCount(0)
-  const sku = cell(page, 'sku')
+  const sku = await visibleCell(page, 'businessSku')
   await sku.hover()
   await sku.click({ position: { x: 3, y: 3 } })
   await expect(sku.getByRole('button', { name: /^编辑 / })).toHaveCount(0)

@@ -1,5 +1,4 @@
 import { expect, test } from '@playwright/test'
-import { openWorkspaceFilterSortPanel } from './workspace-condition-assertions'
 
 test('contract entry time displays for approved, skipped and reentered records', async ({ page }) => {
   const listUrls: URL[] = []
@@ -36,15 +35,23 @@ test('contract entry time displays for approved, skipped and reentered records',
   const header = page.locator('th[data-workspace-column="ownerConfirmedAt"]')
   await header.scrollIntoViewIfNeeded()
   await expect(header).toBeVisible()
+  await expect(header).toContainText('工费通过时间')
+  await expect(page.locator('th[data-workspace-column="exportedAt"]')).toContainText('合同下发时间')
+  await expect(page.getByText('2026-10-27 11:00:00', { exact: true })).toBeVisible()
   await expect(page.getByText('2026-10-27 11:50:58', { exact: true })).toBeVisible()
   await expect(page.getByText('2026-10-28 09:32:51', { exact: true })).toBeVisible()
   await expect(page.getByText('2026-10-28 14:01:42', { exact: true })).toHaveCount(3)
   await expect(page.getByRole('columnheader', { name: /工费审核通过时间|老板已确认时间/ })).toHaveCount(0)
   await page.screenshot({ path: test.info().outputPath('contract-entry-time.png'), fullPage: true })
-  const panel = await openWorkspaceFilterSortPanel(page)
-  await panel.getByLabel('排序字段').selectOption({ label: '下发时间' })
-  await panel.getByRole('button', { name: '升序', exact: true }).click()
-  await panel.getByRole('button', { name: '应用', exact: true }).last().click()
-  await expect.poll(() => listUrls.some((url) => url.searchParams.get('sortField') === 'ownerConfirmedAt')).toBe(true)
+  await page.getByRole('button', { name: '排序', exact: true }).click()
+  const panel = page.getByRole('dialog', { name: '设置排序条件' })
+  await panel.getByRole('button', { name: '添加排序' }).click()
+  for (const [label, field] of [['工费通过时间', 'ownerConfirmedAt'], ['合同下发时间', 'exportedAt']] as const) {
+    await panel.getByRole('button', { name: '第1级排序字段' }).click()
+    await page.getByRole('listbox', { name: '第1级排序字段' }).getByRole('option', { name: label, exact: true }).click()
+    await panel.getByRole('button', { name: '升序', exact: true }).click()
+    await expect.poll(() => listUrls.at(-1)?.searchParams.get('sortField')).toBe(field)
+    await expect.poll(() => listUrls.at(-1)?.searchParams.get('sortDirection')).toBe('asc')
+  }
   expect(writes.filter((path) => path.startsWith('/api/supplier-contracts'))).toEqual([])
 })

@@ -4,6 +4,28 @@ export function productionWindowAllowed(rowCount: number, pageSize: number, need
   return pageSize >= 50 && rowCount > 20 && !needsCompleteRows
 }
 
+export function productionWindowItems(records: readonly { id: string }[], range: TableWindowRange, heights: ReadonlyMap<string, number>, focusedCheckbox: string | null) {
+  const items: Array<number | { key: string; height: number }> = []
+  const pinned = focusedCheckbox ? records.findIndex((record) => record.id === focusedCheckbox) : -1
+  const addGap = (start: number, end: number, height: number) => {
+    if (!height) return
+    if (pinned < start || pinned >= end) {
+      items.push({ key: `gap-${start}`, height })
+      return
+    }
+    let before = 0
+    for (let index = start; index < pinned; index++) before += heights.get(records[index].id)!
+    const after = height - before - heights.get(records[pinned].id)!
+    if (before > 0) items.push({ key: `gap-${start}`, height: before })
+    items.push(pinned)
+    if (after > 0) items.push({ key: `gap-${pinned + 1}`, height: after })
+  }
+  addGap(0, range.start, range.topPad)
+  for (let index = range.start; index < range.end; index++) items.push(index)
+  addGap(range.end, records.length, range.bottomPad)
+  return items
+}
+
 export function productionVisibleRows(input: {
   heights: readonly number[]; scrollTop: number; viewportHeight: number; overscan?: number
 }): TableWindowRange {

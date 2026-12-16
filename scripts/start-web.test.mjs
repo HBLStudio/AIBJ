@@ -8,6 +8,49 @@ import test from 'node:test'
 
 const root = path.resolve(import.meta.dirname, '..')
 
+test('retired sample links keep only the workspace and never forward API or write requests', async () => {
+  const { createServer } = await import('vite')
+  const previousMode = process.env.AIBJ_E2E_MODE
+  const cacheDir = await mkdtemp(path.join(os.tmpdir(), 'pcm-preview-guard-'))
+  let server
+  try {
+    process.env.AIBJ_E2E_MODE = '1'
+    server = await createServer({
+      root: path.join(root, 'web'),
+      cacheDir,
+      server: { host: '127.0.0.1', port: 0, open: false, watch: null, hmr: false },
+      optimizeDeps: { noDiscovery: true, include: [] },
+      plugins: [{
+        name: 'local-read-only-samples',
+        enforce: 'pre',
+        configureServer(preview) {
+          preview.middlewares.use((_request, response) => response.end('sample'))
+        },
+      }],
+    })
+    await server.listen()
+    const origin = `http://127.0.0.1:${server.httpServer.address().port}`
+    const request = (route, method = 'GET') => globalThis.fetch(origin + route, { method, redirect: 'manual' })
+    for (const route of ['/', '/quotes', '/production-orders', '/labor-fee', '/supplier-contracts', '/settings']) {
+      const result = await request(`${route}?sku=sample&draft=1`)
+      assert.equal(result.status, 302, route)
+      assert.equal(result.headers.get('location'), `http://127.0.0.1:5174${route === '/' ? '/quotes' : route}`)
+      assert.equal(result.headers.get('referrer-policy'), 'no-referrer')
+    }
+    for (const [method, route] of [['GET', '/api/auth/me'], ['GET', '/api/quotes'], ['POST', '/api/quotes'], ['PUT', '/production-orders']]) {
+      const result = await request(route, method)
+      assert.equal(result.status, 410, `${method} ${route}`)
+      assert.equal(result.headers.has('location'), false)
+      await result.body?.cancel()
+    }
+  } finally {
+    if (previousMode === undefined) delete process.env.AIBJ_E2E_MODE
+    else process.env.AIBJ_E2E_MODE = previousMode
+    await server?.close()
+    await rm(cacheDir, { recursive: true, force: true })
+  }
+})
+
 test('local preview restarts use unique logs rather than re-opening a locked log', async () => {
   const source = await readFile(path.join(root, 'scripts/start-web.ps1'), 'utf8')
   assert.match(source, /api-dev-\$launchId\.out\.log/)

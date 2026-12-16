@@ -26,7 +26,7 @@ export function QuoteDetailEditorDialog({ title, changed, canApply, saving, vali
     closeRef.current?.focus()
     const handleKeyDown = (event: KeyboardEvent) => {
       const target = event.target instanceof HTMLElement ? event.target : null
-      if (target?.closest('[data-reference-picker-dialog], [role="dialog"][aria-label="图片预览"]')) return
+      if (target?.closest('[data-reference-picker-dialog], [data-image-viewer-dialog]')) return
       if (event.key === 'Escape') {
         event.preventDefault()
         if (!current.current.saving) current.current.onCancel()

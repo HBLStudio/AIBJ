@@ -44,13 +44,26 @@ export function workspaceSearchCommitDelayMs(draftQuery: string, committedQuery:
 }
 
 export function columnFilterMenuPosition(
-  rect: { left: number; bottom: number },
+  rect: { left: number; top?: number; bottom: number },
   viewport: { width: number; height?: number },
   menuWidth = 292,
 ) {
   const top = rect.bottom + 4
+  const left = Math.min(Math.max(8, rect.left), Math.max(8, viewport.width - menuWidth))
+  if (viewport.height != null && rect.top != null) {
+    const below = viewport.height - top - 8
+    const above = rect.top - 12
+    const minUsableHeight = 400
+    if (below < minUsableHeight) {
+      if (above >= minUsableHeight) {
+        return { left, top: rect.top - 4, maxHeight: above, transform: 'translateY(-100%)' }
+      }
+      const maxHeight = Math.max(0, Math.min(540, viewport.height - 16))
+      return { left, top: (viewport.height - maxHeight) / 2, maxHeight }
+    }
+  }
   return {
-    left: Math.min(Math.max(8, rect.left), Math.max(8, viewport.width - menuWidth)),
+    left,
     top,
     ...(viewport.height != null ? { maxHeight: Math.max(0, viewport.height - top - 8) } : {}),
   }

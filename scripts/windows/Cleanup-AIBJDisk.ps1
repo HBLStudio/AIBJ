@@ -31,6 +31,20 @@ function Get-InUseReleaseIds([string]$ReleaseRootFull) {
   return $ids
 }
 
+function Test-AibjReleaseRuntimeFree([string]$Directory) {
+  $runtime = Join-Path $Directory '.runtime'
+  $executable = Join-Path $runtime 'node.exe'
+  try {
+    foreach ($path in @($runtime, $executable)) {
+      if (-not (Test-Path -LiteralPath $path -ErrorAction Stop)) { return $true }
+      if ((Get-Item -LiteralPath $path -Force -ErrorAction Stop).Attributes -band [IO.FileAttributes]::ReparsePoint) { return $false }
+    }
+    $handle = [IO.File]::Open($executable, [IO.FileMode]::Open, [IO.FileAccess]::ReadWrite, [IO.FileShare]::None)
+    $handle.Dispose()
+    return $true
+  } catch { return $false }
+}
+
 try {
   $ProjectRoot = [IO.Path]::GetFullPath($ProjectRoot)
   $releaseRoot = Join-Path $ProjectRoot 'releases'
@@ -43,6 +57,7 @@ try {
   $inUseIds = Get-InUseReleaseIds $releaseRootFull
   $releaseDirs = @()
   if (Test-Path -LiteralPath $releaseRoot) {
+    if ((Get-Item -LiteralPath $releaseRoot -Force -ErrorAction Stop).Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Refusing a linked release root' }
     $releaseDirs = @(Get-ChildItem -Path $releaseRoot -Directory -ErrorAction SilentlyContinue | Where-Object {
       $_.Name -match $releaseNamePattern
     } | Sort-Object Name -Descending)
@@ -60,6 +75,11 @@ try {
     if (($keep | Where-Object { $_.FullName -eq $directory.FullName }) -or $protected.ContainsKey($directoryFull)) { continue }
     if ($inUseIds.ContainsKey($directory.Name)) {
       Write-Warning "Skipping stale release still referenced by a Node process: $($directory.FullName)"
+      continue
+    }
+    if (-not (Test-AibjReleaseRuntimeFree $directoryFull)) {
+      $inUseIds[$directory.Name] = $true
+      Write-Warning "Skipping stale release: runtime is locked or inaccessible: $directoryFull"
       continue
     }
     try {

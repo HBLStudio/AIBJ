@@ -31,6 +31,21 @@ test('normal shutdown records one correlated startup, ready, stop and exit', () 
   assert.equal(logs.at(-1).expected, true)
 })
 
+test('a lingering task is reported once without forcing an exit or logging task contents', () => {
+  const result = run(`
+    const pending = setInterval(() => console.log('synthetic-task-body'), 60_000);
+    runtime.stopping('internal');
+    runtime.stopped();
+    setTimeout(() => clearInterval(pending), 5_200);
+  `)
+  const logs = entries(result)
+  assert.equal(result.status, 0)
+  assert.deepEqual(logs.map(entry => entry.event), ['starting', 'stopping', 'stopped', 'exit_pending', 'exit'])
+  assert.ok(logs[3].resources.Timeout >= 1)
+  assert.doesNotMatch(result.stderr, /synthetic-task-body/)
+  assert.equal(logs.at(-1).expected, true)
+})
+
 for (const [name, body, origin] of [
   ['uncaught throw', `setImmediate(() => { throw new Error('password=synthetic-secret https://u:synthetic-pass@example.invalid/?token=synthetic-token') });`, 'uncaughtException'],
   ['unhandled rejection', `Promise.reject(new Error('Authorization: Bearer synthetic-token'));`, 'unhandledRejection'],

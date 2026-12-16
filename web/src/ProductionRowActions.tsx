@@ -1,4 +1,4 @@
-import { Ban, Copy, FileCheck2, RefreshCw, RotateCw, Send } from 'lucide-react'
+import { Ban, Copy, FileCheck2, FileSearch, RefreshCw, RotateCw, Send } from 'lucide-react'
 import { workspaceStickyFill } from './workspaceStickyColumns'
 import { productionRowActions, type ProductionRowTask } from './productionRowAction'
 import type { ProductionListRecord } from './productionWorkspaceTypes'
@@ -8,9 +8,9 @@ import { WorkspaceRowActionMenu } from './WorkspaceActionMenu'
 import { WorkspaceIconAction } from './WorkspaceActionButton'
 import { useWorkspaceActionMenu } from './workspaceActionMenuContext'
 
-export const PRODUCTION_ACTION_COLUMN_WIDTH = 228
+export const PRODUCTION_ACTION_COLUMN_WIDTH = 264
 
-export function ProductionRowActions({ record, selected, rowHeight, expanded = true, blockedReason, saveBeforeAction, onCopy, onAction, onUpdateLabor }: { record: ProductionListRecord; selected: boolean; rowHeight: number; expanded?: boolean; blockedReason?: string; saveBeforeAction?: boolean; onCopy?: () => void; onAction: (task: ProductionRowTask) => void; onUpdateLabor?: () => void }) {
+export function ProductionRowActions({ record, selected, rowHeight, expanded = true, blockedReason, saveBeforeAction, onCopy, onAction, onUpdateLabor, onDetail }: { record: ProductionListRecord; selected: boolean; rowHeight: number; expanded?: boolean; blockedReason?: string; saveBeforeAction?: boolean; onCopy?: () => void; onAction: (task: ProductionRowTask) => void; onUpdateLabor?: () => void; onDetail: () => void }) {
   const tasks = productionRowActions(record)
   const recordLabel = record.businessId || record.id
   const menu = useWorkspaceActionMenu()
@@ -25,6 +25,8 @@ export function ProductionRowActions({ record, selected, rowHeight, expanded = t
       {(!menu || tasks.close) && <WorkspaceIconAction menuLabel={tasks.close?.label ?? '申请结单'} aria-label={(tasks.close?.label ?? '申请结单') + ' ' + recordLabel} title={blockedReason || tasks.close?.label || '当前环节无可执行的结单操作'} disabled={Boolean(blockedReason) || !tasks.close} onClick={(event) => { event.stopPropagation(); if (tasks.close) onAction(tasks.close) }} onDoubleClick={(event) => event.stopPropagation()} className="grid size-8 shrink-0 place-items-center rounded text-brand enabled:hover:bg-brand-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:text-[#9ca7ad]"><FileCheck2 size={16} aria-hidden="true" /></WorkspaceIconAction>}
       {(!menu || onCopy) && <WorkspaceIconAction menuLabel="复制为新生产单" aria-label={'复制 ' + recordLabel} title={blockedReason || (!onCopy ? '仅业务员可以复制本人归属的生产单' : '复制为新生产单')} disabled={Boolean(blockedReason) || !onCopy} onClick={(event) => { event.stopPropagation(); onCopy?.() }} className="grid size-8 place-items-center rounded text-brand enabled:hover:bg-brand-surface disabled:cursor-not-allowed disabled:text-[#9ca7ad]"><Copy size={16} /></WorkspaceIconAction>}
       </>}
+      <WorkspaceIconAction data-production-detail-trigger menuLabel="查看详情" aria-label={'查看生产单详情 ' + recordLabel} title={blockedReason || '查看详情，可连续查看本页生产单'} disabled={Boolean(blockedReason)}
+        onClick={event => { event.stopPropagation(); onDetail() }} className="grid size-8 shrink-0 place-items-center rounded text-brand enabled:hover:bg-brand-surface disabled:cursor-not-allowed disabled:text-muted"><FileSearch size={16} aria-hidden="true" /></WorkspaceIconAction>
       <ProductionHistoryButton record={record} />
   </WorkspaceRowActionMenu>
 }

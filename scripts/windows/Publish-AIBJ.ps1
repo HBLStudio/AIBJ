@@ -103,7 +103,10 @@ $logDir = Join-Path $ProjectRoot 'logs'
 New-Item -ItemType Directory -Force -Path $logDir, (Split-Path -Parent $CaddyConfigPath), (Split-Path -Parent $StatePath) | Out-Null
 
 Invoke-Checked $npmPath @('run', 'check:config', '--', '--production')
-if (-not $SkipBuild) { Invoke-Checked $npmPath @('run', 'build') }
+if (-not $SkipBuild) {
+  Invoke-Checked $npmPath @('run', 'build')
+  Invoke-Checked $npmPath @('run', 'check:bundle')
+}
 if (-not $SkipMigration) { Invoke-BackwardCompatibleMigrations }
 Invoke-StrictDatabaseHealth
 $drainToken = Get-InternalDrainToken

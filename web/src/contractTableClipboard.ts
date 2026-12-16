@@ -1,5 +1,6 @@
 import { contractFieldById, contractFieldValue, type ContractListRecord } from './contractTypes'
 import { formatBeijingDateTime } from './dateTime'
+import { displayWorkspaceSyncStatus } from './workspaceSyncStatus'
 
 export type ContractCellPoint = { row: string; field: string }
 export type ContractCellRange = { anchor: ContractCellPoint; focus: ContractCellPoint }
@@ -21,6 +22,7 @@ export function contractRangeClipboard(range: ContractCellRange | null, rows: Co
   if (!bounds) return { text: '', html: '' }
   const selectedFields = fields.slice(bounds.left, bounds.right + 1)
   const values = rows.slice(bounds.top, bounds.bottom + 1).map((record) => selectedFields.map((field) => {
+    if (field === 'syncStatus') return displayWorkspaceSyncStatus(record.syncStatus)
     if (contractFieldById.get(field)?.type === 'time') return formatBeijingDateTime(contractFieldValue(field, record)) || ''
     return contractFieldValue(field, record)
   }))

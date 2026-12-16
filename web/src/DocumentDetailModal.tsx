@@ -1,6 +1,6 @@
-import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { ArrowLeft, ExternalLink, Flame, X } from 'lucide-react'
+import { ArrowLeft, ChevronLeft, ChevronRight, ExternalLink, Flame, Maximize2, Minimize2, X } from 'lucide-react'
 import { documentKindLabels, type DocumentKind, type DocumentNode } from '../../shared/document-relationships'
 import { isMobileProductionClient } from '../../shared/production-media'
 import { AsyncLoadBoundary } from './AsyncLoadBoundary'
@@ -42,40 +42,49 @@ export function DocumentDetailModal({
   onClose,
   onSwitchRecord,
   onMutated,
+  listNavigation,
 }: {
   record: DocumentNode
   onClose: () => void
   onSwitchRecord?: (next: DocumentNode) => void
   onMutated?: () => void
+  listNavigation?: { index: number; total: number; step: (direction: -1 | 1) => void }
 }) {
   const access = useDocumentDetailAccess()
   const permissions = useMemo(() => resolveDocumentDetailPermissions(access, record.kind), [access, record.kind])
   const [resolvedRecordId, setResolvedRecordId] = useState<string | null>(record.businessId)
   const [resolvedSku, setResolvedSku] = useState<string | null>(record.sku?.trim() || null)
   const [urgent, setUrgent] = useState(false)
+  const [maximized, setMaximized] = useState(false)
+  const [productionTools, setProductionTools] = useState<HTMLSpanElement | null>(null)
   const [dirty, setDirty] = useState(false)
-  const [confirmCloseOpen, setConfirmCloseOpen] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [pendingExit, setPendingExit] = useState<-1 | 0 | 1 | null>(null)
   const dialogRef = useRef<HTMLElement>(null)
   const backdropDownRef = useRef(false)
   const titleId = useId()
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     setResolvedRecordId(record.businessId)
     setResolvedSku(record.sku?.trim() || null)
     setUrgent(false)
     setDirty(false)
-    setConfirmCloseOpen(false)
+    setPendingExit(null)
   }, [record.kind, record.id, record.businessId, record.sku])
 
-  const requestClose = useCallback(() => {
-    if (dirty) {
-      setConfirmCloseOpen(true)
-      return
-    }
-    onClose()
-  }, [dirty, onClose])
+  const returnLabel = listNavigation ? '返回生产列表' : '返回单据关系'
+  const leave = (direction: -1 | 0 | 1) => {
+    if (direction === 0) onClose()
+    else listNavigation?.step(direction)
+  }
+  const requestExit = (direction: -1 | 0 | 1) => {
+    if (busy) return
+    if (dirty) setPendingExit(direction)
+    else leave(direction)
+  }
+  const requestClose = () => requestExit(0)
 
-  useNewQuoteDialogFocus(dialogRef, false, requestClose)
+  useNewQuoteDialogFocus(dialogRef, busy, requestClose)
 
   useEffect(() => {
     const elements = [document.documentElement, document.body]
@@ -122,6 +131,7 @@ export function DocumentDetailModal({
     <>
       <div
         data-document-detail-overlay
+        data-maximized={maximized || undefined}
         className="ui-overlay fixed inset-0 z-[48] grid place-items-center bg-[#122420]/50 p-1.5 backdrop-blur-[1.5px] sm:p-3 lg:p-4"
         role="presentation"
         onMouseDown={(event) => {
@@ -150,8 +160,8 @@ export function DocumentDetailModal({
           <div aria-hidden="true" className={`h-1 w-full shrink-0 ${visual.dot}`} />
           <header className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border bg-surface px-3 py-2.5 sm:px-5">
             <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
-              <UiButton size="sm" icon={ArrowLeft} data-dialog-initial-focus onClick={requestClose}>
-                返回单据关系
+              <UiButton size="sm" icon={ArrowLeft} data-dialog-initial-focus disabled={busy} onClick={requestClose}>
+                {returnLabel}
               </UiButton>
               <span className={`inline-flex shrink-0 items-center gap-1 rounded-control px-2 py-0.5 text-xs font-semibold ${visual.badge}`}>
                 <KindIcon size={13} aria-hidden="true" />
@@ -177,6 +187,12 @@ export function DocumentDetailModal({
               )}
             </div>
             <div className="flex shrink-0 items-center gap-1.5">
+              {record.kind === 'production' && <span ref={setProductionTools} className="contents" />}
+              {listNavigation && <div role="group" aria-label="本页生产单" className="flex items-center gap-1.5">
+                <UiButton size="sm" icon={ChevronLeft} disabled={busy || listNavigation.index === 0} onClick={() => requestExit(-1)}>上一单</UiButton>
+                <span aria-live="polite" className="px-1 text-xs tabular-nums text-muted">本页 {listNavigation.index + 1} / {listNavigation.total}</span>
+                <UiButton size="sm" disabled={busy || listNavigation.index + 1 >= listNavigation.total} onClick={() => requestExit(1)}>下一单<ChevronRight size={14} aria-hidden="true" /></UiButton>
+              </div>}
               {externalHref && (
                 <a
                   href={externalHref}
@@ -189,7 +205,10 @@ export function DocumentDetailModal({
                   <span className="hidden sm:inline">新标签页</span>
                 </a>
               )}
-              <UiButton size="sm" aria-label="关闭详情弹窗" title="关闭并返回单据关系" onClick={requestClose}>
+              <UiButton size="sm" aria-label={maximized ? '还原详情窗口' : '最大化详情窗口'} title={maximized ? '还原详情窗口' : '最大化详情窗口'} onClick={() => setMaximized(value => !value)}>
+                {maximized ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
+              </UiButton>
+              <UiButton size="sm" aria-label="关闭详情弹窗" title={'关闭并' + returnLabel} disabled={busy} onClick={requestClose}>
                 <X size={16} />
               </UiButton>
             </div>
@@ -246,6 +265,9 @@ export function DocumentDetailModal({
                     onSkuChange={handleSkuChange}
                     onDirtyChange={setDirty}
                     onCloseEmbedded={handleEmbeddedDeleted}
+                    toolsHost={productionTools}
+                    onBusyChange={setBusy}
+                    onSaved={listNavigation ? onMutated : undefined}
                     canEditFields={permissions.canEditProductionFields}
                     canSalesAct={permissions.canSalesActProduction}
                     canFollowAct={permissions.canFollowActProduction}
@@ -258,17 +280,18 @@ export function DocumentDetailModal({
           </div>
         </section>
       </div>
-      {confirmCloseOpen && (
+      {pendingExit !== null && (
         <ConfirmDialog
           title="有未保存的修改"
-          message="返回单据关系后，尚未保存的内容将丢失。"
+          message={`${pendingExit ? '切换生产单' : returnLabel}后，尚未保存的内容将丢失。`}
           cancelLabel="继续编辑"
-          confirmLabel="仍要返回"
+          confirmLabel={pendingExit ? '放弃并切换' : '仍要返回'}
+          busy={busy}
           variant="danger"
-          onCancel={() => setConfirmCloseOpen(false)}
+          onCancel={() => setPendingExit(null)}
           onConfirm={() => {
-            setConfirmCloseOpen(false)
-            onClose()
+            setPendingExit(null)
+            leave(pendingExit)
           }}
         />
       )}

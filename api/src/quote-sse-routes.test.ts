@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { EventEmitter } from 'node:events'
+import { EventEmitter, once } from 'node:events'
 import test from 'node:test'
 import Fastify from 'fastify'
 import cookie from '@fastify/cookie'
@@ -99,6 +99,7 @@ async function openStream(options: {
     snapshotReads: () => snapshotReads,
     preRecognitionReads: () => preRecognitionReads,
     connectionCount: () => connections.size,
+    drain: () => { for (const connection of connections) connection.end() },
     disconnect: async () => {
       controller.abort()
       await reader.cancel().catch(() => undefined)
@@ -139,6 +140,72 @@ async function openStream(options: {
     },
   }
 }
+
+async function checkEarlyDisconnect(stage: 'session' | 'scope') {
+  const app = Fastify()
+  const connections = new Set<{ end: () => void }>()
+  Object.assign(app, { __aibjSseConnections: connections })
+  await app.register(cookie)
+  const controller = new AbortController()
+  let disconnected: Promise<unknown>
+  app.addHook('onRequest', async (_request, reply) => { disconnected = once(reply.raw, 'close') })
+  let finishRequest!: () => void
+  const finished = new Promise<void>(resolve => { finishRequest = resolve })
+  app.addHook('onRoute', options => {
+    if (options.method !== 'GET' || options.url !== '/api/quotes/events') return
+    const handle = options.handler
+    options.handler = async function (request, reply) {
+      try { return await handle.call(this, request, reply) }
+      finally { finishRequest() }
+    }
+  })
+  let scopeReads = 0
+  let snapshotReads = 0
+  const pool = {
+    query: async (sql: string) => {
+      const session = sql.includes('FROM auth_sessions')
+      if (!session) scopeReads += 1
+      if (!controller.signal.aborted && session === (stage === 'session')) {
+        controller.abort()
+        await disconnected
+      }
+      if (session) return { rows: [{ union_id: 'test-union', user_id: 'test-user', name: '测试', acting_as_role: null }] }
+      if (sql.includes('FROM personnel_workspace_scopes')) return { rows: [{ role_code: 'workspace_reader', workspace: 'quotation' }] }
+      if (sql.includes('FROM role_assignments') || sql.includes('FROM permission_policies p')) {
+        return { rows: [{ code: 'super_admin', role_code: 'sales', workspace: 'quotation' }] }
+      }
+      snapshotReads += 1
+      return { rows: [] }
+    },
+  } as unknown as Pool
+  await registerQuoteEventRoutes(app, loadConfig({ NODE_ENV: 'test', AUTH_SESSION_COOKIE: 'sse_test' }), pool)
+  const address = await app.listen({ host: '127.0.0.1', port: 0 })
+  try {
+    await assert.rejects(fetch(`${address}/api/quotes/events`, {
+      headers: { cookie: 'sse_test=synthetic-session' }, signal: controller.signal,
+    }), { name: 'AbortError' })
+    await finished
+    assert.equal(scopeReads > 0, stage === 'scope')
+    assert.equal(snapshotReads, 0)
+    assert.equal(connections.size, 0)
+  } finally {
+    for (const connection of connections) connection.end()
+    await app.close()
+  }
+}
+
+for (const stage of ['session', 'scope'] as const) {
+  test(`a client lost during ${stage} lookup cannot register a late event stream`, { timeout: 5_000 }, () => checkEarlyDisconnect(stage))
+}
+
+test('draining immediately releases an open stream without waiting for a socket event', async context => {
+  const stream = await openStream()
+  context.after(() => stream.close())
+  assert.equal(stream.connectionCount(), 1)
+  stream.drain()
+  assert.equal(stream.connectionCount(), 0)
+  assert.equal((await stream.read()).done, true)
+})
 
 for (const mode of ['expired', 'role-revoked', 'identity-changed', 'database-down'] as const) {
   test(`SSE closes before the next roster event when ${mode}`, async (t) => {

@@ -2,6 +2,7 @@ import { useEffect, useState, type Dispatch, type SetStateAction } from 'react'
 import { ApiError, requestBlob, requestJson, requestJsonWithIdempotency } from './apiClient'
 import { readableApiError } from './errorMessages'
 import { requestQuoteActionWithReconciliation } from './quoteActionReconcile'
+import { quoteConfirmationDetails, selectedQuoteDetails } from './quoteConfirmationDetails'
 import { submitQuoteReviewBatch } from './quoteBatchSubmitReview'
 import { runMutationWithReadReconciliation } from './mutationReconcile'
 import { downloadBlob } from './downloadFile'
@@ -270,7 +271,7 @@ export function useQuoteWorkspaceActions({
     setBatchSyncSourceRecordId(null)
   }
   const copyQuote = async (recordId: string) => {
-    setConfirmation({ message: '确认复制这条报价吗？', action: async () => { try { await requestJsonWithIdempotency(`/api/quotes/${encodeURIComponent(recordId)}/copy`, { method: 'POST', headers: { 'Idempotency-Key': globalThis.crypto.randomUUID() } }); reloadQuoteList() } catch (cause) { setBatchSubmitError(readableApiError(cause, '复制报价失败，请稍后重试。')) } } })
+    setConfirmation({ message: '确认复制这条报价吗？', details: quoteConfirmationDetails(quoteRows, recordId), action: async () => { try { await requestJsonWithIdempotency(`/api/quotes/${encodeURIComponent(recordId)}/copy`, { method: 'POST', headers: { 'Idempotency-Key': globalThis.crypto.randomUUID() } }); reloadQuoteList() } catch (cause) { setBatchSubmitError(readableApiError(cause, '复制报价失败，请稍后重试。')) } } })
   }
   const deleteQuoteRequest = async (recordId: string) => runMutationWithReadReconciliation(
     () => requestJson(`/api/quotes/${encodeURIComponent(recordId)}`, { method: 'DELETE' }),
@@ -286,8 +287,7 @@ export function useQuoteWorkspaceActions({
     (result) => result.deleted,
   )
   const deleteQuote = async (recordId: string) => {
-    const quote = quoteRows.find((row) => row.feishuRecordId === recordId || row.localId === recordId || row.businessId === recordId)
-    const details = [`编号：${quote?.businessId || recordId}`, `SKU：${quote?.sku || '未填写'}`, ...(quote?.customer ? [`客户：${quote.customer}`] : [])]
+    const details = quoteConfirmationDetails(quoteRows, recordId)
     setConfirmation({ message: '确认删除以下报价吗？删除后将不再显示。', details, confirmLabel: '删除', variant: 'danger', action: async () => { try { await deleteQuoteRequest(recordId); setSelectedQuoteIds((current) => { const next = new Set(current); next.delete(recordId); return next }); reloadQuoteList() } catch (cause) { setBatchSubmitError(readableApiError(cause, '删除报价失败，请稍后重试。')) } } })
   }
   const openProductionOrder = async (quote: QuoteRow) => {
@@ -399,7 +399,8 @@ export function useQuoteWorkspaceActions({
   const batchCopy = async () => {
     if (!selectedQuoteIds.size || batchMutationBusy) return
     const pageHint = selectedQuoteOffPageCount > 0 ? `其中 ${selectedQuoteOffPageCount} 条在其他页。` : ''
-    setConfirmation({ message: `确认复制已选 ${selectedQuoteIds.size} 条报价吗？${pageHint}`, action: async () => { setBatchMutationBusy(true); setBatchSubmitError(null); try { const result = await requestJsonWithIdempotency<{ copied?: string[]; failed?: string[] }>('/api/quotes/batch-copy', { method: 'POST', headers: { 'content-type': 'application/json', 'Idempotency-Key': globalThis.crypto.randomUUID() }, body: JSON.stringify({ recordIds: [...selectedQuoteIds] }) }); setSelectedQuoteIds(new Set()); reloadQuoteList(); if (result.failed?.length) setBatchSubmitError(`已复制 ${result.copied?.length ?? 0} 条，${result.failed.length} 条未复制。`) } catch (cause) { setBatchSubmitError(readableApiError(cause, '批量复制报价失败，请稍后重试。')) } finally { setBatchMutationBusy(false) } } })
+    const details = selectedQuoteDetails(quoteRows, selectedQuoteIds)
+    setConfirmation({ message: `确认复制已选 ${selectedQuoteIds.size} 条报价吗？${pageHint}`, details, action: async () => { setBatchMutationBusy(true); setBatchSubmitError(null); try { const result = await requestJsonWithIdempotency<{ copied?: string[]; failed?: string[] }>('/api/quotes/batch-copy', { method: 'POST', headers: { 'content-type': 'application/json', 'Idempotency-Key': globalThis.crypto.randomUUID() }, body: JSON.stringify({ recordIds: [...selectedQuoteIds] }) }); setSelectedQuoteIds(new Set()); reloadQuoteList(); if (result.failed?.length) setBatchSubmitError(`已复制 ${result.copied?.length ?? 0} 条，${result.failed.length} 条未复制。`) } catch (cause) { setBatchSubmitError(readableApiError(cause, '批量复制报价失败，请稍后重试。')) } finally { setBatchMutationBusy(false) } } })
   }
   const batchDelete = async () => {
     if (!selectedQuoteIds.size || batchMutationBusy) return

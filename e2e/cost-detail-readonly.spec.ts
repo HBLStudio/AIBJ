@@ -33,6 +33,7 @@ async function mockDetail(page: Page, scope: 'quotes' | 'labor-fee-confirmations
     if (path === '/api/auth/me') {
       await route.fulfill({ json: { user: {
         unionId: 'readonly-user', name: '只读测试用户', roles: [{ code: role, name: role }],
+        ...(role === 'workspace_reader' ? { workspaceScopes: { read: ['labor'], edit: [] } } : {}),
       } } })
       return
     }
@@ -50,7 +51,7 @@ async function mockDetail(page: Page, scope: 'quotes' | 'labor-fee-confirmations
       } : {
         id: 'readonly-record', feishuRecordId: 'readonly-record',
         sku: '只读测试戒指', material: 'S925', style: '戒指', quantity: '30',
-        laborType: '原始工费', laborStatus: role === 'labor_fee_reader' ? '报价处理' : '审核通过',
+        laborType: '原始工费', laborStatus: role === 'workspace_reader' ? '报价处理' : '审核通过',
         contractStatus: '未下发', quoter: { unionId: 'readonly-user', name: '只读测试用户' },
         supplierName: '测试供应商', productImages: [], packagingImages: [], logoImages: [],
         cadImages: [], recognitionDetails: [], recognitionResult: null,
@@ -78,7 +79,7 @@ async function mockDetail(page: Page, scope: 'quotes' | 'labor-fee-confirmations
 for (const scenario of [
   { name: 'approved quote', scope: 'quotes', role: 'quoter' },
   { name: 'sales quote', scope: 'quotes', role: 'sales' },
-  { name: 'labor reader', scope: 'labor-fee-confirmations', role: 'labor_fee_reader' },
+  { name: 'labor reader', scope: 'labor-fee-confirmations', role: 'workspace_reader' },
   { name: 'approved labor', scope: 'labor-fee-confirmations', role: 'quoter' },
 ] as const) {
   test(scenario.name + ' opens fee details without enabling edits or submitting writes', async ({ page }, testInfo) => {
@@ -98,7 +99,7 @@ for (const scenario of [
       await page.screenshot({ path: 'outputs/readonly-cost-detail/' + testInfo.project.name + '.png' })
     }
     await dialog.getByRole('button', { name: /查看.*图片/ }).click()
-    const image = page.getByRole('dialog', { name: '图片预览', exact: true })
+    const image = page.getByRole('dialog', { name: '石头明细图片', exact: true })
     await expect(image).toBeVisible()
     await page.keyboard.press('Escape')
     await expect(image).toHaveCount(0)

@@ -67,7 +67,16 @@ export function installRuntimeLifecycle(service: 'api' | 'worker') {
     phase: (next: string) => { phase = next },
     ready: () => { phase = 'ready'; emit('ready') },
     stopping: (reason: string) => { phase = 'stopping'; emit('stopping', { reason }) },
-    stopped: () => { stopComplete = true; phase = 'stopped'; emit('stopped') },
+    stopped: () => {
+      stopComplete = true
+      phase = 'stopped'
+      emit('stopped')
+      setTimeout(() => {
+        const resources: Record<string, number> = {}
+        for (const type of process.getActiveResourcesInfo()) resources[type] = (resources[type] ?? 0) + 1
+        emit('exit_pending', { resources })
+      }, 5_000).unref()
+    },
     startupFailed: (error: unknown) => {
       failed = true
       process.exitCode = 1

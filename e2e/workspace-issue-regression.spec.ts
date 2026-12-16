@@ -145,12 +145,14 @@ for (const count of [1, 11, 21]) test(`合同待下发 ${count} 张，下发末�
   }
 })
 
-test('右键模式清理勾选后仍保留生产批量弹窗和预检结果', async ({ page }) => {
+test('右键和列表菜单统一批量提交，仅在跟单确认供应商范围预检并保留结果', async ({ page }) => {
   await mockUiWorkspaces(page, '/api/production-workspace')
   await page.addInitScript(() => localStorage.setItem('aibj.operation-settings.v1', JSON.stringify({ workspaceActionMode: 'context-menu', autoGuide: false })))
   let fail = false
+  const preflights: string[] = []
   await page.route('**/batch-preflight', async route => {
     const { action, ids } = route.request().postDataJSON()
+    preflights.push(action)
     await new Promise(resolve => setTimeout(resolve, 100))
     if (fail) return route.fulfill({ status: 503, json: { error: 'service_unavailable' } })
     await route.fulfill({ json: { action, total: 1, eligible: [], ineligible: [{ id: ids[0], businessNo: 'SC202611060001', reason: '测试预检异常' }] } })
@@ -161,24 +163,35 @@ test('右键模式清理勾选后仍保留生产批量弹窗和预检结果', as
     await select.click()
     if (row) await page.locator('tbody tr').filter({ hasText: 'UI-RING-001' }).first().click({ button: 'right' })
     else await page.locator('[data-workspace-list-menu]').click()
+    await expect(page.getByRole('menuitem', { name: '批量提交', exact: true })).toBeVisible()
+    await expect(page.getByRole('menuitem', { name: '批量确认供应商', exact: true })).toHaveCount(0)
     await page.getByRole('menuitem', { name: label, exact: true }).click()
     await expect(select).not.toBeChecked()
   }
-  for (const [label, title] of [['合同退回修改', '合同退回修改'], ['批量作废', '批量作废生产单'], ['批量提交', '批量提交生产单'], ['批量确认供应商', '测试预检异常']]) {
+  for (const [label, title] of [['合同退回修改', '合同退回修改'], ['批量作废', '批量作废生产单'], ['批量提交', '批量提交生产单']]) {
     await open(label, label === '批量作废')
     await expect(page.getByRole('dialog')).toContainText(title)
     await page.keyboard.press('Escape')
     await expect(page.getByRole('dialog')).toHaveCount(0)
   }
+  expect(preflights).not.toContain('production.confirm_supplier')
+  await page.getByRole('button', { name: /^跟单确认供应商/ }).click()
+  await open('批量提交', false)
+  await expect(page.getByRole('dialog')).toContainText('测试预检异常')
+  expect(preflights.at(-1)).toBe('production.confirm_supplier')
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
   fail = true
-  await open('批量确认供应商', true)
-  await expect(page.getByText(/批量确认供应商预检失败|服务暂时不可用/).first()).toBeVisible()
+  await open('批量提交', true)
+  await expect(page.getByText(/批量提交预检失败|服务暂时不可用/).first()).toBeVisible()
 })
 
-test('行号进入供应商预检后，只按原批次合格项打开提交清单', async ({ page }) => {
+test('跟单确认供应商范围从行号点批量提交，只按原批次合格项打开提交清单', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('aibj.operation-settings.v1', JSON.stringify({ workspaceActionMode: 'context-menu', autoGuide: false })))
   const { records } = await fixture(page, 'order_follower')
   const [eligible, excluded, later] = records
+  for (const record of records) record.status = '待确认供应商'
+  await page.getByRole('button', { name: /^跟单确认供应商/ }).click()
   const reads = new Set<string>()
   const writes: string[] = []
   const batches: string[][] = []
@@ -205,7 +218,8 @@ test('行号进入供应商预检后，只按原批次合格项打开提交清�
   const checkbox = (record: typeof eligible) => page.getByRole('checkbox', { name: `选择生产单 ${record.businessId}`, exact: true })
   const open = async () => {
     await page.locator(`[data-workspace-row-menu="${eligible.id}"]`).click()
-    await page.getByRole('menuitem', { name: '批量确认供应商', exact: true }).click()
+    await expect(page.getByRole('menuitem', { name: '批量确认供应商', exact: true })).toHaveCount(0)
+    await page.getByRole('menuitem', { name: '批量提交', exact: true }).click()
     await expect(checkbox(eligible)).not.toBeChecked()
   }
   try {

@@ -59,7 +59,7 @@ test('all image lists use thumbnails; hover, viewer and download use originals',
   await expect(hover).toHaveAttribute('src', '/api/quotes/q1/images/产品图-0?scope=test&v=0')
   await loaded(hover, 1600)
   await button.click()
-  const viewer = page.getByRole('dialog', { name: '图片预览' })
+  const viewer = page.getByRole('dialog', { name: /^产品图[0-9]+\.png$/ })
   await expect(viewer.locator('img')).toHaveAttribute('src', '/api/quotes/q1/images/产品图-0?scope=test&v=0')
   await loaded(viewer.locator('img'), 1600)
 })
@@ -74,7 +74,7 @@ test('quote loads bounded neighbours, wraps keyboard order and browses all origi
   await gallery.press('ArrowLeft')
   await expect(page.getByTestId('image-index')).toHaveText('7')
   await gallery.getByRole('button', { name: '放大查看产品图8.png' }).click()
-  const viewer = page.getByRole('dialog', { name: '图片预览' })
+  const viewer = page.getByRole('dialog', { name: /^产品图[0-9]+\.png$/ })
   await expect(viewer.locator('img')).toHaveAttribute('src', '/api/quotes/q1/images/产品图-7?scope=test&v=0')
   for (let i = 0; i < 8; i++) {
     await page.keyboard.press('ArrowRight')

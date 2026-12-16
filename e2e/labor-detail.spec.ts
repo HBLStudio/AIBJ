@@ -65,7 +65,9 @@ const laborDetail = {
   cadImages: [],
 }
 
-async function mockLaborAuth(page: Parameters<typeof test>[0]['page'], options?: { user?: typeof userPayload; detail?: typeof laborDetail }) {
+type LaborUserPayload = { user: typeof userPayload.user & { workspaceScopes?: { read: string[]; edit: string[] } } }
+
+async function mockLaborAuth(page: Parameters<typeof test>[0]['page'], options?: { user?: LaborUserPayload; detail?: typeof laborDetail }) {
   const user = options?.user ?? userPayload
   const detail = options?.detail ?? laborDetail
   const context = page.context()
@@ -280,13 +282,13 @@ test('shows readable SKU text and opens labor detail from the list', async ({ pa
   await expect(confirmation.getByRole('region', { name: '报价格明细' })).toContainText('版费：30元不含样')
   await expect(productInfo.getByRole('heading', { name: '报价格明细' })).toHaveCount(0)
   await expect(productInfo.getByText('报价信息')).toHaveCount(0)
-  await expect(confirmation.locator('label span')).toHaveText(['销售价格', '业务报给客户的版费', '最终价格', '最终版费'])
+  await expect(confirmation.locator('label span')).toHaveText(['客户售价', '客户版费', '核定工费', '供应商版费', '样品费'])
   await expect(confirmation.getByText('3200')).toBeVisible()
   await expect(confirmation.getByText('80')).toBeVisible()
-  await expect(confirmation.getByLabel('最终价格', { exact: true })).toBeVisible()
-  await expect(confirmation.getByLabel('最终版费', { exact: true })).toBeVisible()
-  await expect(confirmation.getByLabel('最终价格', { exact: true })).toHaveAttribute('type', 'number')
-  await expect(confirmation.getByLabel('最终版费', { exact: true })).toHaveAttribute('type', 'number')
+  await expect(confirmation.getByLabel('核定工费', { exact: true })).toBeVisible()
+  await expect(confirmation.getByLabel('供应商版费', { exact: true })).toBeVisible()
+  await expect(confirmation.getByLabel('核定工费', { exact: true })).toHaveAttribute('type', 'number')
+  await expect(confirmation.getByLabel('供应商版费', { exact: true })).toHaveAttribute('type', 'number')
 
   let savedFields: Record<string, unknown> | null = null
   await page.context().route('**/api/labor-fee-confirmations/e2e-labor-001', async (route) => {
@@ -303,8 +305,8 @@ test('shows readable SKU text and opens labor detail from the list', async ({ pa
   await linkDialog.getByRole('button', { name: '关闭链接弹窗' }).click()
   await expect(linkDialog).toHaveCount(0)
   await expect(productInfo.getByRole('button', { name: '查看和编辑链接' })).toContainText('已添加 1 个链接')
-  await confirmation.getByLabel('最终价格', { exact: true }).fill('3.547')
-  await confirmation.getByLabel('最终版费', { exact: true }).fill('70')
+  await confirmation.getByLabel('核定工费', { exact: true }).fill('3.547')
+  await confirmation.getByLabel('供应商版费', { exact: true }).fill('70')
   await detail.getByRole('button', { name: '保存' }).click()
   await expect(detail.getByRole('status').filter({ hasText: '保存工费已完成' })).toBeVisible()
   expect(savedFields?.最终价格).toBe('3.547')
@@ -369,7 +371,7 @@ test('long decimal final price keeps entered text and reloads the saved three-de
   })
 
   await page.goto('/labor-fee/e2e-labor-001')
-  const price = page.getByLabel('最终价格', { exact: true })
+  const price = page.getByLabel('核定工费', { exact: true })
   await price.fill('0.01667')
   await price.blur()
   await expect(price).toHaveValue('0.01667')
@@ -416,14 +418,14 @@ test('long decimal final price draft survives a separate plate-fee rejection and
   })
 
   await page.goto('/labor-fee/e2e-labor-001')
-  const price = page.getByLabel('最终价格', { exact: true })
-  const plateFee = page.getByLabel('最终版费', { exact: true })
+  const price = page.getByLabel('核定工费', { exact: true })
+  const plateFee = page.getByLabel('供应商版费', { exact: true })
   await price.fill('0.01667')
   await plateFee.fill('1.23456')
   await page.locator('#labor-product-info').getByRole('button', { name: '保存', exact: true }).click()
   const failure = page.getByRole('alert').filter({ hasText: '保存工费失败' })
   await expect(failure).toBeVisible()
-  await expect(failure).toContainText('最终版费必须是不小于 0 的数字')
+  await expect(failure).toContainText('供应商版费必须是不小于 0 的数字')
   expect(attempts).toHaveLength(1)
   const failedRequestId = attempts[0].requestId
   expect(failedRequestId).toMatch(/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i)
@@ -434,7 +436,7 @@ test('long decimal final price draft survives a separate plate-fee rejection and
   expect(savedFinalPrice).toBeNull()
   const progress = await openHeaderInbox(page)
   await expect(progress).toContainText(failedRequestId)
-  await expect(progress).toContainText('最终版费必须是不小于 0 的数字')
+  await expect(progress).toContainText('供应商版费必须是不小于 0 的数字')
   await page.screenshot({ path: test.info().outputPath('long-decimal-separate-400.png'), animations: 'disabled' })
   await page.getByRole('button', { name: '通知', exact: true }).click()
   await expect(progress).toHaveCount(0)
@@ -467,14 +469,14 @@ test('does not auto-save labor edits until the operation setting is turned on', 
   })
   await page.goto('/labor-fee/e2e-labor-001')
   await expect(page.getByRole('heading', { name: '产品信息' })).toBeVisible()
-  await page.getByLabel('最终价格', { exact: true }).fill('3100')
+  await page.getByLabel('核定工费', { exact: true }).fill('3100')
   await page.waitForTimeout(1200)
   expect(puts).toEqual([])
   await page.keyboard.press('F5')
   const warning = page.getByRole('dialog', { name: '有未保存的修改', exact: true })
   await expect(warning).toBeVisible()
   await warning.getByRole('button', { name: '继续编辑', exact: true }).click()
-  await expect(page.getByLabel('最终价格', { exact: true })).toHaveValue('3100')
+  await expect(page.getByLabel('核定工费', { exact: true })).toHaveValue('3100')
   expect(puts).toEqual([])
   await page.locator('#labor-product-info').getByRole('button', { name: '保存' }).click()
   await expect(page.getByRole('status').filter({ hasText: '保存工费已完成' })).toBeVisible()
@@ -495,7 +497,7 @@ test('auto-saves labor edits after the operation setting is enabled', async ({ p
   await expect(page.getByRole('checkbox', { name: '详情自动保存' })).not.toBeChecked()
   await page.getByRole('checkbox', { name: '详情自动保存' }).check()
   await page.goto('/labor-fee/e2e-labor-001')
-  await page.getByLabel('最终价格', { exact: true }).fill('3100')
+  await page.getByLabel('核定工费', { exact: true }).fill('3100')
   await expect.poll(() => puts.at(-1)?.最终价格 ?? null).toBe('3100')
   await expect(page.getByRole('status').filter({ hasText: '保存工费已完成' })).toHaveCount(0)
 })
@@ -1165,17 +1167,17 @@ test('quoter can withdraw review from the detail page', async ({ page }) => {
   })
   await page.goto('/labor-fee/e2e-labor-001')
   const actions = page.locator('#labor-product-info')
-  const withdraw = actions.getByRole('button', { name: '撤回工费审核' })
+  const withdraw = actions.getByRole('button', { name: '撤回提交', exact: true })
   await expect(withdraw).toBeVisible()
   await expect(actions.getByRole('button', { name: '加急', exact: true })).toBeVisible()
   await expect(actions.getByRole('button', { name: '保存' })).toHaveCount(0)
   await expect(actions.getByRole('button', { name: '提交审核' })).toHaveCount(0)
   await expect(actions.getByRole('button', { name: '从其他报价同步' })).toHaveCount(0)
   await withdraw.click()
-  const dialog = page.getByRole('dialog', { name: '撤回工费审核' })
-  await expect(dialog).toBeVisible()
-  await dialog.getByRole('button', { name: '撤回工费审核' }).click()
-  await expect(page.getByRole('status').filter({ hasText: '撤回审核已完成' })).toBeVisible()
+  const dialog = page.getByRole('dialog', { name: '撤回提交' })
+  await expect(dialog).toContainText('工费核算中')
+  await dialog.getByRole('button', { name: '撤回提交' }).click()
+  await expect(page.getByRole('status').filter({ hasText: '撤回提交已完成' })).toBeVisible()
   expect(posted).toEqual({ action: 'withdraw_review', reason: '' })
   expect(saved).toBe(false)
   await expect(page).toHaveURL(/\/labor-fee\/e2e-labor-001/)
@@ -1211,7 +1213,8 @@ test('quoter cannot withdraw after the boss has saved', async ({ page }) => {
     detail: { ...laborDetail, laborStatus: '老板审核', bossSavedAfterSubmit: true },
   })
   await page.goto('/labor-fee/e2e-labor-001')
-  const withdraw = page.locator('#labor-product-info').getByRole('button', { name: '撤回工费审核' })
+  const withdraw = page.locator('#labor-product-info').getByRole('button', { name: '撤回提交', exact: true })
+  await expect(withdraw).toBeVisible({ timeout: 15_000 })
   await expect(withdraw).toBeDisabled()
   await expect(withdraw).toHaveAttribute('title', '老板已保存过该工费，不能撤回审核')
 })
@@ -1277,15 +1280,34 @@ test('boss can approve without final price or plate fee', async ({ page }) => {
   await expect(actions.getByRole('button', { name: '退回跟单' })).toHaveCount(0)
   await expect(actions.getByRole('button', { name: '更新工费' })).toHaveCount(0)
   await expect(actions.getByRole('button', { name: '涨价工费' })).toHaveCount(0)
-  await expect(page.getByLabel('最终价格', { exact: true })).toHaveValue('')
-  await expect(page.getByLabel('最终版费', { exact: true })).toHaveValue('')
+  await expect(page.getByLabel('核定工费', { exact: true })).toHaveValue('')
+  await expect(page.getByLabel('供应商版费', { exact: true })).toHaveValue('')
   await expect(laborFeeTotalTrigger(page)).toBeVisible()
   await actions.getByRole('button', { name: '通过' }).click()
   await expect(page.getByRole('status').filter({ hasText: '审核通过已完成' })).toBeVisible()
   expect(posted).toEqual({ action: 'approve', reason: '' })
 })
 
+test('工费详情长生产要求在窗口切换后正确换行和滚动', async ({ page }) => {
+  const productionRequirements = '请核对戒圈尺寸和镶石位置。'.repeat(25)
+  await mockLaborAuth(page, { detail: { ...laborDetail, productionRequirements } })
+  await page.goto('/labor-fee/e2e-labor-001')
+  const requirements = page.locator('#labor-product-info').getByLabel('生产要求')
+  await expect(requirements).toHaveValue(productionRequirements, { timeout: 15_000 })
+  for (const width of [900, 1440, 900]) {
+    await page.setViewportSize({ width, height: 900 })
+    await expect(requirements).toHaveCSS('overflow-y', width === 1440 ? 'auto' : 'hidden')
+    await expect.poll(() => requirements.evaluate(element => element.scrollHeight > element.clientHeight + 2)).toBe(width === 1440)
+    await expect(requirements).toHaveValue(productionRequirements)
+  }
+})
+
 test('boss can withdraw approval from 审核通过 without saving draft', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.addEventListener('error', event => {
+      if (event.message.startsWith('ResizeObserver loop')) document.documentElement.dataset.resizeError = event.message
+    })
+  })
   await mockLaborAuth(page, {
     user: {
       user: {
@@ -1319,18 +1341,20 @@ test('boss can withdraw approval from 审核通过 without saving draft', async 
   })
   await page.goto('/labor-fee/e2e-labor-001')
   const actions = page.locator('#labor-product-info')
-  const withdraw = actions.getByRole('button', { name: '撤回工费审核', exact: true })
+  const withdraw = actions.getByRole('button', { name: '撤销通过', exact: true })
   await expect(withdraw).toBeVisible()
-  await expect(actions.getByRole('button', { name: '通过' })).toHaveCount(0)
-  await expect(actions.getByRole('button', { name: '退回报价' })).toHaveCount(0)
+  await expect(actions.getByRole('button', { name: '审核通过', exact: true })).toHaveCount(0)
+  await expect(actions.getByRole('button', { name: '退回报价员', exact: true })).toHaveCount(0)
   await withdraw.click()
-  const dialog = page.getByRole('dialog', { name: '撤回工费审核', exact: true })
+  const dialog = page.getByRole('dialog', { name: '撤销通过', exact: true })
   await expect(dialog).toBeVisible()
-  await expect(dialog).toContainText('合同下单状态改为待提交变更')
-  await dialog.getByRole('button', { name: '撤回工费审核', exact: true }).click()
+  await expect(dialog).toContainText('合同管理状态改为待提交变更')
+  await dialog.getByRole('button', { name: '撤销通过', exact: true }).click()
+  await expect(page.getByRole('status').filter({ hasText: '撤销通过已完成' })).toBeVisible()
   expect(posted).toEqual({ action: 'withdraw_approval', reason: '' })
   expect(saved).toBe(false)
   await expect(page.locator('#labor-product-info')).toHaveAttribute('data-withdrawn', 'true')
+  expect(await page.locator('html').getAttribute('data-resize-error')).toBeNull()
 })
 
 test('withdrawn labor detail uses a gold product card border', async ({ page }) => {
@@ -1525,13 +1549,17 @@ test('labor fee reader has no save or workflow actions', async ({ page }) => {
         enName: null,
         email: 'reader@example.com',
         avatarUrl: null,
-        roles: [{ code: 'labor_fee_reader', name: '确认工费只读' }],
+        roles: [{ code: 'workspace_reader', name: '确认工费只读' }],
+        workspaceScopes: { read: ['labor'], edit: [] },
       },
     },
   })
+  const loaded = page.waitForResponse(response => response.url().endsWith('/api/labor-fee-confirmations/e2e-labor-001') && response.request().method() === 'GET')
   await page.goto('/labor-fee/e2e-labor-001')
-  await expect(page.getByRole('heading', { name: '产品信息' })).toBeVisible()
+  expect((await loaded).status()).toBe(200)
   const actions = page.locator('#labor-product-info')
+  await expect(actions.getByRole('heading', { name: '产品信息' })).toBeVisible()
+  await expect(actions).toContainText('工费详情页生产要求测试')
   await expect(actions.getByRole('button', { name: '保存' })).toHaveCount(0)
   await expect(actions.getByRole('button', { name: '从其他报价同步' })).toHaveCount(0)
   await expect(actions.getByRole('button', { name: '提交审核' })).toHaveCount(0)

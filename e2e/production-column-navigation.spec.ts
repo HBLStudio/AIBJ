@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { edit, fixture } from './production-table-fixture'
 import { productionFields } from '../web/src/productionWorkspaceTypes'
 
-const finalField = productionFields.find((field) => field.label === '最终确认图片')!
+const finalField = productionFields.find((field) => field.id === 'finalConfirmationImages')!
 
 async function openFields(page: Page, query: string) {
   await page.getByRole('button', { name: '字段配置', exact: true }).click()
@@ -32,8 +32,8 @@ test('clicking a searched field locates its visible column without changing vert
   await scroller.evaluate((node) => { node.scrollTop = 140 })
   const top = await scroller.evaluate((node) => node.scrollTop)
   expect(top).toBeGreaterThan(0)
-  const dialog = await openFields(page, '最终')
-  const locate = dialog.getByRole('button', { name: '定位最终确认图片列', exact: true })
+  const dialog = await openFields(page, '合同确认')
+  const locate = dialog.getByRole('button', { name: '定位合同确认图列', exact: true })
   await expect(locate).toBeVisible({ timeout: 2000 })
   await locate.click()
   await expect(dialog).toHaveCount(0)
@@ -48,8 +48,8 @@ test('located column flashes twice and can replay after the first flash', async 
   const f = await fixture(page)
   const header = page.locator('th[data-workspace-column="' + finalField.id + '"]')
   const cells = page.locator('tbody td[data-production-field="' + finalField.id + '"]')
-  const dialog = await openFields(page, '最终')
-  await dialog.getByRole('button', { name: '定位最终确认图片列', exact: true }).click()
+  const dialog = await openFields(page, '合同确认')
+  await dialog.getByRole('button', { name: '定位合同确认图列', exact: true }).click()
 
   await expect(header).toHaveClass(/production-column-navigation-flash/)
   await expect.poll(() => cells.evaluateAll((items) => items.filter((item) => item.classList.contains('production-column-navigation-flash')).length)).toBeGreaterThan(0)
@@ -71,8 +71,8 @@ test('located column flashes twice and can replay after the first flash', async 
   expect((await backgroundAt(320)).shadow).not.toContain('8, 127, 104')
 
   await expect(header).not.toHaveClass(/production-column-navigation-flash/, { timeout: 3000 })
-  const reopened = await openFields(page, '最终')
-  await reopened.getByRole('button', { name: '定位最终确认图片列', exact: true }).click()
+  const reopened = await openFields(page, '合同确认')
+  await reopened.getByRole('button', { name: '定位合同确认图列', exact: true }).click()
   await expect(header).toHaveClass(/production-column-navigation-flash/)
   const replayedAnimation = await header.evaluate((node) => {
     const animation = node.getAnimations().find((item) => item instanceof CSSAnimation)
@@ -87,8 +87,8 @@ test('reduced-motion preference still plays two visible column flashes', async (
   const f = await fixture(page)
   await page.emulateMedia({ reducedMotion: 'reduce' })
   const header = page.locator('th[data-workspace-column="' + finalField.id + '"]')
-  const dialog = await openFields(page, '最终')
-  await dialog.getByRole('button', { name: '定位最终确认图片列', exact: true }).click()
+  const dialog = await openFields(page, '合同确认')
+  await dialog.getByRole('button', { name: '定位合同确认图列', exact: true }).click()
 
   await expect(header).toHaveClass(/production-column-navigation-flash/)
   const feedback = await header.evaluate((node) => ({
@@ -112,47 +112,47 @@ test('a hidden field is shown, located and retained in column preferences', asyn
   const f = await fixture(page)
   const header = page.locator('th[data-workspace-column="' + finalField.id + '"]')
   await expect(header).toHaveCount(0)
-  const dialog = await openFields(page, '最终')
-  await dialog.getByRole('button', { name: '定位最终确认图片列', exact: true }).click()
+  const dialog = await openFields(page, '合同确认')
+  await dialog.getByRole('button', { name: '定位合同确认图列', exact: true }).click()
   await expectVisibleColumn(page, finalField.id)
   await expect.poll(() => page.evaluate((field) => {
     const preference = JSON.parse(localStorage.getItem('aibj.production-public-columns.v1.sales') || '{}') as { columns?: { visible?: string[] } }
     return preference.columns?.visible?.includes(field)
   }, finalField.id)).toBe(true)
-  const reopened = await openFields(page, '最终')
-  await expect(reopened.getByRole('button', { name: '隐藏最终确认图片', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  const reopened = await openFields(page, '合同确认')
+  await expect(reopened.getByRole('button', { name: '隐藏合同确认图', exact: true })).toHaveAttribute('aria-pressed', 'true')
   expect(f.writes).toHaveLength(0)
 })
 
 test('keyboard activation locates columns after changing their order and width', async ({ page }) => {
   const f = await fixture(page, 'order_follower', true)
-  const dialog = await openFields(page, '最终')
-  const move = dialog.getByRole('button', { name: '调整最终确认图片顺序；可用上下箭头移动', exact: true })
+  const dialog = await openFields(page, '合同确认')
+  const move = dialog.getByRole('button', { name: '调整合同确认图顺序；可用上下箭头移动', exact: true })
   await move.press('ArrowDown')
   await move.press('ArrowDown')
-  const locate = dialog.getByRole('button', { name: '定位最终确认图片列', exact: true })
+  const locate = dialog.getByRole('button', { name: '定位合同确认图列', exact: true })
   await locate.focus()
   await locate.press('Enter')
   await expectVisibleColumn(page, finalField.id)
   const resize = page.locator('[data-column-resize="' + finalField.id + '"]')
   await resize.press('ArrowRight')
   await resize.press('ArrowRight')
-  const reopened = await openFields(page, '最终')
-  await reopened.getByRole('button', { name: '定位最终确认图片列', exact: true }).press('Space')
+  const reopened = await openFields(page, '合同确认')
+  await reopened.getByRole('button', { name: '定位合同确认图列', exact: true }).press('Space')
   await expectVisibleColumn(page, finalField.id)
   expect(f.writes).toHaveLength(0)
 })
 
 test('locating SKU respects actual frozen behavior on desktop and narrow screens', async ({ page }) => {
   const f = await fixture(page, 'order_follower', true)
-  const dialog = await openFields(page, '最终')
-  await dialog.getByRole('button', { name: '定位最终确认图片列', exact: true }).click()
+  const dialog = await openFields(page, '合同确认')
+  await dialog.getByRole('button', { name: '定位合同确认图列', exact: true }).click()
   const scroller = page.locator('.production-workspace-table').locator('..')
   const before = await scroller.evaluate((node) => node.scrollLeft)
   const sku = page.locator('th[data-workspace-column=sku]')
   const frozen = await sku.evaluate((node) => getComputedStyle(node).left !== 'auto')
   const reopened = await openFields(page, 'SKU')
-  await reopened.getByRole('button', { name: '定位SKU列', exact: true }).click()
+  await reopened.getByRole('button', { name: '定位当前SKU列', exact: true }).click()
   if (frozen) expect(await scroller.evaluate((node) => node.scrollLeft)).toBe(before)
   else {
     expect(await scroller.evaluate((node) => node.scrollLeft)).toBeLessThan(before)
@@ -168,12 +168,12 @@ test('locating SKU respects actual frozen behavior on desktop and narrow screens
 test('visibility buttons keep the menu open without locating a different column', async ({ page }) => {
   const f = await fixture(page, 'order_follower', true)
   const scroller = page.locator('.production-workspace-table').locator('..')
-  const dialog = await openFields(page, '最终')
-  await dialog.getByRole('button', { name: '隐藏最终确认图片', exact: true }).click()
+  const dialog = await openFields(page, '合同确认')
+  await dialog.getByRole('button', { name: '隐藏合同确认图', exact: true }).click()
   await expect(dialog).toBeVisible()
   await expect(page.locator('th[data-workspace-column="' + finalField.id + '"]')).toHaveCount(0)
   expect(await scroller.evaluate((node) => node.scrollLeft)).toBe(0)
-  await dialog.getByRole('button', { name: '显示最终确认图片', exact: true }).click()
+  await dialog.getByRole('button', { name: '显示合同确认图', exact: true }).click()
   await expect(dialog).toBeVisible()
   expect(await scroller.evaluate((node) => node.scrollLeft)).toBe(0)
   expect(f.writes).toHaveLength(0)
@@ -184,8 +184,8 @@ test('empty production lists and read-only users can locate headers', async ({ p
   f.records.splice(0)
   await page.reload()
   await expect(page.locator('.production-workspace-table tbody [data-production-field]')).toHaveCount(0)
-  const dialog = await openFields(page, '最终')
-  await dialog.getByRole('button', { name: '定位最终确认图片列', exact: true }).click()
+  const dialog = await openFields(page, '合同确认')
+  await dialog.getByRole('button', { name: '定位合同确认图列', exact: true }).click()
   await expectVisibleColumn(page, finalField.id)
   expect(f.writes).toHaveLength(0)
 })
@@ -194,8 +194,8 @@ test('locating a field retains an unfinished editor as an unsaved draft', async 
   const f = await fixture(page)
   const editor = await edit(page, 'productionRequirements')
   await editor.fill('定位列时保留的未保存草稿')
-  const dialog = await openFields(page, '最终')
-  await dialog.getByRole('button', { name: '定位最终确认图片列', exact: true }).click()
+  const dialog = await openFields(page, '合同确认')
+  await dialog.getByRole('button', { name: '定位合同确认图列', exact: true }).click()
   await expectVisibleColumn(page, finalField.id)
   const reopened = await openFields(page, '业务生产要求')
   await reopened.getByRole('button', { name: '定位业务生产要求列', exact: true }).click()
@@ -215,8 +215,8 @@ test('locating the last column handles the end of horizontal scrolling', async (
 test('a column wider than the available viewport aligns its leading edge', async ({ page }) => {
   await page.addInitScript((field) => localStorage.setItem('aibj.production-table-widths.v1:follower', JSON.stringify({ [field]: 1000 })), finalField.id)
   const f = await fixture(page, 'order_follower', true)
-  const dialog = await openFields(page, '最终')
-  await dialog.getByRole('button', { name: '定位最终确认图片列', exact: true }).click()
+  const dialog = await openFields(page, '合同确认')
+  await dialog.getByRole('button', { name: '定位合同确认图列', exact: true }).click()
   const alignment = await page.locator('th[data-workspace-column="' + finalField.id + '"]').evaluate((node) => {
     const viewport = node.closest('table')!.parentElement!.getBoundingClientRect()
     const left = Math.max(viewport.left, ...Array.from(node.parentElement!.children).filter((other) => other !== node && getComputedStyle(other).position === 'sticky' && getComputedStyle(other).left !== 'auto').map((other) => other.getBoundingClientRect().right))

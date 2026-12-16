@@ -20,7 +20,7 @@ for (const workspace of scopeWorkspaces.filter(item => item.key !== 'production'
     })
     await page.goto(workspace.path)
     const scope = page.getByRole('group', { name: '资料范围', exact: true })
-    const testTab = scope.getByRole('button', { name: /^测试\s24$/ })
+    const testTab = scope.getByRole('button', { name: /^测试数据\s24$/ })
     await expect(testTab).toBeVisible()
     await testTab.click()
     await expect(testTab).toHaveAttribute('aria-pressed', 'true')
@@ -62,7 +62,7 @@ for (const workspace of scopeWorkspaces.filter(item => item.key !== 'production'
     const state = await mockTestScopes(page, workspace, 'another-admin')
     await page.goto(workspace.path + '?scope=test')
     await expect(page.getByRole('list', { name: /列表$/ })).toContainText('formal-SKU-1')
-    await expect(page.getByRole('button', { name: /^测试(?:\s|$)/ })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: /^测试数据(?:\s|$)/ })).toHaveCount(0)
     await expect(page).not.toHaveURL(/scope=test/)
     expect(state.requests.every(url => !url.searchParams.has('scope'))).toBe(true)
   })
@@ -87,7 +87,7 @@ for (const workspace of scopeWorkspaces.filter(item => item.key !== 'production'
     await expect.poll(() => delayed).toBe(true)
     state.delay = new Promise<void>(resolve => { releaseTest = resolve })
     try {
-      await page.getByRole('group', { name: '资料范围', exact: true }).getByRole('button', { name: /^测试\s/ }).click()
+      await page.getByRole('group', { name: '资料范围', exact: true }).getByRole('button', { name: /^测试数据\s/ }).click()
       await expect(list).not.toContainText('formal-SKU')
       state.delay = null
       releaseTest()
@@ -111,7 +111,7 @@ for (const actualOwner of [true, false]) {
     await expect(page.getByRole('list', { name: /列表$/ })).toContainText('formal-SKU-1')
     await page.getByRole('button', { name: '身份切换', exact: true }).click()
     await page.getByRole('dialog', { name: '身份切换与权限预览' }).getByRole('button', { name: /预览目标账号/ }).click()
-    const testTab = page.getByRole('button', { name: /^测试\s/ })
+    const testTab = page.getByRole('button', { name: /^测试数据\s/ })
     if (actualOwner) {
       await expect(testTab).toBeVisible()
       await testTab.click()

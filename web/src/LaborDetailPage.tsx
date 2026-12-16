@@ -14,7 +14,8 @@ import { LaborFeeConfirmationSection } from './LaborFeeConfirmationSection'
 import { getLaborDetailId } from './laborDetailRoute'
 import { LaborDetailToolbar } from './LaborDetailToolbar'
 import { useOperationCenter, useOperationNotify } from './OperationCenter'
-import { LABOR_CLIENT_SAVE_FIELDS, laborActionLabels, laborCalculationFieldOverrides, laborDraftFromDetail } from './laborDetailDraft'
+import { LABOR_CLIENT_SAVE_FIELDS, laborCalculationFieldOverrides, laborDraftFromDetail } from './laborDetailDraft'
+import { laborActionLabels } from './laborActionLabels'
 import { saveLaborDetailChanges, type InFlightLaborSave, type LaborDetailSaveState } from './laborDetailSave'
 import { useLaborDetailSync } from './useLaborDetailSync'
 import { firstLaborImageTab, laborImagesFor } from './laborImageTabs'
@@ -262,14 +263,14 @@ export function LaborDetailPage({ recordId, embedded = false, onRecordIdChange, 
       },
     })
   }
-  const runAction = (name: string, reason?: string, options?: { urgent?: boolean }) => {
+  const runAction = (name: keyof typeof laborActionLabels, reason?: string, options?: { urgent?: boolean }) => {
     const currentDetail = detail
     const canSaveFields = Boolean(currentDetail && (laborActionAllowed(roleCodes, 'save', currentDetail.laborStatus, { actorUnionId: currentUnionId, assignedQuoterUnionId: currentDetail.quoter?.unionId }) || requirementsEditable))
     if (!currentDetail) return
     const recordId = laborRecordKey(currentDetail)
     const urgentSubmit = name === 'submit_review' && options?.urgent === true
     startOperation({
-      label: urgentSubmit ? '加急提交' : (laborActionLabels[name] ?? name),
+      label: urgentSubmit ? '加急提交' : laborActionLabels[name],
       recordId,
       recordTitle: currentDetail.sku,
       entityPath: 'labor-fee',

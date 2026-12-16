@@ -90,7 +90,7 @@ export async function sendBusinessNotification(pool: Pool, config: AppConfig, no
     }
     const copy = businessNotificationCopy(notification.notification_type, notification.title, notification.body)
     const context = notification.notification_type.startsWith('production.') && !notification.notification_type.endsWith('_withdrawn') && notification.entity_id
-      ? (await loadProductionNotificationContexts(pool, config, notification.recipient_union_id, [notification.entity_id])).get(notification.entity_id) : null
+      ? (await loadProductionNotificationContexts(pool, config, notification.recipient_union_id, [{ ...notification, id: notificationId }])).get(notificationId) : null
     const fields = context ? [...context.fields, ...(notification.actor_name?.trim() ? [{ label: '操作人', value: notification.actor_name.trim() }] : [])] : undefined
     if (notification.notification_type === 'production.request_close' && notification.entity_id) {
       const card = buildProductionCloseRequestCard({

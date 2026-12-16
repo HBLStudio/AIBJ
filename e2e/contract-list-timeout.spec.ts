@@ -6,7 +6,7 @@ const listPath = `${workspace.path}?status=${encodeURIComponent('已下发')}`
 test.setTimeout(60_000)
 
 async function refresh(page: Page, mobile: boolean) {
-  if (mobile) await page.getByRole('button', { name: '刷新合同下单' }).click()
+  if (mobile) await page.getByRole('button', { name: '刷新合同管理' }).click()
   else await page.evaluate(() => Reflect.get(window, 'emitScopeQuote')({}, 'supplier_roster.updated'))
 }
 

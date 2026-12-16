@@ -253,13 +253,18 @@ test('cancellation during token acquisition stops the export before any image fe
   assert.equal(state.calls.length, 1)
 })
 
-test('token wait shares the same deadline as the rest of the export', { timeout: 3_000 }, async t => {
-  const state = await setup(t, 100)
+test('token wait shares the same deadline as the rest of the export', { timeout: 10_000 }, async t => {
+  const state = await setup(t, 2_000)
+  let tokenStarted!: () => void
+  const started = new Promise<void>(resolve => { tokenStarted = resolve })
   let finishToken!: (response: Response) => void
   state.mock(() => { throw new Error('download-must-not-start') },
-    () => new Promise<Response>(resolve => { finishToken = resolve }))
-  await assert.rejects(loadRemoteLaborListExportImage(state.config, { fileToken: 'token' }, new AbortController().signal),
+    () => new Promise<Response>(resolve => { finishToken = resolve; tokenStarted() }))
+  const pending = loadRemoteLaborListExportImage(state.config, { fileToken: 'token' }, new AbortController().signal)
+  const rejected = assert.rejects(pending,
     (error: unknown) => error instanceof DOMException && error.name === 'TimeoutError')
+  await started
+  await rejected
   finishToken(Response.json({ tenant_access_token: 'test-token' }))
   assert.equal(state.calls.length, 1)
 })

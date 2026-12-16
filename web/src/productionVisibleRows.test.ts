@@ -1,6 +1,24 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { productionVisibleRows, productionWindowAllowed } from './productionVisibleRows'
+import { productionVisibleRows, productionWindowAllowed, productionWindowItems } from './productionVisibleRows'
+
+test('focused checkbox stays in order above or below the viewport without changing variable row heights', () => {
+  const heights = [56.5, 80, 168, 56, 100, 80.25, 240]
+  const records = heights.map((_, index) => ({ id: String(index) }))
+  const sizes = new Map(records.map((record, index) => [record.id, heights[index]]))
+  const range = productionVisibleRows({ heights, scrollTop: 150, viewportHeight: 200, overscan: 0 })
+  for (const pinned of [null, '0', '1', '2', '4', '5', '6', 'missing']) {
+    const items = productionWindowItems(records, range, sizes, pinned)
+    const expected = records.flatMap((record, index) => record.id === pinned || index >= range.start && index < range.end ? [index] : [])
+    assert.deepEqual(items.filter((item) => typeof item === 'number'), expected)
+    let offset = 0
+    for (const item of items) {
+      if (typeof item === 'number') assert.equal(offset, heights.slice(0, item).reduce((sum, height) => sum + height, 0))
+      offset += typeof item === 'number' ? heights[item] : item.height
+    }
+    assert.equal(offset, heights.reduce((sum, height) => sum + height, 0))
+  }
+})
 
 test('uses cumulative variable heights, including a temporarily expanded text editor', () => {
   assert.deepEqual(productionVisibleRows({

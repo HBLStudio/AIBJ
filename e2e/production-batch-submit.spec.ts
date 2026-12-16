@@ -152,10 +152,13 @@ test('mixed stages require explicit decisions and keep per-row results', async (
   await dialog.getByLabel('原因 ' + f.records[0].businessId, { exact: true }).fill('尺寸需调整')
   await dialog.getByLabel('确认结果 ' + f.records[1].businessId, { exact: true }).selectOption('确认做大货')
   await dialog.getByLabel('大货数量 ' + f.records[1].businessId, { exact: true }).fill('50')
-  await dialog.getByRole('region', { name: '生产单 ' + f.records[1].businessId }).getByRole('radio', { name: '不需要', exact: true }).click()
+  const order = dialog.getByRole('region', { name: '生产单 ' + f.records[1].businessId })
+  await order.getByRole('radiogroup', { name: '需要确认版种', exact: true }).getByRole('radio', { name: '不需要', exact: true }).click()
+  expect(f.posts).toHaveLength(0)
+  await order.getByRole('radiogroup', { name: '是否需要提供产品影像', exact: true }).getByRole('radio', { name: '需要', exact: true }).click()
   await dialog.getByRole('button', { name: '确认批量提交' }).click()
   await expect(dialog).toContainText('已成功 2 条')
-  expect(f.posts.map(item => item.body)).toEqual([{ action: 'confirm_cad', cadResult: '重画', reason: '尺寸需调整' }, { action: 'confirm_sample', sampleResult: '确认做大货', orderQuantity: 50, needsMold: false }])
+  expect(f.posts.map(item => item.body)).toEqual([{ action: 'confirm_cad', cadResult: '重画', reason: '尺寸需调整' }, { action: 'confirm_sample', sampleResult: '确认做大货', orderQuantity: 50, needsMold: false, needsProductImages: true }])
 })
 
 async function supplierFlow(page: Page) {
@@ -248,7 +251,7 @@ test('batch thumbnails, hover and full preview stay above the modal and escape c
   await expect(hover).toHaveCSS('z-index', '110')
   await page.screenshot({ path: info.outputPath('batch-hover-layer.png') })
   await thumbnail.click()
-  const viewer = page.getByRole('dialog', { name: '图片预览', exact: true })
+  const viewer = page.getByRole('dialog', { name: '确认图片.svg', exact: true })
   await expect(viewer).toBeVisible()
   const close = viewer.getByRole('button', { name: '关闭图片预览', exact: true })
   expect(await close.evaluate(element => { const b = element.getBoundingClientRect(); return element.contains(document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2)) })).toBe(true)
@@ -298,6 +301,17 @@ test('an unconfirmed response cannot cause retry to advance the next stage', asy
   await dialog.getByRole('button', { name: '重试未成功项' }).click()
   await expect(dialog).toContainText('权限已变化')
   expect(f.posts).toHaveLength(1)
+})
+
+test('混选不同环节时，批量提交逐单显示指派跟单和确认供应商，取消不办理', async ({ page }) => {
+  const batch = await setup(page)
+  Object.assign(batch.records[1], { status: '待确认供应商', actions: ['confirm_supplier'], supplier: '测试供应商' })
+  await batch.select()
+  const dialog = await batch.open()
+  await expect(dialog.getByRole('region', { name: '生产单 ' + batch.records[0].businessId })).toContainText('跟单员')
+  await expect(dialog.getByRole('region', { name: '生产单 ' + batch.records[1].businessId })).toContainText('供应商：测试供应商')
+  await dialog.getByRole('button', { name: '关闭', exact: true }).click()
+  expect(batch.posts).toEqual([])
 })
 
 test('missing supplier data opens a form inside the batch flow and cancellation keeps the batch', async ({ page }) => {

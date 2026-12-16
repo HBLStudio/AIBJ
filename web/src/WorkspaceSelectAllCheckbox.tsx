@@ -1,5 +1,6 @@
 import { useCallback, type Dispatch, type SetStateAction } from 'react'
 import { Check } from 'lucide-react'
+import { useCheckboxDrag } from './useCheckboxDrag'
 import {
   clearWorkspacePageIds,
   selectWorkspacePageIds,
@@ -71,9 +72,13 @@ export function WorkspaceSelectionStatus({
       </div>
     )
   }
+  const summary = <>
+    <span>{`${workspaceSelectionCountText(snapshot)}${extra ?? ''}`}</span>
+    {snapshot.offPageCount > 0 && <span className="block text-xs font-medium tabular-nums text-brand">本页 {snapshot.pageSelectedCount} 条 · 其他页 {snapshot.offPageCount} 条</span>}
+  </>
   if (menu) return (
     <div data-workspace-selection-summary className="workspace-menu-selection">
-      <span className="workspace-menu-selection-text">{`${workspaceSelectionCountText(snapshot)}${extra ?? ''}`}</span>
+      <span className="workspace-menu-selection-text">{summary}</span>
       <button
         type="button"
         role="menuitem"
@@ -90,7 +95,7 @@ export function WorkspaceSelectionStatus({
   )
   return (
     <span data-workspace-selection-summary className="inline-flex items-center gap-2 text-xs text-muted">
-      <span>{`${workspaceSelectionCountText(snapshot)}${extra ?? ''}`}</span>
+      <span role="status">{summary}</span>
       <button type="button" onClick={onClear} className="font-medium text-brand hover:underline">取消选择</button>
     </span>
   )
@@ -98,10 +103,12 @@ export function WorkspaceSelectionStatus({
 
 export function useWorkspaceHeaderSelection({
   pageIds,
+  dragIds = pageIds,
   selectedIds,
   setSelectedIds,
 }: {
   pageIds: string[]
+  dragIds?: (string | null | undefined)[]
   selectedIds: Set<string>
   setSelectedIds: Dispatch<SetStateAction<Set<string>>>
 }) {
@@ -111,6 +118,7 @@ export function useWorkspaceHeaderSelection({
     setSelectedIds((ids) => action === 'clear-page' ? clearWorkspacePageIds(ids, pageIds) : selectWorkspacePageIds(ids, pageIds))
   }, [pageIds, setSelectedIds, snapshot])
   const clear = useCallback(() => { setSelectedIds(new Set()) }, [setSelectedIds])
-  return { snapshot, cycle, clear }
+  const drag = useCheckboxDrag(pageIds, dragIds, selectedIds, setSelectedIds)
+  return { snapshot, cycle, clear, drag }
 }
 import { useWorkspaceActionMenu } from './workspaceActionMenuContext'

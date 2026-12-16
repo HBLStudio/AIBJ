@@ -101,12 +101,11 @@ export async function registerNotificationRoutes(app: FastifyInstance, config: A
       [unionId],
     )
     const records = result.rows.slice(0, limit)
-    const contexts = await loadProductionNotificationContexts(pool, config, unionId,
-      records.filter(row => row.notification_type.startsWith('production.')).map(row => row.entity_id).filter(Boolean), session)
+    const contexts = await loadProductionNotificationContexts(pool, config, unionId, records, session)
     const last = records.at(-1)
     return { notifications: records.map(row => {
       const result = mapNotification(row)
-      const context = contexts.get(row.entity_id)
+      const context = contexts.get(row.id)
       return { ...result, ...(context ? { fields: [...context.fields, ...(row.actor_name?.trim() ? [{ label: '操作人', value: row.actor_name.trim() }] : [])] } : {}) }
     }), unreadCount: Number(unread.rows[0]?.count ?? 0),
       nextCursor: result.rows.length > limit && last ? encodeNotificationCursor(last.cursor_created_at, last.id) : null }

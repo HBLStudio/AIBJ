@@ -55,13 +55,13 @@ async function openMonitor(page: Page, handler?: (route: Route) => Promise<unkno
     else await route.fulfill({ json: snapshot() })
   })
   await page.goto('/operations?view=monitor')
-  await expect(page.getByRole('tab', { name: '系统监控', exact: true })).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByRole('tab', { name: '运行监控', exact: true })).toHaveAttribute('aria-selected', 'true')
   return { calls, reads: () => reads }
 }
 
 test('monitor opens directly and presents real metrics, gaps and responsive hierarchy', async ({ page }, info) => {
   await openMonitor(page)
-  const panel = page.getByRole('tabpanel', { name: '系统监控', exact: true })
+  const panel = page.getByRole('tabpanel', { name: '运行监控', exact: true })
   await expect(panel.getByRole('heading', { name: '服务器资源' })).toBeVisible()
   await expect(panel.getByText('31.5%', { exact: true })).toBeVisible()
   await expect(panel.getByText('123 MB', { exact: true })).toBeVisible()
@@ -102,20 +102,20 @@ test('visible polling, pause and resume never refresh personnel or configuration
   await page.getByRole('tab', { name: '系统配置', exact: true }).click()
   await page.getByRole('spinbutton', { name: '读取并发上限' }).fill('19')
   const settingsReads = state.calls.filter(path => path === '/api/admin/settings').length
-  await page.getByRole('tab', { name: '人员', exact: true }).click()
+  await page.getByRole('tab', { name: '人员与权限', exact: true }).click()
   await expect(page.getByRole('heading', { name: '本地人员' })).toBeVisible()
   await page.getByRole('button', { name: '测试员工的角色' }).click()
   await page.getByRole('checkbox', { name: '采购员', exact: true }).check()
   await page.keyboard.press('Escape')
   await expect(page.getByRole('button', { name: '保存已修改（1）' })).toBeEnabled()
   const peopleReads = state.calls.filter(path => path === '/api/admin/users').length
-  await page.getByRole('tab', { name: '系统监控', exact: true }).click()
+  await page.getByRole('tab', { name: '运行监控', exact: true }).click()
   await page.clock.fastForward(20_000)
   expect(state.calls.filter(path => path === '/api/admin/users')).toHaveLength(peopleReads)
   await page.getByRole('tab', { name: '系统配置', exact: true }).click()
   await expect(page.getByRole('spinbutton', { name: '读取并发上限' })).toHaveValue('19')
   expect(state.calls.filter(path => path === '/api/admin/settings')).toHaveLength(settingsReads)
-  await page.getByRole('tab', { name: '人员', exact: true }).click()
+  await page.getByRole('tab', { name: '人员与权限', exact: true }).click()
   await expect(page.getByRole('button', { name: '保存已修改（1）' })).toBeEnabled()
   await expect.poll(() => state.calls.filter(path => path === '/api/admin/users').length).toBeGreaterThan(peopleReads)
 })
@@ -226,7 +226,7 @@ test('slow requests time out without overlap and missing history does not create
 test('390px phone retains usable monitoring controls and no content overflow', async ({ page }, info) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await openMonitor(page)
-  const panel = page.getByRole('tabpanel', { name: '系统监控', exact: true })
+  const panel = page.getByRole('tabpanel', { name: '运行监控', exact: true })
   await expect(panel.getByRole('heading', { name: '服务器资源' })).toBeVisible()
   expect(await panel.evaluate(el => ({ fits: el.scrollWidth <= el.clientWidth, right: el.getBoundingClientRect().right })).then(result => result.fits && result.right <= 390)).toBe(true)
   expect(await panel.getByRole('status').evaluate(el => el.getBoundingClientRect().width)).toBeGreaterThan(220)
@@ -243,9 +243,12 @@ test('390px phone retains usable monitoring controls and no content overflow', a
 test('default synchronization entry and original names remain available', async ({ page }) => {
   await mockBase(page)
   await page.goto('/operations')
-  await expect(page.getByRole('tab', { name: '同步', exact: true })).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByRole('tab', { name: '运行监控', exact: true })).toHaveAttribute('aria-selected', 'true')
+  const tasks = page.getByRole('tab', { name: '任务与协作', exact: true })
+  await tasks.click()
+  await expect(tasks).toHaveAttribute('aria-selected', 'true')
   await expect(page.getByRole('heading', { name: '同步正常' })).toBeVisible()
-  for (const name of ['记录履历', '人员', '系统配置']) await expect(page.getByRole('tab', { name, exact: true })).toBeVisible()
+  for (const name of ['审计与追溯', '人员与权限', '系统配置']) await expect(page.getByRole('tab', { name, exact: true })).toBeVisible()
 })
 
 test('database failure does not turn unavailable tasks into zero and all sample limits are readable', async ({ page }) => {
@@ -257,7 +260,7 @@ test('database failure does not turn unavailable tasks into zero and all sample 
     data.host.disk = null
     return route.fulfill({ json: data })
   })
-  const panel = page.getByRole('tabpanel', { name: '系统监控', exact: true })
+  const panel = page.getByRole('tabpanel', { name: '运行监控', exact: true })
   await expect(panel.getByText('任务资料暂不可用，请恢复数据库连接后重试。')).toBeVisible()
   await expect(panel.getByText('当前排队', { exact: true })).toHaveCount(0)
   await expect(panel.getByText(/最多2000次完成样本/)).toBeVisible()
@@ -273,7 +276,7 @@ test('empty task queue and query pool statistics use accurate scopes', async ({ 
     data.tasks!.oldestActiveAgeSeconds = null
     return route.fulfill({ json: data })
   })
-  const panel = page.getByRole('tabpanel', { name: '系统监控', exact: true })
+  const panel = page.getByRole('tabpanel', { name: '运行监控', exact: true })
   await expect(panel.getByText('无排队', { exact: true })).toBeVisible()
   await expect(panel.getByText('运行汇总读取耗时', { exact: true })).toBeVisible()
   await expect(panel.getByText('连通耗时', { exact: true })).toHaveCount(0)
@@ -285,7 +288,7 @@ for (const kind of ['save', 'scopes', 'approval', 'picker'] as const) {
   test(`personnel ${kind} portal leaves the monitoring page on browser back and keeps drafts on return`, async ({ page }) => {
     await openMonitor(page)
     await page.route('**/api/admin/access-requests?*', route => route.fulfill({ json: { requests: [{ id: 'request-1', applicantUnionId: 'applicant-1', applicantName: '测试申请人', roleCode: 'sales', roleName: '业务员', status: 'pending', grantStatus: null, reviewerName: null, createdAt: new Date().toISOString(), reviewedAt: null }] } }))
-    await page.getByRole('tab', { name: '人员', exact: true }).click()
+    await page.getByRole('tab', { name: '人员与权限', exact: true }).click()
     await page.getByRole('button', { name: '测试员工的角色' }).click()
     await page.getByRole('checkbox', { name: '采购员', exact: true }).check()
     await page.keyboard.press('Escape')
@@ -295,13 +298,13 @@ for (const kind of ['save', 'scopes', 'approval', 'picker'] as const) {
     if (kind === 'picker') await page.getByRole('button', { name: '测试员工的角色' }).click()
     await expect(page.getByRole(kind === 'picker' ? 'listbox' : 'dialog')).toBeVisible()
     await page.goBack()
-    await expect(page.getByRole('tab', { name: '系统监控', exact: true })).toHaveAttribute('aria-selected', 'true')
+    await expect(page.getByRole('tab', { name: '运行监控', exact: true })).toHaveAttribute('aria-selected', 'true')
     await expect(page.getByRole('dialog')).toHaveCount(0)
     await expect(page.getByRole('listbox')).toHaveCount(0)
     await page.getByRole('button', { name: '暂停自动刷新' }).focus()
     await expect(page.getByRole('button', { name: '暂停自动刷新' })).toBeFocused()
     await page.goForward()
-    await expect(page.getByRole('tab', { name: '人员', exact: true })).toHaveAttribute('aria-selected', 'true')
+    await expect(page.getByRole('tab', { name: '人员与权限', exact: true })).toHaveAttribute('aria-selected', 'true')
     await expect(page.getByRole('button', { name: '保存已修改（1）' })).toBeEnabled()
   })
 }
