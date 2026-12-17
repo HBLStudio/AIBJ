@@ -58,11 +58,14 @@ test('full list export reads all pages and statuses with list values in one read
 
 test('full export query rejects non-reader roles before acquiring a connection', async () => {
   const { loadLaborListExportRows } = await moduleUnderTest()
-  for (const role of ['super_admin', 'boss', 'quoter']) {
+  for (const role of ['boss', 'quoter']) {
     const f = fixture()
     await assert.rejects(loadLaborListExportRows(f.pool, { roles: new Set([role]) as never, unionId: 'on-other' }), /labor_list_export_forbidden/)
     assert.equal(f.calls.length, 0)
   }
+  const adminFixture = fixture()
+  await loadLaborListExportRows(adminFixture.pool, { roles: new Set(['super_admin']) as never, unionId: 'on-admin' })
+  assert.ok(adminFixture.isReleased())
 })
 
 test('failed list snapshot and mismatched count roll back and release, never return a partial export', async () => {

@@ -193,7 +193,7 @@ export function laborCanWriteComments(roles: Set<string>) {
 }
 
 export function laborCanReaderExport(roles: Set<string>) {
-  return roles.has('labor_fee_reader') || hasFullWorkspaceRead(roles)
+  return roles.has('super_admin') || roles.has('labor_fee_reader') || hasFullWorkspaceRead(roles)
 }
 
 export function applyLaborVisibility(conditions: string[], values: Array<string | number | string[]>, roles: Set<WorkspaceRole>, unionId: string) {

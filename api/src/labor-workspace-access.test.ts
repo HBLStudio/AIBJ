@@ -30,7 +30,7 @@ test('labor workspace access includes the read-only role', () => {
   assert.equal(laborCanWriteComments(new Set(['boss'])), true)
   assert.equal(laborCanWriteComments(new Set(['super_admin'])), true)
   assert.equal(laborCanReaderExport(new Set(['labor_fee_reader'])), true)
-  assert.equal(laborCanReaderExport(new Set(['super_admin'])), false)
+  assert.equal(laborCanReaderExport(new Set(['super_admin'])), true)
   assert.equal(laborCanReaderExport(new Set(['quoter'])), false)
   assert.equal(laborCanReaderExport(new Set(['boss'])), false)
 })

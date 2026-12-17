@@ -130,6 +130,10 @@ async function loadExportRows(pool: Pool, rows: LaborQueryRow[]) {
   })
 }
 
+export async function buildLaborReaderExportRows(pool: Pool, rows: LaborQueryRow[]) {
+  return loadExportRows(pool, rows)
+}
+
 export async function exportLaborReaderRecords(
   pool: Pool,
   config: AppConfig,

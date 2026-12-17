@@ -18,19 +18,22 @@ export function LaborExportAllButton({ enabled, scope }: { enabled: boolean; sco
     busyRef.current = true
     setBusy(true)
     startOperation({
-      label: '一键导出全部',
+      label: '一键导出全部工费（无图）',
       entityPath: 'labor-fee',
-      successMessage: '工费审核全部导出完成',
+      successMessage: '工费审核全部无图导出完成',
       successDetail: 'Excel 文件已生成并开始下载。',
       execute: async ({ setStage }) => {
         try {
           setStage('process')
-          const result = await requestBlob(LABOR_LIST_EXPORT_PATH + (scope === 'test' ? '?scope=test' : ''), {
+          const query = new URLSearchParams()
+          if (scope === 'test') query.set('scope', 'test')
+          const queryString = query.toString()
+          const result = await requestBlob(LABOR_LIST_EXPORT_PATH + (queryString ? `?${queryString}` : ''), {
             method: 'POST',
             headers: { 'content-type': 'application/json' },
             body: JSON.stringify({}),
           }, 900_000)
-          downloadBlob(result.blob, result.fileName || '工费审核全部.xlsx')
+          downloadBlob(result.blob, result.fileName || '确认工费.xlsx')
           setStage('finish')
         } finally {
           busyRef.current = false
@@ -40,5 +43,5 @@ export function LaborExportAllButton({ enabled, scope }: { enabled: boolean; sco
     })
   }
 
-  return <UiButton icon={FileOutput} disabled={busy} aria-busy={busy} title="导出当前正式或测试范围全部有权查看的工费，包含产品图，不受勾选、分页、搜索、筛选或隐藏列影响" onClick={run}>{busy ? '正在导出全部…' : '导出全部（含图）'}</UiButton>
+  return <UiButton icon={FileOutput} disabled={busy} aria-busy={busy} title="使用确认工费模板导出当前正式或测试范围全部有权查看的工费，不含图片，不受勾选、分页、搜索、筛选或隐藏列影响" onClick={run}>{busy ? '正在导出全部…' : '导出全部（无图）'}</UiButton>
 }

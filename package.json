@@ -29,7 +29,7 @@
     "drill:caddy": "node scripts/caddy-runtime-drill.mjs",
     "drill:runtime:windows": "node scripts/runtime-acceptance-drill.mjs",
     "test:e2e": "playwright test",
-    "test:smoke": "playwright test e2e/page-shell.spec.ts e2e/auth.spec.ts e2e/quote-list.spec.ts e2e/production-list-actions.spec.ts e2e/labor-list.spec.ts e2e/contract-detail.spec.ts e2e/operations.spec.ts e2e/version-update.spec.ts --grep \"keeps header and page content|shows the branded login|renders quote records and refetches|search.*filter|opens a quote row|supplier validates choices|opens labor details|lets a labor fee reader export selected|super admin batch withdraws approval|purchaser opens a read-only contract|contract export stays disabled|loads operations metrics|looks up a record timeline|prompts to refresh when the served web assets change\"",
+    "test:smoke": "playwright test e2e/page-shell.spec.ts e2e/auth.spec.ts e2e/quote-list.spec.ts e2e/production-list-actions.spec.ts e2e/labor-list.spec.ts e2e/contract-detail.spec.ts e2e/operations.spec.ts e2e/version-update.spec.ts --grep \"keeps header and page content|shows the branded login|renders quote records and refetches|search.*filter|opens a quote row|supplier validates choices|opens labor details|lets a labor fee reader export all visible records|super admin batch withdraws approval|purchaser opens a read-only contract|contract export stays disabled|loads operations metrics|looks up a record timeline|prompts to refresh when the served web assets change\"",
     "lint": "eslint api/src worker/src shared web/src scripts e2e",
     "typecheck": "npm.cmd run typecheck --workspace api && npm.cmd run typecheck --workspace worker",
     "start:api": "npm.cmd run start --workspace api",

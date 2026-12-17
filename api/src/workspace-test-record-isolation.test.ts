@@ -14,7 +14,6 @@ import { registerLaborListRoutes } from './labor-list-routes.js'
 import { registerProductionOrderSaveRoute } from './production-order-save.js'
 import { loadLaborListExportRows } from './labor-list-export-query.js'
 import { saveLaborFields } from './labor-field-save.js'
-import { registerLaborReaderExportRoute } from './labor-reader-export.js'
 
 const config = loadConfig({ NODE_ENV: 'test', AUTH_SESSION_COOKIE: 'test_session' })
 const headers = { cookie: 'test_session=test' }
@@ -166,37 +165,6 @@ test('reader full export defaults to regular records and rejects an unauthorized
   assert.equal(calls.length, 0)
   await assert.rejects(loadLaborListExportRows(pool, { roles: new Set(['labor_fee_reader']), unionId: owner, scope: 'test' } as never), /labor_list_export_empty/)
   assert.ok(calls.find(sql => sql.includes('COUNT(*)'))?.includes(testRecordListSql('pq', 'test')))
-})
-
-test('selected reader export uses an explicit test range only for its real owner', async t => {
-  for (const unionId of [owner, 'on-other-admin']) {
-    const queries: string[] = []
-    const query = async (sql: string) => {
-      queries.push(sql)
-      if (sql.includes('FROM auth_sessions')) return { rows: [{ union_id: unionId, user_id: 'user-id', name: '用户' }] }
-      if (sql.includes('SELECT DISTINCT r.code')) return { rows: [{ code: 'labor_fee_reader' }] }
-      return { rows: [] }
-    }
-    const app = Fastify()
-    t.after(() => app.close())
-    await app.register(cookie)
-    await registerLaborReaderExportRoute(app, config, { query } as never)
-    for (const scope of ['', 'test']) {
-      queries.length = 0
-      const result = await app.inject({
-        method: 'POST', url: `/api/labor-fee-confirmations/reader-export?scope=${scope}`,
-        headers, payload: { recordIds: [id] },
-      })
-      assert.equal(result.statusCode, 403)
-      if (scope === 'test' && unionId !== owner) {
-        assert.equal(result.json().error, 'test_record_scope_forbidden')
-        assert.ok(!queries.some(sql => sql.includes('FROM labor_fee_confirmations l')))
-      } else {
-        const select = queries.find(sql => sql.includes('FROM labor_fee_confirmations l'))
-        assert.ok(select?.includes(testRecordListSql('pq', scope)))
-      }
-    }
-  }
 })
 
 test('purchaser fixed unassigned count always excludes test contracts', async t => {

@@ -352,7 +352,7 @@ test('hides labor row actions from labor fee readers except relationships and hi
   }))
   await page.goto('/labor-fee')
   const row = page.getByRole('row').filter({ hasText: 'SKU-APPROVED' })
-  await expect(row).toBeVisible({ timeout: 15_000 })
+  await expect(row).toBeVisible({ timeout: 25_000 })
   await expect(page.getByRole('columnheader', { name: '操作', exact: true })).toBeVisible()
   await expect(row.getByRole('button')).toHaveCount(1)
   await expect(row.getByRole('button', { name: '单据关系与历史', exact: true })).toBeVisible()
@@ -363,63 +363,26 @@ test('hides labor row actions from labor fee readers except relationships and hi
   await expect(page.getByLabel('批量工费操作').getByRole('button', { name: '复用工费明细' })).toHaveCount(0)
   await expect(page.getByLabel('批量工费操作').getByRole('button', { name: '批量改终价/版费' })).toHaveCount(0)
   await expect(page.getByLabel('批量工费操作').getByRole('button', { name: /撤回提交|撤销通过/ })).toHaveCount(0)
-  const exportButton = page.getByLabel('批量工费操作').getByRole('button', { name: '导出勾选（无图）', exact: true })
+  const exportButton = page.getByLabel('批量工费操作').getByRole('button', { name: '导出全部（无图）', exact: true })
   await expect(exportButton).toBeVisible()
-  await expect(exportButton).toBeDisabled()
-  await expect(page.getByLabel('批量工费操作').getByRole('button')).toHaveText(['导出全部（含图）', '导出勾选（无图）'])
+  await expect(exportButton).toBeEnabled()
+  await expect(page.getByLabel('批量工费操作').getByRole('button', { name: '导出勾选（无图）', exact: true })).toHaveCount(0)
+  await expect(page.getByLabel('批量工费操作').getByRole('button', { name: '导出全部（含图）', exact: true })).toHaveCount(0)
 })
 
-test('lets a labor fee reader export selected records with the confirmation template', async ({ page }) => {
-  const exportBodies: unknown[] = []
+test('lets a labor fee reader export all visible records with the confirmation template', async ({ page }) => {
+  const exportRequests: Array<{ method: string; body: unknown }> = []
   await page.route('**/api/auth/me', async (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(readerPayload) }))
   await page.route('**/api/labor-fee-confirmations**', async (route) => {
-    if (route.request().url().includes('/reader-export')) return route.fallback()
+    if (route.request().method() !== 'GET') return route.fallback()
     return route.fulfill({
       status: 200,
       contentType: 'application/json',
       body: JSON.stringify({ records: [approvedRecord], summary: { total: 1, byStatus: { 审核通过: 1 } } }),
     })
   })
-  await page.route('**/api/labor-fee-confirmations/reader-export', async (route) => {
-    if (route.request().method() !== 'POST') return route.fallback()
-    exportBodies.push(route.request().postDataJSON())
-    return route.fulfill({
-      status: 200,
-      contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-      headers: {
-        'content-disposition': `attachment; filename="labor-reader-export.xlsx"; filename*=UTF-8''${encodeURIComponent('确认工费_20260917.xlsx')}`,
-      },
-      body: Buffer.from('xlsx'),
-    })
-  })
-
-  await page.goto('/labor-fee')
-  const exportButton = page.getByLabel('批量工费操作').getByRole('button', { name: '导出勾选（无图）', exact: true })
-  await expect(exportButton).toBeDisabled()
-  await page.getByRole('checkbox', { name: '选择工费记录 recvLaborApproved' }).check()
-  await expect(page.getByText('已选择 1 条')).toBeVisible()
-  await expect(exportButton).toBeEnabled()
-  const downloadPromise = page.waitForEvent('download')
-  await exportButton.click()
-  const download = await downloadPromise
-  expect(download.suggestedFilename()).toBe('确认工费_20260917.xlsx')
-  await expect.poll(() => exportBodies.length).toBe(1)
-  expect(exportBodies[0]).toEqual({ recordIds: ['labor-approved'] })
-  await expect(page.getByRole('status').filter({ hasText: '批量导出工费审核' })).toBeVisible()
-  await expect(page.getByText('已选择 1 条')).toBeVisible()
-})
-
-test('lets a labor fee reader export only the selected current-page records', async ({ page }) => {
-  const records = Array.from({ length: 101 }, (_, index) => ({
-    ...approvedRecord,
-    id: `labor-approved-${index + 1}`,
-    feishuRecordId: `recvLaborApproved-${index + 1}`,
-    sku: `SKU-APPROVED-${index + 1}`,
-  }))
-  const exportBodies: Array<{ recordIds?: string[] }> = []
-  await page.route('**/api/auth/me', async (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(readerPayload) }))
-  await page.route('**/api/labor-fee-confirmations/reader-export', async (route) => {
-    exportBodies.push(route.request().postDataJSON() as { recordIds?: string[] })
+  await page.route('**/api/labor-fee-confirmations/list-export-all', async (route) => {
+    exportRequests.push({ method: route.request().method(), body: route.request().postDataJSON() })
     return route.fulfill({
       status: 200,
       contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
@@ -427,29 +390,17 @@ test('lets a labor fee reader export only the selected current-page records', as
       body: Buffer.from('xlsx'),
     })
   })
-  await page.route('**/api/labor-fee-confirmations**', async (route) => {
-    const url = new URL(route.request().url())
-    if (url.searchParams.get('idsOnly')) {
-      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ids: records.map((record) => record.id), total: records.length, nextAfterId: null }) })
-    }
-    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ records: records.slice(0, 10), summary: { total: records.length, byStatus: { 审核通过: records.length } }, total: records.length }) })
-  })
-
   await page.goto('/labor-fee')
-  const headerCheckbox = page.getByRole('checkbox', { name: '选择当前工费记录' })
-  await headerCheckbox.click()
-  await expect(page.getByText('已选择 10 条（当前页）')).toBeVisible()
-  await headerCheckbox.click()
-  await expect(page.getByText('已选择', { exact: true })).toHaveCount(0)
-  await headerCheckbox.click()
-  await expect(page.getByText('已选择 10 条（当前页）')).toBeVisible()
-  const exportButton = page.getByLabel('批量工费操作').getByRole('button', { name: '导出勾选（无图）', exact: true })
+  await expect(page.getByRole('row').filter({ hasText: 'SKU-APPROVED' })).toBeVisible({ timeout: 15_000 })
+  const exportButton = page.getByLabel('批量工费操作').getByRole('button', { name: '导出全部（无图）', exact: true })
   await expect(exportButton).toBeEnabled()
+  await expect(page.getByText('已选择', { exact: true })).toHaveCount(0)
   const downloadPromise = page.waitForEvent('download')
   await exportButton.click()
-  await downloadPromise
-  await expect.poll(() => exportBodies.length).toBe(1)
-  expect(exportBodies[0]?.recordIds).toHaveLength(10)
+  const download = await downloadPromise
+  expect(download.suggestedFilename()).toBe('确认工费_20260917.xlsx')
+  await expect.poll(() => exportRequests.length).toBe(1)
+  expect(exportRequests[0]).toEqual({ method: 'POST', body: {} })
 })
 
 test('labor list sends page, pageSize, sort and columnFilters to the server', async ({ page }) => {

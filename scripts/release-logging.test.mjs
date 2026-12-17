@@ -30,7 +30,7 @@ async function existingV2(f) {
   await mkdir(location, { recursive: true })
   const files = []
   for (const name of ['log-sink.mjs', 'log-archive.mjs']) {
-    const bytes = await readFile(path.resolve(`scripts/test-support/logging-v2/${name}.txt`))
+    const bytes = Buffer.from((await readFile(path.resolve(`scripts/test-support/logging-v2/${name}.txt`))).toString('utf8').replaceAll('\r\n', '\n'))
     await writeFile(path.join(location, name), bytes)
     files.push({ name, bytes: bytes.length, sha256: hash(bytes) })
   }

@@ -5,5 +5,5 @@ export function relativeTestFileArgs(sourceRoot, files) {
 }
 
 export function testConcurrencyArgs() {
-  return ['--test-concurrency=4']
+  return ['--test-concurrency=2']
 }

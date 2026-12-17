@@ -38,7 +38,6 @@ import { registerProductionOrderSaveRoute } from './production-order-save.js'
 import { registerProductionOrderCommentRoutes } from './production-order-comments.js'
 import { registerDesignDevOrderRoutes } from './design-dev-orders.js'
 import { registerLaborListRoutes } from './labor-list-routes.js'
-import { registerLaborReaderExportRoute } from './labor-reader-export.js'
 import { registerLaborListExportRoute } from './labor-list-export.js'
 import { registerLaborDetailExportRoute } from './labor-detail-export.js'
 import { registerContractRoutes } from './contract-routes.js'
@@ -271,7 +270,6 @@ export async function buildApp(config: AppConfig, pool: Pool | null, lifecycle: 
   await registerProductionOrderCommentRoutes(app, config, pool)
   await registerDesignDevOrderRoutes(app, config, pool)
   await registerLaborListRoutes(app, config, pool)
-  await registerLaborReaderExportRoute(app, config, pool)
   await registerLaborListExportRoute(app, config, pool)
   await registerLaborDetailExportRoute(app, config, pool)
   await registerContractRoutes(app, config, pool)

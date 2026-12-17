@@ -168,6 +168,7 @@ export async function createLaborReaderExportWorkbook(
   options: {
     exportedAt?: Date
     templatePath?: string
+    signal?: AbortSignal
     // Kept optional for callers compiled against the previous API. Read-only
     // exports deliberately do not load or embed any image attachments.
     loadImage?: (attachment: LaborReaderExportImageRef) => Promise<LaborReaderExportImage | null>
@@ -186,6 +187,7 @@ export async function createLaborReaderExportWorkbook(
   const columns = headerColumns(worksheet, layout.headerRow)
   ;(worksheet as ExcelJS.Worksheet & { _media?: unknown[] })._media = []
   for (const [index, row] of rows.entries()) {
+    options.signal?.throwIfAborted()
     const rowNumber = layout.dataRow + index
     fillRow(worksheet, rowNumber, columns, row)
   }

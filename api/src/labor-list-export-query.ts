@@ -101,7 +101,7 @@ export async function loadLaborListExportRows(pool: Pool, input: { roles: Set<Wo
     const exportedAt = time.rows[0]?.exported_at
     if (!(exportedAt instanceof Date) || !Number.isFinite(exportedAt.getTime())) throw new Error('labor_list_export_failed')
     await client.query('COMMIT')
-    return { records, imageRefs, exportedAt }
+    return { records, sourceRows: result.rows, imageRefs, exportedAt }
   } catch (error) {
     await client.query('ROLLBACK').catch(() => undefined)
     throw error

@@ -19,5 +19,5 @@ test('test runner uses short relative paths without changing resolved files', ()
 })
 
 test('test runner bounds file-level parallelism to keep local HTTP tests deterministic', () => {
-  assert.deepEqual(testConcurrencyArgs(), ['--test-concurrency=4'])
+  assert.deepEqual(testConcurrencyArgs(), ['--test-concurrency=2'])
 })

@@ -19,12 +19,12 @@ test('export body rejects empty and oversized selections', () => {
   )
 })
 
-test('exportLaborReaderRecords rejects non-reader roles and missing records', async () => {
+test('exportLaborReaderRecords rejects unassigned roles and missing records', async () => {
   await assert.rejects(
-    exportLaborReaderRecords({} as never, {} as never, {
+    exportLaborReaderRecords({ query: async () => ({ rows: [] }) } as never, {} as never, {
       recordIds: ['lab-1'],
-      roles: new Set(['super_admin']),
-      unionId: 'on-admin',
+      roles: new Set(['quoter']),
+      unionId: 'on-quoter',
       userId: 'u1',
     }),
     /labor_reader_export_forbidden/,
@@ -230,11 +230,10 @@ test('exportLaborReaderRecords batches related quotes and audits for multiple re
   assert.match(audits[0]?.sql ?? '', /jsonb_to_recordset/)
 })
 
-test('labor reader export route is registered before parameterized labor routes', () => {
+test('selected-record reader export is not registered in the application', () => {
   const app = fs.readFileSync(new URL('./app.ts', import.meta.url), 'utf8')
-  assert.ok(app.indexOf('await registerLaborReaderExportRoute') < app.indexOf('await registerNewQuoteWorkspaceRoutes'))
+  assert.doesNotMatch(app, /registerLaborReaderExportRoute/)
   const source = fs.readFileSync(new URL('./labor-reader-export.ts', import.meta.url), 'utf8')
-  assert.match(source, /app\.post\('\/api\/labor-fee-confirmations\/reader-export'/)
   assert.match(source, /laborCanReaderExport/)
   assert.match(source, /labor\.reader_export/)
   assert.doesNotMatch(source, /labor_status !== '审核通过'/)

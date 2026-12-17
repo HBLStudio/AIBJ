@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import http from 'node:http'
 import test from 'node:test'
 import Fastify from 'fastify'
 import cookie from '@fastify/cookie'
@@ -8,9 +7,8 @@ import { loadConfig } from '../../shared/config.js'
 
 async function fixture(options: {
   role?: string; session?: boolean; allowExport?: boolean; allowWorkspace?: boolean; failQuery?: boolean
-  createWorkbook?: (...args: unknown[]) => Promise<{ buffer: Buffer; fileName: string; count: number }>
-  revokedOnFinish?: boolean; policyRevokedOnFinish?: boolean; failAuditOnce?: boolean; multiUser?: boolean; withImages?: boolean
-  loadImage?: (...args: unknown[]) => Promise<{ buffer: Buffer; contentType: string } | null>
+  createTemplateWorkbook?: (...args: unknown[]) => Promise<{ buffer: Buffer; fileName: string }>
+  revokedOnFinish?: boolean; policyRevokedOnFinish?: boolean; failAuditOnce?: boolean; multiUser?: boolean
   exportTimeoutMs?: number
 } = {}) {
   assert.ok(fs.existsSync(new URL('./labor-list-export.ts', import.meta.url)), '应提供只读一键导出全部接口')
@@ -20,7 +18,7 @@ async function fixture(options: {
   const rows = ['报价处理', '老板审核', '审核通过', '退回报价', '退回跟单'].map((status, index) => ({
     id: `00000000-0000-4000-8000-${String(index).padStart(12, '0')}`,
     production_quote_id: `pq-${index}`, business_id: `GF${index}`,
-    fields: { SKU: `SKU-${index}`, ...(options.withImages && index < 2 ? { 产品图: [{ file_token: 'shared-image', extra: 'read-context' }] } : {}) },
+    fields: { SKU: `SKU-${index}` },
     labor_status: status, created_at: null, updated_at: '2026-11-11T04:05:06Z',
   }))
   const query = async (sql: string, params: unknown[] = []) => {
@@ -47,8 +45,7 @@ async function fixture(options: {
   const app = Fastify()
   await app.register(cookie)
   await registerLaborListExportRoute(app, loadConfig({ NODE_ENV: 'test', AUTH_SESSION_COOKIE: 'test_session' }), pool, {
-    createWorkbook: (options.createWorkbook ?? (async () => ({ buffer: Buffer.from('xlsx'), fileName: '确认工费全部数据_20261111.xlsx', count: 5 }))) as never,
-    ...(options.loadImage ? { loadImage: options.loadImage as never } : {}),
+    createTemplateWorkbook: (options.createTemplateWorkbook ?? (async () => ({ buffer: Buffer.from('xlsx'), fileName: '确认工费全部数据_20261111.xlsx' }))) as never,
     ...(options.exportTimeoutMs ? { exportTimeoutMs: options.exportTimeoutMs } : {}),
   })
   const send = (payload: unknown = {}) => app.inject({ method: 'POST', url: '/api/labor-fee-confirmations/list-export-all', payload: payload as never, headers: { cookie: 'test_session=test' } })
@@ -72,11 +69,21 @@ test('reader can export all statuses without selected ids, with filename and onl
   } finally { await f.app.close() }
 })
 
+test('super admin can export all labor records using the reader template path', async () => {
+  const f = await fixture({ role: 'super_admin' })
+  try {
+    const response = await f.send()
+    assert.equal(response.statusCode, 200, response.body)
+    assert.equal(response.body, 'xlsx')
+    assert.ok(f.calls.some(call => call.sql.includes("'labor.reader_export'")))
+  } finally { await f.app.close() }
+})
+
 for (const [name, options, status] of [
   ['expired login', { session: false }, 401],
   ['export policy off', { allowExport: false }, 403],
   ['workspace policy off', { allowWorkspace: false }, 403],
-  ...['super_admin', 'quoter', 'boss', 'sales'].map(role => [role, { role }, 403]),
+  ...['quoter', 'boss', 'sales'].map(role => [role, { role }, 403]),
 ] as const) test(`all export rejects ${name} without generating files or reading business rows`, async () => {
   const f = await fixture(options)
   try {
@@ -113,9 +120,9 @@ test('concurrent clicks are rejected while generating and a failed generation re
   const gate = new Promise<void>(resolve => { finish = resolve })
   const started = new Promise<void>(resolve => { entered = resolve })
   let attempts = 0
-  const f = await fixture({ createWorkbook: async () => {
+  const f = await fixture({ createTemplateWorkbook: async () => {
     attempts++
-    if (attempts === 1) { entered(); await gate; throw new Error('labor_list_export_image_unavailable') }
+    if (attempts === 1) { entered(); await gate; throw new Error('labor_list_export_failed') }
     return { buffer: Buffer.from('xlsx'), fileName: '确认工费.xlsx', count: 5 }
   } })
   try {
@@ -126,13 +133,13 @@ test('concurrent clicks are rejected while generating and a failed generation re
     assert.equal(second.statusCode, 409)
     assert.equal(second.json().error, 'labor_list_export_busy')
     finish()
-    assert.equal((await first).json().error, 'labor_list_export_image_unavailable')
+    assert.equal((await first).json().error, 'labor_list_export_failed')
     assert.equal((await f.send()).statusCode, 200)
     assert.equal(attempts, 2)
   } finally { finish(); await f.app.close() }
 })
 
-test('a login revoked while images are generating receives no file or audit', async () => {
+test('a login revoked while the template is generating receives no file or audit', async () => {
   const f = await fixture({ revokedOnFinish: true })
   try {
     assert.equal((await f.send()).statusCode, 401)
@@ -148,31 +155,15 @@ test('an export permission revoked during generation receives no file or audit',
   } finally { await f.app.close() }
 })
 
-test('shared image identity including access context is loaded once, and missing local media stays local', async () => {
-  let loads = 0
-  const f = await fixture({
-    withImages: true,
-    loadImage: async (...args) => {
-      loads++
-      assert.deepEqual(args[2], { fileToken: 'shared-image', extra: 'read-context' })
-      return { buffer: Buffer.from('image-bytes'), contentType: 'image/png' }
-    },
-    createWorkbook: async (...args) => {
-      const records = args[0] as Array<{ image: string | null }>
-      const options = args[1] as { loadImage: (record: unknown, index: number) => Promise<unknown>; imageKey: (record: unknown, index: number) => string }
-      assert.equal(options.imageKey(records[0], 0), options.imageKey(records[1], 1))
-      const images = await Promise.all(records.map((record, index) => options.loadImage(record, index)))
-      assert.ok(images[0] && images[1])
-      assert.equal(images[2], null)
-      return { buffer: Buffer.from('xlsx'), fileName: '确认工费.xlsx', count: records.length }
-    },
-  })
+test('the full-list export builds the confirmation template without loading images', async () => {
+  let receivedRows: unknown[] = []
+  const f = await fixture({ createTemplateWorkbook: async (rows) => {
+    receivedRows = rows as unknown[]
+    return { buffer: Buffer.from('xlsx'), fileName: '确认工费.xlsx' }
+  } })
   try {
     assert.equal((await f.send()).statusCode, 200)
-    assert.equal(loads, 1)
-    const { loadLaborListExportImage } = await import('./labor-list-export.js')
-    assert.equal(await loadLaborListExportImage({ query: async () => ({ rows: [] }) } as never, {} as never,
-      { fileToken: 'old-remote', assetId: '11111111-1111-4111-8111-111111111111' }), null)
+    assert.equal(receivedRows.length, 5)
   } finally { await f.app.close() }
 })
 
@@ -180,7 +171,7 @@ test('global generation capacity bounds concurrent users and all slots are relea
   let unblock!: () => void
   const gate = new Promise<void>(resolve => { unblock = resolve })
   let started = 0
-  const f = await fixture({ multiUser: true, createWorkbook: async () => {
+  const f = await fixture({ multiUser: true, createTemplateWorkbook: async () => {
     started++
     await gate
     return { buffer: Buffer.from('xlsx'), fileName: '确认工费.xlsx', count: 5 }
@@ -207,70 +198,29 @@ test('audit failure does not deliver a file and does not leave export locked', a
   } finally { await f.app.close() }
 })
 
-test('export deadline cancels in-flight image work and frees the same-user retry', async () => {
-  let cancelled = false, attempts = 0
-  const f = await fixture({
-    withImages: true, exportTimeoutMs: 50,
-    loadImage: async (...args) => {
-      const signal = args[3] as AbortSignal | undefined
-      if (!signal) return null
-      return new Promise((_resolve, reject) => {
-        signal.addEventListener('abort', () => { cancelled = true; reject(signal.reason) }, { once: true })
-      })
-    },
-    createWorkbook: async (...args) => {
-      if (++attempts === 1) {
-        const records = args[0] as unknown[]
-        const options = args[1] as { loadImage: (record: unknown, index: number) => Promise<unknown> }
-        await options.loadImage(records[0], 0)
-      }
-      return { buffer: Buffer.from('xlsx'), fileName: '确认工费.xlsx', count: 5 }
-    },
-  })
-  try {
-    assert.equal((await f.send()).statusCode, 503)
-    assert.equal(cancelled, true)
-    assert.equal((await f.send()).statusCode, 200)
-  } finally { await f.app.close() }
-})
-
-test('client disconnect cancels image loading and releases the export lease', async () => {
+test('export deadline cancels template generation and frees the same-user retry', async () => {
   let cancelled = false, attempts = 0
   let entered!: () => void
   const started = new Promise<void>(resolve => { entered = resolve })
   const f = await fixture({
-    withImages: true,
-    loadImage: async (...args) => {
-      const signal = args[3] as AbortSignal | undefined
-      entered()
-      if (!signal) return null
-      return new Promise((_resolve, reject) => {
-        signal.addEventListener('abort', () => { cancelled = true; reject(signal.reason) }, { once: true })
-      })
-    },
-    createWorkbook: async (...args) => {
+    exportTimeoutMs: 50,
+    createTemplateWorkbook: async (_rows, options) => {
       if (++attempts === 1) {
-        const records = args[0] as unknown[]
-        const options = args[1] as { loadImage: (record: unknown, index: number) => Promise<unknown> }
-        await options.loadImage(records[0], 0)
+        entered()
+        await new Promise(resolve => options.signal?.addEventListener('abort', resolve, { once: true }))
+        cancelled = options.signal?.aborted ?? false
+        options.signal?.throwIfAborted()
       }
-      return { buffer: Buffer.from('xlsx'), fileName: '确认工费.xlsx', count: 5 }
+      return { buffer: Buffer.from('xlsx'), fileName: '确认工费.xlsx' }
     },
   })
-  let request: http.ClientRequest | undefined
   try {
-    const address = await f.app.listen({ port: 0, host: '127.0.0.1' })
-    request = http.request(`${address}/api/labor-fee-confirmations/list-export-all`, {
-      method: 'POST', headers: { cookie: 'test_session=test', 'content-type': 'application/json' },
-    })
-    request.on('error', () => {})
-    request.end('{}')
+    const first = f.send()
     await started
-    request.destroy()
-    for (let i = 0; i < 100 && !cancelled; i++) await new Promise(resolve => setTimeout(resolve, 5))
+    assert.equal((await first).statusCode, 503)
     assert.equal(cancelled, true)
     assert.equal((await f.send()).statusCode, 200)
-  } finally { request?.destroy(); await f.app.close() }
+  } finally { await f.app.close() }
 })
 
 test('new all-export route is wired before parameterized routes', () => {

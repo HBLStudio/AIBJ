@@ -20,7 +20,7 @@ import { urgentListAccentClass, urgentListRowTone } from './workspaceUrgentRow'
 import { ConfirmDialog } from './ConfirmDialog'
 import { LaborBatchFinalResultsDialog } from './LaborBatchFinalResultsDialog'
 import { useLaborBatchFinalResults } from './useLaborBatchFinalResults'
-import { LaborWorkspaceBatchBar, MAX_LABOR_READER_EXPORT_RECORDS, MAX_LABOR_DETAIL_EXPORT_RECORDS } from './LaborWorkspaceBatchBar'
+import { LaborWorkspaceBatchBar, MAX_LABOR_DETAIL_EXPORT_RECORDS } from './LaborWorkspaceBatchBar'
 import { requestBlob, requestJson } from './apiClient'
 import { downloadBlob } from './downloadFile'
 import { LaborWorkflowActions } from './LaborWorkflowActions'
@@ -203,7 +203,7 @@ export function LaborWorkspace({ roleCodes = [], currentUnionId = null, canViewT
   const allowedExcelOrigins = excelProductionOrderOriginsForRoles(roleCodes)
   const canCreateLaborEntry = canCreateExcelProductionOrders(roleCodes)
   const canBossBatch = roleCodes.includes('super_admin') || roleCodes.includes('boss')
-  const canReaderExport = ['labor_fee_reader', 'workspace_reader', 'workspace_editor'].some(role => roleCodes.includes(role))
+  const canReaderExport = ['super_admin', 'labor_fee_reader', 'workspace_reader', 'workspace_editor'].some(role => roleCodes.includes(role))
   const canQuoterDetailExport = roleCodes.includes('quoter')
   const canBatchFinalResults = canBatchUpdateLaborFinalResults(roleCodes)
   const batchFinalResultsStatusHint = roleCodes.includes('quoter') && !roleCodes.includes('boss') && !roleCodes.includes('super_admin')
@@ -285,30 +285,6 @@ export function LaborWorkspace({ roleCodes = [], currentUnionId = null, canViewT
     }
     runBatch(warning.action, '', warning.urgent ? { urgent: true } : undefined)
   }
-  const runReaderExport = () => {
-    if (!selectedIds.size || !canReaderExport) return
-    if (selectedIds.size > MAX_LABOR_READER_EXPORT_RECORDS) {
-      setError(`一次最多导出 ${MAX_LABOR_READER_EXPORT_RECORDS} 条确认工费。`)
-      return
-    }
-    const ids = [...selectedIds]
-    startOperation({
-      label: `批量导出工费审核（${ids.length} 条）`,
-      recordIds: ids,
-      entityPath: 'labor-fee',
-      execute: async ({ setStage }) => {
-        setStage('process')
-        const result = await requestBlob('/api/labor-fee-confirmations/reader-export' + (scope === 'test' ? '?scope=test' : ''), {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ recordIds: ids }),
-        })
-        downloadBlob(result.blob, result.fileName || '确认工费.xlsx')
-        setStage('finish')
-        return ids[0]
-      },
-    })
-  }
   const runQuoterDetailExport = () => {
     if (!selectedIds.size || !canQuoterDetailExport) return
     if (selectedIds.size > MAX_LABOR_DETAIL_EXPORT_RECORDS) {
@@ -389,7 +365,7 @@ export function LaborWorkspace({ roleCodes = [], currentUnionId = null, canViewT
       <LaborWorkspaceBatchBar scope={scope} selectedIds={selectedIds} selectedStatusesOnPage={records.filter((record) => selectedIds.has(record.id)).map((record) => record.laborStatus)} selection={headerSelection}
         permissions={{ canQuoterDetailExport, canReaderExport, canBatchFinalResults, canQuoterBatch, canBossBatch, canCreateLaborEntry }}
         batchFinalBlocked={batchFinal.blocked} batchFinalResultsStatusHint={batchFinalResultsStatusHint}
-        onCreate={() => setDesignDevOpen(true)} onDetailExport={runQuoterDetailExport} onReaderExport={runReaderExport}
+        onCreate={() => setDesignDevOpen(true)} onDetailExport={runQuoterDetailExport}
         onFinalResults={() => setBatchFinalOpen(true)} onBatch={requestBatch} onError={setError}
         onSynced={(syncedIds) => {
           const synced = new Set(syncedIds)
