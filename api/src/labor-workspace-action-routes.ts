@@ -17,6 +17,7 @@ MAX_ROWS
 } from './labor-workspace-access.js'
 import { laborForbidden } from './labor-workspace-read-routes.js'
 import { hasPolicyAction } from './permission-policies.js'
+import { updateBitableLabor } from './labor-bitable-update.js'
 
 export async function registerLaborWorkspaceActionRoutes(app: FastifyInstance, config: AppConfig, pool: Pool | null) {
 
@@ -31,6 +32,36 @@ export async function registerLaborWorkspaceActionRoutes(app: FastifyInstance, c
     const reason = typeof request.body?.reason === 'string' ? request.body.reason.trim().slice(0, 2000) : ''
     const urgent = request.body?.urgent === true
     if (urgent && action !== 'submit_review') return reply.code(400).send({ error: 'invalid_labor_action' })
+    if (action === 'update_labor') {
+      try {
+        const result = await updateBitableLabor(pool, config, session, roles, request.params.recordId)
+        await notifyLaborSuccess(pool, {
+          operatorUnionId: session.unionId,
+          operatorName: session.name,
+          action,
+          entityId: result.laborId,
+          productionQuoteId: result.productionQuoteId,
+          feishuRecordId: result.feishuRecordId,
+          actionUrl: laborEntityUrl(config, result.feishuRecordId || result.laborId),
+          extraUnionIds: [result.quoterUnionId].filter((id): id is string => Boolean(id)),
+          purchaserUnionId: result.purchaserUnionId,
+          supplierName: result.supplierName,
+          contractActionUrl: contractEntityUrl(config, result.feishuRecordId || result.laborId),
+          beforeContractStatus: result.beforeContractStatus,
+          afterContractStatus: result.contractStatus,
+          auditId: result.auditId,
+          config,
+          label: laborActionLabels.update_labor,
+        })
+        return { ok: true, status: result.status, laborType: result.laborType, contractStatus: result.contractStatus }
+      } catch (error) {
+        const code = error instanceof Error ? error.message : ''
+        if (code === 'labor_bitable_update_forbidden') return reply.code(403).send({ error: 'labor_action_forbidden' })
+        if (code === 'labor_bitable_update_not_allowed') return reply.code(409).send({ error: 'invalid_labor_action' })
+        request.log.error({ err: error, recordId: request.params.recordId }, 'Bitable labor update failed')
+        return reply.code(500).send({ error: 'labor_action_failed' })
+      }
+    }
     if (!await hasPolicyAction(pool, session, 'labor', `labor.${action}`)) return reply.code(403).send({ error: 'labor_action_forbidden' })
     const row = await loadVisibleLaborRow(pool, request.params.recordId, roles, session.unionId)
     if (!row) return reply.code(404).send({ error: 'labor_not_found' })

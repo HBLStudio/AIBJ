@@ -27,6 +27,7 @@ export function LaborDetailToolbar({ detail, roleCodes, currentUnionId, saving, 
     {editAllowed && !editMode && <UiButton icon={Pencil} variant="secondary" disabled={saving} onClick={onEdit}>编辑</UiButton>}
     <LaborWorkflowActions
       roleCodes={roleCodes} laborStatus={detail.laborStatus}
+      allowBitableUpdate={detail.canUpdateBitableLabor === true}
       assignedQuoterUnionId={detail.quoter?.unionId} currentUnionId={currentUnionId}
       saving={saving} allowSaveOverride={allowSave}
       withdrawDisabledReason={detail.laborStatus === '老板审核' && detail.bossSavedAfterSubmit ? '老板已保存过该工费，不能撤回审核' : null}

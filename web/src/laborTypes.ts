@@ -25,6 +25,7 @@ export type LaborListRecord = {
   bitableRecordUrl?: string | null
   legacyLaborId?: string | null
   legacyLaborUrl?: string | null
+  canUpdateBitableLabor?: boolean
   productionRecordId: string | null
   relatedQuoteBusinessId?: string | null
   relatedQuoteId: string | null

@@ -1387,6 +1387,28 @@ test('approved quoter detail does not show 更新工费 or 涨价工费', async 
   await expect(actions.getByRole('button', { name: '保存' })).toHaveCount(0)
 })
 
+test('eligible historical multi-dimensional table labor can submit a single update from its detail', async ({ page }) => {
+  await mockLaborAuth(page, {
+    detail: { ...laborDetail, laborStatus: '审核通过', contractStatus: '已下发', canUpdateBitableLabor: true },
+  })
+  let actionBody: Record<string, unknown> | null = null
+  let detailSaves = 0
+  await page.route('**/api/labor-fee-confirmations/e2e-labor-001/actions', async (route) => {
+    actionBody = route.request().postDataJSON() as Record<string, unknown>
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, status: '报价处理', laborType: '更新工费', contractStatus: '已撤回' }) })
+  })
+  await page.route('**/api/labor-fee-confirmations/e2e-labor-001', async (route) => {
+    if (route.request().method() === 'PUT') detailSaves += 1
+    return route.fallback()
+  })
+  await page.goto('/labor-fee/e2e-labor-001')
+  await page.getByRole('button', { name: '更新工费' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: '更新工费' }).click()
+  await expect.poll(() => actionBody).toMatchObject({ action: 'update_labor' })
+  expect(detailSaves).toBe(0)
+  await expect(page.locator('#labor-product-info')).toContainText('更新工费')
+})
+
 test('涨价工费 details save 修改供应商 instead of formula 供应商', async ({ page }) => {
   await mockLaborAuth(page, {
     detail: { ...laborDetail, laborType: '涨价工费', laborStatus: '报价处理', modifiedSupplier: '测试供应商' },

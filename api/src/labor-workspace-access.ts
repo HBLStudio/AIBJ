@@ -5,6 +5,7 @@ import { hasLaborQuoterRole } from '../../shared/labor-actions.js'
 import { getPolicyRoles, type PermissionSession } from './permission-policies.js'
 import { contractListStatusSql, contractVoidedAtSql } from './contract-void-status.js'
 import { testRecordAccessibleSql, testRecordListSql, testRecordSql, type TestRecordScope } from './test-record-scope.js'
+import { bitableLaborUpdateContractSql } from './labor-bitable-update-access.js'
 
 export type WorkspaceRole = 'super_admin' | 'boss' | 'quoter' | 'design_dev' | 'purchaser' | 'order_follower' | 'labor_fee_reader' | 'workspace_reader' | 'workspace_editor'
 export type QueueRow = {
@@ -36,6 +37,7 @@ export type QueueRow = {
   urgent_at?: string | null
 }
 export type LaborQueryRow = Omit<QueueRow, 'sku' | 'quantity'> & {
+  can_update_bitable_labor?: boolean
   record_scope?: TestRecordScope
   source_base_token?: string | null
   source_table_id?: string | null
@@ -206,12 +208,20 @@ export function applyLaborVisibility(conditions: string[], values: Array<string 
   if (roles.has('boss') && !hasLaborQuoterRole(roles)) conditions.push(`pq.labor_status <> '报价处理'`)
 }
 
-export async function loadVisibleLaborRow(pool: Pool, recordId: string, roles: Set<WorkspaceRole>, unionId: string) {
+export async function loadVisibleLaborRow(pool: Pool, recordId: string, roles: Set<WorkspaceRole>, unionId: string, bitableSource?: string[] | null) {
   const conditions = ['pq.deleted_at IS NULL', 'l.deleted_at IS NULL', `(pq.feishu_record_id = $1 OR l.id::text = $1 OR pq.id::text = $1 OR ${businessRecordIdSql('labor', 'l.id')} = $1)`]
   const values: Array<string | number | string[]> = [recordId]
   applyLaborVisibility(conditions, values, roles, unionId)
+  const canUpdateBitableLabor = bitableSource
+    ? (() => {
+      values.push(bitableSource[0]!, bitableSource[1]!, unionId)
+      const start = values.length - 2
+      return `${bitableLaborUpdateContractSql(`$${start}`, `$${start + 1}`, `$${start + 2}`)} IS NOT NULL`
+    })()
+    : 'false'
   const result = await pool.query<LaborQueryRow>(
     `SELECT ${laborSelect},
+              ${canUpdateBitableLabor} AS can_update_bitable_labor,
               pq.payload #>> '{source,origin}' AS production_source_origin,
               production_order.production_order_payload AS production_business_note_payload,
               CASE WHEN production_order.final_confirmation_from_cad THEN

@@ -65,5 +65,6 @@ test('detail toolbars put sync and save before the forward action, then returns 
     'return',
     'withdraw_review',
     'withdraw_approval',
+    'update_labor',
   ])
 })

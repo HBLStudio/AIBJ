@@ -25,6 +25,7 @@ import { parseReferenceCascadeFilters, parseReferenceColumnFilters } from './ref
 import { loadReferenceTableView, mergeReferenceTableColumns } from './reference-table-views.js'
 import { readStoredFileAsset } from './stored-file-asset.js'
 import { resolveLocalPeople } from './user-profiles.js'
+import { bitableLaborSource, canUpdateBitableLaborAsQuoter } from './labor-bitable-update-access.js'
 
 
 export function laborForbidden(roles: Set<string>) {
@@ -75,7 +76,9 @@ export async function registerLaborWorkspaceReadRoutes(app: FastifyInstance, con
     if (!recordId || recordId.length > MAX_RECORD_ID_LENGTH) return reply.code(404).send({ error: 'labor_not_found' })
     const roles = await getWorkspaceRoles(pool, session)
     if (laborForbidden(roles)) return reply.code(403).send({ error: 'labor_workspace_forbidden' })
-    const row = await loadVisibleLaborRow(pool, recordId, roles, session.unionId)
+    const source = bitableLaborSource(config)
+    const canUpdateBitable = source && await canUpdateBitableLaborAsQuoter(pool, session, roles) ? source : null
+    const row = await loadVisibleLaborRow(pool, recordId, roles, session.unionId, canUpdateBitable)
     if (!row) return reply.code(404).send({ error: 'labor_not_found' })
     const sourceFields = payloadFields(row.fields)
     const relatedId = laborRelatedQuoteId(sourceFields)

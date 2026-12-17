@@ -45,6 +45,7 @@ export function LaborWorkflowActions({
   withdrawDisabledReason = null,
   onSave,
   allowSaveOverride = false,
+  allowBitableUpdate = false,
   onAction,
 }: {
   roleCodes: Iterable<string>
@@ -59,6 +60,7 @@ export function LaborWorkflowActions({
   withdrawDisabledReason?: string | null
   onSave?: () => void | Promise<void>
   allowSaveOverride?: boolean
+  allowBitableUpdate?: boolean
   onAction: (action: Exclude<LaborWorkspaceAction, 'save'>, reason?: string, options?: { urgent?: boolean }) => void | Promise<void>
 }) {
   const [pending, setPending] = useState<Exclude<LaborWorkspaceAction, 'save'> | null>(null)
@@ -69,7 +71,7 @@ export function LaborWorkflowActions({
   const toolbarActions = LABOR_DETAIL_TOOLBAR_ORDER.filter((action) => {
     if (variant !== 'toolbar') return false
     if (action === 'save') return (allowed('save') || allowSaveOverride) && Boolean(onSave)
-    return allowed(action)
+    return action === 'update_labor' ? allowBitableUpdate : allowed(action)
   })
   const rowActions = (['increase_labor'] as const).filter((action) => variant === 'row' && allowed(action))
   const run = (action: Exclude<LaborWorkspaceAction, 'save'>, reason?: string, actionOptions?: { urgent?: boolean }) => {

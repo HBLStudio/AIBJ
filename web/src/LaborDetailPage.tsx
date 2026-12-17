@@ -276,7 +276,7 @@ export function LaborDetailPage({ recordId, embedded = false, onRecordIdChange, 
       entityPath: 'labor-fee',
       execute: async ({ setStage }) => {
         setStage('process')
-        if (name !== 'withdraw_review' && name !== 'withdraw_approval' && name !== 'urgent') {
+        if (name !== 'withdraw_review' && name !== 'withdraw_approval' && name !== 'urgent' && name !== 'update_labor') {
           await persistDraft(currentDetail, canSaveFields, true)
         }
         const result = await requestJson<{ ok?: boolean; status?: string; laborType?: string | null; contractStatus?: string | null; laborId?: string; urgentAt?: string | null }>(`/api/labor-fee-confirmations/${encodeURIComponent(recordId)}/actions`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: name, reason: reason ?? '', ...(urgentSubmit ? { urgent: true } : {}) }) })
