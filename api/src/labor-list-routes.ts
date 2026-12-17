@@ -59,6 +59,7 @@ import {
   type WorkspaceListQuery,
 } from './labor-list-query.js'
 import { isValidWorkspaceSearchScope, normalizeWorkspaceSearchScope } from '../../shared/workspace-search.js'
+import { bitableLaborSource, bitableLaborUpdateContractSql, canUpdateBitableLaborAsQuoter } from './labor-bitable-update-access.js'
 
 export async function registerLaborListRoutes(app: FastifyInstance, config: AppConfig, pool: Pool | null) {
   app.get<{ Querystring: WorkspaceListQuery }>('/api/labor-fee-confirmations', async (request, reply) => {
@@ -138,6 +139,13 @@ export async function registerLaborListRoutes(app: FastifyInstance, config: AppC
         idSql: 'l.id',
       })
       const addListValue = (value: string | number | string[]) => { listValues.push(value); return `$${listValues.length}` }
+      let canUpdateLabor = 'false'
+      if (await canUpdateBitableLaborAsQuoter(pool, session, roles)) {
+        const source = bitableLaborSource(config)
+        const base = source ? addListValue(source[0]) : 'NULL'
+        const table = source ? addListValue(source[1]) : 'NULL'
+        canUpdateLabor = `${bitableLaborUpdateContractSql(base, table, addListValue(session.unionId), session.unionId)} IS NOT NULL`
+      }
       const searchRankSql = hasSearchRanking ? laborSearchRankSql(searchTerms, addListValue, searchScope) : null
       const orderBy = searchRankSql ? `(${searchRankSql}) ASC, ${baseOrderBy}` : baseOrderBy
       const offset = useKeyset ? 0 : (page - 1) * pageSize
@@ -156,6 +164,7 @@ export async function registerLaborListRoutes(app: FastifyInstance, config: AppC
               LIMIT $${listValues.length - 1} OFFSET $${listValues.length}
            )
            SELECT ${laborSelect},
+                  ${canUpdateLabor} AS can_update_bitable_labor,
                   ${laborOrderTypeSql} AS list_order_type,
                   related_quote.payload #> '{fields,业务员}' AS list_salesperson,
                   ${laborPurchaseCostSql} AS purchase_cost,

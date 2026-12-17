@@ -1,9 +1,8 @@
 import type { Pool } from 'pg'
 import type { AppConfig } from '../../shared/config.js'
 import { laborFeishuFields, laborTransition } from '../../shared/labor-actions.js'
-import { canUpdateBitableLaborAsQuoter, bitableLaborSource } from './labor-bitable-update-access.js'
+import { canUpdateBitableLaborAsQuoter, bitableLaborSource, bitableLaborProductionMatchSql, bitableLaborUpdateContractSql } from './labor-bitable-update-access.js'
 import type { PermissionSession } from './permission-policies.js'
-import { testRecordAccessibleSql } from './test-record-scope.js'
 import { laborStatusOccurrenceId } from './labor-fields.js'
 import { insertLaborFeishuStatus } from './labor-outbox.js'
 import { insertLaborSaveRecord } from './labor-save-records.js'
@@ -15,7 +14,6 @@ import { insertContractSaveRecord } from './contract-save-records.js'
 type Candidate = {
   contract_id: string
   contract_status: string | null
-  contract_payload: unknown
   quote_id: string
   quote_record_id: string | null
   labor_id: string
@@ -25,58 +23,26 @@ type Candidate = {
   labor_type: string | null
   production_record_id: string | null
   production_order_id: string | null
-  production_order_status: string | null
-  production_order_payload: unknown
   production_order_closed: boolean
-  production_order_skipped_labor: boolean
   effective_quoter_union_id: string | null
   purchaser_union_id: string | null
-  sku: string | null
   source_name: string | null
 }
 
-export function bitableLaborUpdateCandidateSql(base: string, table: string, actor: string) {
-  return `SELECT sc.id AS contract_id, COALESCE(NULLIF(BTRIM(pq.contract_status), ''), sc.status) AS contract_status, sc.payload AS contract_payload,
+export function bitableLaborUpdateCandidateSql(base: string, table: string, actor: string, unionId = '') {
+  return `SELECT sc.id AS contract_id, COALESCE(NULLIF(BTRIM(pq.contract_status), ''), sc.status) AS contract_status,
       pq.id AS quote_id, pq.feishu_record_id AS quote_record_id,
       l.id AS labor_id, l.feishu_record_id AS labor_record_id, l.version AS labor_version,
       pq.labor_status AS labor_status, pq.labor_type, pq.production_record_id,
-      po.id::text AS production_order_id, po.workflow_status AS production_order_status,
-      po.payload AS production_order_payload, (po.workflow_status = '已结单') AS production_order_closed,
-      (po.id IS NOT NULL AND CASE po.payload->>'skipLaborConfirmation'
-        WHEN 'true' THEN true WHEN 'false' THEN false
-        ELSE COALESCE(po.payload->>'laborFlow' IN ('直接合同下单', '否'), false) END) AS production_order_skipped_labor,
-      pq.effective_quoter_union_id, pq.purchaser_union_id, pq.payload #>> '{fields,SKU}' AS sku,
+      po.id::text AS production_order_id, (po.workflow_status = '已结单') AS production_order_closed,
+      pq.effective_quoter_union_id, pq.purchaser_union_id,
       COALESCE(NULLIF(BTRIM(sc.payload #>> '{fields,供应商}'), ''), pq.supplier_name) AS source_name
     FROM labor_fee_confirmations l
     JOIN production_quotes pq ON pq.id = l.production_quote_id AND pq.deleted_at IS NULL
     JOIN supplier_contracts sc ON sc.production_quote_id = pq.id AND sc.deleted_at IS NULL
-    LEFT JOIN LATERAL (
-      SELECT candidate.* FROM production_orders candidate
-       WHERE candidate.deleted_at IS NULL AND (
-         candidate.id = pq.production_order_id OR (pq.production_order_id IS NULL
-           AND candidate.feishu_record_id = NULLIF(BTRIM(pq.production_record_id), '')))
-       ORDER BY CASE WHEN candidate.id = pq.production_order_id THEN 0 ELSE 1 END
-       LIMIT 1
-    ) po ON true
-    WHERE l.id = $4 AND l.deleted_at IS NULL
-      AND pq.source_base_token = ${base} AND pq.source_table_id = ${table}
-      AND NULLIF(BTRIM(pq.feishu_record_id), '') IS NOT NULL
-      AND NULLIF(BTRIM(l.legacy_labor_id), '') IS NULL
-      AND pq.effective_quoter_union_id = ${actor}
-      AND ${testRecordAccessibleSql('pq', actor)}
-      AND pq.labor_status = '审核通过' AND l.status = '审核通过'
-      AND COALESCE(BTRIM(pq.contract_status), '') NOT IN ('已撤回', '已作废')
-      AND COALESCE(BTRIM(sc.status), '') NOT IN ('已撤回', '已作废')
-      AND (po.id IS NULL OR (
-        COALESCE(po.workflow_status, '') NOT IN ('待确认作废', '已作废')
-        AND COALESCE(po.void_status, '') <> '作废'
-        AND COALESCE(po.close_status, '') <> '待审核'
-        AND CASE po.payload->>'skipLaborConfirmation'
-          WHEN 'true' THEN false WHEN 'false' THEN true
-          ELSE COALESCE(po.payload->>'laborFlow' NOT IN ('直接合同下单', '否'), true) END
-      ))
-      AND (SELECT COUNT(*) FROM supplier_contracts unique_sc
-        WHERE unique_sc.production_quote_id = pq.id AND unique_sc.deleted_at IS NULL) = 1`
+    LEFT JOIN production_orders po ON ${bitableLaborProductionMatchSql} AND po.deleted_at IS NULL
+    WHERE l.id::text = $4 AND l.deleted_at IS NULL
+      AND sc.id::text = ${bitableLaborUpdateContractSql(base, table, actor, unionId)}`
 }
 
 export async function updateBitableLabor(
@@ -86,15 +52,15 @@ export async function updateBitableLabor(
   roles: Set<string>,
   laborId: string,
 ) {
-  const source = bitableLaborSource(config)
-  if (!source || !await canUpdateBitableLaborAsQuoter(pool, session, roles)) {
+  const source = bitableLaborSource(config) ?? [null, null]
+  if (!await canUpdateBitableLaborAsQuoter(pool, session, roles)) {
     throw new Error('labor_bitable_update_forbidden')
   }
   const client = await pool.connect()
   try {
     await client.query('BEGIN')
-    const candidateSql = bitableLaborUpdateCandidateSql('$1', '$2', '$3')
-    const first = await client.query<Candidate>(`${candidateSql} AND l.id = $4`, [...source, session.unionId ?? '', laborId])
+    const candidateSql = bitableLaborUpdateCandidateSql('$1', '$2', '$3', session.unionId ?? '')
+    const first = await client.query<Candidate>(candidateSql, [...source, session.unionId ?? '', laborId])
     if (first.rows.length !== 1) throw new Error('labor_bitable_update_not_allowed')
     const initial = first.rows[0]!
     if (initial.production_order_id) {
@@ -110,10 +76,13 @@ export async function updateBitableLabor(
     if (!await canUpdateBitableLaborAsQuoter(client as unknown as Pool, session, roles)) {
       throw new Error('labor_bitable_update_forbidden')
     }
-    const locked = await client.query<Candidate>(`${candidateSql} AND l.id = $4`, [...source, session.unionId ?? '', laborId])
+    const locked = await client.query<Candidate>(candidateSql, [...source, session.unionId ?? '', laborId])
     const row = locked.rows.length === 1 ? locked.rows[0] : null
-    if (!row) throw new Error('labor_bitable_update_not_allowed')
-    const beforeStatus = row.contract_status?.trim() || '已下发'
+    if (!row || row.contract_id !== initial.contract_id || row.quote_id !== initial.quote_id
+      || row.production_order_id !== initial.production_order_id || row.production_record_id !== initial.production_record_id) {
+      throw new Error('labor_bitable_update_not_allowed')
+    }
+    const beforeStatus = row.contract_status?.trim() || '未下发'
     const previouslyIssued = ['已下发', '已变更', '已变更已下发'].includes(beforeStatus)
       || (await client.query<{ issued: boolean }>(
         `SELECT EXISTS (
@@ -151,9 +120,9 @@ export async function updateBitableLabor(
       `UPDATE labor_fee_confirmations SET status = $2, version = version + 1, urgent_at = NULL,
           snapshot = jsonb_set(COALESCE(snapshot, '{}'::jsonb), '{fields}',
           COALESCE(snapshot->'fields', '{}'::jsonb) || $3::jsonb, true),
-          sync_status = CASE WHEN NULLIF(BTRIM(feishu_record_id), '') IS NULL THEN sync_status ELSE 'pending' END
+          sync_status = CASE WHEN $4::boolean THEN 'pending' ELSE sync_status END
         WHERE id = $1`,
-      [row.labor_id, transition.laborStatus, JSON.stringify(fields)],
+      [row.labor_id, transition.laborStatus, JSON.stringify(fields), Boolean(row.labor_record_id || quoteRecordId)],
     )
     await client.query(
       `UPDATE supplier_contracts SET status = '已撤回', version = version + 1,
@@ -164,10 +133,11 @@ export async function updateBitableLabor(
       [row.contract_id],
     )
     await enqueueIssuedContractsForQuoteIfEnabled(client, config, row.quote_id, '来源状态变化')
-    if (row.production_record_id && !row.production_order_closed) {
-      await setProductionWorkflowStatusByRecordId(client, row.production_record_id, '工费确认中')
+    const productionRecordId = row.production_order_id || row.production_record_id
+    if (productionRecordId && !row.production_order_closed) {
+      await setProductionWorkflowStatusByRecordId(client, productionRecordId, '工费确认中')
       await enqueueProductionOrderFieldUpdate(client, {
-        recordId: row.production_record_id,
+        recordId: productionRecordId,
         fields: productionProcurementOrderedAtFields(null),
         idempotencyKey: `feishu.production_order.labor:${row.labor_id}:v${nextVersion}:withdraw`,
       })

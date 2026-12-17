@@ -18,9 +18,9 @@ export function LaborExportAllButton({ enabled, scope }: { enabled: boolean; sco
     busyRef.current = true
     setBusy(true)
     startOperation({
-      label: '一键导出全部工费（无图）',
+      label: '一键导出已通过工费（无图）',
       entityPath: 'labor-fee',
-      successMessage: '工费审核全部无图导出完成',
+      successMessage: '审核通过工费无图导出完成',
       successDetail: 'Excel 文件已生成并开始下载。',
       execute: async ({ setStage }) => {
         try {
@@ -43,5 +43,5 @@ export function LaborExportAllButton({ enabled, scope }: { enabled: boolean; sco
     })
   }
 
-  return <UiButton icon={FileOutput} disabled={busy} aria-busy={busy} title="使用确认工费模板导出当前正式或测试范围全部有权查看的工费，不含图片，不受勾选、分页、搜索、筛选或隐藏列影响" onClick={run}>{busy ? '正在导出全部…' : '导出全部（无图）'}</UiButton>
+  return <UiButton icon={FileOutput} disabled={busy} aria-busy={busy} title="使用确认工费模板导出当前正式或测试范围内全部有权查看且已审核通过的工费，不含图片，不受勾选、分页、搜索、其他筛选或隐藏列影响" onClick={run}>{busy ? '正在导出已通过…' : '导出已通过（无图）'}</UiButton>
 }

@@ -8,7 +8,7 @@ export const BITABLE_LABOR_UPDATE_POLICY = 'labor.update_bitable_labor'
 export function bitableLaborSource(config: Pick<AppConfig, 'FEISHU_LABOR_CONTRACT_BASE_TOKEN' | 'FEISHU_NEW_QUOTE_TABLE_ID'>) {
   const base = config.FEISHU_LABOR_CONTRACT_BASE_TOKEN?.trim()
   const table = config.FEISHU_NEW_QUOTE_TABLE_ID?.trim()
-  return base && table ? [base, table] : null
+  return base && table ? [base, table] as const : null
 }
 
 export async function canUpdateBitableLaborAsQuoter(pool: Pool, session: PermissionSession, roles: Set<string>) {
@@ -21,16 +21,27 @@ export const bitableLaborProductionMatchSql = `(po.id = pq.production_order_id O
   pq.production_order_id IS NULL AND po.feishu_record_id = NULLIF(BTRIM(pq.production_record_id), '')
 ))`
 
-// Returns the one eligible active contract, or NULL. Used for both button visibility and locked writes.
-export function bitableLaborUpdateContractSql(base: string, table: string, actor: string) {
+// Returns the one eligible active contract for the same checks in the list and in the transaction.
+export function bitableLaborUpdateContractSql(base: string, table: string, actor: string, unionId = '') {
   return `(SELECT MIN(sc.id::text) FROM supplier_contracts sc
     WHERE sc.production_quote_id = pq.id AND sc.deleted_at IS NULL
-      AND pq.source_base_token = ${base} AND pq.source_table_id = ${table}
-      AND NULLIF(BTRIM(pq.feishu_record_id), '') IS NOT NULL
+      AND (
+        (pq.source_base_token = ${base} AND pq.source_table_id = ${table}
+          AND NULLIF(BTRIM(pq.feishu_record_id), '') IS NOT NULL)
+        OR (pq.source_base_token = 'local' AND pq.source_table_id = 'production_orders'
+          AND pq.feishu_record_id IS NULL AND pq.payload #>> '{source,origin}' = 'local_production_order'
+          AND EXISTS (SELECT 1 FROM production_orders local_po WHERE local_po.id = pq.production_order_id
+            AND local_po.deleted_at IS NULL)
+          AND NOT EXISTS (SELECT 1 FROM production_quotes other_pq
+            WHERE other_pq.production_order_id = pq.production_order_id AND other_pq.deleted_at IS NULL
+              AND other_pq.id <> pq.id))
+      )
       AND NULLIF(BTRIM(l.legacy_labor_id), '') IS NULL
       AND pq.effective_quoter_union_id = ${actor}
-      AND ${testRecordAccessibleSql('pq', actor)}
+      AND ${testRecordAccessibleSql('pq', unionId)}
       AND pq.labor_status = '审核通过' AND l.status = '审核通过'
+      AND NOT EXISTS (SELECT 1 FROM labor_fee_confirmations other_l
+        WHERE other_l.production_quote_id = pq.id AND other_l.deleted_at IS NULL AND other_l.id <> l.id)
       AND COALESCE(BTRIM(pq.contract_status), '') NOT IN ('已撤回', '已作废')
       AND NOT EXISTS (
         SELECT 1 FROM production_orders po WHERE ${bitableLaborProductionMatchSql}

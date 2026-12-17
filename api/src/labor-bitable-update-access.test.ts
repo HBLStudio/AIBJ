@@ -24,8 +24,12 @@ test('update workflow rechecks historical source, approved labor, contract, owne
     "NOT (COALESCE(pq.payload->>'testRecordOwnerUnionId'",
     "pq.labor_status = '审核通过' AND l.status = '审核通过'",
     "COALESCE(BTRIM(sc.status), '') NOT IN ('已撤回', '已作废')",
-    "po.close_status, '') <> '待审核'",
-    'unique_sc.production_quote_id = pq.id',
+    "po.close_status = '待审核'",
+    'sc.production_quote_id = pq.id',
+    "pq.payload #>> '{source,origin}' = 'local_production_order'",
+    'local_po.id = pq.production_order_id',
+    'other_pq.id <> pq.id',
+    'other_l.id <> l.id',
   ]) assert.ok(query.includes(condition), condition)
   assert.doesNotMatch(query, /source_production_quote_id|payload->>'source'|SKU\s*=/)
 })

@@ -119,7 +119,7 @@ test('labor: category keeps current scope for full export and selected-page expo
   await select.click()
   await expect(select).toHaveAttribute('data-select-state', 'page')
   await expect.poll(() => state.requests.some(url => url.searchParams.get('idsOnly') === '1')).toBe(false)
-  for (const name of ['一键导出全部', '批量导出']) {
+  for (const name of ['导出已通过（无图）', '批量导出']) {
     const download = page.waitForEvent('download')
     await page.getByRole('button', { name, exact: true }).click()
     await download

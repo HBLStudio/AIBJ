@@ -116,7 +116,7 @@ export async function registerLaborListExportRoute(
           [
             session.userId, session.actingAsRole ?? null,
             JSON.stringify(snapshot.records.map(record => ({ entity_id: record.id }))),
-            JSON.stringify({ 导出范围: '全部工费', 导出格式: '确认工费模板（无图）', 导出条数: snapshot.records.length, 导出文件: workbook.fileName, 导出时间: snapshot.exportedAt.toISOString() }),
+            JSON.stringify({ 导出范围: '全部审核通过工费', 导出格式: '确认工费模板（无图）', 导出条数: snapshot.records.length, 导出文件: workbook.fileName, 导出时间: snapshot.exportedAt.toISOString() }),
           ],
         )
       }

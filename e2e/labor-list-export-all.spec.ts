@@ -1,9 +1,9 @@
 import { expect, test, type Page, type Route } from '@playwright/test'
-import { openWorkspaceFieldFilter } from './workspace-condition-assertions'
+import { openWorkspaceFieldFilter, selectWorkspaceFilterOption } from './workspace-condition-assertions'
 
 const exportPath = '/api/labor-fee-confirmations/list-export-all'
 const fileName = '工费审核全部_20261111.xlsx'
-const searchPlaceholder = '搜索记录 ID、SKU、供应商、生产要求、款式或材质；多个关键词用空格分隔'
+const searchPlaceholder = '搜索 SKU 或单号'
 const records = Array.from({ length: 21 }, (_, index) => ({
   id: `export-labor-${index + 1}`,
   feishuRecordId: `recvExportLabor${index + 1}`,
@@ -55,27 +55,20 @@ function fulfillDownload(route: Route) {
 }
 
 function allButton(page: Page) {
-  return page.getByLabel('批量工费操作').getByRole('button', { name: '一键导出全部', exact: true })
+  return page.getByLabel('批量工费操作').getByRole('button', { name: '导出已通过（无图）', exact: true })
 }
 
-test('reader downloads all without selection, and the original selected export remains unchanged', async ({ page }, info) => {
+test('reader downloads approved labor with or without a selection', async ({ page }, info) => {
   const allRequests: Array<{ method: string; url: string; body: unknown; contentType: string | undefined }> = []
-  const selectedBodies: unknown[] = []
   await page.route(`**${exportPath}`, route => {
     const request = route.request()
     allRequests.push({ method: request.method(), url: request.url(), body: request.postDataJSON(), contentType: request.headers()['content-type'] })
     return fulfillDownload(route)
   })
-  await page.route('**/api/labor-fee-confirmations/reader-export', route => {
-    selectedBodies.push(route.request().postDataJSON())
-    return fulfillDownload(route)
-  })
   await setup(page)
   const button = allButton(page)
-  const oldButton = page.getByLabel('批量工费操作').getByRole('button', { name: '批量导出', exact: true })
   await expect(button).toBeVisible()
   await expect(button).toBeEnabled()
-  await expect(oldButton).toBeDisabled()
   const bounds = await button.boundingBox()
   expect(bounds).toBeTruthy()
   expect(bounds!.x).toBeGreaterThanOrEqual(0)
@@ -86,7 +79,7 @@ test('reader downloads all without selection, and the original selected export r
   expect((await download).suggestedFilename()).toBe(fileName)
   expect(allRequests).toEqual([{ method: 'POST', url: new URL(exportPath, page.url()).href, body: {}, contentType: 'application/json' }])
   await expect(page.locator('tbody input[type="checkbox"]:checked')).toHaveCount(0)
-  const feedback = page.getByRole('status').filter({ hasText: '工费审核全部导出完成' })
+  const feedback = page.getByRole('status').filter({ hasText: '审核通过工费无图导出完成' })
   await expect(feedback).toContainText('Excel 文件已生成并开始下载。')
   await expect(feedback).not.toContainText('业务数据已保存')
 
@@ -97,11 +90,6 @@ test('reader downloads all without selection, and the original selected export r
   await allDownload
   await expect(checkbox).toBeChecked()
   await expect(page.getByText('已选择 1 条', { exact: true })).toBeVisible()
-  await expect(oldButton).toBeEnabled()
-  const selectedDownload = page.waitForEvent('download')
-  await oldButton.click()
-  await selectedDownload
-  expect(selectedBodies).toEqual([{ recordIds: ['export-labor-1'] }])
   expect(allRequests).toHaveLength(2)
   await expect(checkbox).toBeChecked()
 })
@@ -120,13 +108,15 @@ test('all export on another page ignores search, status, column filters and hidd
   await expect(page.locator('th[data-workspace-column="image"]')).toHaveCount(0)
   await page.getByPlaceholder(searchPlaceholder).fill('EXPORT')
   await expect.poll(() => listUrls.some(url => url.searchParams.get('query') === 'EXPORT')).toBe(true)
-  await page.getByRole('button', { name: /^审核通过/ }).click()
+  await page.getByRole('button', { name: /^工费已通过/ }).click()
   await expect.poll(() => listUrls.some(url => url.searchParams.get('status') === '审核通过')).toBe(true)
   await expect(page.locator('[aria-busy="false"]').filter({ has: page.locator('[data-workspace-table-scroll]') })).toBeVisible()
   const opened = await openWorkspaceFieldFilter(page, '工费类型')
-  await opened.row.getByRole('checkbox', { name: '原始工费', exact: true }).check()
-  await opened.row.getByRole('button', { name: '应用', exact: true }).click()
-  await opened.panel.getByRole('button', { name: '应用', exact: true }).last().click()
+  await opened.row.getByRole('button', { name: '候选值', exact: true }).click()
+  await selectWorkspaceFilterOption(page, '原始工费')
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Escape')
+  await expect(opened.panel).toBeHidden()
   await expect.poll(() => listUrls.some(url => url.searchParams.get('columnFilters')?.includes('laborType'))).toBe(true)
   await page.getByRole('button', { name: '下一页', exact: true }).click()
   await expect(page.getByText('EXPORT-SKU-11', { exact: true })).toBeVisible()
@@ -143,7 +133,7 @@ test('all export on another page ignores search, status, column filters and hidd
   await expect(page.locator('tbody input[type="checkbox"]:checked')).toHaveCount(0)
 })
 
-for (const role of ['quoter', 'boss', 'super_admin', 'design_dev']) {
+for (const role of ['quoter', 'boss', 'design_dev']) {
   test(`all export is hidden from non-reader ${role}`, async ({ page }) => {
     const requests: string[] = []
     await page.route(`**${exportPath}`, route => {
@@ -171,7 +161,7 @@ test('busy export rejects repeated clicks and releases the button after download
   await button.evaluate(element => {
     for (let index = 0; index < 4; index += 1) element.dispatchEvent(new MouseEvent('click', { bubbles: true }))
   })
-  const busy = page.getByLabel('批量工费操作').getByRole('button', { name: '正在导出全部…', exact: true })
+  const busy = page.getByLabel('批量工费操作').getByRole('button', { name: '正在导出已通过…', exact: true })
   await expect(busy).toBeDisabled()
   await expect.poll(() => calls).toBe(1)
   await busy.evaluate(element => element.dispatchEvent(new MouseEvent('click', { bubbles: true })))
@@ -195,7 +185,7 @@ test('failed export gives a Chinese error, preserves selection and allows an exp
   const checkbox = page.getByRole('checkbox', { name: '选择工费记录 recvExportLabor1', exact: true })
   await checkbox.check()
   await allButton(page).click()
-  const failure = page.getByRole('alert').filter({ hasText: '一键导出全部失败' })
+  const failure = page.getByRole('alert').filter({ hasText: '一键导出已通过工费（无图）失败' })
   await expect(failure).toContainText('图片')
   await expect(failure).toContainText('导出已取消')
   await expect(failure).not.toContainText('labor_list_export_image_unavailable')

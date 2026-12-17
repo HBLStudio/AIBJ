@@ -284,6 +284,48 @@ test('shows increase labor icon and hides update labor on approved rows for the 
   await expect(page.getByRole('button', { name: '涨价工费' })).toHaveCount(1)
 })
 
+for (const contextMenu of [false, true]) {
+  test(`quoter updates the eligible labor row from ${contextMenu ? 'its menu' : 'the operation column'}`, async ({ page }) => {
+    if (contextMenu) await page.addInitScript(() => localStorage.setItem('aibj.operation-settings.v1', JSON.stringify({ workspaceActionMode: 'context-menu' })))
+    const eligible = { ...approvedRecord, id: 'approved-local', businessId: 'GF-LOCAL', feishuRecordId: null, sku: 'SKU-ELIGIBLE', contractStatus: '已下发', canUpdateBitableLabor: true }
+    let submitted = false
+    await page.route('**/api/auth/me', (route) => route.fulfill({ json: quoterPayload }))
+    await page.route('**/api/labor-fee-confirmations/*/actions', async (route) => {
+      expect(new URL(route.request().url()).pathname).toBe('/api/labor-fee-confirmations/approved-local/actions')
+      expect(route.request().postDataJSON()).toEqual({ action: 'update_labor', reason: '' })
+      submitted = true
+      return route.fulfill({ json: { ok: true } })
+    })
+    await page.route('**/api/labor-fee-confirmations**', async (route) => {
+      const status = new URL(route.request().url()).searchParams.get('status')
+      const updated = { ...eligible, laborStatus: '报价处理', laborType: '更新工费', contractStatus: '已撤回', canUpdateBitableLabor: false }
+      const records = [submitted ? updated : eligible, approvedRecord].filter((record) => !status || record.laborStatus === status)
+      return route.fulfill({ json: { records, summary: { total: 2, byStatus: { 审核通过: submitted ? 1 : 2, 报价处理: submitted ? 1 : 0 } } } })
+    })
+    await page.goto('/labor-fee')
+    await page.getByRole('button', { name: /工费已通过/ }).click()
+    const eligibleRow = page.getByRole('row').filter({ hasText: 'SKU-ELIGIBLE' })
+    const ordinaryRow = page.getByRole('row').filter({ hasText: 'SKU-APPROVED' })
+    await ordinaryRow.getByRole('checkbox').check()
+    if (contextMenu) {
+      await ordinaryRow.getByRole('button', { name: /单据操作/ }).click()
+      await expect(page.getByRole('menuitem', { name: '更新工费', exact: true })).toHaveCount(0)
+      await eligibleRow.getByRole('button', { name: '单据操作 GF-LOCAL' }).click()
+      await page.getByRole('menuitem', { name: '更新工费', exact: true }).click()
+    } else {
+      await expect(ordinaryRow.getByRole('button', { name: '更新工费', exact: true })).toHaveCount(0)
+      await expect(page.getByLabel('批量工费操作').getByRole('button', { name: '更新工费' })).toHaveCount(0)
+      await eligibleRow.getByRole('button', { name: '更新工费', exact: true }).click()
+    }
+    const dialog = page.getByRole('dialog', { name: '更新工费', exact: true })
+    await dialog.getByRole('button', { name: '更新工费', exact: true }).click()
+    await expect.poll(() => submitted).toBe(true)
+    await expect(eligibleRow).toHaveCount(0)
+    await expect(page).toHaveURL(/\/labor-fee\/?$/)
+    await expect(ordinaryRow.getByRole('checkbox')).toBeChecked()
+  })
+}
+
 test('cancelling 涨价工费 from a list row does not open the record', async ({ page }) => {
   const popups: string[] = []
   page.on('popup', (popup) => { popups.push(popup.url()) })
@@ -363,7 +405,7 @@ test('hides labor row actions from labor fee readers except relationships and hi
   await expect(page.getByLabel('批量工费操作').getByRole('button', { name: '复用工费明细' })).toHaveCount(0)
   await expect(page.getByLabel('批量工费操作').getByRole('button', { name: '批量改终价/版费' })).toHaveCount(0)
   await expect(page.getByLabel('批量工费操作').getByRole('button', { name: /撤回提交|撤销通过/ })).toHaveCount(0)
-  const exportButton = page.getByLabel('批量工费操作').getByRole('button', { name: '导出全部（无图）', exact: true })
+  const exportButton = page.getByLabel('批量工费操作').getByRole('button', { name: '导出已通过（无图）', exact: true })
   await expect(exportButton).toBeVisible()
   await expect(exportButton).toBeEnabled()
   await expect(page.getByLabel('批量工费操作').getByRole('button', { name: '导出勾选（无图）', exact: true })).toHaveCount(0)
@@ -392,7 +434,7 @@ test('lets a labor fee reader export all visible records with the confirmation t
   })
   await page.goto('/labor-fee')
   await expect(page.getByRole('row').filter({ hasText: 'SKU-APPROVED' })).toBeVisible({ timeout: 15_000 })
-  const exportButton = page.getByLabel('批量工费操作').getByRole('button', { name: '导出全部（无图）', exact: true })
+  const exportButton = page.getByLabel('批量工费操作').getByRole('button', { name: '导出已通过（无图）', exact: true })
   await expect(exportButton).toBeEnabled()
   await expect(page.getByText('已选择', { exact: true })).toHaveCount(0)
   const downloadPromise = page.waitForEvent('download')

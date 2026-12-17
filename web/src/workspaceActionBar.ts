@@ -12,7 +12,6 @@ export const LABOR_DETAIL_TOOLBAR_ORDER: LaborWorkspaceAction[] = [
   'return',
   'withdraw_review',
   'withdraw_approval',
-  'update_labor',
 ]
 export const QUOTE_DETAIL_ACTION_ORDER = ['sync', 'save', 'workflow'] as const
 

@@ -184,7 +184,7 @@ export function LaborWorkspace({ roleCodes = [], currentUnionId = null, canViewT
   selectionRef.current = headerSelection
   const showLaborActions = hasLaborQuoterPowers(roleCodes)
   const contextMenu = useOperationSettings().workspaceActionMode === 'context-menu'
-  const laborActionsWidth = contextMenu ? 0 : showLaborActions ? 152 : 52
+  const laborActionsWidth = contextMenu ? 0 : showLaborActions ? 178 : 52
   const tableMinWidth = 44 + 52 + visibleColumns.reduce((sum, field) => sum + (field.width ?? 128), 0) + laborActionsWidth
   const listWindow = useWorkspaceTableWindow({
     scrollerRef: tableRef,
@@ -223,7 +223,7 @@ export function LaborWorkspace({ roleCodes = [], currentUnionId = null, canViewT
     }
     openDetail(laborRecordKey(record))
   }
-  const runRowAction = (record: LaborListRecord, action: 'increase_labor', reason?: string) => {
+  const runRowAction = (record: LaborListRecord, action: 'update_labor' | 'increase_labor', reason?: string) => {
     const recordId = laborRecordKey(record)
     startOperation({
       label: laborActionLabels[action],
@@ -232,9 +232,10 @@ export function LaborWorkspace({ roleCodes = [], currentUnionId = null, canViewT
       entityPath: 'labor-fee',
       execute: async ({ setStage }) => {
         setStage('process')
-        const result = await requestJson<{ ok?: boolean; laborId?: string }>(`/api/labor-fee-confirmations/${encodeURIComponent(recordId)}/actions`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action, reason: reason ?? '' }) })
+        const actionId = action === 'update_labor' ? record.id : recordId
+        const result = await requestJson<{ ok?: boolean; laborId?: string }>(`/api/labor-fee-confirmations/${encodeURIComponent(actionId)}/actions`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action, reason: reason ?? '' }) })
         setStage('finish')
-        if (result.laborId) {
+        if (action === 'increase_labor' && result.laborId) {
           navigate(`/labor-fee/${encodeURIComponent(result.laborId)}`, { state: { returnTo } })
           return result.laborId
         }
@@ -388,7 +389,7 @@ export function LaborWorkspace({ roleCodes = [], currentUnionId = null, canViewT
         <WorkspaceRowActionMenu id={record.id} documentNo={record.businessId} sku={record.sku} cell={(contents) => <td className={`sticky right-0 z-[2] ${workspaceListRowHeightClass(rowHeight)} px-2 py-2 text-right align-middle shadow-[-1px_0_0_var(--color-border),-4px_0_10px_-4px_rgb(31_35_41/0.12)] ${actionTone}`}><div className="inline-flex items-center gap-1">{contents}</div></td>}>
             {contextMenu && <WorkspaceIconAction menuLabel="查看详情" onClick={() => openDetail(laborRecordKey(record))}><Eye size={16} aria-hidden="true" /></WorkspaceIconAction>}
             {showLaborActions && <>
-              <LaborWorkflowActions variant="row" roleCodes={roleCodes} currentUnionId={currentUnionId} assignedQuoterUnionId={record.quoter?.unionId} laborStatus={record.laborStatus} onAction={(action, reason) => { if (action !== 'increase_labor') return; runRowAction(record, action, reason) }} />
+              <LaborWorkflowActions variant="row" roleCodes={roleCodes} currentUnionId={currentUnionId} assignedQuoterUnionId={record.quoter?.unionId} laborStatus={record.laborStatus} allowBitableUpdate={record.canUpdateBitableLabor === true} onAction={(action, reason) => { if (action !== 'update_labor' && action !== 'increase_labor') return; runRowAction(record, action, reason) }} />
               <LaborLocalDeleteButton record={record} roleCodes={roleCodes} currentUnionId={currentUnionId} onDeleted={(id) => { setRecords((current) => current.filter((item) => item.id !== id)); setSelectedIds((current) => new Set([...current].filter((item) => item !== id))); if (records.length === 1 && page > 1) setPage(page - 1); setListReloadKey((value) => value + 1) }} />
             </>}
             <DocumentHistoryButton record={{ kind: 'labor', id: record.id, businessId: record.businessId ?? null }} historyId={laborRecordKey(record)} />

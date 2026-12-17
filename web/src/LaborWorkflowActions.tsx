@@ -1,9 +1,9 @@
 import { useState, type ReactNode } from 'react'
-import { Check, RefreshCw, RotateCcw, Save, Send, TrendingUp, Undo2, Zap, type LucideIcon } from 'lucide-react'
+import { Check, RotateCcw, Save, Send, TrendingUp, Undo2, Zap, type LucideIcon } from 'lucide-react'
 import { laborActionAllowed, laborReasonRequired, type LaborWorkspaceAction } from '../../shared/labor-actions'
 import { ConfirmDialog } from './ConfirmDialog'
 import { UiButton } from './UiButton'
-import { WorkspaceIconAction } from './WorkspaceActionButton'
+import { WorkspaceActionButton, WorkspaceIconAction } from './WorkspaceActionButton'
 import { UiSplitButton } from './UiSplitButton'
 import { LABOR_DETAIL_TOOLBAR_ORDER, laborToolbarActionVariant } from './workspaceActionBar'
 import { laborActionLabels as actionLabels } from './laborActionLabels'
@@ -17,8 +17,6 @@ const actionIcons: Partial<Record<LaborWorkspaceAction, LucideIcon>> = {
   return_to_follower: RotateCcw,
   withdraw_review: Undo2,
   withdraw_approval: Undo2,
-  update_labor: RefreshCw,
-  increase_labor: TrendingUp,
 }
 
 const confirmCopy: Partial<Record<LaborWorkspaceAction, { title: string; message: string; confirmLabel: string }>> = {
@@ -71,15 +69,16 @@ export function LaborWorkflowActions({
   const toolbarActions = LABOR_DETAIL_TOOLBAR_ORDER.filter((action) => {
     if (variant !== 'toolbar') return false
     if (action === 'save') return (allowed('save') || allowSaveOverride) && Boolean(onSave)
-    return action === 'update_labor' ? allowBitableUpdate : allowed(action)
+    return allowed(action)
   })
-  const rowActions = (['increase_labor'] as const).filter((action) => variant === 'row' && allowed(action))
+  const showUpdate = variant === 'row' && allowBitableUpdate
+  const showIncrease = variant === 'row' && allowed('increase_labor')
   const run = (action: Exclude<LaborWorkspaceAction, 'save'>, reason?: string, actionOptions?: { urgent?: boolean }) => {
     setPending(null)
     void onAction(action, reason, actionOptions)
   }
   const confirm = pending ? confirmCopy[pending] : null
-  if (variant === 'row' && rowActions.length === 0 && !pending) return null
+  if (variant === 'row' && !showUpdate && !showIncrease && !pending) return null
   return (
     <>
       {variant === 'toolbar' && leading}
@@ -118,25 +117,23 @@ export function LaborWorkflowActions({
           >{actionLabels[action]}</UiButton>
         )
       })}
-      {rowActions.map((action) => {
-        const Icon = actionIcons[action]
-        if (!Icon) return null
-        return (
+      {showUpdate && <WorkspaceActionButton variant="secondary" size="sm" className="shrink-0 whitespace-nowrap" disabled={disabled} onClick={(event) => {
+        event.stopPropagation()
+        setPending('update_labor')
+      }}>更新工费</WorkspaceActionButton>}
+      {showIncrease && (
           <WorkspaceIconAction
-            key={action}
-            menuLabel={actionLabels[action]}
+            menuLabel={actionLabels.increase_labor}
             disabled={disabled}
-            aria-label={actionLabels[action]}
-            title={actionLabels[action]}
+            aria-label={actionLabels.increase_labor}
+            title={actionLabels.increase_labor}
             onClick={(event) => {
               event.stopPropagation()
-              if (confirmCopy[action]) setPending(action)
-              else void run(action)
+              setPending('increase_labor')
             }}
             className={iconButtonClass}
-          ><Icon size={15} /></WorkspaceIconAction>
-        )
-      })}
+          ><TrendingUp size={15} /></WorkspaceIconAction>
+      )}
       {variant === 'toolbar' && statusMessage && <span role="status" className="text-sm text-brand">{statusMessage}</span>}
       {pending && confirm && (
         <ConfirmDialog

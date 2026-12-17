@@ -46,7 +46,7 @@ export async function registerLaborWorkspaceActionRoutes(app: FastifyInstance, c
           extraUnionIds: [result.quoterUnionId].filter((id): id is string => Boolean(id)),
           purchaserUnionId: result.purchaserUnionId,
           supplierName: result.supplierName,
-          contractActionUrl: contractEntityUrl(config, result.feishuRecordId || result.laborId),
+          contractActionUrl: contractEntityUrl(config, result.contractId),
           beforeContractStatus: result.beforeContractStatus,
           afterContractStatus: result.contractStatus,
           auditId: result.auditId,

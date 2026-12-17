@@ -50,7 +50,12 @@ export async function loadLaborListExportRows(pool: Pool, input: { roles: Set<Wo
   try {
     await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY')
     await client.query("SET LOCAL statement_timeout = '60s'")
-    const conditions = ['pq.deleted_at IS NULL', 'l.deleted_at IS NULL', testRecordListSql('pq', input.scope)]
+    const conditions = [
+      'pq.deleted_at IS NULL',
+      'l.deleted_at IS NULL',
+      "pq.labor_status = '审核通过'",
+      testRecordListSql('pq', input.scope),
+    ]
     const values: Array<string | number | string[]> = []
     applyLaborVisibility(conditions, values, input.roles, input.unionId)
     const where = conditions.join(' AND ')

@@ -9,22 +9,28 @@ async function moduleUnderTest() {
 
 const rows = Array.from({ length: 205 }, (_, index) => ({
   id: `labor-${index}`, production_quote_id: `production-${index}`, business_id: `GF${index}`,
-  feishu_record_id: null, legacy_labor_id: null, fields: { SKU: `SKU-${index}`, 下单数量: index === 0 ? '0' : '1' },
+  feishu_record_id: null, legacy_labor_id: null, fields: { SKU: `SKU-${index}`, 下单数量: index === 2 ? '0' : '1' },
   labor_status: ['报价处理', '老板审核', '审核通过', '退回报价', '退回跟单'][index % 5],
-  list_supplier_notes: index === 0 ? '报价备注\n工费备注' : null,
+  list_supplier_notes: index === 2 ? '报价备注\n工费备注' : null,
   list_material: '银', list_style: '耳钉', created_at: '2026-11-11T01:02:03Z', updated_at: '2026-11-11T04:05:06Z',
 }))
+
+const approvedRows = rows.filter(row => row.labor_status === '审核通过')
 
 function fixture(options: { count?: number; fail?: boolean; failPeople?: boolean; sourceRows?: typeof rows } = {}) {
   const calls: string[] = []
   let released = false
+  const sourceRows = options.sourceRows ?? rows
   const client = {
     async query(sql: string) {
       calls.push(sql)
-      if (sql.includes('COUNT(*)')) return { rows: [{ total: String(options.count ?? (options.sourceRows ?? rows).length) }] }
+      if (sql.includes('COUNT(*)')) {
+        const approvedCount = sourceRows.filter(row => row.labor_status === '审核通过').length
+        return { rows: [{ total: String(options.count ?? approvedCount) }] }
+      }
       if (sql.includes('AS list_supplier_notes')) {
         if (options.fail) throw new Error('database unavailable')
-        return { rows: options.sourceRows ?? rows }
+        return { rows: sourceRows.filter(row => row.labor_status === '审核通过') }
       }
       if (sql.includes('FROM users')) {
         if (options.failPeople) throw new Error('people unavailable')
@@ -38,12 +44,12 @@ function fixture(options: { count?: number; fail?: boolean; failPeople?: boolean
   return { pool: { connect: async () => client } as never, calls, isReleased: () => released }
 }
 
-test('full list export reads all pages and statuses with list values in one read-only snapshot', async () => {
+test('full list export reads every approved record with list values in one read-only snapshot', async () => {
   const { loadLaborListExportRows } = await moduleUnderTest()
   const f = fixture()
   const result = await loadLaborListExportRows(f.pool, { roles: new Set(['labor_fee_reader']), unionId: 'on-reader' })
-  assert.equal(result.records.length, 205)
-  assert.equal(new Set(result.records.map(record => record.laborStatus)).size, 5)
+  assert.equal(result.records.length, 41)
+  assert.deepEqual(new Set(result.records.map(record => record.laborStatus)), new Set(['审核通过']))
   assert.equal(result.records[0]?.quantity, '0')
   assert.equal(result.records[0]?.supplierNotes, '报价备注\n工费备注')
   assert.ok(f.calls.includes('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY'))
@@ -52,8 +58,31 @@ test('full list export reads all pages and statuses with list values in one read
   assert.match(sql, /pq\.deleted_at IS NULL AND l\.deleted_at IS NULL/)
   assert.match(sql, /ORDER BY \(l\.urgent_at IS NULL\) ASC, l\.urgent_at DESC, l\.updated_at DESC NULLS LAST, l\.id DESC/)
   const outerScope = sql.slice(sql.lastIndexOf('\n        WHERE'))
-  assert.doesNotMatch(outerScope, /LIMIT|OFFSET|pq\.labor_status = '审核通过'|ANY\(\$1::text\[\]\)/)
+  assert.match(outerScope, /pq\.labor_status = '审核通过'/)
+  assert.doesNotMatch(outerScope, /LIMIT|OFFSET|ANY\(\$1::text\[\]\)/)
   assert.ok(f.isReleased())
+})
+
+test('an approved row is exported when another status has the same SKU', async () => {
+  const { loadLaborListExportRows } = await moduleUnderTest()
+  const approved = {
+    ...rows[2]!,
+    fields: { SKU: 'GZB694-P-3-20CM' },
+    final_price: '106.780',
+  }
+  const returned = {
+    ...rows[4]!,
+    fields: { SKU: 'GZB694-P-3-20CM' },
+    final_price: null,
+    labor_status: '退回跟单',
+  }
+  const f = fixture({ sourceRows: [approved, returned] as never })
+  const result = await loadLaborListExportRows(f.pool, { roles: new Set(['labor_fee_reader']), unionId: 'on-reader' })
+
+  assert.equal(result.records.length, 1)
+  assert.equal(result.records[0]?.sku, 'GZB694-P-3-20CM')
+  assert.equal(result.records[0]?.laborStatus, '审核通过')
+  assert.equal(result.records[0]?.finalAmount, 106.78)
 })
 
 test('full export query rejects non-reader roles before acquiring a connection', async () => {
@@ -93,9 +122,9 @@ test('list-selected first image keeps exact local identity and Feishu context, w
   const { loadLaborListExportRows } = await moduleUnderTest()
   const assetId = '11111111-1111-4111-8111-111111111111'
   const f = fixture({ sourceRows: [
-    { ...rows[0]!, fields: { SKU: 'local', 产品图: [{ asset_id: assetId, file_token: 'remote-old' }, { file_token: 'not-selected' }] } } as never,
-    { ...rows[1]!, fields: { 包装图: JSON.stringify([{ file_token: 'remote/escaped', extra: 'exact-context' }]) } } as never,
-    { ...rows[2]! },
+    { ...approvedRows[0]!, fields: { SKU: 'local', 产品图: [{ asset_id: assetId, file_token: 'remote-old' }, { file_token: 'not-selected' }] } } as never,
+    { ...approvedRows[1]!, fields: { 包装图: JSON.stringify([{ file_token: 'remote/escaped', extra: 'exact-context' }]) } } as never,
+    { ...approvedRows[2]! },
   ] })
   const result = await loadLaborListExportRows(f.pool, { roles: new Set(['labor_fee_reader']), unionId: 'on-reader' })
   assert.deepEqual(result.imageRefs, [
@@ -110,7 +139,7 @@ test('list-selected first image keeps exact local identity and Feishu context, w
 test('failing name resolution fails the export rather than substituting an identity as a business name', async () => {
   const { loadLaborListExportRows } = await moduleUnderTest()
   const f = fixture({ failPeople: true, sourceRows: [
-    { ...rows[0]!, quoter_union_id: 'on-reader', quoter_name: '只读用户' } as never,
+    { ...approvedRows[0]!, quoter_union_id: 'on-reader', quoter_name: '只读用户' } as never,
   ] })
   await assert.rejects(loadLaborListExportRows(f.pool, { roles: new Set(['labor_fee_reader']), unionId: 'on-reader' }), /people unavailable/)
   assert.ok(f.calls.includes('ROLLBACK'))
@@ -126,10 +155,10 @@ test('an inherited image uses its recorded sample only when the sample still has
   }
   const target = { fields: { 产品图: [inherited] }, sample_image_source: sample }
   const f = fixture({ sourceRows: [
-    { ...rows[0]!, ...target },
-    { ...rows[1]!, ...target, sample_image_source: { ...sample, fields: { 包装图: [inherited] } } },
-    { ...rows[2]!, ...target, feishu_record_id: 'rec-own' },
-    { ...rows[3]!, ...target, sample_image_source: null },
+    { ...approvedRows[0]!, ...target },
+    { ...approvedRows[1]!, ...target, sample_image_source: { ...sample, fields: { 包装图: [inherited] } } },
+    { ...approvedRows[2]!, ...target, feishu_record_id: 'rec-own' },
+    { ...approvedRows[3]!, ...target, sample_image_source: null },
   ] as never })
   const result = await loadLaborListExportRows(f.pool, { roles: new Set(['labor_fee_reader']), unionId: 'on-reader' })
   assert.deepEqual(result.imageRefs, [

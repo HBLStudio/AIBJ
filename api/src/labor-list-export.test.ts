@@ -18,7 +18,8 @@ async function fixture(options: {
   const rows = ['报价处理', '老板审核', '审核通过', '退回报价', '退回跟单'].map((status, index) => ({
     id: `00000000-0000-4000-8000-${String(index).padStart(12, '0')}`,
     production_quote_id: `pq-${index}`, business_id: `GF${index}`,
-    fields: { SKU: `SKU-${index}` },
+    fields: { SKU: index === 2 || index === 4 ? 'GZB694-P-3-20CM' : `SKU-${index}` },
+    final_price: index === 2 ? '106.780' : null,
     labor_status: status, created_at: null, updated_at: '2026-11-11T04:05:06Z',
   }))
   const query = async (sql: string, params: unknown[] = []) => {
@@ -32,10 +33,10 @@ async function fixture(options: {
       if (params[2] === 'labor.reader_export' && (options.allowExport === false || (options.policyRevokedOnFinish && sessionReads > 1))) return { rows: [] }
       return { rows: [{ code: options.role ?? 'labor_fee_reader' }] }
     }
-    if (sql.includes('COUNT(*)')) return { rows: [{ total: String(rows.length) }] }
+    if (sql.includes('COUNT(*)')) return { rows: [{ total: String(rows.filter(row => row.labor_status === '审核通过').length) }] }
     if (sql.includes('AS list_supplier_notes')) {
       if (options.failQuery) throw new Error('query failed')
-      return { rows }
+      return { rows: rows.filter(row => row.labor_status === '审核通过') }
     }
     if (sql.includes('CURRENT_TIMESTAMP')) return { rows: [{ exported_at: new Date('2026-11-11T08:00:00Z') }] }
     if (sql.includes('INSERT INTO audit_logs') && options.failAuditOnce && auditAttempts++ === 0) throw new Error('audit write failed')
@@ -52,7 +53,7 @@ async function fixture(options: {
   return { app, calls, send, getReleased: () => released }
 }
 
-test('reader can export all statuses without selected ids, with filename and only export audit writes', async () => {
+test('reader exports only approved records without selected ids, with filename and only export audit writes', async () => {
   const f = await fixture()
   try {
     const response = await f.send()
@@ -65,7 +66,7 @@ test('reader can export all statuses without selected ids, with filename and onl
     assert.equal(writes.length, 1)
     assert.match(writes[0]!.sql, /INSERT INTO audit_logs/)
     assert.match(writes[0]!.sql, /labor\.reader_export/)
-    assert.match(JSON.stringify(writes[0]!.params), /全部工费/)
+    assert.match(JSON.stringify(writes[0]!.params), /全部审核通过工费/)
   } finally { await f.app.close() }
 })
 
@@ -156,14 +157,14 @@ test('an export permission revoked during generation receives no file or audit',
 })
 
 test('the full-list export builds the confirmation template without loading images', async () => {
-  let receivedRows: unknown[] = []
+  let receivedRows: Array<{ sku: string; laborFee: number | null }> = []
   const f = await fixture({ createTemplateWorkbook: async (rows) => {
-    receivedRows = rows as unknown[]
+    receivedRows = rows as Array<{ sku: string; laborFee: number | null }>
     return { buffer: Buffer.from('xlsx'), fileName: '确认工费.xlsx' }
   } })
   try {
     assert.equal((await f.send()).statusCode, 200)
-    assert.equal(receivedRows.length, 5)
+    assert.deepEqual(receivedRows.map(({ sku, laborFee }) => ({ sku, laborFee })), [{ sku: 'GZB694-P-3-20CM', laborFee: 106.78 }])
   } finally { await f.app.close() }
 })
 
