@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { WorkspaceLoading } from './WorkspaceLoading'
 import { useLocation, useNavigate } from 'react-router'
 import { Eye } from 'lucide-react'
@@ -26,8 +26,6 @@ import { sessionRecovery } from './sessionRecovery'
 import { canViewTestRecords } from '../../shared/test-records'
 import { QuoteCadUploadPermission } from './quoteCadUploadPermission'
 import { DocumentDetailAccessContext } from './documentDetailAccessContext'
-import { FollowerWpsHelperGate } from './FollowerWpsHelperGate'
-import { shouldRequireFollowerWpsHelper } from './followerWpsHelper'
 import { isScopedWorkspaceRole, normalizePersonnelWorkspaceScopes, workspaceScopeAllowsRole, type PersonnelWorkspaceScopes } from '../../shared/workspace-scopes'
 
 const QuoteDetailPage = lazy(() => import('./QuoteDetailPage').then(({ QuoteDetailPage: page }) => ({ default: page })))
@@ -304,16 +302,7 @@ function App() {
   if (auth === 'loading') return <LoginChecking />
   if (auth === 'unauthenticated') return <FeishuLogin error={authError} signedOut={new URLSearchParams(location.search).get('signedOut') === '1'} onRetry={() => setAuthCheckKey((value) => value + 1)} />
   if (auth === 'unavailable') return <AuthUnavailablePage error={authError} requestId={authRequestId} onRetry={() => setAuthCheckKey((value) => value + 1)} />
-  const requireHelper = typeof navigator !== 'undefined' && shouldRequireFollowerWpsHelper(
-    currentUser?.roles,
-    navigator.userAgent,
-    navigator.platform,
-    navigator.maxTouchPoints,
-  )
-  const requireReady = (content: ReactNode) => requireHelper
-    ? <FollowerWpsHelperGate key={currentUser?.unionId}>{content}</FollowerWpsHelperGate>
-    : content
-  if (legacyRecord) return requireReady(<AsyncLoadBoundary><Suspense fallback={<WorkspaceLoading />}><LegacyRecordPage /></Suspense></AsyncLoadBoundary>)
+  if (legacyRecord) return <AsyncLoadBoundary><Suspense fallback={<WorkspaceLoading />}><LegacyRecordPage /></Suspense></AsyncLoadBoundary>
 
   const actingRoles = (previewUser?.roles ?? currentUser?.roles ?? []).map((role) => role.code)
     .filter((code) => !isScopedWorkspaceRole(code) || workspaceScopeAllowsRole(previewUser?.workspaceScopes ?? currentUser?.workspaceScopes, code, activeWorkspace))
@@ -347,7 +336,7 @@ function App() {
     />
   )
 
-  return requireReady(
+  return (
     <DocumentDetailAccessContext.Provider value={detailAccess}>
     <QuoteCadUploadPermission.Provider value={canUploadQuoteCad}>
     <AppShell fillViewport={fillViewport} detailPage={isDetailPage} header={header}>
