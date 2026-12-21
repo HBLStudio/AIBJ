@@ -2,13 +2,18 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { isPermanentJobError, persistJobFailure } from './job-failure.js'
 
+const dnsFailure = (code = 'ENOTFOUND') => Object.assign(new TypeError('fetch failed'), { cause: Object.assign(new Error(`getaddrinfo ${code} open.feishu.cn`), { code, hostname: 'open.feishu.cn' }) })
+
 function createClient(results: Array<{ rowCount?: number; rows?: unknown[] }>) {
   const queries: string[] = []
+  const parameters: unknown[][] = []
   return {
     queries,
+    parameters,
     client: {
-      query: async (sql: string) => {
+      query: async (sql: string, values?: unknown[]) => {
         queries.push(sql)
+        parameters.push(values ?? [])
         if (['BEGIN', 'COMMIT', 'ROLLBACK'].includes(sql)) return { rowCount: 0 }
         return results.shift() ?? { rowCount: 1 }
       },
@@ -49,6 +54,39 @@ test('honors each job retry limit, including zero retries and limits above the d
     }, new Error('temporary_failure'), 'worker-1')
     assert.equal(result.deadLetter, expected, `attempt ${attempts}/${maxAttempts}`)
   }
+})
+
+test('backs off Feishu DNS failures by delivery type without treating them as permanent', async () => {
+  for (const code of ['ENOTFOUND', 'EAI_AGAIN']) {
+    for (const [jobType, attempt, expectedMinutes] of [['production.progress.deliver', 1, 1], ['production.progress.deliver', 5, 20], ['feishu.contact.sync', 1, 2], ['feishu.contact.sync', 5, 120]] as const) {
+      const { client, queries, parameters } = createClient([{ rowCount: 1 }])
+      const result = await persistJobFailure(client as never, { id: 'job-dns', job_type: jobType, payload: {}, attempts: attempt, max_attempts: 6 }, dnsFailure(code), 'worker-1')
+      assert.equal(result.deadLetter, false)
+      assert.match(queries[1] ?? '', /status = \$3/)
+      assert.ok(Number(parameters[1]?.[3]) >= expectedMinutes * 60_000, `${code} ${jobType} attempt ${attempt}: ${parameters[1]?.[3]}`)
+      assert.ok(Number(parameters[1]?.[3]) < expectedMinutes * 60_000 + 5_000, `${code} ${jobType} attempt ${attempt}: ${parameters[1]?.[3]}`)
+    }
+  }
+})
+
+test('does not apply Feishu DNS backoff to other transport failures', async () => {
+  const { client, parameters } = createClient([{ rowCount: 1 }])
+  const error = Object.assign(new TypeError('fetch failed'), { cause: Object.assign(new Error('socket hang up'), { code: 'ECONNRESET', hostname: 'open.feishu.cn' }) })
+  await persistJobFailure(client as never, { id: 'job-reset', job_type: 'production.progress.deliver', payload: {}, attempts: 1, max_attempts: 6 }, error, 'worker-1')
+  assert.equal(parameters[1]?.[3], 1000)
+})
+
+test('dead-letters a progress delivery with an uncertain send receipt as non-retryable', () => {
+  assert.equal(isPermanentJobError(new Error('progress_delivery_receipt_uncertain')), true)
+})
+
+test('reschedules a later contact sync after a DNS failure exhausts retries', async () => {
+  const { client, queries, parameters } = createClient([{ rowCount: 1 }, { rows: [] }, { rowCount: 1, rows: [{ id: 'next-sync' }] }])
+  const result = await persistJobFailure(client as never, { id: 'contact-job', job_type: 'feishu.contact.sync', payload: {}, attempts: 6, max_attempts: 6 }, dnsFailure(), 'worker-1')
+  assert.equal(result.deadLetter, true)
+  const insertIndex = queries.findIndex((sql) => sql.includes('INSERT INTO jobs'))
+  assert.notEqual(insertIndex, -1)
+  assert.equal(parameters[insertIndex]?.[0], 'feishu.contact.sync')
 })
 
 test('commits the job failure while reporting a concurrently changed outbox', async () => {

@@ -68,6 +68,8 @@ const JOB_ERROR_LABELS: Record<string, string> = {
   progress_message_id_missing: '飞书未返回提醒消息回执',
   'Data not ready, please try again later': '飞书数据暂未就绪',
   external_request_timeout: '飞书请求超时',
+  'fetch failed': '连接外部服务失败，具体原因请核对运行日志',
+  feishu_dns_unavailable: '服务器暂时无法解析飞书域名',
   feishu_rate_limited: '飞书请求过于频繁，系统将按平台要求延后重试',
   feishu_rate_cooldown: '正在等待飞书限流冷却后自动重试',
   feishu_base_record_forbidden: '没有读取该飞书记录的权限',

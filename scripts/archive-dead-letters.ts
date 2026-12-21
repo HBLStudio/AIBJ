@@ -2,9 +2,10 @@ import '../shared/load-env.js'
 import { mkdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { Client } from 'pg'
+import { progressDate } from '../api/src/production-progress-rules.js'
 
-const usage = 'usage: npm.cmd run db:archive-dead-letters -- [--recommendation archive_or_ignore|remaining] [--apply --confirm <selected-count>]'
-const ALLOWED_RECOMMENDATIONS = ['archive_or_ignore', 'remaining'] as const
+const usage = 'usage: npm.cmd run db:archive-dead-letters -- [--recommendation archive_or_ignore|resolved_feishu_tasks|remaining] [--apply --confirm <selected-count>]'
+const ALLOWED_RECOMMENDATIONS = ['archive_or_ignore', 'resolved_feishu_tasks', 'remaining'] as const
 const ALLOWED_RECOMMENDATION = 'archive_or_ignore'
 const MAX_SAMPLE_IDS = 5
 
@@ -15,6 +16,7 @@ type SelectedJob = {
   outbox_id: string | null
   record_id: string | null
   dead_lettered_at: Date | null
+  delivery_id: string | null
 }
 
 function optionValue(args: string[], option: string) {
@@ -80,10 +82,36 @@ const remainingSql = `
   ORDER BY j.dead_lettered_at DESC NULLS LAST, j.created_at DESC, j.id DESC
 `
 
-const selectSql = recommendation === 'remaining' ? remainingSql : archiveOrIgnoreSql
+const resolvedFeishuTasksSql = `
+  SELECT j.id,
+         left(j.job_type, 120) AS job_type,
+         COALESCE(NULLIF(left(j.last_error, 160), ''), 'unknown_error') AS error_summary,
+         left(j.payload->>'outboxId', 100) AS outbox_id,
+         left(j.payload->>'recordId', 100) AS record_id,
+         j.dead_lettered_at,
+         d.id::text AS delivery_id
+  FROM jobs j
+  LEFT JOIN production_progress_deliveries d ON d.id::text = j.payload->>'deliveryId'
+  WHERE j.status = 'dead_letter'
+    AND (
+      (j.job_type = 'feishu.contact.sync'
+       AND j.last_error IN ('fetch failed', 'feishu_dns_unavailable')
+       AND EXISTS (SELECT 1 FROM jobs newer WHERE newer.job_type = j.job_type
+         AND newer.status = 'completed' AND newer.created_at > j.created_at))
+      OR (j.job_type = 'production.progress.deliver'
+       AND d.status = 'pending' AND d.summary_date < $1::date
+       AND d.first_send_attempt_at IS NULL AND d.message_id IS NULL)
+    )
+  ORDER BY j.dead_lettered_at DESC NULLS LAST, j.created_at DESC, j.id DESC
+`
+
+const selectSql = recommendation === 'remaining' ? remainingSql
+  : recommendation === 'resolved_feishu_tasks' ? resolvedFeishuTasksSql : archiveOrIgnoreSql
 const emptyNext = recommendation === 'remaining'
   ? 'No matching remaining dead letters.'
-  : 'No matching archive_or_ignore dead letters.'
+  : recommendation === 'resolved_feishu_tasks'
+    ? 'Only contact syncs superseded by a later success and unattempted expired progress reminders are selected.'
+    : 'No matching archive_or_ignore dead letters.'
 
 const client = new Client({ connectionString: process.env.DATABASE_URL })
 await client.connect()
@@ -91,7 +119,8 @@ try {
   const totalResult = await client.query<{ total: string }>(
     `SELECT count(*)::text AS total FROM jobs WHERE status = 'dead_letter'`,
   )
-  const selectedResult = await client.query<SelectedJob>(selectSql)
+  const queryParams = recommendation === 'resolved_feishu_tasks' ? [progressDate()] : []
+  const selectedResult = await client.query<SelectedJob>(selectSql, queryParams)
   const selected = selectedResult.rows
   const outboxIds = [...new Set(selected.map((row) => row.outbox_id).filter((id): id is string => Boolean(id)))]
   const sampleJobIds = selected.slice(0, MAX_SAMPLE_IDS).map((row) => row.id)
@@ -122,10 +151,39 @@ try {
     if (confirmation !== String(selected.length)) throw new Error(`confirmation_must_match_selected_count:${JSON.stringify(report)}`)
     await client.query('BEGIN')
     try {
-      const locked = await client.query<SelectedJob>(`${selectSql} FOR UPDATE OF j`)
+      const locked = await client.query<SelectedJob>(`${selectSql} FOR UPDATE OF j`, queryParams)
       if (locked.rowCount !== selected.length) throw new Error('archive_precondition_changed')
       const lockedIds = locked.rows.map((row) => row.id)
       const lockedOutboxIds = [...new Set(locked.rows.map((row) => row.outbox_id).filter((id): id is string => Boolean(id)))]
+      if (recommendation === 'resolved_feishu_tasks') {
+        const deliveryIds = [...new Set(locked.rows.map((row) => row.delivery_id).filter((id): id is string => Boolean(id)))]
+        if (deliveryIds.length) {
+          const deliveries = await client.query<{
+            id: string
+            status: string
+            summary_date: string
+            first_send_attempt_at: Date | null
+            message_id: string | null
+          }>(
+            `SELECT id::text AS id, status, summary_date::text AS summary_date, first_send_attempt_at, message_id
+             FROM production_progress_deliveries WHERE id = ANY($1::uuid[]) FOR UPDATE`,
+            [deliveryIds],
+          )
+          if (deliveries.rowCount !== deliveryIds.length || deliveries.rows.some((row) => row.status !== 'pending'
+            || row.summary_date >= progressDate() || row.first_send_attempt_at !== null || row.message_id !== null)) {
+            throw new Error('resolved_progress_delivery_precondition_changed')
+          }
+          const expired = await client.query(
+            `UPDATE production_progress_deliveries
+             SET status = 'expired'
+             WHERE id = ANY($1::uuid[]) AND status = 'pending' AND summary_date < $2::date
+               AND first_send_attempt_at IS NULL AND message_id IS NULL
+             RETURNING id`,
+            [deliveryIds, progressDate()],
+          )
+          if (expired.rowCount !== deliveryIds.length) throw new Error('resolved_progress_delivery_precondition_changed')
+        }
+      }
       if (lockedOutboxIds.length > 0 && recommendation !== 'remaining') {
         const outboxState = await client.query<{ id: string; status: string }>(
           `SELECT id::text AS id, status FROM outbox_messages WHERE id = ANY($1::uuid[]) FOR UPDATE`,
@@ -188,6 +246,7 @@ try {
       const applied = {
         ...report,
         archivedJobs: jobs.rowCount,
+        expiredProgressDeliveries: recommendation === 'resolved_feishu_tasks' ? locked.rows.filter((row) => row.delivery_id !== null).length : 0,
         archivedOutbox,
         ignoredInbound,
         remainingDeadLetters,

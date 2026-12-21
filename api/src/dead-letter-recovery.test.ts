@@ -47,6 +47,22 @@ test('classifies known dead letters and only marks repair-complete cases retryab
     errorSummary: 'SingleSelectFieldConvFail',
   }), 'fix_base_field_mapping')
   assert.equal(isDeadLetterRetryable('manual_review'), true)
+  assert.equal(classifyDeadLetter({ jobType: 'feishu.contact.sync', errorSummary: 'fetch failed' }), 'manual_review')
+  assert.equal(classifyDeadLetter({ jobType: 'feishu.contact.sync', errorSummary: 'feishu_dns_unavailable' }), 'check_feishu_connection')
+  assert.equal(isDeadLetterRetryable('check_feishu_connection'), true)
+  assert.equal(classifyDeadLetter({ jobType: 'feishu.contact.sync', errorSummary: 'feishu_dns_unavailable', contactSyncQueued: true }), 'contact_sync_queued')
+  assert.equal(isDeadLetterRetryable('contact_sync_queued'), false)
+  assert.equal(classifyDeadLetter({
+    jobType: 'production.progress.deliver', errorSummary: 'fetch failed', progressSummaryDate: '2026-12-20',
+    currentProgressDate: '2026-12-21', progressFirstSendAttempted: false, progressHasReceipt: false, progressDeliveryStatus: 'pending',
+  }), 'expire_progress_delivery')
+  assert.equal(isDeadLetterRetryable('expire_progress_delivery'), true)
+  assert.equal(classifyDeadLetter({
+    jobType: 'production.progress.deliver', errorSummary: 'fetch failed', progressSummaryDate: '2026-12-20',
+    currentProgressDate: '2026-12-21', progressFirstSendAttempted: true, progressHasReceipt: false, progressDeliveryStatus: 'pending',
+  }), 'manual_review')
+  assert.equal(classifyDeadLetter({ jobType: 'production.progress.deliver', errorSummary: 'progress_delivery_receipt_uncertain' }), 'confirm_progress_receipt')
+  assert.equal(isDeadLetterRetryable('confirm_progress_receipt'), false)
 })
 
 test('health summary ignores inbound leftovers and flags live backlog', () => {
@@ -93,4 +109,6 @@ test('job error labels cover ops dead-letter summaries', () => {
   assert.equal(jobErrorLabel('role_union_id_missing'), '人员缺少 union_id')
   assert.equal(jobErrorLabel('invalid input syntax for type uuid: "on_example"'), '人员标识不是有效的 union_id')
   assert.equal(jobErrorLabel('App does not enable bot feature. Refer to the documentation to fix the er'), '飞书应用未开通机器人能力')
+  assert.equal(jobErrorLabel('fetch failed'), '连接外部服务失败，具体原因请核对运行日志')
+  assert.equal(jobErrorLabel('feishu_dns_unavailable'), '服务器暂时无法解析飞书域名')
 })

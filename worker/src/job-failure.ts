@@ -2,6 +2,8 @@ import type { PoolClient } from 'pg'
 import { persistDeadLetterNotifications, persistRetryingNotification } from './retry-lifecycle.js'
 import { shouldDeadLetter } from './retry-policy.js'
 import { deferRateLimitedInboundReads, deferSiblingInboundReads, inboundRateLimitDelayMs, isTransientInboundReadFailure, transientInboundRetryDelayMs } from './inbound-transient-retry.js'
+import { CONTACT_SYNC_JOB_TYPE, scheduleNextContactSync } from '../../api/src/contact-sync.js'
+import { PROGRESS_DELIVERY_JOB } from '../../api/src/production-progress-targets.js'
 
 type FailedJob = {
   id: string
@@ -40,7 +42,23 @@ const PERMANENT_ERROR_CODES = new Set([
   'reference_sync_revision_invalid',
   'access_request_not_found',
   'access_request_user_or_role_missing',
+  'progress_delivery_receipt_uncertain',
 ])
+
+const FEISHU_DNS_RETRY_MINUTES: Record<string, readonly number[]> = {
+  [PROGRESS_DELIVERY_JOB]: [1, 3, 7, 12, 20],
+  [CONTACT_SYNC_JOB_TYPE]: [2, 10, 30, 60, 120],
+}
+
+function feishuDnsRetry(job: FailedJob, error: unknown) {
+  const schedule = FEISHU_DNS_RETRY_MINUTES[job.job_type]
+  if (!schedule || !(error instanceof TypeError) || error.message !== 'fetch failed') return null
+  const cause = error.cause
+  if (!cause || typeof cause !== 'object' || !('code' in cause) || !('hostname' in cause)
+    || (cause.code !== 'ENOTFOUND' && cause.code !== 'EAI_AGAIN') || cause.hostname !== 'open.feishu.cn') return null
+  const minutes = schedule[Math.min(schedule.length, Math.max(1, job.attempts)) - 1]!
+  return { message: 'feishu_dns_unavailable', delayMs: minutes * 60_000 + Math.floor(Math.random() * 5000) }
+}
 
 export function isPermanentJobError(error: unknown) {
   const message = error instanceof Error ? error.message : String(error)
@@ -59,15 +77,16 @@ function readPayloadString(payload: unknown, key: string) {
 }
 
 export async function persistJobFailure(client: Pick<PoolClient, 'query'>, job: FailedJob, error: unknown, workerId: string): Promise<FailurePersistenceResult> {
-  const message = error instanceof Error ? error.message : (typeof error === 'string' ? error : 'job_failed')
+  const dns = feishuDnsRetry(job, error)
+  const message = dns?.message ?? (error instanceof Error ? error.message : (typeof error === 'string' ? error : 'job_failed'))
   const permanent = isPermanentJobError(error)
   const transientRead = isTransientInboundReadFailure(job, message)
   const rateLimited = transientRead && message === 'feishu_rate_limited'
   const rateLimitWaitMs = message === 'feishu_rate_limited' ? inboundRateLimitDelayMs(error) : 0
   const deadLetter = !transientRead && shouldDeadLetter(job.attempts, permanent, job.max_attempts)
-  const delayMs = transientRead
+  const delayMs = dns?.delayMs ?? (transientRead
     ? Math.max(transientInboundRetryDelayMs(job.attempts), rateLimitWaitMs)
-    : Math.max(rateLimitWaitMs, Math.min(15 * 60_000, 1_000 * 2 ** Math.max(0, job.attempts - 1)))
+    : Math.max(rateLimitWaitMs, Math.min(15 * 60_000, 1_000 * 2 ** Math.max(0, job.attempts - 1))))
   const outboxId = readPayloadString(job.payload, 'outboxId')
   const notificationId = readPayloadString(job.payload, 'notificationId')
   await client.query('BEGIN')
@@ -88,6 +107,7 @@ export async function persistJobFailure(client: Pick<PoolClient, 'query'>, job: 
       await client.query('ROLLBACK')
       return { updated: false, permanent, deadLetter, outboxUpdated: false, notificationUpdated: false }
     }
+    if (deadLetter && job.job_type === CONTACT_SYNC_JOB_TYPE) await scheduleNextContactSync(client)
     if (rateLimited) await deferRateLimitedInboundReads(client, job.id)
     else if (transientRead) await deferSiblingInboundReads(client, job, delayMs, message)
 

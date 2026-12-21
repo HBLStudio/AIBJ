@@ -1,6 +1,7 @@
 import '../shared/load-env.js'
 import { Client } from 'pg'
 import { classifyDeadLetter, type DeadLetterRecommendation } from '../shared/dead-letter-recovery.js'
+import { progressDate } from '../api/src/production-progress-rules.js'
 
 const DEFAULT_LIMIT = 5_000
 const MAX_LIMIT = 5_000
@@ -20,6 +21,10 @@ type DeadLetterRow = {
   quote_exists: boolean
   outbox_exists: boolean
   dead_lettered_at: Date | null
+  progress_summary_date: string | null
+  progress_delivery_status: string | null
+  progress_first_send_attempt_at: Date | null
+  progress_has_receipt: boolean
 }
 
 type RecoveryRecommendation = DeadLetterRecommendation
@@ -46,6 +51,11 @@ function recoveryRecommendation(row: DeadLetterRow): RecoveryRecommendation {
     quoteExists: row.quote_exists,
     outboxExists: row.outbox_exists,
     recordId: row.record_id,
+    progressSummaryDate: row.progress_summary_date,
+    currentProgressDate: progressDate(),
+    progressFirstSendAttempted: row.progress_first_send_attempt_at !== null,
+    progressHasReceipt: row.progress_has_receipt,
+    progressDeliveryStatus: row.progress_delivery_status,
   })
 }
 
@@ -70,10 +80,15 @@ try {
             left(j.payload->>'tableId', 100) AS table_id,
             (q.id IS NOT NULL) AS quote_exists,
             (o.id IS NOT NULL) AS outbox_exists,
+            d.summary_date::text AS progress_summary_date,
+            d.status AS progress_delivery_status,
+            d.first_send_attempt_at AS progress_first_send_attempt_at,
+            (d.message_id IS NOT NULL) AS progress_has_receipt,
             j.dead_lettered_at
      FROM jobs j
      LEFT JOIN quotes q ON q.id::text = j.payload->>'quoteId'
      LEFT JOIN outbox_messages o ON o.id::text = j.payload->>'outboxId'
+     LEFT JOIN production_progress_deliveries d ON d.id::text = j.payload->>'deliveryId'
      WHERE j.status = 'dead_letter'
      ORDER BY j.dead_lettered_at DESC NULLS LAST, j.created_at DESC, j.id DESC
      LIMIT $1`,
@@ -120,9 +135,9 @@ try {
     generatedAt: new Date().toISOString(),
     mode: 'dry_run',
     total,
-    inspected: rows.rowCount,
+    inspected: rows.rowCount ?? rows.rows.length,
     limit,
-    truncated: total > rows.rowCount,
+    truncated: total > (rows.rowCount ?? rows.rows.length),
     missingQuote,
     missingOutbox,
     withoutReference,

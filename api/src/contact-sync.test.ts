@@ -194,7 +194,7 @@ test('applyContactDirectorySync refuses to mark everyone departed when the direc
 
 test('ensureContactSyncSchedule inserts now when overdue and leaves a live job alone', async () => {
   const existing = mockPool(async (sql) => {
-    if (sql.includes("status IN ('pending', 'retrying')")) {
+    if (sql.includes('FROM jobs') && sql.includes("status IN ('pending', 'retrying')")) {
       return { rows: [{ id: 'job-live', status: 'pending', available_at: new Date(), completed_at: null, last_error: null, payload: {}, created_at: new Date() }] }
     }
     throw new Error(`Unexpected query: ${sql}`)
@@ -204,7 +204,7 @@ test('ensureContactSyncSchedule inserts now when overdue and leaves a live job a
   assert.equal(existing.queries.some((item) => item.sql.includes('INSERT INTO jobs')), false)
 
   const overdue = mockPool(async (sql) => {
-    if (sql.includes("status IN ('pending', 'retrying')") || sql.includes("status = 'running'")) return { rows: [] }
+    if ((sql.includes('FROM jobs') && sql.includes("status IN ('pending', 'retrying')")) || sql.includes("status = 'running'")) return { rows: [] }
     if (sql.includes("status = 'completed'")) {
       return { rows: [{ completed_at: new Date(Date.now() - 26 * 60 * 60 * 1000) }] }
     }
@@ -273,8 +273,8 @@ test('loadContactSyncStatus reads last result and next run from jobs', async () 
 
 test('persistContactSyncResult and scheduleNextContactSync write follow-up state', async () => {
   const pool = mockPool(async (sql) => {
-    if (sql.includes('COALESCE(payload')) return { rows: [], rowCount: 1 }
-    if (sql.includes("status IN ('pending', 'retrying')")) return { rows: [] }
+    if (sql.includes('COALESCE(payload') || sql.includes("SET status = 'archived'")) return { rows: [], rowCount: 1 }
+    if (sql.includes('FROM jobs') && sql.includes("status IN ('pending', 'retrying')")) return { rows: [] }
     if (sql.includes('INSERT INTO jobs')) {
       return { rows: [{ id: 'job-next', status: 'pending', available_at: new Date() }], rowCount: 1 }
     }
@@ -283,8 +283,11 @@ test('persistContactSyncResult and scheduleNextContactSync write follow-up state
   await persistContactSyncResult(pool as never, 'job-1', {
     employed: 3, hired: 1, restored: 0, departed: 0, skipped: 0, updated: 0, supplierPurchasersCleared: 0,
   })
+  assert.match(pool.queries.find((item) => item.sql.includes("SET status = 'archived'"))?.sql ?? '', /old\.created_at < \(SELECT current\.created_at/)
+  assert.deepEqual(pool.queries.find((item) => item.sql.includes("SET status = 'archived'"))?.params?.[1], 'feishu.contact.sync')
   const next = await scheduleNextContactSync(pool as never, new Date('2026-09-14T00:00:00.000Z'))
   assert.equal(next?.id, 'job-next')
   const insert = pool.queries.find((item) => item.sql.includes('INSERT INTO jobs'))
   assert.equal(insert?.params?.[0], 'feishu.contact.sync')
+  assert.match(insert?.sql ?? '', /ON CONFLICT \(\(1\)\) WHERE job_type = 'feishu\.contact\.sync'/)
 })

@@ -354,7 +354,7 @@ pwsh.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\windows\Rollback-AIB
 | 现象 | 做什么 | 不要做什么 |
 | --- | --- | --- |
 | `state.json.transition.json` 存在 | `Recover-AIBJActiveRelease.ps1`（同样传入 `-CaddyExe`/`-NodeExe`），等 Watcher 收敛后再发 | 删事务文件、再跑 Publish |
-| 预检：死信/孤立 pending 超过基线 | `npm.cmd run db:audit-dead-letters` 分类。增长来自本轮改动则先修根因；历史 `archive_or_ignore` 经用户确认后用 `npm.cmd run db:archive-dead-letters`（dry-run 再 `--apply --confirm <选中条数>`），然后把基线降到剩余死信数。管理端重试可以，SQL DELETE 不行 | 改基线凑数、静默删 job |
+| 预检：死信/孤立 pending 超过基线 | `npm.cmd run db:audit-dead-letters` 分类。增长来自本轮改动则先修根因；历史 `archive_or_ignore` 经用户确认后用 `npm.cmd run db:archive-dead-letters`（dry-run 再 `--apply --confirm <选中条数>`）。`resolved_feishu_tasks` 只归档后来完整通讯录同步已覆盖的失败项，并把从未尝试发送且已过日期的生产提醒标成过期；同样先 dry-run 和核对准确条数，再按确认条数 `--apply`。保留原任务与报错，不重试过期提醒、不改基线凑数。管理端重试可以，SQL DELETE 不行 | 改基线凑数、静默删 job |
 | 预检：API/Worker 身份不匹配 | 未提权 CIM 命令行为空是预期。用 `Get-AibjProcessCommandLine` / 预检脚本（已含 NtQuery）核对入口；入口确实不对才停开发布 | `Start-Process -Verb RunAs`、另开管理员窗口 |
 | 目标端口被 `tsx` 占用 | 只停该调试 API，再预检 | 停 live 端口生产 API；不要停 Vite 当「修复」 |
 | `Another AIBJ publish is already running` | 等当前发布/Watcher 释放 `Global\AIBJ-Publish` | 换 `Local\` 锁、杀 Watcher |

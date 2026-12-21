@@ -33,6 +33,8 @@ export type DeadLetterJob = {
   recommendation?: string
   recommendationLabel?: string
   retryable?: boolean
+  progressRecipientLabel?: string | null
+  progressItemCount?: number
 }
 
 export type DeadLetterFilter = {
@@ -139,7 +141,7 @@ export function DeadLetterJobTable({
       const hasRawError = Boolean(job.lastError && job.lastError.trim() && job.lastError !== job.errorLabel)
       return <tr key={job.id} className="border-t border-border-subtle align-top">
         <td className="px-4 py-3 font-medium text-text">{jobLabel(job)}<span className="mt-0.5 block text-[11px] font-normal text-muted">{job.attempts}/{job.maxAttempts} 次</span></td>
-        <td className="px-4 py-3 text-xs text-muted">{job.href && job.recordId ? <Link to={job.href} className="font-medium text-brand hover:underline">{job.recordId}</Link> : (job.recordId ?? '无飞书记录')}</td>
+        <td className="px-4 py-3 text-xs text-muted">{job.progressRecipientLabel ? <><span className="font-medium text-text">{job.progressRecipientLabel}</span>{job.progressItemCount ? <span className="mt-0.5 block">{job.progressItemCount} 条生产单</span> : null}</> : job.href && job.recordId ? <Link to={job.href} className="font-medium text-brand hover:underline">{job.recordId}</Link> : (job.recordId ?? '无飞书记录')}</td>
         <td className="max-w-[320px] px-4 py-3 text-muted">
           <div className="flex items-start gap-1.5">
             <AlertTriangle size={14} className="mt-0.5 shrink-0 text-[#b7791f]" />

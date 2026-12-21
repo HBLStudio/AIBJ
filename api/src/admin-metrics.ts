@@ -10,6 +10,7 @@ import { jobErrorLabel, jobTypeLabel, publicRecordLabel } from '../../shared/job
 import { DUE_QUEUE_JOB_SQL, residualInboundEventSql, summarizeOperationsHealth } from '../../shared/operations-health.js'
 import { JOB_ID_RE, parseLimit, parsePage, requireSuperAdmin, sendAdminAccessError } from './admin-access.js'
 import { adminJobVisibleSql } from './test-record-admin-job-sql.js'
+import { progressDate } from './production-progress-rules.js'
 
 type StatusAggregate = {
   status: string
@@ -192,15 +193,32 @@ export async function registerAdminMetricsRoutes(app: FastifyInstance, config: A
         quote_id: string | null
         quote_exists: boolean
         quote_record_id: string | null
+        progress_summary_date: string | null
+        progress_delivery_status: string | null
+        progress_first_send_attempt_at: Date | null
+        progress_has_receipt: boolean
+        progress_recipient_label: string | null
+        progress_item_count: number
+        contact_sync_queued: boolean
       }>(
         `SELECT j.id, j.job_type, j.attempts, j.max_attempts, j.last_error, j.created_at, j.dead_lettered_at,
                 j.payload->>'outboxId' AS outbox_id,
                 left(j.payload->>'recordId', 100) AS record_id,
                 left(j.payload->>'quoteId', 100) AS quote_id,
                 (q.id IS NOT NULL) AS quote_exists,
-                q.feishu_record_id AS quote_record_id
+                q.feishu_record_id AS quote_record_id,
+                d.summary_date::text AS progress_summary_date,
+                d.status AS progress_delivery_status,
+                d.first_send_attempt_at AS progress_first_send_attempt_at,
+                (d.message_id IS NOT NULL) AS progress_has_receipt,
+                CASE WHEN d.recipient_type = 'chat_id' THEN '全部跟单汇总' ELSE
+                  COALESCE((SELECT u.name FROM users u WHERE u.feishu_union_id = d.recipient_id LIMIT 1), '跟单员') END AS progress_recipient_label,
+                (SELECT count(*)::int FROM production_progress_delivery_items i WHERE i.delivery_id = d.id) AS progress_item_count,
+                EXISTS (SELECT 1 FROM jobs queued WHERE queued.job_type = 'feishu.contact.sync'
+                  AND queued.status IN ('pending', 'retrying')) AS contact_sync_queued
          FROM jobs j
          LEFT JOIN quotes q ON q.id::text = j.payload->>'quoteId'
+         LEFT JOIN production_progress_deliveries d ON d.id::text = j.payload->>'deliveryId'
          WHERE j.status = 'dead_letter' AND ${adminJobVisibleSql('j')}
          ORDER BY j.dead_lettered_at DESC NULLS LAST, j.created_at DESC, j.id DESC
          LIMIT $1 OFFSET $2`,
@@ -216,6 +234,12 @@ export async function registerAdminMetricsRoutes(app: FastifyInstance, config: A
             errorSummary: row.last_error,
             quoteExists: row.quote_exists,
             recordId: row.record_id,
+            progressSummaryDate: row.progress_summary_date,
+            currentProgressDate: progressDate(),
+            progressFirstSendAttempted: row.progress_first_send_attempt_at !== null,
+            progressHasReceipt: row.progress_has_receipt,
+            progressDeliveryStatus: row.progress_delivery_status,
+            contactSyncQueued: row.contact_sync_queued,
           })
           const recordId = publicRecordLabel(row.quote_record_id) ?? publicRecordLabel(row.record_id)
           return {
@@ -234,6 +258,8 @@ export async function registerAdminMetricsRoutes(app: FastifyInstance, config: A
             recommendation,
             recommendationLabel: DEAD_LETTER_RECOMMENDATION_LABELS[recommendation],
             retryable: isDeadLetterRetryable(recommendation),
+            progressRecipientLabel: row.progress_recipient_label,
+            progressItemCount: row.progress_item_count,
           }
         }),
       }
@@ -277,10 +303,15 @@ export async function registerAdminMetricsRoutes(app: FastifyInstance, config: A
         outbox_id: string | null
         record_id: string | null
         quote_exists: boolean
+        delivery_id: string | null
+        contact_sync_queued: boolean
       }>(
         `SELECT j.id, j.job_type, j.last_error, j.payload->>'outboxId' AS outbox_id,
+                j.payload->>'deliveryId' AS delivery_id,
                 left(j.payload->>'recordId', 100) AS record_id,
-                (q.id IS NOT NULL) AS quote_exists
+                (q.id IS NOT NULL) AS quote_exists,
+                EXISTS (SELECT 1 FROM jobs queued WHERE queued.job_type = 'feishu.contact.sync'
+                  AND queued.status IN ('pending', 'retrying')) AS contact_sync_queued
          FROM jobs j
          LEFT JOIN quotes q ON q.id::text = j.payload->>'quoteId'
          WHERE j.id = $1 AND j.status = 'dead_letter'
@@ -296,6 +327,16 @@ export async function registerAdminMetricsRoutes(app: FastifyInstance, config: A
       if (job.outbox_id) {
         await client.query('SELECT id FROM outbox_messages WHERE id::text = $1 FOR UPDATE', [job.outbox_id])
       }
+      const delivery = job.delivery_id ? (await client.query<{
+        summary_date: string
+        status: string
+        first_send_attempt_at: Date | null
+        has_receipt: boolean
+      }>(
+        `SELECT summary_date::text AS summary_date, status, first_send_attempt_at, (message_id IS NOT NULL) AS has_receipt
+         FROM production_progress_deliveries WHERE id::text = $1 FOR UPDATE`,
+        [job.delivery_id],
+      )).rows[0] : null
       const refreshedAccess = await requireSuperAdmin(request, config, client as unknown as Pool)
       if (refreshedAccess.status !== 200) {
         await client.query('ROLLBACK')
@@ -314,6 +355,12 @@ export async function registerAdminMetricsRoutes(app: FastifyInstance, config: A
         errorSummary: job.last_error,
         quoteExists: job.quote_exists,
         recordId: job.record_id,
+        progressSummaryDate: delivery?.summary_date,
+        currentProgressDate: progressDate(),
+        progressFirstSendAttempted: delivery ? delivery.first_send_attempt_at !== null : undefined,
+        progressHasReceipt: delivery?.has_receipt,
+        progressDeliveryStatus: delivery?.status,
+        contactSyncQueued: job.contact_sync_queued,
       })
       if (!isDeadLetterRetryable(recommendation)) {
         await client.query('ROLLBACK')

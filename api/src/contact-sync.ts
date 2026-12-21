@@ -193,6 +193,7 @@ async function insertContactSyncJob(pool: Queryable, availableAt: Date, trigger:
     const inserted = await pool.query<{ id: string; status: string; available_at: Date }>(
       `INSERT INTO jobs (job_type, payload, available_at)
        VALUES ($1, $2::jsonb, $3)
+       ON CONFLICT ((1)) WHERE job_type = 'feishu.contact.sync' AND status IN ('pending', 'retrying') DO NOTHING
        RETURNING id, status, available_at`,
       [CONTACT_SYNC_JOB_TYPE, JSON.stringify({ trigger }), availableAt],
     )
@@ -240,6 +241,14 @@ export async function persistContactSyncResult(pool: Queryable, jobId: string, r
      SET payload = COALESCE(payload, '{}'::jsonb) || $2::jsonb
      WHERE id = $1`,
     [jobId, JSON.stringify({ lastResult: result })],
+  )
+  await pool.query(
+    `UPDATE jobs AS old
+     SET status = 'archived', completed_at = COALESCE(old.completed_at, now()), leased_until = NULL, lease_owner = NULL
+     WHERE old.job_type = $2 AND old.status = 'dead_letter' AND old.id <> $1
+       AND old.created_at < (SELECT current.created_at FROM jobs current WHERE current.id = $1)
+       AND old.last_error IN ('fetch failed', 'feishu_dns_unavailable')`,
+    [jobId, CONTACT_SYNC_JOB_TYPE],
   )
 }
 
