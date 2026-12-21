@@ -23,7 +23,7 @@ function purchaseRecord(overrides: Partial<PurchaseExportRecord> = {}): Purchase
 
 test('mixed supplier, accessory and gold sheets retain three-place labor prices after merging', async () => {
   const result = await createUnifiedSupplierContractWorkbook(
-    [supplierRecord({ laborFee: 12.345, quantity: 100, versionFee: 1.23 })],
+    [supplierRecord({ laborFee: 12.345, quantity: 100, sampleFee: 40, versionFee: 1.23 })],
     [
       purchaseRecord({ laborFee: 0 }),
       purchaseRecord({ material: '18K', supplier: '金货供应商', laborFee: 0.001, singleTotalPrice: 123.45 }),
@@ -43,9 +43,10 @@ test('mixed supplier, accessory and gold sheets retain three-place labor prices 
   assert.equal(supplier.getCell('L3').value, '样品费')
   assert.equal(supplier.getCell('M3').value, '版费')
   assert.equal(supplier.getCell('N3').value, '合计')
-  assert.equal(supplier.getCell('L4').value, '')
+  assert.equal(supplier.getCell('L4').value, 40)
   assert.equal(supplier.getCell('M4').value, 1.23)
-  assert.deepEqual(supplier.getCell('N4').value, { formula: 'F4*G4+M4', result: 100 * 12.345 + 1.23 })
+  assert.deepEqual(supplier.getCell('N4').value, { formula: 'F4*G4+L4+M4', result: 1275.73 })
+  assert.deepEqual(supplier.getCell('N5').value, { formula: 'SUM(N4:N4)', result: 1275.73 })
   assert.doesNotMatch(supplier.getCell('N4').numFmt, /0\.000/)
   assert.equal(workbook.getWorksheet('金货')!.getCell('O3').value, 123.45)
 })

@@ -1,5 +1,6 @@
 import crypto from 'node:crypto'
 import { isGoldMaterial } from '../../shared/quote-calculation.js'
+import { supplierContractLineAmount } from './contract-export-amount.js'
 import { isContractSilverMaterial, supplierDueDate, supplierDueDays } from './contract-export-dates.js'
 import { toContractExportRecord, toPurchaseExportRecord } from './contract-export-mapping.js'
 import { contractExportFollowerIdentity } from './contract-export-people.js'
@@ -238,10 +239,6 @@ export function buildCollaborationContractSnapshot(input: {
     : ''
   const dateBasis = input.firstDateBasis ?? (isNormal ? '首次成功下发北京自然日加供应商货期' : '跳过工费确认模板交货时间留空')
 
-  const totalAmount = isNormal && typeof quantityNum === 'number' && typeof laborFeeNum === 'number'
-    ? (quantityNum * laborFeeNum + normalRecord.versionFee).toFixed(2)
-    : ''
-
   const rawUpdatedAt: unknown = row.updated_at
   const updatedAtIso = rawUpdatedAt instanceof Date
     ? rawUpdatedAt.toISOString()
@@ -292,7 +289,7 @@ export function buildCollaborationContractSnapshot(input: {
     连耗折足: isGold ? numField(purchaseRecord?.chainLossToGold, 4) : fieldNa,
     补口费: isGold ? numField(purchaseRecord?.supplementFee) : fieldNa,
     单款总价: isGold ? numField(purchaseRecord?.singleTotalPrice, 2) : fieldNa,
-    合计: isNormal ? textField(totalAmount) : fieldNa,
+    合计: isNormal ? numField(supplierContractLineAmount(normalRecord), 2) : fieldNa,
     首次成功下发时间: issuedAt ? fieldVal(issuedAt.toISOString()) : fieldEmpty,
     来源最晚交期: isNormal && dueDate ? fieldVal(dueDate) : fieldEmpty,
     货期天数: isNormal && leadDays != null ? fieldVal(String(leadDays)) : fieldEmpty,

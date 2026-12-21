@@ -56,9 +56,10 @@ test('supplier contract keeps three-place labor prices and the existing plate fe
   assert.equal(sheet.getCell('N4').numFmt, template.worksheets[0]!.getCell('N4').numFmt)
   assert.equal(sheet.getCell('L4').value, 35.5)
   assert.equal(sheet.getCell('M4').value, 1.23)
-  assert.deepEqual(sheet.getCell('N4').value, { formula: 'F4*G4+M4', result: 100 * 12.345 + 1.23 })
+  assert.deepEqual(sheet.getCell('N4').value, { formula: 'F4*G4+L4+M4', result: 1271.23 })
   assert.equal(sheet.getCell('L5').value, 0)
-  assert.deepEqual(sheet.getCell('N5').value, { formula: 'F5*G5+M5' })
+  assert.deepEqual(sheet.getCell('N5').value, { formula: 'F5*G5+L5+M5' })
+  assert.deepEqual(sheet.getCell('N6').value, { formula: 'SUM(N4:N5)', result: 1271.23 })
 })
 
 test('contract-only issue skips image loading and workbook media', async () => {
@@ -157,7 +158,7 @@ test('fills the real 发单模板 for silver and stainless groups', async () => 
   assert.equal(silver?.getCell('M4').value, 1)
   assert.equal(silver?.getCell('Q4').value, '备注图省略')
   assert.deepEqual(silver?.getCell('J4').value, { formula: 'K4/F4', result: 2 })
-  assert.equal((silver?.getCell('N4').value as { formula?: string } | undefined)?.formula, 'F4*G4+M4')
+  assert.deepEqual(silver?.getCell('N4').value, { formula: 'F4*G4+L4+M4', result: 26.5 })
   assert.equal((silver?.getCell('K5').value as { formula?: string } | undefined)?.formula, 'SUM(K4:K4)')
   assert.equal(stainless?.getCell('C4').value, 'SKU-SS')
   assert.equal(stainless?.getCell('A2').value, '下单时间：2026-9-10\n最晚交期：2026-9-20\n供应商:佳思不锈钢')

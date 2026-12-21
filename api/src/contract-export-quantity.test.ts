@@ -85,11 +85,26 @@ test('quantity-dependent footer totals stay blank for incomplete quantities and 
   }
 })
 
+test('supplier workbook counts the two sample-only fees once each in the detail and footer totals', async () => {
+  const records = ['SAMPLE-1', 'SAMPLE-2'].map(sku => toContractExportRecord({
+    ...row({ SKU: sku, 下单数量: '1' }), final_price: '0.000', sample_fee: '40.00',
+  }))
+  const result = await createSupplierContractWorkbook(records, { loadImage: async () => null })
+  const workbook = new ExcelJS.Workbook()
+  await workbook.xlsx.load(result.buffer as never)
+  const sheet = workbook.worksheets[0]!
+  for (const line of [4, 5]) {
+    assert.equal(sheet.getCell(`L${line}`).value, 40)
+    assert.deepEqual(sheet.getCell(`N${line}`).value, { formula: `F${line}*G${line}+L${line}+M${line}`, result: 40 })
+  }
+  assert.deepEqual(sheet.getCell('N6').value, { formula: 'SUM(N4:N5)', result: 80 })
+})
+
 test('supplier workbook writes the saved quantity and recalculates row amounts and silver weights', async () => {
   const records = [
     toContractExportRecord(row({ 下单数量: '1', 数量: 80, 倒模重量: '2' })),
-    toContractExportRecord(row({ 下单数量: '0', 数量: 120, 倒模重量: '2' })),
-    toContractExportRecord(row({ 下单数量: '', 数量: 80, 倒模重量: '2' })),
+    toContractExportRecord({ ...row({ 下单数量: '0', 数量: 120, 倒模重量: '2' }), sample_fee: '40' }),
+    toContractExportRecord({ ...row({ 下单数量: '', 数量: 80, 倒模重量: '2' }), sample_fee: '40' }),
   ]
   assert.deepEqual(records.map(record => record.totalSilverWeight), [2, 0, ''])
   const result = await createSupplierContractWorkbook(records, { loadImage: async () => null })
@@ -99,9 +114,11 @@ test('supplier workbook writes the saved quantity and recalculates row amounts a
   assert.equal(sheet.getCell('F4').value, 1)
   assert.equal(sheet.getCell('F5').value, 0)
   assert.equal(sheet.getCell('F6').value, '')
-  assert.deepEqual(sheet.getCell('N4').value, { formula: 'F4*G4+M4', result: 13 })
-  assert.equal((sheet.getCell('N5').value as ExcelJS.CellFormulaValue).formula, 'F5*G5+M5')
+  assert.equal(sheet.getCell('L4').value, '')
+  assert.deepEqual(sheet.getCell('N4').value, { formula: 'F4*G4+L4+M4', result: 13 })
+  assert.deepEqual(sheet.getCell('N5').value, { formula: 'F5*G5+L5+M5', result: 40 })
   assert.equal(sheet.getCell('N6').value, '')
+  assert.equal(sheet.getCell('N7').value, '')
 })
 
 test('accessory and gold workbooks use current quantity including zero and explicit clearing', async () => {

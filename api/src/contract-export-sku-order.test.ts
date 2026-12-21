@@ -17,7 +17,7 @@ const exportedAt = new Date('2026-11-25T02:00:00.000Z')
 function supplierRecords(supplier: string, material: string): ContractExportRecord[] {
   return skus.map((sku, index) => ({
     material, supplier, sku, productionRequirements: `要求${index + 1}`, quantity: index + 1,
-    laborFee: index + 0.125, versionFee: index + 0.25, orderType: '大货', handler: '跟单员', quoteNotes: '',
+    laborFee: index + 0.125, sampleFee: index + 0.5, versionFee: index + 0.25, orderType: '大货', handler: '跟单员', quoteNotes: '',
     cadImages: [{ fileToken: String(index), kind: 'cad' }], supplierRemarkImages: [],
     silverPrice: '', stoneWeight: '', singleSilverWeight: '', totalSilverWeight: '',
   }))
@@ -58,10 +58,12 @@ function verifySheet(workbook: ExcelJS.Workbook, name: string, images: Buffer[],
     if (supplier) {
       const quantity = sheet.getCell(rowNumber, columns.get('数量')!).address
       const labor = sheet.getCell(rowNumber, columns.get('工费')!).address
+      const sample = sheet.getCell(rowNumber, columns.get('样品费')!)
+      assert.equal(sample.value, index + 0.5)
       const version = sheet.getCell(rowNumber, columns.get('版费')!).address
       assert.deepEqual(sheet.getCell(rowNumber, columns.get('合计')!).value, {
-        formula: `${quantity}*${labor}+${version}`,
-        result: (index + 1) * (index + 0.125) + index + 0.25,
+        formula: `${quantity}*${labor}+${sample.address}+${version}`,
+        result: (index + 1) * (index + 0.125) + (index + 0.5) + (index + 0.25),
       })
     }
     const image = sheet.getImages().find(image => image.range.tl.nativeRow + 1 === rowNumber)

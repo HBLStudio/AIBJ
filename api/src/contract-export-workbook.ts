@@ -1,4 +1,5 @@
 import ExcelJS from 'exceljs'
+import { supplierContractLineAmount } from './contract-export-amount.js'
 import { preserveContractExportRowMerges } from './contract-export-row-merges.js'
 import fs from 'node:fs'
 import {
@@ -212,6 +213,12 @@ async function applySheetData(
   ;(worksheet as ExcelJS.Worksheet & { _media?: unknown[] })._media = []
   fillContractExportInfoRow(worksheet, layout.headerRow, exportedAt, records[0]?.supplier ?? '', records[0]?.supplierDueDays)
   const orderDate = formatChinaDate(exportedAt)
+  const quantityColumn = columns.get('数量')
+  const laborFeeColumn = columns.get('工费')
+  const sampleFeeColumn = columns.get(SAMPLE_FEE_EXPORT_HEADER)
+  const versionFeeColumn = columns.get('版费')
+  const totalColumn = columns.get('合计')
+  let totalAmount: number | null = 0
   let nextRowNumber = layout.dataRow
   for (const [index, record] of records.entries()) {
     const rowNumber = nextRowNumber
@@ -236,28 +243,26 @@ async function applySheetData(
     setRowCell(worksheet, rowNumber, columns, SUPPLIER_NOTES_EXPORT_HEADER, record.quoteNotes)
     setRowCell(worksheet, rowNumber, columns, SAMPLE_FEE_EXPORT_HEADER, record.sampleFee ?? '')
     setRowCell(worksheet, rowNumber, columns, CONTRACT_EXPORT_MATCH_CODE_HEADER, record.matchCode ?? '')
-    const quantityColumn = columns.get('数量')
-    const laborFeeColumn = columns.get('工费')
-    const versionFeeColumn = columns.get('版费')
-    const totalColumn = columns.get('合计')
-    if (quantityColumn && laborFeeColumn && versionFeeColumn && totalColumn && typeof record.quantity === 'number') {
+    const lineAmount = supplierContractLineAmount(record)
+    if (quantityColumn && laborFeeColumn && sampleFeeColumn && versionFeeColumn && totalColumn && lineAmount !== '') {
       const quantityCell = worksheet.getCell(rowNumber, quantityColumn).address
       const laborFeeCell = worksheet.getCell(rowNumber, laborFeeColumn).address
+      const sampleFeeCell = worksheet.getCell(rowNumber, sampleFeeColumn).address
       const versionFeeCell = worksheet.getCell(rowNumber, versionFeeColumn).address
       worksheet.getCell(rowNumber, totalColumn).value = {
-        formula: `${quantityCell}*${laborFeeCell}+${versionFeeCell}`,
-        result: record.quantity * record.laborFee + record.versionFee,
+        formula: `${quantityCell}*${laborFeeCell}+${sampleFeeCell}+${versionFeeCell}`,
+        result: lineAmount,
       }
+      if (totalAmount !== null) totalAmount += lineAmount
     } else if (totalColumn) {
       worksheet.getCell(rowNumber, totalColumn).value = ''
+      totalAmount = null
     }
     const rowCount = fitContractExportDataRow(worksheet, rowNumber, CONTRACT_EXPORT_BODY_FONT_SIZE)
     nextRowNumber += rowCount
     totalRowNumber += rowCount - 1
     addContractExportImages(workbook, worksheet, designImages, columns.get('图片'), rowNumber, rowCount)
   }
-  const quantityColumn = columns.get('数量')
-  const totalColumn = columns.get('合计')
   const hasCompleteQuantities = records.every(record => typeof record.quantity === 'number')
   if (quantityColumn) {
     worksheet.getCell(totalRowNumber, quantityColumn).value = hasCompleteQuantities ? {
@@ -265,8 +270,9 @@ async function applySheetData(
     } : ''
   }
   if (totalColumn) {
-    worksheet.getCell(totalRowNumber, totalColumn).value = hasCompleteQuantities ? {
+    worksheet.getCell(totalRowNumber, totalColumn).value = totalAmount !== null ? {
       formula: `SUM(${worksheet.getCell(layout.dataRow, totalColumn).address}:${worksheet.getCell(totalRowNumber - 1, totalColumn).address})`,
+      result: totalAmount,
     } : ''
   }
   for (const header of ['银价', '石头重量', '单个银重']) setRowCell(worksheet, totalRowNumber, columns, header, '')

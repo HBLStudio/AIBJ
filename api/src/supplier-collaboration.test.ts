@@ -214,6 +214,13 @@ test('explicit pending image policy neither reads nor stores source images', asy
   assert.equal(writes, 0)
 })
 
+test('supplier totals include the sample fee once and remain blank without a quantity', () => {
+  const sample = baseRow({ fields: { 材质: 'S925', 订单类型: '样品', 下单数量: '1' }, final_price: '0', final_plate_fee: '0', sample_fee: '40' })
+  assert.deepEqual(buildCollaborationContractSnapshot({ row: sample }).合计, { 状态: '有值', 值: '40.00' })
+  const cleared = baseRow({ fields: { 材质: 'S925', 下单数量: '' }, sample_fee: '40' })
+  assert.deepEqual(buildCollaborationContractSnapshot({ row: cleared }).合计, { 状态: '未填写' })
+})
+
 test('builds all 4 contract snapshots with template-specific fields and zero-padded dates', () => {
   const issuedAt = new Date('2026-11-20T02:00:00.000Z')
   const followerNames = new Map([['u1', '张跟单']])
@@ -238,10 +245,11 @@ test('builds all 4 contract snapshots with template-specific fields and zero-pad
 
   // 2. 供应商合同-非银
   const nonSilver = buildCollaborationContractSnapshot({
-    row: baseRow({ supplier_name: '佳思不锈钢', fields: { SKU: 'SS-001', 材质: '18K金', 款式: '耳钉', 下单数量: '50', 订单类型: '样品', 生产要求: '抛光' } }),
+    row: baseRow({ supplier_name: '佳思不锈钢', sample_fee: '35.50', fields: { SKU: 'SS-001', 材质: '18K金', 款式: '耳钉', 下单数量: '50', 订单类型: '样品', 生产要求: '抛光' } }),
     firstIssuedAt: issuedAt,
   })
   assert.equal(nonSilver.合同类型, '供应商合同-非银')
+  assert.deepEqual(nonSilver.合计, { 状态: '有值', 值: '710.50' })
   assert.deepEqual(nonSilver.单个银重, { 状态: '不提供' })
   assert.deepEqual(nonSilver.总银重, { 状态: '不提供' })
   assert.deepEqual(nonSilver.来源最晚交期, { 状态: '有值', 值: '2026-11-30' })
@@ -256,6 +264,7 @@ test('builds all 4 contract snapshots with template-specific fields and zero-pad
   assert.deepEqual(accessory.银价, { 状态: '有值', 值: '7.5' })
   assert.deepEqual(accessory.订单类型, { 状态: '不提供' })
   assert.deepEqual(accessory.版费, { 状态: '不提供' })
+  assert.deepEqual(accessory.合计, { 状态: '不提供' })
   assert.deepEqual(accessory.来源最晚交期, { 状态: '未填写' })
 
   // 4. 金货 (skip_labor_confirmation=true + non-Yifa + K gold)
@@ -271,6 +280,7 @@ test('builds all 4 contract snapshots with template-specific fields and zero-pad
   assert.deepEqual(gold.金价, { 状态: '有值', 值: '580' })
   assert.deepEqual(gold.补口费, { 状态: '有值', 值: '20' })
   assert.deepEqual(gold.单款总价, { 状态: '有值', 值: '2600.00' })
+  assert.deepEqual(gold.合计, { 状态: '不提供' })
   assert.deepEqual(gold.跟单员, { 状态: '不提供' })
 
   assert.match(collaborationDigest(silver), /^[a-f0-9]{64}$/)

@@ -162,9 +162,9 @@ for (const kind of ['供应商合同', '易发配件', '金货'] as const) {
     const images = [{ fileToken: 'test', name: 'test.png' }]
     const result = kind === '供应商合同'
       ? await createSupplierContractWorkbook([
-        contract({ productionRequirements: requirements, cadImages: images }),
+        contract({ productionRequirements: requirements, cadImages: images, sampleFee: 40 }),
         contract({ sku: 'SKU-002', cadImages: images }),
-        contract({ sku: 'SKU-003', productionRequirements: requirements, cadImages: images }),
+        contract({ sku: 'SKU-003', productionRequirements: requirements, cadImages: images, sampleFee: 40 }),
       ], { loadImage })
       : await createPurchaseWorkbook([
         purchase({ material: kind === '金货' ? '18K' : 'S925', supplier: kind === '金货' ? '其他供应商' : '易发配件', followerRequirements: requirements, cadImages: images }),
@@ -215,8 +215,11 @@ for (const kind of ['供应商合同', '易发配件', '金货'] as const) {
     if (kind === '供应商合同') {
       assert.equal(sheet.getCell(totalRow, 2).master.address, `A${totalRow}`, 'the merged total label must follow inserted rows')
       for (const rowNumber of starts) {
-        assert.deepEqual(sheet.getCell(`N${rowNumber}`).value, { formula: `F${rowNumber}*G${rowNumber}+M${rowNumber}`, result: 1250 })
+        assert.deepEqual(sheet.getCell(`N${rowNumber}`).value, {
+          formula: `F${rowNumber}*G${rowNumber}+L${rowNumber}+M${rowNumber}`, result: rowNumber === starts[1] ? 1250 : 1290,
+        })
       }
+      assert.deepEqual(sheet.getCell(`N${totalRow}`).value, { formula: `SUM(N4:N${totalRow - 1})`, result: 3830 })
     }
     if (kind === '金货') {
       for (const [header, expected] of [['总金重（g）', 450], ['单款总价', 3750]] as const) {
