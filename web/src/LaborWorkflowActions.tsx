@@ -3,7 +3,7 @@ import { Check, RotateCcw, Save, Send, TrendingUp, Undo2, Zap, type LucideIcon }
 import { laborActionAllowed, laborReasonRequired, type LaborWorkspaceAction } from '../../shared/labor-actions'
 import { ConfirmDialog } from './ConfirmDialog'
 import { UiButton } from './UiButton'
-import { WorkspaceActionButton, WorkspaceIconAction } from './WorkspaceActionButton'
+import { WorkspaceIconAction } from './WorkspaceActionButton'
 import { UiSplitButton } from './UiSplitButton'
 import { LABOR_DETAIL_TOOLBAR_ORDER, laborToolbarActionVariant } from './workspaceActionBar'
 import { laborActionLabels as actionLabels } from './laborActionLabels'
@@ -43,7 +43,6 @@ export function LaborWorkflowActions({
   withdrawDisabledReason = null,
   onSave,
   allowSaveOverride = false,
-  allowBitableUpdate = false,
   onAction,
 }: {
   roleCodes: Iterable<string>
@@ -58,7 +57,6 @@ export function LaborWorkflowActions({
   withdrawDisabledReason?: string | null
   onSave?: () => void | Promise<void>
   allowSaveOverride?: boolean
-  allowBitableUpdate?: boolean
   onAction: (action: Exclude<LaborWorkspaceAction, 'save'>, reason?: string, options?: { urgent?: boolean }) => void | Promise<void>
 }) {
   const [pending, setPending] = useState<Exclude<LaborWorkspaceAction, 'save'> | null>(null)
@@ -71,14 +69,13 @@ export function LaborWorkflowActions({
     if (action === 'save') return (allowed('save') || allowSaveOverride) && Boolean(onSave)
     return allowed(action)
   })
-  const showUpdate = variant === 'row' && allowBitableUpdate
   const showIncrease = variant === 'row' && allowed('increase_labor')
   const run = (action: Exclude<LaborWorkspaceAction, 'save'>, reason?: string, actionOptions?: { urgent?: boolean }) => {
     setPending(null)
     void onAction(action, reason, actionOptions)
   }
   const confirm = pending ? confirmCopy[pending] : null
-  if (variant === 'row' && !showUpdate && !showIncrease && !pending) return null
+  if (variant === 'row' && !showIncrease && !pending) return null
   return (
     <>
       {variant === 'toolbar' && leading}
@@ -117,10 +114,6 @@ export function LaborWorkflowActions({
           >{actionLabels[action]}</UiButton>
         )
       })}
-      {showUpdate && <WorkspaceActionButton variant="secondary" size="sm" className="shrink-0 whitespace-nowrap" disabled={disabled} onClick={(event) => {
-        event.stopPropagation()
-        setPending('update_labor')
-      }}>更新工费</WorkspaceActionButton>}
       {showIncrease && (
           <WorkspaceIconAction
             menuLabel={actionLabels.increase_labor}

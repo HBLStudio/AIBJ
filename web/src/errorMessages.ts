@@ -180,6 +180,8 @@ const apiErrorMessages: Record<string, string> = {
   labor_action_forbidden: '当前账号无权执行此工费操作。',
   invalid_labor_action: '工费操作无效，请刷新后重试。',
   labor_action_failed: '工费状态更新失败，请稍后重试。',
+  labor_bitable_update_empty: '请先勾选有效的工费记录。',
+  labor_bitable_update_not_allowed: '所选工费中有不符合更新条件的记录，本次整批未办理。',
   labor_comment_forbidden: '当前账号无权在工费审核中发表评论。',
   contract_workspace_forbidden: '当前账号没有合同下单工作台权限。',
   contract_not_found: '合同记录不存在。',

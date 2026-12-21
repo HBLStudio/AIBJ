@@ -1,4 +1,4 @@
-import { Check, FileOutput, Pencil, Plus, RotateCcw, Send, Undo2, Zap } from 'lucide-react'
+import { Check, FileOutput, Pencil, Plus, RefreshCw, RotateCcw, Send, Undo2, Zap } from 'lucide-react'
 import { LABOR_BATCH_FINAL_RESULTS_MAX, type LaborBatchAction } from '../../shared/labor-actions'
 import { LaborBatchSync } from './LaborBatchSync'
 import { LaborExportAllButton } from './LaborExportAllButton'
@@ -17,11 +17,12 @@ type Props = {
   selection: ReturnType<typeof useWorkspaceHeaderSelection>
   permissions: {
     canQuoterDetailExport: boolean; canReaderExport: boolean; canBatchFinalResults: boolean
-    canQuoterBatch: boolean; canBossBatch: boolean; canCreateLaborEntry: boolean
+    canQuoterBatch: boolean; canBossBatch: boolean; canCreateLaborEntry: boolean; canUpdateLabor: boolean
   }
   batchFinalBlocked: boolean
   batchFinalResultsStatusHint: string
   onCreate: () => void
+  onUpdateLabor: () => void
   onDetailExport: () => void
   onFinalResults: () => void
   onBatch: (action: LaborBatchAction, options?: { urgent?: boolean }) => void
@@ -31,11 +32,11 @@ type Props = {
 
 export function LaborWorkspaceBatchBar({
   scope, selectedIds, selectedStatusesOnPage, selection, permissions, batchFinalBlocked, batchFinalResultsStatusHint,
-  onCreate, onDetailExport, onFinalResults, onBatch, onError, onSynced,
+  onCreate, onUpdateLabor, onDetailExport, onFinalResults, onBatch, onError, onSynced,
 }: Props) {
   const menu = useWorkspaceActionMenu()
   const contextMenu = Boolean(menu)
-  const { canQuoterDetailExport, canReaderExport, canBatchFinalResults, canQuoterBatch, canBossBatch, canCreateLaborEntry } = permissions
+  const { canQuoterDetailExport, canReaderExport, canBatchFinalResults, canQuoterBatch, canBossBatch, canCreateLaborEntry, canUpdateLabor } = permissions
   const detailExportTooMany = selectedIds.size > MAX_LABOR_DETAIL_EXPORT_RECORDS
   const finalLimitMessage = selectedIds.size > LABOR_BATCH_FINAL_RESULTS_MAX ? `一次最多修改 ${LABOR_BATCH_FINAL_RESULTS_MAX} 条工费记录，请分批勾选` : ''
   const actionHint = (condition: string) => selectedIds.size ? condition : '请先勾选工费记录'
@@ -57,6 +58,7 @@ export function LaborWorkspaceBatchBar({
     {canBossBatch && <UiButton variant="warning" disabled={!selectedIds.size || !canBossReviewSelected} title={!selectedIds.size ? '请先勾选工费记录' : !canBossReviewSelected ? '所选工费均不在工费终审中，无法退回报价员' : '退回所选工费至报价员，需填写原因'} icon={RotateCcw} onClick={() => onBatch('return')}>{contextMenu ? '批量退回报价员' : '退回报价员'}</UiButton>}
     {canQuoterBatch && <UiButton variant="warning" disabled={!selectedIds.size || !canBossReviewSelected} title={!selectedIds.size ? '请先勾选工费记录' : !canBossReviewSelected ? '所选工费均不在工费终审中，无法撤回提交' : '检查所选记录是否允许撤回提交'} icon={Undo2} onClick={() => onBatch('withdraw_review')}>{contextMenu ? '批量撤回提交' : '撤回提交'}</UiButton>}
     {canBossBatch && <UiButton variant="warning" disabled={!selectedIds.size || !canWithdrawApprovalSelected} title={!selectedIds.size ? '请先勾选工费记录' : !canWithdrawApprovalSelected ? '所选工费均未审核通过，无法撤销通过' : '检查所选记录是否允许撤销通过结果'} icon={Undo2} onClick={() => onBatch('withdraw_approval')}>{contextMenu ? '批量撤销通过' : '撤销通过'}</UiButton>}
+    {canUpdateLabor && <UiButton key="update-labor" disabled={!selectedIds.size} title={!selectedIds.size ? '请先勾选工费记录' : '更新所选工费并退回工费核算'} icon={RefreshCw} onClick={onUpdateLabor}>{contextMenu ? '批量更新工费' : '更新工费'}</UiButton>}
 
   </WorkspaceBatchBar>
 }

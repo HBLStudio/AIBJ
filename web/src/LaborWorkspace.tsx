@@ -114,12 +114,13 @@ export function LaborWorkspace({ roleCodes = [], currentUnionId = null, canViewT
   const [sorts, setSorts] = useState<WorkspaceSortRule[]>(() => initialListView.sorts ?? (initialListView.sort ? [initialListView.sort] : []))
   const [batchReasonAction, setBatchReasonAction] = useState<LaborBatchReasonAction | null>(null)
   const [batchStatusWarning, setBatchStatusWarning] = useState<{ action: LaborBatchAction; urgent?: boolean } | null>(null)
+  const [pendingLaborUpdateIds, setPendingLaborUpdateIds] = useState<string[] | null>(null)
   const [batchFinalOpen, setBatchFinalOpen] = useState(false)
   const [designDevOpen, setDesignDevOpen] = useState(false)
   const [listReloadKey, setListReloadKey] = useState(0)
   const [pageSize, setPageSize] = useState(initialListView.pageSize)
   const {
-    records, setRecords, summary, total, columnFilterFields, load, loading, failed,
+    records, setRecords, summary, total, columnFilterFields, canUpdateLabor, load, loading, failed,
     phase, hasCurrentResult, resultPage, resultPageSize, testTotal, error: listError,
   } = useLaborListQuery({ page, pageSize, query, searchScope, status, category, scope, filters, filterLogic, sorts, reloadKey: listReloadKey, onPageChange: setPage,
     onAccessDenied: () => { selectionRef.current?.clear(); setSelectedIds(new Set()) },
@@ -223,7 +224,7 @@ export function LaborWorkspace({ roleCodes = [], currentUnionId = null, canViewT
     }
     openDetail(laborRecordKey(record))
   }
-  const runRowAction = (record: LaborListRecord, action: 'update_labor' | 'increase_labor', reason?: string) => {
+  const runRowAction = (record: LaborListRecord, action: 'increase_labor', reason?: string) => {
     const recordId = laborRecordKey(record)
     startOperation({
       label: laborActionLabels[action],
@@ -232,8 +233,7 @@ export function LaborWorkspace({ roleCodes = [], currentUnionId = null, canViewT
       entityPath: 'labor-fee',
       execute: async ({ setStage }) => {
         setStage('process')
-        const actionId = action === 'update_labor' ? record.id : recordId
-        const result = await requestJson<{ ok?: boolean; laborId?: string }>(`/api/labor-fee-confirmations/${encodeURIComponent(actionId)}/actions`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action, reason: reason ?? '' }) })
+        const result = await requestJson<{ ok?: boolean; laborId?: string }>(`/api/labor-fee-confirmations/${encodeURIComponent(recordId)}/actions`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action, reason: reason ?? '' }) })
         setStage('finish')
         if (action === 'increase_labor' && result.laborId) {
           navigate(`/labor-fee/${encodeURIComponent(result.laborId)}`, { state: { returnTo } })
@@ -241,6 +241,30 @@ export function LaborWorkspace({ roleCodes = [], currentUnionId = null, canViewT
         }
         await load()
         return recordId
+      },
+    })
+  }
+  const requestUpdateLabor = () => {
+    if (!canUpdateLabor || !selectedIds.size) return
+    setPendingLaborUpdateIds([...selectedIds])
+  }
+  const runUpdateLabor = (recordIds: string[]) => {
+    const ids = [...new Set(recordIds)]
+    if (!ids.length) return
+    const updatedIds = new Set(ids)
+    startOperation({
+      label: `更新工费（${ids.length} 条）`,
+      recordIds: ids,
+      entityPath: 'labor-fee',
+      execute: async ({ setStage }) => {
+        setStage('process')
+        await requestJson<{ ok?: boolean; count?: number }>('/api/labor-fee-confirmations/batch-update-labor', {
+          method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ recordIds: ids }),
+        })
+        setStage('finish')
+        await load()
+        setSelectedIds((current) => new Set([...current].filter((id) => !updatedIds.has(id))))
+        return ids[0]
       },
     })
   }
@@ -364,9 +388,9 @@ export function LaborWorkspace({ roleCodes = [], currentUnionId = null, canViewT
         />}
       />
       <LaborWorkspaceBatchBar scope={scope} selectedIds={selectedIds} selectedStatusesOnPage={records.filter((record) => selectedIds.has(record.id)).map((record) => record.laborStatus)} selection={headerSelection}
-        permissions={{ canQuoterDetailExport, canReaderExport, canBatchFinalResults, canQuoterBatch, canBossBatch, canCreateLaborEntry }}
+        permissions={{ canQuoterDetailExport, canReaderExport, canBatchFinalResults, canQuoterBatch, canBossBatch, canCreateLaborEntry, canUpdateLabor }}
         batchFinalBlocked={batchFinal.blocked} batchFinalResultsStatusHint={batchFinalResultsStatusHint}
-        onCreate={() => setDesignDevOpen(true)} onDetailExport={runQuoterDetailExport}
+        onCreate={() => setDesignDevOpen(true)} onUpdateLabor={requestUpdateLabor} onDetailExport={runQuoterDetailExport}
         onFinalResults={() => setBatchFinalOpen(true)} onBatch={requestBatch} onError={setError}
         onSynced={(syncedIds) => {
           const synced = new Set(syncedIds)
@@ -389,7 +413,7 @@ export function LaborWorkspace({ roleCodes = [], currentUnionId = null, canViewT
         <WorkspaceRowActionMenu id={record.id} documentNo={record.businessId} sku={record.sku} cell={(contents) => <td className={`sticky right-0 z-[2] ${workspaceListRowHeightClass(rowHeight)} px-2 py-2 text-right align-middle shadow-[-1px_0_0_var(--color-border),-4px_0_10px_-4px_rgb(31_35_41/0.12)] ${actionTone}`}><div className="inline-flex items-center gap-1">{contents}</div></td>}>
             {contextMenu && <WorkspaceIconAction menuLabel="查看详情" onClick={() => openDetail(laborRecordKey(record))}><Eye size={16} aria-hidden="true" /></WorkspaceIconAction>}
             {showLaborActions && <>
-              <LaborWorkflowActions variant="row" roleCodes={roleCodes} currentUnionId={currentUnionId} assignedQuoterUnionId={record.quoter?.unionId} laborStatus={record.laborStatus} allowBitableUpdate={record.canUpdateBitableLabor === true} onAction={(action, reason) => { if (action !== 'update_labor' && action !== 'increase_labor') return; runRowAction(record, action, reason) }} />
+              <LaborWorkflowActions variant="row" roleCodes={roleCodes} currentUnionId={currentUnionId} assignedQuoterUnionId={record.quoter?.unionId} laborStatus={record.laborStatus} onAction={(action, reason) => { if (action !== 'increase_labor') return; runRowAction(record, action, reason) }} />
               <LaborLocalDeleteButton record={record} roleCodes={roleCodes} currentUnionId={currentUnionId} onDeleted={(id) => { setRecords((current) => current.filter((item) => item.id !== id)); setSelectedIds((current) => new Set([...current].filter((item) => item !== id))); if (records.length === 1 && page > 1) setPage(page - 1); setListReloadKey((value) => value + 1) }} />
             </>}
             <DocumentHistoryButton record={{ kind: 'labor', id: record.id, businessId: record.businessId ?? null }} historyId={laborRecordKey(record)} />
@@ -400,6 +424,7 @@ export function LaborWorkspace({ roleCodes = [], currentUnionId = null, canViewT
     </div>
     {batchStatusWarning && <ConfirmDialog title="部分记录状态不允许此操作" message={formatLaborStatusMismatchWarning(batchStatusWarning.urgent && batchStatusWarning.action === 'submit_review' ? '加急提交' : laborActionLabels[batchStatusWarning.action], selectedLaborStatusMismatches(records, selectedIds, batchStatusWarning.action), selectedIds.size)} confirmLabel="仍要继续" variant="danger" busy={false} onCancel={() => setBatchStatusWarning(null)} onConfirm={confirmBatchStatusWarning} />}
     {batchReasonAction && <ConfirmDialog title={batchReasonCopy[batchReasonAction].title} message={batchReasonCopy[batchReasonAction].message} confirmLabel={batchReasonCopy[batchReasonAction].confirmLabel} variant="warning" reasonRequired busy={false} onCancel={() => setBatchReasonAction(null)} onConfirm={(reason) => { const action = batchReasonAction; setBatchReasonAction(null); runBatch(action, reason ?? '') }} />}
+    {pendingLaborUpdateIds && <ConfirmDialog title="更新工费" message={`将按确认时勾选的 ${pendingLaborUpdateIds.length} 条工费记录办理。工费会回到工费核算中，原有关联合同进入「待提交变更」。`} confirmLabel="更新工费" variant="warning" busy={false} onCancel={() => setPendingLaborUpdateIds(null)} onConfirm={() => { const ids = pendingLaborUpdateIds; setPendingLaborUpdateIds(null); runUpdateLabor(ids) }} />}
     {batchFinalOpen && <LaborBatchFinalResultsDialog count={selectedIds.size} statusHint={batchFinalResultsStatusHint} onCancel={() => setBatchFinalOpen(false)} onConfirm={(values) => { setBatchFinalOpen(false); batchFinal.submit(values, [...selectedIds]) }} />}
     {designDevOpen && canCreateLaborEntry && <DesignDevProductionOrderModal allowedOrigins={allowedExcelOrigins} roleCodes={roleCodes} onClose={() => setDesignDevOpen(false)} onCreated={() => setListReloadKey((value) => value + 1)} />}
   </WorkspaceActionMenu>

@@ -125,7 +125,6 @@ export function mapLaborList(row: LaborQueryRow, imageBase = '/api/labor-fee-con
     businessId: row.business_id ?? null,
     feishuRecordId: row.feishu_record_id,
     legacyLaborId: row.legacy_labor_id ?? null,
-    canUpdateBitableLabor: row.can_update_bitable_labor === true,
     legacyLaborUrl: legacyReadDetailUrl('labor', row.legacy_labor_id, legacyLaborDetailUrl(process.env.LEGACY_QUOTE_PUBLIC_BASE_URL, row.legacy_labor_id)),
     productionRecordId: row.production_record_id,
     relatedQuoteId: laborRelatedQuoteId(fields),

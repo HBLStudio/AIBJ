@@ -17,7 +17,7 @@ MAX_ROWS
 } from './labor-workspace-access.js'
 import { laborForbidden } from './labor-workspace-read-routes.js'
 import { hasPolicyAction } from './permission-policies.js'
-import { updateBitableLabor } from './labor-bitable-update.js'
+import { updateBitableLabor, updateBitableLaborBatch } from './labor-bitable-update.js'
 
 export async function registerLaborWorkspaceActionRoutes(app: FastifyInstance, config: AppConfig, pool: Pool | null) {
 
@@ -148,6 +148,50 @@ export async function registerLaborWorkspaceActionRoutes(app: FastifyInstance, c
         actionUrl: laborEntityUrl(config, row.feishu_record_id || row.id),
         label,
       })
+      return reply.code(500).send({ error: 'labor_action_failed' })
+    }
+  })
+
+
+  app.post<{ Body: { recordIds?: string[] } }>('/api/labor-fee-confirmations/batch-update-labor', async (request, reply) => {
+    const session = await getSessionUser(request, config, pool)
+    if (!session) return reply.code(401).send({ error: 'unauthenticated' })
+    if (!pool) return reply.code(503).send({ error: 'database_not_configured' })
+    const ids = Array.isArray(request.body?.recordIds)
+      ? [...new Set(request.body.recordIds.filter((id): id is string => typeof id === 'string').map((id) => id.trim()).filter(Boolean))]
+      : []
+    if (!ids.length) return reply.code(400).send({ error: 'labor_bitable_update_empty' })
+    const roles = laborJobRoles(await getWorkspaceRoles(pool, session))
+    if (laborForbidden(roles) || !session.userId) return reply.code(403).send({ error: 'labor_action_forbidden' })
+    try {
+      const results = await updateBitableLaborBatch(pool, config, session, roles, ids)
+      for (const result of results) {
+        await notifyLaborSuccess(pool, {
+          operatorUnionId: session.unionId,
+          operatorName: session.name,
+          action: 'update_labor',
+          entityId: result.laborId,
+          productionQuoteId: result.productionQuoteId,
+          feishuRecordId: result.feishuRecordId,
+          actionUrl: laborEntityUrl(config, result.feishuRecordId || result.laborId),
+          extraUnionIds: [result.quoterUnionId].filter((id): id is string => Boolean(id)),
+          purchaserUnionId: result.purchaserUnionId,
+          supplierName: result.supplierName,
+          contractActionUrl: contractEntityUrl(config, result.contractId),
+          beforeContractStatus: result.beforeContractStatus,
+          afterContractStatus: result.contractStatus,
+          auditId: result.auditId,
+          config,
+          label: laborActionLabels.update_labor,
+        })
+      }
+      return { ok: true, count: results.length }
+    } catch (error) {
+      const code = error instanceof Error ? error.message : ''
+      if (code === 'labor_bitable_update_forbidden') return reply.code(403).send({ error: 'labor_action_forbidden' })
+      if (code === 'labor_bitable_update_empty') return reply.code(400).send({ error: code })
+      if (code === 'labor_bitable_update_not_allowed') return reply.code(409).send({ error: code })
+      request.log.error({ err: error, recordIds: ids }, 'Bitable labor batch update failed')
       return reply.code(500).send({ error: 'labor_action_failed' })
     }
   })

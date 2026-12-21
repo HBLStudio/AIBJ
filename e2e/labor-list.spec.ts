@@ -285,44 +285,85 @@ test('shows increase labor icon and hides update labor on approved rows for the 
 })
 
 for (const contextMenu of [false, true]) {
-  test(`quoter updates the eligible labor row from ${contextMenu ? 'its menu' : 'the operation column'}`, async ({ page }) => {
+  test(`quoter updates selected labor from the ${contextMenu ? 'batch menu' : 'toolbar'}`, async ({ page }) => {
     if (contextMenu) await page.addInitScript(() => localStorage.setItem('aibj.operation-settings.v1', JSON.stringify({ workspaceActionMode: 'context-menu' })))
-    const eligible = { ...approvedRecord, id: 'approved-local', businessId: 'GF-LOCAL', feishuRecordId: null, sku: 'SKU-ELIGIBLE', contractStatus: '已下发', canUpdateBitableLabor: true }
-    let submitted = false
-    await page.route('**/api/auth/me', (route) => route.fulfill({ json: quoterPayload }))
-    await page.route('**/api/labor-fee-confirmations/*/actions', async (route) => {
-      expect(new URL(route.request().url()).pathname).toBe('/api/labor-fee-confirmations/approved-local/actions')
-      expect(route.request().postDataJSON()).toEqual({ action: 'update_labor', reason: '' })
-      submitted = true
-      return route.fulfill({ json: { ok: true } })
-    })
+    const eligible = { ...approvedRecord, id: 'approved-local', businessId: 'GF-LOCAL', feishuRecordId: null, sku: 'SKU-ELIGIBLE', contractStatus: '已下发' }
+    const approved = { ...approvedRecord, contractStatus: '已下发' }
+    const other = { ...approved, id: 'other-quoter', businessId: 'GF-OTHER', sku: 'SKU-OTHER' }
+    const submitted: string[][] = []
+    const updated = new Set<string>()
+    await page.route('**/api/auth/me', (route) => route.fulfill({
+      json: { user: { ...quoterPayload.user, roles: [...quoterPayload.user.roles, ...bossPayload.user.roles] } },
+    }))
     await page.route('**/api/labor-fee-confirmations**', async (route) => {
-      const status = new URL(route.request().url()).searchParams.get('status')
-      const updated = { ...eligible, laborStatus: '报价处理', laborType: '更新工费', contractStatus: '已撤回', canUpdateBitableLabor: false }
-      const records = [submitted ? updated : eligible, approvedRecord].filter((record) => !status || record.laborStatus === status)
-      return route.fulfill({ json: { records, summary: { total: 2, byStatus: { 审核通过: submitted ? 1 : 2, 报价处理: submitted ? 1 : 0 } } } })
+      if (route.request().method() !== 'GET') return route.fallback()
+      const query = new URL(route.request().url()).searchParams
+      const activePage = Number(query.get('page') ?? 1)
+      const pageSize = Number(query.get('pageSize') ?? 50)
+      const records = (activePage === 1 ? [eligible, other] : [approved]).map((record) => updated.has(record.id)
+        ? { ...record, laborStatus: '报价处理', laborType: '更新工费', contractStatus: '已撤回' }
+        : record)
+      return route.fulfill({ json: {
+        canUpdateLabor: true, records, page: activePage, pageSize, total: pageSize + 1,
+        summary: { total: pageSize + 1, byStatus: { 审核通过: pageSize + 1 - updated.size, 报价处理: updated.size } },
+      } })
+    })
+    await page.route('**/api/labor-fee-confirmations/batch-update-labor', async (route) => {
+      const { recordIds } = route.request().postDataJSON() as { recordIds: string[] }
+      submitted.push(recordIds)
+      if (recordIds.includes(other.id)) return route.fulfill({ status: 409, json: { error: 'labor_bitable_update_not_allowed' } })
+      for (const id of recordIds) updated.add(id)
+      return route.fulfill({ json: { ok: true, count: recordIds.length } })
     })
     await page.goto('/labor-fee')
-    await page.getByRole('button', { name: /工费已通过/ }).click()
     const eligibleRow = page.getByRole('row').filter({ hasText: 'SKU-ELIGIBLE' })
-    const ordinaryRow = page.getByRole('row').filter({ hasText: 'SKU-APPROVED' })
-    await ordinaryRow.getByRole('checkbox').check()
-    if (contextMenu) {
-      await ordinaryRow.getByRole('button', { name: /单据操作/ }).click()
-      await expect(page.getByRole('menuitem', { name: '更新工费', exact: true })).toHaveCount(0)
-      await eligibleRow.getByRole('button', { name: '单据操作 GF-LOCAL' }).click()
-      await page.getByRole('menuitem', { name: '更新工费', exact: true }).click()
-    } else {
-      await expect(ordinaryRow.getByRole('button', { name: '更新工费', exact: true })).toHaveCount(0)
-      await expect(page.getByLabel('批量工费操作').getByRole('button', { name: '更新工费' })).toHaveCount(0)
-      await eligibleRow.getByRole('button', { name: '更新工费', exact: true }).click()
+    const toolbar = page.getByLabel('批量工费操作')
+    const update = toolbar.getByRole('button', { name: '更新工费', exact: true })
+    const openUpdate = async () => {
+      if (contextMenu) {
+        await page.getByRole('button', { name: '菜单', exact: true }).click()
+        await page.getByRole('menuitem', { name: '批量更新工费', exact: true }).click()
+      } else await update.click()
     }
+    await expect(eligibleRow).toBeVisible()
+    await expect(eligibleRow.getByRole('button', { name: '更新工费', exact: true })).toHaveCount(0)
+    if (contextMenu) {
+      await eligibleRow.getByRole('button', { name: '单据操作 GF-LOCAL' }).click()
+      await expect(page.getByRole('menuitem', { name: '更新工费', exact: true })).toHaveCount(0)
+      await page.keyboard.press('Escape')
+    } else {
+      await expect(update).toBeDisabled()
+      await expect(toolbar.getByRole('button', { name: '撤销通过' })).toBeVisible()
+      const labels = await toolbar.getByRole('button').allTextContents()
+      expect(labels[labels.indexOf('撤销通过') + 1]).toBe('更新工费')
+    }
+
+    await eligibleRow.getByRole('checkbox').check()
+    await openUpdate()
     const dialog = page.getByRole('dialog', { name: '更新工费', exact: true })
+    await expect(dialog).toContainText('1 条工费记录')
+    await dialog.getByRole('button', { name: '取消' }).click()
+    expect(submitted).toEqual([])
+
+    const otherCheckbox = page.getByRole('row').filter({ hasText: 'SKU-OTHER' }).getByRole('checkbox')
+    await otherCheckbox.check()
+    await openUpdate()
     await dialog.getByRole('button', { name: '更新工费', exact: true }).click()
-    await expect.poll(() => submitted).toBe(true)
-    await expect(eligibleRow).toHaveCount(0)
+    await expect(page.getByText('所选工费中有不符合更新条件的记录，本次整批未办理。')).toBeVisible()
+    expect(submitted).toEqual([[eligible.id, other.id]])
+    await expect(eligibleRow.getByRole('checkbox')).toBeChecked()
+    await otherCheckbox.uncheck()
+
+    await page.getByRole('button', { name: '下一页' }).click()
+    const approvedRow = page.getByRole('row').filter({ hasText: 'SKU-APPROVED' })
+    await approvedRow.getByRole('checkbox').check()
+    await openUpdate()
+    await expect(dialog).toContainText('2 条工费记录')
+    await dialog.getByRole('button', { name: '更新工费', exact: true }).click()
+    await expect.poll(() => submitted.at(-1)).toEqual([eligible.id, approved.id])
+    await expect(approvedRow.getByText('更新工费', { exact: true })).toBeVisible()
+    await expect(approvedRow.getByRole('checkbox')).not.toBeChecked()
     await expect(page).toHaveURL(/\/labor-fee\/?$/)
-    await expect(ordinaryRow.getByRole('checkbox')).toBeChecked()
   })
 }
 

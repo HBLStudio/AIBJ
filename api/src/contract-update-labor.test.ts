@@ -323,6 +323,51 @@ test('issued closed contract preserves production through labor reapproval', { s
   assert.equal(completed.json().updated.length, 2)
   assert.equal((await snapshotOrder()).workflow_status, '已结单')
   assert.equal((await pool.query('SELECT workflow_status FROM production_orders WHERE id = $1', [skippedOrderId])).rows[0].workflow_status, '工费确认中')
+
+  await t.test('工费管理批量更新整批复核并保留生产结单', async () => {
+    const appConfig = { ...config, FEISHU_LABOR_CONTRACT_BASE_TOKEN: 'isolated-source', FEISHU_NEW_QUOTE_TABLE_ID: 'isolated-table' }
+    const laborApp = Fastify()
+    try {
+      await laborApp.register(cookie)
+      await registerLaborWorkspaceActionRoutes(laborApp, appConfig, pool)
+      const externalLaborId = (await pool.query<{ id: string }>(
+        'SELECT id FROM labor_fee_confirmations WHERE production_quote_id = $1', [skippedSourceId],
+      )).rows[0]!.id
+      await pool.query(`UPDATE production_quotes SET source_base_token = 'local', source_table_id = 'production_orders',
+        payload = payload || '{"source":{"origin":"local_production_order"}}'::jsonb WHERE id = $1`, [sourceId])
+      await pool.query(`UPDATE production_quotes SET source_base_token = 'isolated-source', source_table_id = 'isolated-table',
+        feishu_record_id = 'rec-isolated-update', effective_quoter_union_id = $2 WHERE id = $1`, [skippedSourceId, quoter.unionId])
+      const ids = [laborId, externalLaborId]
+      await pool.query("UPDATE production_quotes SET labor_status = '审核通过', contract_status = '已下发' WHERE id = ANY($1::uuid[])", [[sourceId, skippedSourceId]])
+      await pool.query("UPDATE labor_fee_confirmations SET status = '审核通过' WHERE id = ANY($1::uuid[])", [ids])
+      await pool.query("UPDATE supplier_contracts SET status = '已下发' WHERE id = ANY($1::uuid[])", [[contractId, skippedContractId]])
+      const batchUpdate = (actor: typeof quoter, recordIds: string[]) => laborApp.inject({
+        method: 'POST', url: '/api/labor-fee-confirmations/batch-update-labor',
+        headers: { cookie: actor.cookie }, payload: { recordIds },
+      })
+      const statuses = async () => (await pool.query(
+        'SELECT status FROM labor_fee_confirmations WHERE id = ANY($1::uuid[]) ORDER BY id', [ids],
+      )).rows.map(({ status }) => status)
+
+      assert.equal((await request(quoter, '/api/labor-fee-confirmations')).canUpdateLabor, true)
+      assert.equal((await batchUpdate(follower, ids)).statusCode, 403)
+      const rejected = await batchUpdate(quoter, [laborId, randomUUID()])
+      assert.equal(rejected.statusCode, 409, rejected.body)
+      assert.deepEqual(await statuses(), ['审核通过', '审核通过'])
+      const updated = await batchUpdate(quoter, [...ids, laborId])
+      assert.equal(updated.statusCode, 200, updated.body)
+      assert.equal(updated.json().count, 2)
+      assert.deepEqual(await statuses(), ['报价处理', '报价处理'])
+      assert.equal((await batchUpdate(quoter, ids)).statusCode, 409)
+      assert.equal((await snapshotOrder()).workflow_status, '已结单')
+      const review = await request(quoter, `/api/labor-fee-confirmations/${laborId}/actions`, { action: 'submit_review' })
+      assert.equal(review.status, '老板审核')
+      const approval = await request(boss, `/api/labor-fee-confirmations/${laborId}/actions`, { action: 'approve' })
+      assert.equal(approval.contractStatus, '已变更')
+    } finally {
+      await laborApp.close()
+    }
+  })
 })
 
 test('rejects a batch containing a void contract atomically', async () => {

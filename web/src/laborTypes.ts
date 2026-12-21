@@ -4,6 +4,7 @@ import { workspaceOrderStatusText } from './workspaceStatusColumn'
 
 export type LaborQueueResponse = {
   testTotal?: number
+  canUpdateLabor?: boolean
   records: LaborListRecord[]
   summary: { total: number; byStatus: Record<string, number>; byCategory?: Record<string, number> }
   total?: number
@@ -25,7 +26,6 @@ export type LaborListRecord = {
   bitableRecordUrl?: string | null
   legacyLaborId?: string | null
   legacyLaborUrl?: string | null
-  canUpdateBitableLabor?: boolean
   productionRecordId: string | null
   relatedQuoteBusinessId?: string | null
   relatedQuoteId: string | null

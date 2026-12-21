@@ -110,6 +110,7 @@ export function useLaborListQuery(options: Options) {
   return {
     load, loading, failed, error, phase, hasCurrentResult, setRecords, accessResetKey, handleAccessDenied: reader.denyAccess,
     records: data?.records ?? [],
+    canUpdateLabor: data?.canUpdateLabor === true,
     summary: data?.summary ?? emptySummary,
     testTotal: snapshot?.data.testTotal,
     total: data ? data.total ?? data.records.length : 0,

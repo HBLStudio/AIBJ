@@ -36,7 +36,6 @@ export type QueueRow = {
   urgent_at?: string | null
 }
 export type LaborQueryRow = Omit<QueueRow, 'sku' | 'quantity'> & {
-  can_update_bitable_labor?: boolean
   record_scope?: TestRecordScope
   source_base_token?: string | null
   source_table_id?: string | null
