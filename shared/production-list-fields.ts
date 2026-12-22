@@ -1,5 +1,5 @@
 /** Production-list scalar and attachment fields, never an unrestricted raw payload. */
-export const productionListTextFields = ['urgency', 'style', 'material', 'quoteDetails', 'remark', 'supplierNote', 'importedTotal', 'laborFlow'] as const
+export const productionListTextFields = ['urgency', 'style', 'material', 'quoteDetails', 'remark', 'supplierNote', 'importedTotal', 'laborFlow', 'aiGeneratedSku'] as const
 export const productionListNumberFields = ['orderQuantity', 'expectedQuantity', 'customerVersionFee', 'supplierUnitPrice', 'gramWeight', 'castingWeight'] as const
 export const productionListBooleanFields = ['needsCadConfirmation', 'needsProductImages', 'needsMold'] as const
 export const productionListAttachmentFields = ['customerLogos', 'dxfFiles', 'packagingImages', 'cadImages', 'sampleImages', 'moldImages', 'finalConfirmationImages'] as const

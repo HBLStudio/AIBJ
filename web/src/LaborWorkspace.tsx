@@ -344,6 +344,8 @@ export function LaborWorkspace({ roleCodes = [], currentUnionId = null, canViewT
       countsUnavailable={!hasCurrentResult}
       label="工费审核工作台分类筛选"
       selected={category ? `category:${category}` : status}
+      secondarySelected={category === 'bitable' ? status : undefined}
+      onSecondaryChange={category === 'bitable' ? setStatus : undefined}
       onChange={(value) => {
         if (value.startsWith('category:')) {
           const nextCategory = value.slice('category:'.length)
@@ -360,6 +362,7 @@ export function LaborWorkspace({ roleCodes = [], currentUnionId = null, canViewT
         { value: 'category:bulk', label: '大货', count: summary.byCategory?.bulk ?? 0 },
         { value: 'category:sample', label: '样品', count: summary.byCategory?.sample ?? 0 },
         { value: 'category:legacy', label: '历史导入', count: summary.byCategory?.legacy ?? 0 },
+        { value: 'category:bitable', label: '来源：多维表格', count: summary.byCategory?.bitable ?? 0 },
         { value: 'category:closed', label: '结单', count: summary.byCategory?.closed ?? 0, icon: PackageCheck },
       ]}
       secondary={[

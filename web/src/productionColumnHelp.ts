@@ -22,6 +22,7 @@ export const productionColumnHelp: Record<string, FieldHelp> = {
   businessSku: { meaning: '业务负责人填写的产品编码。', edit: salesEdit },
   followerSku: { meaning: '跟单产品编码；设计开发同步单随业务 SKU 更新。', edit: followerEdit + '设计开发同步单只读，请维护业务 SKU。' },
   productionRequirements: { meaning: '业务负责人填写的产品制作要求。', values: '多行文本，最多 8000 字。', edit: salesEdit },
+  aiGeneratedSku: { meaning: '点击单元格内的「AI生成SKU」按钮，只使用本单「跟单生产要求」生成SKU并写回此列。', values: '生成结果保存在本地生产单，可再次生成。', edit: '生产管理可见人员均可触发，不受流程阶段限制；生成期间此单元格锁定，手动调整结果仍需跟单资料编辑权限。' },
   followerRequirements: { meaning: '跟单生产要求；设计开发同步单随业务生产要求更新。', values: '多行文本，最多 8000 字。', edit: followerEdit + '设计开发同步单只读，请维护业务生产要求。' },
   orderType: { meaning: '区分样品或大货，决定适用的后续流程。', edit: assignmentEdit },
   urgency: { meaning: '订单的交期紧急程度。', edit: assignmentEdit },
@@ -74,7 +75,9 @@ export function productionColumnHelpDetails(field: WorkspaceField, records: Prod
     : '有生产数据工作台访问权限且记录可见的用户可阅读；业务负责人看本人归属、跟单员看本人负责，超级管理员及已配置生产数据范围的仅阅读、可编辑可看全部。'
   const read = baseRead + (['sku', 'followerSku'].includes(field.id) ? '未配置上述范围且含普通业务员角色且非超级管理员时，除本单业务跟单为本人兼任且沿用既有阅读权限外，跟单 SKU 在合同已下发或已变更后才可阅读；此前已填写的跟单 SKU 以 ****** 遮挡，跟单 SKU 列换行红字提示「待下单后显示」。' : '')
   const editable = records.some((record) => productionCellEditor(field.id, record, access) || productionTableUploadSlot(field.id, record, access))
-  const current = !access.permissions ? '正在加载当前身份权限。' : !records.length ? '当前页暂无记录可编辑。' : editable ? field.id === 'mabangOrder' ? '当前页有可编辑记录；按本单业务归属和业务资料编辑权限校验，不受流程阶段限制。' : field.id === 'finalConfirmationImages' ? '当前页有可编辑记录；权限依据当前跟单归属和跟单资料编辑权限校验。' : '当前页有可编辑记录；逐条校验归属与角色权限，本单业务员和跟单员为同一人时，本人编辑不受流程阶段限制。' : '当前页该字段为只读。' + (['status', 'orderStatus', 'sampleResult', 'laborFlow'].includes(field.id) ? '流程字段请通过当前环节办理。' : '')
+  const current = field.id === 'aiGeneratedSku'
+    ? !access.permissions ? '正在加载当前身份权限。' : '生成按钮只读取本单已保存的「跟单生产要求」；生成期间不可编辑，结果由系统写入此列。'
+    : !access.permissions ? '正在加载当前身份权限。' : !records.length ? '当前页暂无记录可编辑。' : editable ? field.id === 'mabangOrder' ? '当前页有可编辑记录；按本单业务归属和业务资料编辑权限校验，不受流程阶段限制。' : field.id === 'finalConfirmationImages' ? '当前页有可编辑记录；权限依据当前跟单归属和跟单资料编辑权限校验。' : '当前页有可编辑记录；逐条校验归属与角色权限，本单业务员和跟单员为同一人时，本人编辑不受流程阶段限制。' : '当前页该字段为只读。' + (['status', 'orderStatus', 'sampleResult', 'laborFlow'].includes(field.id) ? '流程字段请通过当前环节办理。' : '')
   const sameOwnerRule = productionColumnOwnership(field.id) !== 'readonly' ? '本单业务员和跟单员为同一人时，本人维护此字段不受流程阶段限制，包括已完成、已作废及退货；仍需具备当前角色的字段编辑及相应办理权限，已有工费或合同的关联保护继续生效。' : ''
   const closedEditRule = ['finalConfirmationImages', 'mabangOrder'].includes(field.id) ? '' : '除上述同人情况外，已完成或已作废记录不可直接编辑；'
   return { ...help, values, read, current, edit: help.edit + sameOwnerRule + closedEditRule + '实际操作以服务端权限校验为准。' }

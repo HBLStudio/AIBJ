@@ -47,6 +47,7 @@ const payloadSchema = assignmentDetailsSchema.extend({
   productionRequirements: z.string().trim().max(8_000).optional(),
   followerSku: z.string().trim().max(200).optional(),
   followerRequirements: z.string().trim().max(8_000).optional(),
+  aiGeneratedSku: z.string().trim().max(8_000).optional(),
   removeAttachments: z.array(attachmentRemovalSchema).max(60).optional(),
 })
 
@@ -77,6 +78,7 @@ export function productionSavePatchFields(input: {
   productionRequirements?: string
   followerSku?: string
   followerRequirements?: string
+  aiGeneratedSku?: string
 }) {
   const payload: Record<string, unknown> = {}
   const fields: Record<string, unknown> = {}
@@ -91,6 +93,7 @@ export function productionSavePatchFields(input: {
     }
   }
   if (input.canFollow) {
+    if (input.aiGeneratedSku !== undefined) payload.aiGeneratedSku = input.aiGeneratedSku
     if (input.followerSku !== undefined) {
       payload.followerSku = input.followerSku
       Object.assign(fields, productionUpdateFields({ followerSku: input.followerSku }))
@@ -144,7 +147,7 @@ export async function registerProductionOrderSaveRoute(app: FastifyInstance, con
       if (!potentialSales && (parsed.data.sku !== undefined || parsed.data.productionRequirements !== undefined || hasAssignmentDetails(parsed.data))) {
         return reply.code(403).send({ error: 'production_order_save_forbidden' })
       }
-      if (!potentialFollow && (parsed.data.followerSku !== undefined || parsed.data.followerRequirements !== undefined || uploadedFiles.some((file) => !isSalesAttachment(file.slot)))) {
+      if (!potentialFollow && (parsed.data.followerSku !== undefined || parsed.data.followerRequirements !== undefined || parsed.data.aiGeneratedSku !== undefined || uploadedFiles.some((file) => !isSalesAttachment(file.slot)))) {
         return reply.code(403).send({ error: 'production_order_save_forbidden' })
       }
       if (!potentialFollow && parsed.data.removeAttachments?.some((item) => !isSalesAttachment(item.slot))) {
@@ -193,6 +196,7 @@ async function saveProductionWorkspaceRecord(
     productionRequirements?: string
     followerSku?: string
     followerRequirements?: string
+    aiGeneratedSku?: string
     removeAttachments?: AttachmentRemoval[]
     uploadedFiles: UploadedFile[]
     mutation?: AttachmentMutationReceipt
@@ -308,7 +312,7 @@ async function saveProductionWorkspaceRecord(
       throw Object.assign(new Error('production_order_sales_fields_locked'), { statusCode: 409 })
     }
     const hasSalesFields = input.sku !== undefined || input.productionRequirements !== undefined || hasAssignmentDetails({ ...input, mabangOrder: undefined })
-    const hasFollowerFields = input.followerSku !== undefined || input.followerRequirements !== undefined
+    const hasFollowerFields = input.followerSku !== undefined || input.followerRequirements !== undefined || input.aiGeneratedSku !== undefined
     assertProductionFieldsEditable(fieldPermissions, hasSalesFields, hasFollowerFields)
     assertProductionAttachmentsEditable({
       salesPolicy: input.canSales,

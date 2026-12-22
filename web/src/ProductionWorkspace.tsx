@@ -104,6 +104,8 @@ import type { WorkspaceListViewState } from './workspaceListViewState'
 import type { ProductionColumns } from './productionPublicColumns'
 import { SearchHighlightProvider } from './SearchHighlight'
 import { normalizeWorkspaceSearchScope, workspaceSearchScopeOptions } from '../../shared/workspace-search'
+import { requestJson } from './apiClient'
+import { readableApiError } from './errorMessages'
 
 const ProductionListActionDialog = lazy(() => import('./ProductionListActionDialog'))
 const ProductionMobileMediaTasks = lazy(() => import('./ProductionMobileMediaTasks').then((module) => ({ default: module.ProductionMobileMediaTasks })))
@@ -149,6 +151,8 @@ function DesktopProductionWorkspace({
   const [copyId, setCopyId] = useState<string | null>(null)
   const [updateLaborIds, setUpdateLaborIds] = useState<string[] | null>(null)
   const [commentsRefreshKey, setCommentsRefreshKey] = useState(0)
+  const [generatingSkuIds, setGeneratingSkuIds] = useState<Set<string>>(() => new Set())
+  const generatingSkuIdsRef = useRef(new Set<string>())
   const columns = useProductionViewColumns(currentUnionId, activePersonalViewId !== null, settingsReturn?.columns)
   const { order: columnOrder, setOrder: setColumnOrder, visible: visibleFieldIds, setVisible: setVisibleFieldIds, frozen: frozenFieldIds, setFrozen: setFrozenFieldIds, columnWidths } = columns
   const [storedFilters, setFilters] = useState<WorkspaceColumnFilter[]>(initialListView.filters)
@@ -193,6 +197,21 @@ function DesktopProductionWorkspace({
   useResetPageWhenFiltersChange({ query, searchScope: effectiveSearchScope, status: `${view}:${category}`, scope, filters, filterLogic, sorts, sort: sorts[0] ?? null, pageSize }, resetListPage)
 
   const records = useMemo(() => listQuery.hasCurrentResult ? data?.records ?? [] : [], [data, listQuery.hasCurrentResult])
+  const generateSku = async (record: ProductionListRecord) => {
+    if (generatingSkuIdsRef.current.has(record.id)) return
+    generatingSkuIdsRef.current.add(record.id)
+    setGeneratingSkuIds((current) => new Set(current).add(record.id))
+    try {
+      const result = await requestJson<{ aiGeneratedSku: string }>(`/api/production-workspace/${encodeURIComponent(record.id)}/generate-sku`, { method: 'POST' })
+      listQuery.setData((current) => current ? { ...current, records: current.records.map((item) => item.id === record.id ? { ...item, aiGeneratedSku: result.aiGeneratedSku } : item) } : current)
+      notify('success', 'AI生成SKU完成', '生成结果已写回当前单元格。')
+    } catch (error) {
+      notify('failure', 'AI生成SKU失败', readableApiError(error, '请检查跟单生产要求和本地AI接口配置后重试。'))
+    } finally {
+      generatingSkuIdsRef.current.delete(record.id)
+      setGeneratingSkuIds((current) => { const next = new Set(current); next.delete(record.id); return next })
+    }
+  }
   const comments = useProductionComments(currentUnionId, records)
   const { record: commentRecord, collapsed: commentsCollapsed, select: selectCommentRecord } = comments
   const editing = useProductionTableEditing(reload, records, JSON.stringify([currentUnionId, roleCodes, data?.permissions]))
@@ -206,7 +225,8 @@ function DesktopProductionWorkspace({
   }))
   const leaveWarning = useUnsavedChangesWarning(editing.hasUnsaved)
   const [actionRecord, setActionRecord] = useState<{ record: ProductionListRecord; task: ProductionRowTask } | null>(null)
-  const baseEditAccess = useMemo(() => ({ permissions: data?.permissions, roleCodes, unionId: currentUnionId }), [data?.permissions, roleCodes, currentUnionId])
+  const lockedSkuCells = useMemo(() => new Set([...generatingSkuIds].map((id) => id + ':aiGeneratedSku')), [generatingSkuIds])
+  const baseEditAccess = useMemo(() => ({ permissions: data?.permissions, roleCodes, unionId: currentUnionId, lockedCells: lockedSkuCells }), [data?.permissions, roleCodes, currentUnionId, lockedSkuCells])
   const tableChoices = useProductionScopedTableChoices(baseEditAccess, records)
   const editAccess = useMemo(() => ({ ...baseEditAccess, choices: tableChoices.choices }), [baseEditAccess, tableChoices.choices])
   useProductionAttachmentPaste(tableRef, records, editAccess, editing.attachments, editing.batchSaving || editing.saving > 0)
@@ -378,6 +398,7 @@ function DesktopProductionWorkspace({
               <WorkspaceRecordTableHead fieldHeaderClassName={productionColumnHeaderClassName} columnAlignment={() => 'center'} wrapFieldLabels renderFieldLabel={(field) => <ProductionColumnHelpTooltip field={field} records={records} access={editAccess} wrap />} fields={visibleColumns} renderHeaderFilter={renderProductionHeaderFilter} onSelectColumn={selectColumn} focusedField={focusedCell?.field} checkbox={<WorkspaceSelectAllCheckbox snapshot={headerSelection.snapshot} noun="生产单" disabled={loading || !records.length} workspace="production" checkboxName="选择当前生产单" onToggle={selectAllRows} />} frozenColumns={frozenColumns} renderColumnResize={(field) => <ProductionColumnResizeHandle field={field.id} label={field.label} width={columnWidths.widthOf(field.id, field.width ?? 128)} onChange={columnWidths.change} onReset={columnWidths.reset} />} actionsLabel={<ProductionActionColumnToggle expanded={actionColumn.expanded} onToggle={actionColumn.toggle} />} actionsResizeHandle={actionColumn.expanded ? <ProductionColumnResizeHandle field="__actions" label="操作" width={actionColumnWidth} minWidth={defaultActionWidth} onChange={(field, width) => columnWidths.change(field, Math.max(defaultActionWidth, width))} onReset={columnWidths.reset} /> : undefined} showActions />
               <SearchHighlightProvider query={query} scope={effectiveSearchScope} module="production">
               <ProductionTableBody drag={headerSelection.drag} records={records} visibleColumns={visibleColumns} editAccess={editAccess} rowHeights={rowHeights} cellSelection={cellSelection} editing={editing} fill={fill} frozenColumns={frozenColumns} selectedIds={selectedIds} focusedRow={focusedCell?.record.id} focusedField={focusedCell?.field} page={page} pageSize={pageSize} selectOnlyFromCheckboxColumn={selectOnlyFromCheckboxColumn} selectCommentRecord={selectCommentRecord} toggleOne={toggleOne} showManualCreate={showManualCreate} roleCodes={roleCodes} currentUnionId={currentUnionId} actionsExpanded={actionColumn.expanded}
+                generatingSkuIds={generatingSkuIds} onGenerateSku={generateSku}
                 onUpdateLabor={canUpdateLabor ? id => openUpdateLabor([id]) : undefined}
                 onDetail={record => transition.request(() => listDetail.open(record), 'action')} returningRow={listDetail.returningRow}
                 onCopy={(id) => transition.request(() => setCopyId(id), 'action')} onAction={(record, task) => transition.request(() => setActionRecord({ record, task }), 'action')} />

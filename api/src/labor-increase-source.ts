@@ -1,5 +1,9 @@
 import { displayProductionOrderType, firstAssignedPerson, payloadFieldText, payloadFields } from './new-quote-fields.js'
 
+// Match the saved Feishu route below, including an increase awaiting first sync.
+export const bitableLaborSourceSql = `(NULLIF(aibj_trim_identity(pq.feishu_record_id), '') IS NOT NULL
+  OR COALESCE(pq.payload #>> '{source,increase_sync_target}', '') = 'feishu')`
+
 export function laborIncreaseSyncsToFeishu(quote: { feishu_record_id?: string | null; payload: unknown }) {
   if (quote.feishu_record_id?.trim()) return true
   const payload = objectValue(quote.payload)

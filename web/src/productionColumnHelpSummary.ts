@@ -32,6 +32,10 @@ export function productionColumnHelpSummary(field: string, workspaceEditor = fal
   if (!help) return null
   const owner = productionColumnOwnership(field)
   const meaning = shortMeanings[field] ?? help.meaning
+  if (field === 'aiGeneratedSku') return {
+    meaning, owner: 'follower', editors: ['有权查看生产单的生产管理用户'], permission: '需生产管理访问权限', conditions: [],
+    stages: [{ states: allStages }],
+  }
   if (owner === 'readonly') return {
     meaning, owner, editors: ['双方均不可编辑'], conditions: [],
     stages: [{ states: ['所有状态均只读'] }],

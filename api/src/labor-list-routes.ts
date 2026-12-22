@@ -219,6 +219,7 @@ export async function registerLaborListRoutes(app: FastifyInstance, config: AppC
           bulk: Number(categoryResult.rows[0]?.bulk ?? 0),
           sample: Number(categoryResult.rows[0]?.sample ?? 0),
           legacy: Number(categoryResult.rows[0]?.legacy ?? 0),
+          bitable: Number(categoryResult.rows[0]?.bitable ?? 0),
           closed: Number(categoryResult.rows[0]?.closed ?? 0),
         } },
         columnFilterFields,

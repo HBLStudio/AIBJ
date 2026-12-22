@@ -48,9 +48,9 @@ test('displayed common stage badges match real editors for owners and administra
       || beforeLabor && stage.states.includes('提交工费审核前')
       || stage.states.includes(productionStatusDisplayLabel(status))
     )
-    const actual = kind === 'admin'
+    const actual = field.id === 'aiGeneratedSku' || (kind === 'admin'
       ? editable(access('super_admin', 'admin'))
-      : editable(access('sales', 'sales')) || editable(access('order_follower', 'follower'))
+      : editable(access('sales', 'sales')) || editable(access('order_follower', 'follower')))
     assert.equal(displayed, actual, `${field.label}:${kind}:${status}`)
   }
 })

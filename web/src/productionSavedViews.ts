@@ -10,7 +10,7 @@ import { defaultProductionColumnOrder, normalizeProductionColumnFilters, product
 import { normalizeWorkspaceSearchScope } from '../../shared/workspace-search'
 
 export type ProductionViewState = {
-  requiredColumnsVersion: 1
+  requiredColumnsVersion: 3
   order: string[]; visible: string[]; frozen: string[]; widths: Record<string, number>
   query: string; searchScope?: string; status: ProductionView; category: ProductionCategory | ''
   filters: WorkspaceColumnFilter[]; filterLogic: WorkspaceFilterLogic; sorts: WorkspaceSortRule[]; sort: WorkspaceSort | null; pageSize: number
@@ -73,11 +73,11 @@ export function parseProductionSavedViews(raw: string | null): ProductionSavedVi
 
 export function productionRolePreset(role: 'sales' | 'order_follower' | 'handoff' | 'all'): ProductionViewState {
   const visible = role === 'sales'
-    ? ['sku', 'image', 'status', 'mabangOrder', 'businessSku', 'productionRequirements', 'handler', 'orderType', 'urgency', 'orderQuantity', 'needsCadConfirmation', 'needsProductImages', 'needsMold', 'finalConfirmationImages', 'sampleResult', 'remark']
+    ? ['sku', 'image', 'status', 'mabangOrder', 'businessSku', 'productionRequirements', 'aiGeneratedSku', 'handler', 'orderType', 'urgency', 'orderQuantity', 'needsCadConfirmation', 'needsProductImages', 'needsMold', 'finalConfirmationImages', 'sampleResult', 'remark']
     : role === 'order_follower'
-      ? ['sku', 'image', 'status', 'mabangOrder', 'followerSku', 'followerRequirements', 'salesperson', 'supplier', 'laborFlow', 'orderType', 'orderQuantity', 'needsProductImages', 'needsMold', 'cadImages', 'finalConfirmationImages', 'handler', 'remark']
+      ? ['sku', 'image', 'status', 'mabangOrder', 'followerSku', 'followerRequirements', 'aiGeneratedSku', 'salesperson', 'supplier', 'laborFlow', 'orderType', 'orderQuantity', 'needsProductImages', 'needsMold', 'cadImages', 'finalConfirmationImages', 'handler', 'remark']
       : role === 'handoff'
-        ? ['sku', 'image', 'status', 'mabangOrder', 'salesperson', 'handler', 'orderType', 'orderQuantity', 'needsProductImages', 'needsMold', 'orderStatus', 'finalConfirmationImages', 'sampleImages', 'sampleResult', 'remark', 'updatedAt']
+        ? ['sku', 'image', 'status', 'mabangOrder', 'salesperson', 'handler', 'orderType', 'orderQuantity', 'needsProductImages', 'needsMold', 'orderStatus', 'finalConfirmationImages', 'sampleImages', 'sampleResult', 'aiGeneratedSku', 'remark', 'updatedAt']
         : [...defaultProductionColumnOrder]
   return normalizeProductionView({ order: [...visible, ...defaultProductionColumnOrder], visible, frozen: ['sku', 'image'], filterLogic: 'and', sorts: [] })
 }

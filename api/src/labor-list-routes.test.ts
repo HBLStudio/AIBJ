@@ -15,10 +15,10 @@ async function requestLabor(query: string, listRows: unknown[] = []) {
       if (sql.includes('FROM role_assignments')) return { rows: [{ code: 'super_admin' }] }
       if (sql.startsWith('WITH paged_labors AS (')) return { rows: listRows }
       if (sql.includes('WITH list_facets AS MATERIALIZED')) {
-        const inCategory = sql.includes('SELECT status, bulk AS in_category')
+        const inCategory = sql.includes('AS in_category') && !sql.includes('TRUE AS in_category')
         return { rows: [
-          { status: '审核通过', in_category: true, total: inCategory ? 2 : 5, bulk: 1, sample: 2, legacy: 2 },
-          { status: '报价处理', in_category: true, total: inCategory ? 1 : 5, bulk: 1, sample: 1, legacy: 2 },
+          { status: '审核通过', in_category: true, total: inCategory ? 2 : 5, bulk: 1, sample: 2, legacy: 2, bitable: 1 },
+          { status: '报价处理', in_category: true, total: inCategory ? 1 : 5, bulk: 1, sample: 1, legacy: 2, bitable: 2 },
           ...(inCategory ? [{ status: '审核通过', in_category: false, total: 7, bulk: 0, sample: 0, legacy: 0 }] : []),
         ] }
       }
@@ -127,7 +127,7 @@ test('labor total and category facets ignore selected category and status while 
     assert.equal(response.statusCode, 200, response.body)
     const summary = response.json().summary
     assert.equal(summary.total, 10)
-    assert.deepEqual(summary.byCategory, { bulk: 2, sample: 3, legacy: 4, closed: 0 })
+    assert.deepEqual(summary.byCategory, { bulk: 2, sample: 3, legacy: 4, bitable: 3, closed: 0 })
 
     const counts = captured.find(({ sql }) => sql.includes('WITH list_facets AS MATERIALIZED'))
     assert.ok(counts)
@@ -139,6 +139,23 @@ test('labor total and category facets ignore selected category and status while 
     if (query.includes('GSR')) assert.ok(counts.params.includes('%gsr%'))
     if (query.includes('columnFilters')) assert.ok(counts.params.includes('%ABC%'))
   }
+})
+
+test('Bitable source category filters rows and uses the same exact source predicate for counts', async () => {
+  const { response, captured } = await requestLabor('?category=bitable&status=审核通过')
+  assert.equal(response.statusCode, 200, response.body)
+  assert.deepEqual(response.json().summary.byCategory, { bulk: 2, sample: 3, legacy: 4, bitable: 3, closed: 0 })
+
+  const list = captured.find(({ sql }) => sql.startsWith('WITH paged_labors AS ('))
+  assert.ok(list)
+  assert.ok(list.sql.includes('aibj_trim_identity(pq.feishu_record_id)'))
+  assert.ok(list.sql.includes("pq.payload #>> '{source,increase_sync_target}', '') = 'feishu'"))
+
+  const counts = captured.find(({ sql }) => sql.includes('WITH list_facets AS MATERIALIZED'))
+  assert.ok(counts)
+  assert.ok(counts.sql.includes('SELECT status, bitable AS in_category'))
+  assert.equal(counts.params.includes('审核通过'), false)
+  assert.deepEqual(response.json().summary.byStatus, { 审核通过: 2, 报价处理: 1 })
 })
 
 test('labor and contract list keyset binds do not mutate COUNT values', () => {

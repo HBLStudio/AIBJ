@@ -1,4 +1,4 @@
-export const MATERIAL_OPTIONS = ['S925', '9K', '10K', '14K', '18K', '24K', 'PT950', 'PT900', '铜', '不锈钢', '合金'] as const
+export const MATERIAL_OPTIONS = ['S925', '9K', '10K', '14K', '18K', '24K', 'PT950', 'PT900', '铜', '不锈钢', '合金', '裸石/珍珠/其他'] as const
 
 export const STYLE_OPTIONS = [
   '套链（链条+吊坠）',
@@ -15,6 +15,11 @@ export const STYLE_OPTIONS = [
   '石位链-手链',
   '石位链-项链',
   '耳夹',
+  '项圈',
+  '发夹',
+  '脚链（链条+吊坠）',
+  '素链-脚链',
+  '裸石/珍珠/其他',
 ] as const
 
 export type QuoteMaterialOption = (typeof MATERIAL_OPTIONS)[number]

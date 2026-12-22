@@ -95,7 +95,7 @@ test('supplier workbook counts the two sample-only fees once each in the detail 
   const sheet = workbook.worksheets[0]!
   for (const line of [4, 5]) {
     assert.equal(sheet.getCell(`L${line}`).value, 40)
-    assert.deepEqual(sheet.getCell(`N${line}`).value, { formula: `F${line}*G${line}+L${line}+M${line}`, result: 40 })
+    assert.deepEqual(sheet.getCell(`N${line}`).value, { formula: `F${line}*G${line}+N(L${line})+M${line}`, result: 40 })
   }
   assert.deepEqual(sheet.getCell('N6').value, { formula: 'SUM(N4:N5)', result: 80 })
 })
@@ -115,8 +115,8 @@ test('supplier workbook writes the saved quantity and recalculates row amounts a
   assert.equal(sheet.getCell('F5').value, 0)
   assert.equal(sheet.getCell('F6').value, '')
   assert.equal(sheet.getCell('L4').value, '')
-  assert.deepEqual(sheet.getCell('N4').value, { formula: 'F4*G4+L4+M4', result: 13 })
-  assert.deepEqual(sheet.getCell('N5').value, { formula: 'F5*G5+L5+M5', result: 40 })
+  assert.deepEqual(sheet.getCell('N4').value, { formula: 'F4*G4+N(L4)+M4', result: 13 })
+  assert.deepEqual(sheet.getCell('N5').value, { formula: 'F5*G5+N(L5)+M5', result: 40 })
   assert.equal(sheet.getCell('N6').value, '')
   assert.equal(sheet.getCell('N7').value, '')
 })

@@ -2,6 +2,7 @@ import type { Pool } from 'pg'
 import type { AppConfig } from '../../shared/config.js'
 import { getPolicyRoles, type PermissionSession } from './permission-policies.js'
 import { testRecordAccessibleSql } from './test-record-scope.js'
+import { LEGACY_LABOR_SOURCE_BASE_TOKEN, LEGACY_LABOR_SOURCE_TABLE_ID } from '../../shared/legacy-labor-import.js'
 
 export const BITABLE_LABOR_UPDATE_POLICY = 'labor.update_bitable_labor'
 
@@ -35,8 +36,15 @@ export function bitableLaborUpdateContractSql(base: string, table: string, actor
           AND NOT EXISTS (SELECT 1 FROM production_quotes other_pq
             WHERE other_pq.production_order_id = pq.production_order_id AND other_pq.deleted_at IS NULL
               AND other_pq.id <> pq.id))
+        OR (NULLIF(BTRIM(l.legacy_labor_id), '') IS NOT NULL
+          AND pq.source_base_token = '${LEGACY_LABOR_SOURCE_BASE_TOKEN}:' || l.legacy_labor_id
+          AND pq.source_table_id = '${LEGACY_LABOR_SOURCE_TABLE_ID}'
+          AND NULLIF(BTRIM(pq.feishu_record_id), '') IS NULL
+          AND pq.payload #>> '{source,origin}' = 'legacy_labor_import'
+          AND pq.payload #>> '{source,legacy_record_id}' = l.legacy_labor_id
+          AND pq.production_order_id IS NULL
+          AND NULLIF(BTRIM(pq.production_record_id), '') IS NULL)
       )
-      AND NULLIF(BTRIM(l.legacy_labor_id), '') IS NULL
       AND pq.effective_quoter_union_id = ${actor}
       AND ${testRecordAccessibleSql('pq', unionId)}
       AND pq.labor_status = '审核通过' AND l.status = '审核通过'

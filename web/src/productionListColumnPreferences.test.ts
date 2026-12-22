@@ -57,7 +57,7 @@ test('saved production order and hidden fields round-trip before the first persi
 
 test('invalid types and an entirely hidden stale configuration cannot leave an empty table', () => {
   assert.deepEqual(parseProductionListColumnPreferences(JSON.stringify({ order: 1, hidden: {} })).visible, defaultProductionColumnOrder)
-  assert.deepEqual(parseProductionListColumnPreferences(JSON.stringify({ hidden: defaultProductionColumnOrder })).visible, ['status', 'needsProductImages'])
+  assert.deepEqual(parseProductionListColumnPreferences(JSON.stringify({ hidden: defaultProductionColumnOrder })).visible, ['status', 'needsProductImages', 'aiGeneratedSku'])
 })
 
 test('old layouts restore the image choice beside a visible workflow column while new hiding persists', () => {
@@ -68,6 +68,31 @@ test('old layouts restore the image choice beside a visible workflow column whil
   assert(!restored.visible.includes('remark'))
   const saved = parseProductionListColumnPreferences(JSON.stringify({ ...legacy, order: restored.order, requiredColumnsVersion: restored.requiredColumnsVersion }))
   assert(!saved.visible.includes('needsProductImages'))
+})
+
+test('legacy layouts reveal AI-generated SKU once while keeping their existing hidden fields', () => {
+  const result = parseProductionListColumnPreferences(JSON.stringify({
+    requiredColumnsVersion: 1,
+    order: ['status', 'productionRequirements', 'followerRequirements', 'needsProductImages'],
+    hidden: ['aiGeneratedSku', 'needsProductImages'],
+  }))
+  assert.ok(result.visible.includes('aiGeneratedSku'))
+  assert.equal(result.visible.includes('needsProductImages'), false)
+  assert.deepEqual(result.order.slice(result.order.indexOf('productionRequirements'), result.order.indexOf('aiGeneratedSku') + 1), [
+    'productionRequirements', 'followerRequirements', 'aiGeneratedSku',
+  ])
+})
+
+test('version-two layouts migrate the former generated-requirements column to AI-generated SKU', () => {
+  const result = parseProductionListColumnPreferences(JSON.stringify({
+    requiredColumnsVersion: 2,
+    order: ['status', 'productionRequirements', 'aiProductionRequirements', 'followerRequirements'],
+    hidden: ['aiProductionRequirements'],
+  }))
+  assert.ok(result.visible.includes('aiGeneratedSku'))
+  assert.ok(!result.order.includes('aiProductionRequirements'))
+  assert.equal(result.visible.includes('followerRequirements'), true)
+  assert.ok(result.order.indexOf('aiGeneratedSku') > result.order.indexOf('followerRequirements'))
 })
 
 test('frozen column choices deduplicate and always retain the leading status', () => {

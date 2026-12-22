@@ -2,7 +2,16 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { EXCEL_IMPORT_PARSE_TIMEOUT_MS, MAX_EXCEL_IMPORT_BYTES, MAX_EXCEL_IMPORT_UNCOMPRESSED_BYTES, MAX_IMAGE_UPLOAD_FILES, assertImageUploadFileCount, excelImportFileTooLargeMessage, imageTooManyMessage, multipartLimitError } from '../../shared/upload-limits'
 import { MAX_QUOTE_PRODUCT_IMAGES } from './quoteProductImages'
-import { bulkQuoteCreateConfirmMessage, limitDraftImages, normalizeMaterial, releaseProductImages } from './quoteImport'
+import { bulkQuoteCreateConfirmMessage, limitDraftImages, MATERIAL_OPTIONS, normalizeMaterial, releaseProductImages, STYLE_OPTIONS } from './quoteImport'
+
+test('new quote menus include all material and style table entries', () => {
+  assert.equal(MATERIAL_OPTIONS.length, 12)
+  assert.equal(STYLE_OPTIONS.length, 19)
+  assert.ok(MATERIAL_OPTIONS.includes('裸石/珍珠/其他'))
+  for (const style of ['项圈', '发夹', '脚链（链条+吊坠）', '素链-脚链', '裸石/珍珠/其他'] as const) {
+    assert.ok(STYLE_OPTIONS.includes(style))
+  }
+})
 
 test('keeps 合金 and only strips 银/金 suffixes from other materials', () => {
   assert.equal(normalizeMaterial('合金'), '合金')

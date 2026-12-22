@@ -32,6 +32,7 @@ export type ProductionListRecord = ProductionListExtraValues & Partial<Record<(t
   image: string | null
   productImages?: ProductionAttachment[]
   productionRequirements: string
+  aiGeneratedSku?: string | null
   businessRequirements?: string | null
   followerRequirements?: string | null
   createMethod: string
@@ -152,6 +153,7 @@ export const productionFields: WorkspaceField[] = [
   productionField('followerSku', '跟单SKU', 'text', 160),
   productionField('productionRequirements', '业务生产要求', 'text', 300),
   productionField('followerRequirements', '跟单生产要求', 'text', 300),
+  productionField('aiGeneratedSku', 'AI生成SKU', 'text', 320),
   productionField('orderType', '订单类型', 'status', 96, { options: ['样品', '大货', '串珠款'] }),
   productionField('urgency', '紧急程度', 'status', 116, { options: ['紧急', '正常交期'] }),
   productionField('orderQuantity', '下单数量', 'number', 112),

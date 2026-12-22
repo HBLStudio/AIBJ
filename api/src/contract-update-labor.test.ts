@@ -5,6 +5,7 @@ import Fastify from 'fastify'
 import cookie from '@fastify/cookie'
 import { Pool } from 'pg'
 import { loadConfig } from '../../shared/config.js'
+import { LEGACY_LABOR_SOURCE_BASE_TOKEN, LEGACY_LABOR_SOURCE_TABLE_ID } from '../../shared/legacy-labor-import.js'
 import { contractUpdateLaborDenial } from '../../shared/contract-export-access.js'
 import { registerBatchPreflightRoutes } from './batch-preflight-routes.js'
 import { registerContractReadRoutes } from './contract-read.js'
@@ -194,6 +195,101 @@ test('updates labor on an unissued closed contract without reopening production'
 
 const isolatedUrl = process.env.AIBJ_TEST_MODE === '1' && process.env.NODE_ENV === 'test' ? process.env.DATABASE_URL : undefined
 
+test('historical labor updates locally while the Bitable view filters by its saved source', { skip: !isolatedUrl }, async (t) => {
+  const target = new URL(isolatedUrl!)
+  assert.equal(target.hostname, '127.0.0.1')
+  assert.ok(target.pathname.startsWith('/aibj_ci_'))
+  assert.match(target.pathname, /[0-9a-f]{16}$/)
+  const pool = new Pool({ connectionString: isolatedUrl, statement_timeout: 7000 })
+  const app = Fastify()
+  t.after(async () => { await app.close(); await pool.end() })
+  await app.register(cookie)
+  await registerLaborListRoutes(app, config, pool)
+  await registerLaborWorkspaceActionRoutes(app, config, pool)
+
+  async function createActor(role: string) {
+    const unionId = 'import-test-' + randomUUID()
+    const sessionId = randomUUID()
+    const user = await pool.query<{ id: string }>('INSERT INTO users (name, feishu_union_id) VALUES ($1, $1) RETURNING id', [unionId])
+    const userId = user.rows[0]!.id
+    await pool.query('INSERT INTO role_assignments (user_id, role_id) SELECT $1, id FROM roles WHERE code = $2', [userId, role])
+    await pool.query("INSERT INTO auth_sessions (id, union_id, name, expires_at) VALUES ($1, $2, $2, now() + interval '1 hour')", [sessionId, unionId])
+    return { userId, unionId, cookie: 'test_session=' + sessionId }
+  }
+  const quoter = await createActor('quoter')
+  const foreignQuoter = await createActor('quoter')
+  const boss = await createActor('boss')
+
+  const sku = 'LABOR-ORIGIN-' + randomUUID()
+  async function seed(base: string, table: string, recordId: string, source: Record<string, string>, status: string, legacyId?: string) {
+    const quoteId = randomUUID(), laborId = randomUUID(), contractId = randomUUID()
+    await pool.query(
+      'INSERT INTO production_quotes (id, source_base_token, source_table_id, feishu_record_id, status, labor_status, ' +
+        'labor_type, contract_status, effective_quoter_union_id, payload, sync_status) ' +
+        "VALUES ($1, $2, $3, $4, $5, $5, '原始工费', '已下发', $6, $7, 'synced')",
+      [quoteId, base, table, recordId, status, quoter.unionId, { source, fields: { SKU: sku, 合同状态: '已下发' } }],
+    )
+    await pool.query(
+      "INSERT INTO labor_fee_confirmations (id, production_quote_id, status, owner_id, legacy_labor_id, sync_status) " +
+        "VALUES ($1, $2, $3, $4, $5, 'synced')",
+      [laborId, quoteId, status, quoter.userId, legacyId],
+    )
+    if (status === '审核通过') await pool.query(
+      "INSERT INTO supplier_contracts (id, production_quote_id, status, supplier_name, sync_status) " +
+        "VALUES ($1, $2, '已下发', '隔离测试供应商', 'synced')",
+      [contractId, quoteId],
+    )
+    return { quoteId, laborId, contractId }
+  }
+  const legacyId = 'rec-legacy-' + randomUUID()
+  const legacy = await seed(LEGACY_LABOR_SOURCE_BASE_TOKEN + ':' + legacyId, LEGACY_LABOR_SOURCE_TABLE_ID,
+    '', { origin: 'legacy_labor_import', legacy_record_id: legacyId }, '审核通过', legacyId)
+  const external = await seed('isolated-bitable', 'isolated-bitable', 'rec-' + randomUUID(), {}, '审核通过')
+  const pending = await seed('isolated-pending', 'isolated-pending', '', { increase_sync_target: 'feishu' }, '报价处理')
+
+  async function list(params = '') {
+    const response = await app.inject({ url: '/api/labor-fee-confirmations?query=' + encodeURIComponent(sku) + params, headers: { cookie: quoter.cookie } })
+    assert.equal(response.statusCode, 200, response.body)
+    return response.json()
+  }
+  const ids = (data: { records: { id: string }[] }) => data.records.map(row => row.id).sort()
+  const bitable = await list('&category=bitable')
+  assert.deepEqual(ids(bitable), [external.laborId, pending.laborId].sort())
+  assert.equal(bitable.summary.byCategory.bitable, 2)
+  assert.deepEqual(bitable.summary.byStatus, { 审核通过: 1, 报价处理: 1 })
+  assert.deepEqual(ids(await list('&category=bitable&status=' + encodeURIComponent('审核通过'))), [external.laborId])
+  assert.deepEqual((await list('&category=bitable&idsOnly=1')).ids.sort(), ids(bitable))
+  const historical = await list('&category=legacy')
+  assert.deepEqual(ids(historical), [legacy.laborId])
+  assert.equal(historical.canUpdateLabor, true)
+
+  const submit = (actor = quoter, recordIds = [legacy.laborId]) => app.inject({
+    method: 'POST', url: '/api/labor-fee-confirmations/batch-update-labor',
+    headers: { cookie: actor.cookie }, payload: { recordIds },
+  })
+  assert.equal((await submit(foreignQuoter)).statusCode, 409)
+  assert.equal((await submit(quoter, [legacy.laborId, pending.laborId])).statusCode, 409)
+  assert.equal((await list('&category=legacy')).records[0].laborStatus, '审核通过')
+  const updated = await submit()
+  assert.equal(updated.statusCode, 200, updated.body)
+  assert.equal(updated.json().count, 1)
+  const [updatedRecord] = (await list('&category=legacy')).records
+  assert.equal(updatedRecord.laborStatus, '报价处理')
+  assert.equal(updatedRecord.legacyLaborId, legacyId)
+  assert.equal(updatedRecord.syncStatus, 'synced')
+  assert.equal((await submit()).statusCode, 409)
+
+  const action = (actor: typeof quoter, actionName: string) => app.inject({ method: 'POST',
+    url: '/api/labor-fee-confirmations/' + legacy.laborId + '/actions', headers: { cookie: actor.cookie }, payload: { action: actionName },
+  })
+  const review = await action(quoter, 'submit_review')
+  assert.equal(review.statusCode, 200, review.body)
+  const approval = await action(boss, 'approve')
+  assert.equal(approval.statusCode, 200, approval.body)
+  assert.deepEqual((await pool.query('SELECT id, status FROM supplier_contracts WHERE production_quote_id = $1', [legacy.quoteId])).rows,
+    [{ id: legacy.contractId, status: '已变更' }])
+  assert.equal((await pool.query("SELECT id FROM outbox_messages WHERE topic = 'feishu.new_quote.update' AND aggregate_id = $1", [legacy.laborId])).rowCount, 0)
+})
 test('issued closed contract preserves production through labor reapproval', { skip: !isolatedUrl }, async (t) => {
   const databaseUrl = new URL(isolatedUrl!)
   assert.equal(databaseUrl.hostname, '127.0.0.1')

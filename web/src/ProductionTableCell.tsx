@@ -16,9 +16,10 @@ type Props = {
   editing: ProductionTableEditing; fill: ProductionTableFill; actions: ProductionCellActions
   focused: boolean; focusColumn: boolean; focusCell: boolean; rangeSelected: boolean
   selected: boolean; left?: number; lastFrozen: boolean; fillState: string
+  skuGeneration?: { busy: boolean; draftPending: boolean; onGenerate: () => void }
 }
 
-function TableCell({ record, field, access, editing, fill, actions, focused, focusColumn, focusCell, rangeSelected, selected, left, lastFrozen, fillState }: Props) {
+function TableCell({ record, field, access, editing, fill, actions, focused, focusColumn, focusCell, rangeSelected, selected, left, lastFrozen, fillState, skuGeneration }: Props) {
   const uploadSlot = productionTableUploadSlot(field.id, record, access)
   const pending = editing.attachments.drafts[record.id + ':' + field.id]
   const attachmentEdit = uploadSlot ? {
@@ -39,7 +40,7 @@ function TableCell({ record, field, access, editing, fill, actions, focused, foc
     className={`${left !== undefined ? `${workspaceStickyClass({ last: lastFrozen, tone: workspaceStickyTone({ selected }) })} ` : ''} border-b border-r border-[#e4ecef] data-[production-range-selected=true]:bg-[#dff4ee] data-[production-range-selected=true]:text-[#234d42] data-[production-paste-target=true]:outline data-[production-paste-target=true]:outline-2 data-[production-paste-target=true]:-outline-offset-2 data-[production-paste-target=true]:outline-brand group/fill max-w-0 px-2 align-middle ${productionLeftAlignedFields.has(field.id) ? 'text-left' : 'text-center'} text-sm text-muted`}>
     <div className="production-row-cell"><div className="production-row-cell-scroll">
       <ProductionEditableCell onClear={() => actions.clear(record.id, field.id)} field={field.id} label={field.label} record={record} access={access} editing={editing} fill={fill} focused={focused}>
-        {productionCell(field.id, record, attachmentEdit)}
+        {productionCell(field.id, record, attachmentEdit, skuGeneration && { ...skuGeneration, disabled: editing.batchSaving || editing.saving > 0 || fill.applying })}
       </ProductionEditableCell>
     </div></div>
   </td>

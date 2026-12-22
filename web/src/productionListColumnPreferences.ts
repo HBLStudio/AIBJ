@@ -12,7 +12,7 @@ export function reorderProductionListColumns(order: string[], frozen: string[], 
 }
 
 export function parseProductionListColumnPreferences(raw: string | null) {
-  const requiredColumnsVersion = 1 as const
+  const requiredColumnsVersion = 3 as const
   const defaults = () => ({ requiredColumnsVersion, order: [...defaultProductionColumnOrder], visible: [...defaultProductionColumnOrder], frozen: [...defaultProductionFrozenFieldIds] })
   try {
     const saved: unknown = JSON.parse(raw ?? '{}')
@@ -28,14 +28,25 @@ export function parseProductionListColumnPreferences(raw: string | null) {
       hidden.delete('createdAt')
       hidden.delete('updatedAt')
     }
+    const previousColumnsVersion = typeof value.requiredColumnsVersion === 'number' ? value.requiredColumnsVersion : 0
     const imageChoice = 'needsProductImages'
     if (value.requiredColumnsVersion !== requiredColumnsVersion && (storedOrder.length > 0 || hidden.size > 0)) {
-      const restore = hidden.delete(imageChoice) || !storedOrder.includes(imageChoice)
-      if (restore) {
+      const restoreImageChoice = previousColumnsVersion < 1 && (hidden.delete(imageChoice) || !storedOrder.includes(imageChoice))
+      if (restoreImageChoice) {
         order.splice(order.indexOf(imageChoice), 1)
         const anchors = ['needsMold', 'needsCadConfirmation', 'orderQuantity', 'orderType', 'image', 'sku']
         const anchor = anchors.find((id) => storedOrder.includes(id) && !hidden.has(id)) ?? anchors.find((id) => !hidden.has(id)) ?? 'status'
         order.splice(order.indexOf(anchor) + (anchor === 'needsMold' ? 0 : 1), 0, imageChoice)
+      }
+      const aiField = 'aiGeneratedSku'
+      if (previousColumnsVersion < 3 && (hidden.delete(aiField) || !storedOrder.includes(aiField))) {
+        order.splice(order.indexOf(aiField), 1)
+        const followerRequirements = order.indexOf('followerRequirements')
+        const businessRequirements = order.indexOf('productionRequirements')
+        const insertionPoint = followerRequirements >= 0 ? followerRequirements + 1
+          : businessRequirements >= 0 && !hidden.has('productionRequirements') ? businessRequirements + 1
+            : Math.max(0, order.indexOf('sku') + 1)
+        order.splice(insertionPoint, 0, aiField)
       }
     }
     const visible = order.filter((id) => !hidden.has(id))

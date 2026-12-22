@@ -250,7 +250,7 @@ async function applySheetData(
       const sampleFeeCell = worksheet.getCell(rowNumber, sampleFeeColumn).address
       const versionFeeCell = worksheet.getCell(rowNumber, versionFeeColumn).address
       worksheet.getCell(rowNumber, totalColumn).value = {
-        formula: `${quantityCell}*${laborFeeCell}+${sampleFeeCell}+${versionFeeCell}`,
+        formula: `${quantityCell}*${laborFeeCell}+N(${sampleFeeCell})+${versionFeeCell}`,
         result: lineAmount,
       }
       if (totalAmount !== null) totalAmount += lineAmount

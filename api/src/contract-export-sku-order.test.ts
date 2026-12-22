@@ -62,7 +62,7 @@ function verifySheet(workbook: ExcelJS.Workbook, name: string, images: Buffer[],
       assert.equal(sample.value, index + 0.5)
       const version = sheet.getCell(rowNumber, columns.get('版费')!).address
       assert.deepEqual(sheet.getCell(rowNumber, columns.get('合计')!).value, {
-        formula: `${quantity}*${labor}+${sample.address}+${version}`,
+        formula: `${quantity}*${labor}+N(${sample.address})+${version}`,
         result: (index + 1) * (index + 0.125) + (index + 0.5) + (index + 0.25),
       })
     }

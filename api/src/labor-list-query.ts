@@ -18,6 +18,7 @@ import { laborSupplierNotesSql } from './labor-list-supplier-notes.js'
 import { contractListDisplayStatusSql, contractListStatusOptions, contractVoidedAtSql } from './contract-void-status.js'
 import { normalizeContractStatusFilterValue } from '../../shared/contract-export-access.js'
 import { laborOrderQuantityNumericSql } from './labor-order-quantity.js'
+import { bitableLaborSourceSql } from './labor-increase-source.js'
 
 const laborTypeOptions = ['原始工费', '更新工费', '涨价工费'] as const
 const syncStatusOptions = ['synced', 'pending', 'failed'] as const
@@ -41,7 +42,7 @@ export type WorkspaceListQuery = {
   idsPageSize?: string
 }
 
-export const laborCategories = ['bulk', 'sample', 'legacy', 'closed'] as const
+export const laborCategories = ['bulk', 'sample', 'legacy', 'bitable', 'closed'] as const
 export type LaborCategory = typeof laborCategories[number]
 
 export const laborOrderTypeSql = `COALESCE(
@@ -62,6 +63,7 @@ export const laborCategorySql: Record<LaborCategory, string> = {
   bulk: `(NULLIF(BTRIM(l.legacy_labor_id), '') IS NULL AND (${laborOrderTypeSql}) = '大货')`,
   sample: `(NULLIF(BTRIM(l.legacy_labor_id), '') IS NULL AND (${laborOrderTypeSql}) = '样品')`,
   legacy: `NULLIF(BTRIM(l.legacy_labor_id), '') IS NOT NULL`,
+  bitable: bitableLaborSourceSql,
   closed: `COALESCE(production_order.production_order_workflow_status, '') = '已结单'`,
 }
 

@@ -19,6 +19,8 @@ export function WorkspaceStatusBar({
   secondary = [],
   selected,
   onChange,
+  secondarySelected = selected,
+  onSecondaryChange,
   label,
   action,
   personalSlot,
@@ -32,6 +34,8 @@ export function WorkspaceStatusBar({
   secondary?: WorkspaceStatusTab[]
   selected: string
   onChange: (value: string) => void
+  secondarySelected?: string
+  onSecondaryChange?: (value: string) => void
   label: string
   action?: ReactNode
   personalSlot?: ReactNode
@@ -57,7 +61,7 @@ export function WorkspaceStatusBar({
       const bounds = group.getBoundingClientRect(), target = active.getBoundingClientRect()
       group.scrollLeft += target.left - bounds.left - Math.max(0, (bounds.width - target.width) / 2)
     }
-  }, [compactSecondary, expanded, selected])
+  }, [compactSecondary, expanded, secondarySelected])
   const buttonClass = 'inline-flex h-9 shrink-0 items-center gap-2 rounded-control px-3 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2'
   const primaryTabs = testScope ? [...primary, { value: 'scope:test', label: '测试数据', count: testScope.count ?? 0 }] : primary
   return <section data-workspace-status-bar aria-label={label} className={`shrink-0 rounded-card border border-border bg-surface ${className}`}>
@@ -96,9 +100,12 @@ export function WorkspaceStatusBar({
           {groupStart && <span role="separator" aria-orientation="vertical" className="mx-1 h-5 border-l border-border-strong" />}
           <button
             type="button"
-            aria-pressed={selected === value}
-            onClick={() => { if (selected !== value) onChange(value) }}
-            className={`inline-flex h-8 shrink-0 items-center gap-2 whitespace-nowrap rounded-control border px-2.5 text-[13px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 ${selected === value ? tone === 'danger' ? 'border-danger bg-danger-surface font-medium text-danger' : tone === 'warning' ? 'border-warning-border bg-warning-surface font-medium text-warning' : 'border-brand bg-brand-surface font-medium text-brand' : 'border-transparent bg-surface-muted text-text hover:border-border-strong hover:bg-brand-surface'} ${tabClassName ?? ''}`}
+            aria-pressed={secondarySelected === value}
+            onClick={() => {
+              if (onSecondaryChange) onSecondaryChange(secondarySelected === value ? '' : value)
+              else if (secondarySelected !== value) onChange(value)
+            }}
+            className={`inline-flex h-8 shrink-0 items-center gap-2 whitespace-nowrap rounded-control border px-2.5 text-[13px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 ${secondarySelected === value ? tone === 'danger' ? 'border-danger bg-danger-surface font-medium text-danger' : tone === 'warning' ? 'border-warning-border bg-warning-surface font-medium text-warning' : 'border-brand bg-brand-surface font-medium text-brand' : 'border-transparent bg-surface-muted text-text hover:border-border-strong hover:bg-brand-surface'} ${tabClassName ?? ''}`}
           >
             <span>{tabLabel}</span>
             <strong aria-label={countsUnavailable ? '数量暂不可用' : undefined} className={`inline-flex min-w-5 items-center justify-center rounded px-1 text-xs font-semibold tabular-nums ${!countsUnavailable && count > 0 ? tone === 'danger' ? 'bg-danger-surface text-danger' : tone === 'warning' ? 'bg-warning-surface text-warning' : 'bg-brand-surface text-brand' : 'text-muted'}`}>{countsUnavailable ? '—' : count}</strong>

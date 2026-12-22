@@ -98,7 +98,7 @@ test('real supplier exports rename Q3 on every silver/non-silver and cloned supp
     assert.equal(sheet.getCell('M3').value, '版费')
     assert.equal(sheet.getCell('N3').value, '合计')
     assert.deepEqual(imageColumns(sheet), [3])
-    assert.deepEqual(sheet.getCell('N4').value, { formula: 'F4*G4+L4+M4', result: 21 })
+    assert.deepEqual(sheet.getCell('N4').value, { formula: 'F4*G4+N(L4)+M4', result: 21 })
   }
 })
 

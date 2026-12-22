@@ -14,6 +14,13 @@ test('labor flow reflects an explicit decision in both raw details and SQL-proje
   assert.ok(productionListExtraPayloadSql(true).includes(productionExtraColumnExpressions.laborFlow.expression))
 })
 
+test('AI-generated SKU values are projected from their saved value and can be filtered as text', () => {
+  const value = productionListExtraValues('order', { aiGeneratedSku: '  MOR100-14K-3X5-9#-0.2U  ' }, true)
+  assert.equal(value.aiGeneratedSku, 'MOR100-14K-3X5-9#-0.2U')
+  assert.match(productionExtraColumnExpressions.aiGeneratedSku.expression, /aiGeneratedSku/)
+  assert.match(productionListExtraPayloadSql(true), /aiGeneratedSku/)
+})
+
 test('empty or malformed list payloads yield null scalar values and empty attachment arrays', () => {
   for (const payload of [null, undefined, [], '', 1, false]) {
     const result = productionListExtraValues('order-1', payload, true)

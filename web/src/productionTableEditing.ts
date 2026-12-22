@@ -6,11 +6,12 @@ import { productionDesignSyncedFields } from '../../shared/production-design-syn
 import { workspaceStatusText } from './workspaceStatusColumn'
 import { productionProductImagesChoiceEditable } from '../../shared/production-order-workflow'
 
-export type ProductionTableAccess = { permissions: ProductionListResponse['permissions']; roleCodes: string[]; unionId?: string | null; choices?: ProductionTableChoices }
+export type ProductionTableAccess = { permissions: ProductionListResponse['permissions']; roleCodes: string[]; unionId?: string | null; choices?: ProductionTableChoices; lockedCells?: ReadonlySet<string> }
 export type ProductionTableChoices = { handlers: Array<{ unionId: string; name: string; avatarUrl?: string | null }>; quoters: Array<{ unionId: string; name: string; avatarUrl?: string | null }>; suppliers: Array<{ name: string; purchaserUnionId: string; purchaserName: string }> }
 export type ProductionCellEditor = { key: string; kind: 'text' | 'number' | 'textarea' | 'select'; endpoint: 'details' | 'assignment' | 'handler' | 'supplier'; options?: string[]; optionLabels?: Record<string, string>; maxLength?: number; allowEmpty?: boolean }
 
 export function productionCellEditor(field: string, record: ProductionListRecord, access: ProductionTableAccess): ProductionCellEditor | null {
+  if (access.lockedCells?.has(record.id + ':' + field)) return null
   if (field === 'sku') return null
   if (record.finalConfirmationFromCad && field === 'finalConfirmationImages') return null
   if (record.designSourceSync && productionDesignSyncedFields.has(field)) return null
@@ -39,7 +40,7 @@ export function productionCellEditor(field: string, record: ProductionListRecord
     if (record.relatedQuoteAmbiguous || record.orderStatus || !follow || !workspaceEditor && ((!sameOwnerFollower && record.status !== '待确认供应商') || !ability.actions.includes('confirm_supplier'))) return null
     return { key: 'needLaborConfirmation', kind: 'select', endpoint: 'supplier', options: ['是', '否'] }
   }
-  if (target === 'followerRequirements') return follow ? { key: target, kind: 'textarea', endpoint: 'details', maxLength: 8000 } : null
+  if (target === 'followerRequirements' || target === 'aiGeneratedSku') return follow ? { key: target, kind: 'textarea', endpoint: 'details', maxLength: 8000 } : null
   const assignment = productionAssignmentEditableFields.has(target)
   if (assignment) {
     if (!sales || !workspaceEditor && ((!sameOwnerFollower && record.status !== '待指派跟单员') || !ability.actions.includes('confirm_order'))) return null

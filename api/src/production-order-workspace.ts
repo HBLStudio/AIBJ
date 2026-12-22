@@ -53,6 +53,7 @@ import { registerProductionAssignmentDraftRoute } from './production-assignment-
 import { registerProductionHistoryRoute } from './production-order-history-routes.js'
 import { registerProductionPersonalViewRoutes } from './production-personal-views.js'
 import { registerProductionPublicColumnRoutes } from './production-public-columns.js'
+import { registerProductionSkuGenerationRoute } from './production-sku-generation.js'
 import { getProductionSameOwnerPolicy, productionRecordAccess } from './production-same-owner-access.js'
 
 
@@ -92,6 +93,7 @@ export async function registerProductionWorkspaceRoutes(app: FastifyInstance, co
   await registerProductionHistoryRoute(app, config, pool)
   await registerProductionPersonalViewRoutes(app, config, pool)
   await registerProductionPublicColumnRoutes(app, config, pool)
+  await registerProductionSkuGenerationRoute(app, config, pool)
 
 
   app.get<{ Params: { orderId: string } }>('/api/production-workspace/:orderId', async (request, reply) => {

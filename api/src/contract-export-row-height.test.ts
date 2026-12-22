@@ -216,7 +216,7 @@ for (const kind of ['供应商合同', '易发配件', '金货'] as const) {
       assert.equal(sheet.getCell(totalRow, 2).master.address, `A${totalRow}`, 'the merged total label must follow inserted rows')
       for (const rowNumber of starts) {
         assert.deepEqual(sheet.getCell(`N${rowNumber}`).value, {
-          formula: `F${rowNumber}*G${rowNumber}+L${rowNumber}+M${rowNumber}`, result: rowNumber === starts[1] ? 1250 : 1290,
+          formula: `F${rowNumber}*G${rowNumber}+N(L${rowNumber})+M${rowNumber}`, result: rowNumber === starts[1] ? 1250 : 1290,
         })
       }
       assert.deepEqual(sheet.getCell(`N${totalRow}`).value, { formula: `SUM(N4:N${totalRow - 1})`, result: 3830 })

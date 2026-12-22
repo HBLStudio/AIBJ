@@ -327,6 +327,7 @@ export function productionSearchCondition(
     return `(${[
       `${productionBusinessRequirementsSql} ILIKE ${like} ESCAPE '\\'`,
       `${productionFollowerRequirementsSql} ILIKE ${like} ESCAPE '\\'`,
+      `${productionExtraColumnExpressions.aiGeneratedSku.expression} ILIKE ${like} ESCAPE '\\'`,
       `${remarkSql} ILIKE ${like} ESCAPE '\\'`,
     ].join(' OR ')})`
   }
@@ -347,6 +348,7 @@ export function productionSearchCondition(
     `${productionListMabangOrderSql} ILIKE ${like} ESCAPE '\\'`,
     `${productionBusinessRequirementsSql} ILIKE ${like} ESCAPE '\\'`,
     `${productionFollowerRequirementsSql} ILIKE ${like} ESCAPE '\\'`,
+    `${productionExtraColumnExpressions.aiGeneratedSku.expression} ILIKE ${like} ESCAPE '\\'`,
     `${remarkSql} ILIKE ${like} ESCAPE '\\'`,
     `COALESCE(follower.name, '') ILIKE ${like} ESCAPE '\\'`,
     `COALESCE(sales.name, '') ILIKE ${like} ESCAPE '\\'`,

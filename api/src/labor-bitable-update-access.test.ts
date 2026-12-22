@@ -15,6 +15,19 @@ test('historical update source requires the configured multi-dimensional table a
   assert.match(query, /'已撤回', '已作废'/)
 })
 
+test('an independently imported historical labor remains eligible for its assigned quoter', () => {
+  const query = bitableLaborUpdateContractSql('$1', '$2', '$3')
+  assert.ok(query.includes("pq.source_base_token = 'legacy-labor-import:' || l.legacy_labor_id"))
+  assert.ok(query.includes("pq.source_table_id = 'tbl1chaUIR7FwxIA'"))
+  assert.ok(query.includes("pq.payload #>> '{source,origin}' = 'legacy_labor_import'"))
+  assert.ok(query.includes("pq.payload #>> '{source,legacy_record_id}' = l.legacy_labor_id"))
+  assert.ok(query.includes('pq.production_order_id IS NULL'))
+  assert.ok(query.includes("NULLIF(BTRIM(pq.production_record_id), '') IS NULL"))
+  assert.equal(query.includes("AND NULLIF(BTRIM(l.legacy_labor_id), '') IS NULL"), false)
+  assert.ok(query.includes('pq.effective_quoter_union_id = $3'))
+  assert.ok(query.includes('HAVING COUNT(*) = 1'))
+})
+
 test('update workflow rechecks historical source, approved labor, contract, ownership and closure after locking', () => {
   const query = bitableLaborUpdateCandidateSql('$1', '$2', '$3')
   for (const condition of [

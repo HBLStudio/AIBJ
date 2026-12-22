@@ -14,6 +14,7 @@ export const PRODUCTION_CUSTOM_EXPORT_FIELDS = [
   { id: 'followerSku', label: '跟单SKU' },
   { id: 'productionRequirements', label: '业务生产要求' },
   { id: 'followerRequirements', label: '跟单生产要求' },
+  { id: 'aiGeneratedSku', label: 'AI生成SKU' },
   { id: 'orderType', label: '订单类型' },
   { id: 'urgency', label: '紧急程度' },
   { id: 'orderQuantity', label: '下单数量' },

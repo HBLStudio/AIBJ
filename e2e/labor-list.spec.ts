@@ -267,6 +267,58 @@ test('keeps labor status card totals after selecting a status', async ({ page })
   await expect(stats.getByRole('button', { name: /工费已通过/ })).toContainText('1')
 })
 
+test('switches to the Bitable source view and filters its own workflow states', async ({ page }) => {
+  const localRecord = { ...approvedRecord, id: 'labor-local', feishuRecordId: null, sku: 'SKU-LOCAL' }
+  const legacyRecord = { ...approvedRecord, id: 'labor-legacy', feishuRecordId: null, sku: 'SKU-LEGACY' }
+  await page.route('**/api/auth/me', route => route.fulfill({ json: userPayload }))
+  await page.route('**/api/labor-fee-confirmations?*', async route => {
+    const params = new URL(route.request().url()).searchParams
+    const category = params.get('category')
+    const inBitable = category === 'bitable'
+    const categoryRecords = inBitable ? [processingRecord, approvedRecord]
+      : category === 'legacy' ? [legacyRecord] : [processingRecord, approvedRecord, localRecord, legacyRecord]
+    const records = categoryRecords.filter(record => !params.has('status') || record.laborStatus === params.get('status'))
+    return route.fulfill({ json: { records, total: records.length, summary: {
+      total: 4,
+      byCategory: { bitable: 2, legacy: 1 },
+      byStatus: { 报价处理: category === 'legacy' ? 0 : 1, 审核通过: category ? 1 : 3 },
+    } } })
+  })
+
+  await page.goto('/labor-fee')
+  const stats = page.getByRole('region', { name: '工费审核工作台分类筛选', exact: true })
+  const source = stats.getByRole('button', { name: /^来源：多维表格/ })
+  const approved = stats.getByRole('button', { name: /^工费已通过/ })
+  const rows = page.locator('tbody')
+  await expect(source).toContainText('2')
+  await expect(rows.getByText('SKU-LOCAL')).toBeVisible()
+  await source.focus()
+  await page.keyboard.press('Enter')
+  await expect(source).toHaveAttribute('aria-pressed', 'true')
+  await expect(rows.getByText('SKU-APPROVED')).toBeVisible()
+  await expect(rows.getByText('SKU-PROCESSING')).toBeVisible()
+  await expect(rows.getByText('SKU-LOCAL')).toHaveCount(0)
+  await expect(rows.getByText('SKU-LEGACY')).toHaveCount(0)
+  await expect(approved).toContainText('1')
+
+  await approved.click()
+  await expect(source).toHaveAttribute('aria-pressed', 'true')
+  await expect(approved).toHaveAttribute('aria-pressed', 'true')
+  await expect(rows.getByText('SKU-APPROVED')).toBeVisible()
+  await expect(rows.getByText('SKU-PROCESSING')).toHaveCount(0)
+  await expect(rows.getByText('SKU-LOCAL')).toHaveCount(0)
+  await approved.click()
+  await expect(rows.getByText('SKU-PROCESSING')).toBeVisible()
+  await expect(approved).toHaveAttribute('aria-pressed', 'false')
+
+  await stats.getByRole('button', { name: /^历史导入/ }).click()
+  await expect(rows.getByText('SKU-LEGACY')).toBeVisible()
+  await expect(rows.getByText('SKU-APPROVED')).toHaveCount(0)
+  await stats.getByRole('button', { name: /^全部/ }).click()
+  await expect(rows.getByText('SKU-LOCAL')).toBeVisible()
+  await expect(rows.getByText('SKU-APPROVED')).toBeVisible()
+})
+
 test('shows increase labor icon and hides update labor on approved rows for the assigned quoter', async ({ page }) => {
   await page.route('**/api/auth/me', async (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(quoterPayload) }))
   await page.route('**/api/labor-fee-confirmations**', async (route) => {
@@ -366,6 +418,46 @@ for (const contextMenu of [false, true]) {
     await expect(page).toHaveURL(/\/labor-fee\/?$/)
   })
 }
+
+test('a historical import can be selected for the assigned quoter to request a labor update', async ({ page }) => {
+  const historicalRecord = {
+    ...approvedRecord,
+    id: 'legacy-imported-labor',
+    businessId: 'GF-HIST-001',
+    feishuRecordId: null,
+    legacyLaborId: 'OLD-LABOR-001',
+    contractStatus: '已下发',
+    sku: 'SKU-HISTORICAL',
+  }
+  const submitted: string[][] = []
+  await page.route('**/api/auth/me', route => route.fulfill({ json: quoterPayload }))
+  await page.route('**/api/labor-fee-confirmations**', async route => {
+    if (route.request().method() !== 'GET') return route.fallback()
+    return route.fulfill({ json: {
+      canUpdateLabor: true,
+      records: [historicalRecord],
+      total: 1,
+      summary: { total: 1, byStatus: { 审核通过: 1 }, byCategory: { legacy: 1 } },
+    } })
+  })
+  await page.route('**/api/labor-fee-confirmations/batch-update-labor', async route => {
+    submitted.push((route.request().postDataJSON() as { recordIds: string[] }).recordIds)
+    return route.fulfill({ json: { ok: true, count: 1 } })
+  })
+
+  await page.goto('/labor-fee')
+  await page.getByRole('button', { name: /^历史导入/ }).click()
+  const row = page.getByRole('row').filter({ hasText: 'SKU-HISTORICAL' })
+  await expect(row).toBeVisible()
+  await row.getByRole('checkbox').check()
+  const update = page.getByLabel('批量工费操作').getByRole('button', { name: '更新工费', exact: true })
+  await expect(update).toBeEnabled()
+  await update.click()
+  const dialog = page.getByRole('dialog', { name: '更新工费', exact: true })
+  await expect(dialog).toContainText('1 条工费记录')
+  await dialog.getByRole('button', { name: '更新工费', exact: true }).click()
+  await expect.poll(() => submitted).toEqual([[historicalRecord.id]])
+})
 
 test('cancelling 涨价工费 from a list row does not open the record', async ({ page }) => {
   const popups: string[] = []

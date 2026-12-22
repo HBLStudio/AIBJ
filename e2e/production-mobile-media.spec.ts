@@ -77,11 +77,12 @@ test('phone production opens personal media cards with search and direct capture
   await expect(page.getByRole('table')).toHaveCount(0)
   await expect.poll(() => state.requests.at(-1)?.searchParams.get('kind')).toBe('all')
   const search = page.getByRole('searchbox', { name: '搜索影像任务' })
-  for (const query of ['BUSINESS-001', 'SC202610280001', 'MB20261028', '水波链']) {
+  for (const query of ['ZC02-P-1.5-5M', 'BUSINESS-001', 'SC202610280001', 'MB20261028', '水波链']) {
     await search.fill(query)
     await expect(page.getByRole('link', { name: /提交大货影像/ })).toHaveCount(1)
     await expect(page.getByRole('link', { name: /提交版种影像/ })).toHaveCount(0)
     await expect.poll(() => state.requests.at(-1)?.searchParams.get('query')).toBe(query)
+    if (query === 'ZC02-P-1.5-5M') await expect(page.getByRole('status')).toContainText('共 1 条待提交影像')
   }
   await page.getByRole('button', { name: '清空搜索' }).click()
   await expect(page.getByRole('link', { name: /提交版种影像/ })).toHaveCount(1)
@@ -156,6 +157,20 @@ test('phone media search waits for Chinese composition and clears failed filter 
   expect(state.control.writes).toBe(0)
 })
 
+test('phone media search runs when the keyboard closes during composition', async ({ page }) => {
+  const state = await mobileFixture(page)
+  const search = page.getByRole('searchbox', { name: '搜索影像任务' })
+  const before = state.requests.length
+  await search.dispatchEvent('compositionstart')
+  await search.evaluate((element) => { (element as HTMLInputElement).value = 'GKN303' })
+  await page.waitForTimeout(350)
+  expect(state.requests.length).toBe(before)
+  await search.press('Tab')
+  await expect.poll(() => state.requests.at(-1)?.searchParams.get('query')).toBe('GKN303')
+  await expect(page.getByText('没有匹配的影像任务', { exact: true })).toBeVisible()
+  expect(state.control.writes).toBe(0)
+})
+
 test('mobile administrator header and capture controls fit a 320px phone', async ({ page }, testInfo) => {
   await mobileFixture(page, 0, true)
   await page.setViewportSize({ width: 320, height: 740 })
@@ -209,7 +224,7 @@ test('phone capture distinguishes selected files from submission and retries a n
   expect(state.uploads).toHaveLength(0)
   state.control.failUpload = true
   await page.getByRole('button', { name: '提交', exact: true }).click()
-  await expect(page.getByText('上传失败 · 文件已保留', { exact: true })).toHaveCount(2)
+  await expect(page.getByText('结果待确认 · 文件已保留', { exact: true })).toHaveCount(2)
   await expect(page.getByRole('button', { name: '重试上传', exact: true })).toBeVisible()
   expect(state.submissions).toHaveLength(0)
   await page.screenshot({ path: testInfo.outputPath('mobile-upload-retry.png'), fullPage: true })

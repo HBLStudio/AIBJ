@@ -64,6 +64,7 @@ export const BLOB_REQUEST_TIMEOUT_MS = 300_000
 export function requestTimeoutMs(init: RequestInit = {}, input?: RequestInfo | URL) {
   if (init.body instanceof FormData && (init.body.has('sampleImages') || init.body.has('moldImages'))) return PRODUCTION_MEDIA_REQUEST_TIMEOUT_MS
   const address = typeof input === 'string' ? input : input instanceof URL ? input.href : input?.url
+  if (address && /\/api\/production-workspace\/[^/?#]+\/generate-sku(?:[?#]|$)/.test(address)) return 120_000
   if (init.body instanceof FormData && address && /(?:^|\/)api\/production-workspace\/[^/?#]+(?:[?#]|$)/.test(address)) return 10 * 60_000
   return init.body instanceof FormData ? MULTIPART_REQUEST_TIMEOUT_MS : JSON_REQUEST_TIMEOUT_MS
 }

@@ -33,9 +33,10 @@ type Props = {
   onUpdateLabor?: (id: string) => void
   onDetail: (record: ProductionListRecord) => void
   returningRow: string | null
+  generatingSkuIds: Set<string>; onGenerateSku: (record: ProductionListRecord) => void
 }
 
-export function ProductionTableBody({ drag, records, visibleColumns, editAccess, rowHeights, cellSelection, editing, fill, frozenColumns, selectedIds, focusedRow, focusedField, page, pageSize, selectOnlyFromCheckboxColumn, selectCommentRecord, toggleOne, showManualCreate, roleCodes, currentUnionId, actionsExpanded, onCopy, onAction, onUpdateLabor, onDetail, returningRow }: Props) {
+export function ProductionTableBody({ drag, records, visibleColumns, editAccess, rowHeights, cellSelection, editing, fill, frozenColumns, selectedIds, focusedRow, focusedField, page, pageSize, selectOnlyFromCheckboxColumn, selectCommentRecord, toggleOne, showManualCreate, roleCodes, currentUnionId, actionsExpanded, onCopy, onAction, onUpdateLabor, onDetail, returningRow, generatingSkuIds, onGenerateSku }: Props) {
   const menu = useWorkspaceActionMenu()
   const actions = useProductionCellActions(editing, fill, cellSelection, selectCommentRecord)
   const cellEditing = { ...editing, ...actions.editing, attachments: { ...editing.attachments, ...actions.attachments } }
@@ -85,6 +86,11 @@ export function ProductionTableBody({ drag, records, visibleColumns, editAccess,
                       </td>
                       <td style={workspaceStickyStyle(frozenColumns.lefts.get('__index'))} className={`${workspaceStickyClass({ last: frozenColumns.lastFrozenId === '__index', tone: stickyTone })}  px-2 text-center tabular-nums text-muted`}><WorkspaceRowMenuTrigger id={record.id} label={record.businessId || record.id}>{(page - 1) * pageSize + index + 1}</WorkspaceRowMenuTrigger><ProductionRowHeightResizeHandle rowLabel={record.businessId || record.sku || record.id} height={rowHeight} disabled={rowHeights.saving.has(record.id)} onPreview={(height) => rowHeights.preview(record.id, height)} onCancel={() => rowHeights.cancel(record.id)} onCommit={(height) => { void rowHeights.save(record, height) }} /></td>
                       {visibleColumns.map((field) => <ProductionTableCell key={field.id} record={record} field={field} access={editAccess} editing={cellEditing} fill={cellFill} actions={actions}
+                        skuGeneration={field.id === 'aiGeneratedSku' ? {
+                          busy: generatingSkuIds.has(record.id),
+                          draftPending: Boolean(editing.drafts[record.id + ':aiGeneratedSku'] && editing.drafts[record.id + ':aiGeneratedSku'].status !== 'saved'),
+                          onGenerate: () => onGenerateSku(record),
+                        } : undefined}
                         focused={cellSelection.focusedCell?.row === record.id && cellSelection.focusedCell?.field === field.id}
                         focusColumn={focusedField === field.id} focusCell={focusedRow === record.id && focusedField === field.id}
                         rangeSelected={cellSelection.isSelected(record.id, field.id)} selected={selected}

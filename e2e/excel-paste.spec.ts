@@ -34,6 +34,31 @@ async function workbookWithImage(page: Page, headers: string[], values: string[]
   return Buffer.from(await workbook.xlsx.writeBuffer())
 }
 
+test('new quote menus show the current material and style table entries', async ({ page }) => {
+  await auth(page, 'sales')
+  await page.addInitScript(() => localStorage.setItem('aibj.operation-settings.v1', JSON.stringify({ useGridCreateForms: true })))
+  await page.route('**/api/quotes/events', (route) => route.fulfill({ contentType: 'text/event-stream', body: '' }))
+  await page.route('**/api/quotes?*', (route) => route.fulfill({ json: {
+    quotes: [], total: 0, summary: { all: 0, businessConfirmation: 0, quoteReview: 0, approved: 0, returned: 0 },
+  } }))
+  await page.goto('/quotes')
+  await page.getByRole('button', { name: '新建报价', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: '新建报价', exact: true })
+  const rowCount = dialog.getByRole('spinbutton', { name: '添加行数' })
+  await rowCount.fill('1')
+  await rowCount.press('Enter')
+  const material = dialog.getByRole('combobox', { name: '材质' }).first()
+  await material.click()
+  await expect(page.getByRole('option', { name: '裸石/珍珠/其他', exact: true })).toBeVisible()
+  await page.keyboard.press('Escape')
+
+  const style = dialog.getByRole('combobox', { name: '款式' }).first()
+  await style.click()
+  for (const name of ['项圈', '发夹', '脚链（链条+吊坠）', '素链-脚链', '裸石/珍珠/其他']) {
+    await expect(page.getByRole('option', { name, exact: true })).toBeVisible()
+  }
+})
+
 test('quote import accepts pasted Excel files and rejects pasted cell text', async ({ page }) => {
   await auth(page, 'sales')
   await page.route('**/api/quotes/events', (route) => route.fulfill({ contentType: 'text/event-stream', body: '' }))

@@ -10,7 +10,7 @@ export const productionColumnOwnershipLabels = {
 
 export function productionColumnOwnership(field: string): keyof typeof productionColumnOwnershipLabels {
   if (productionSalesEditableFields.has(field) || productionAssignmentEditableFields.has(field) || productionSalesUploadFields.has(field) || field === 'handler') return 'sales'
-  if (['followerSku', 'followerRequirements', 'cadImages', 'finalConfirmationImages', 'supplier', 'quoter', 'laborFlow'].includes(field)) return 'follower'
+  if (['followerSku', 'followerRequirements', 'aiGeneratedSku', 'cadImages', 'finalConfirmationImages', 'supplier', 'quoter', 'laborFlow'].includes(field)) return 'follower'
   return 'readonly'
 }
 
