@@ -1,16 +1,28 @@
 import { fetchWithTimeout, readResponseBlobWithLimit, RequestTimeoutError, ResponseBodyTimeoutError, ResponseBodyTooLargeError } from './apiClient'
 import { compressImageForUpload } from './compressImageForUpload'
 import type { DraftImage } from './quoteImport'
-import { quoteImageFileTooSmall } from './quoteProductImages'
+import { IMAGE_FILE_UNREADABLE_MESSAGE, isUnreadableFileError } from './quoteProductImages'
 import { IMAGE_TOO_SMALL_MESSAGE, MAX_IMAGE_UPLOAD_BYTES, MAX_IMAGE_UPLOAD_LABEL } from './uploadLimits'
 import { imageContentType } from '../../shared/image-content-type'
+import { isImageUploadTooSmall } from '../../shared/image-dimensions'
+
+async function readBufferOrUnreadable(blob: Blob): Promise<ArrayBuffer> {
+  try {
+    return await blob.arrayBuffer()
+  } catch (error) {
+    if (isUnreadableFileError(error)) throw new Error(IMAGE_FILE_UNREADABLE_MESSAGE)
+    throw error
+  }
+}
 
 async function prepareUploadFile(file: File) {
   if (file.size > MAX_IMAGE_UPLOAD_BYTES) throw new Error(`图片不能超过${MAX_IMAGE_UPLOAD_LABEL}。`)
-  const contentType = imageContentType(new Uint8Array(await file.slice(0, 256).arrayBuffer()))
+  const header = new Uint8Array(await readBufferOrUnreadable(file.slice(0, 256)))
+  const contentType = imageContentType(header)
   if (!contentType) throw new Error('图片格式无法识别，请重新导出为 PNG、JPEG 或 WebP 后选择。')
-  const normalized = file.type === contentType ? file : new File([file], file.name, { type: contentType, lastModified: file.lastModified })
-  if (await quoteImageFileTooSmall(file)) throw new Error(IMAGE_TOO_SMALL_MESSAGE)
+  const buffer = await readBufferOrUnreadable(file)
+  if (isImageUploadTooSmall(new Uint8Array(buffer))) throw new Error(IMAGE_TOO_SMALL_MESSAGE)
+  const normalized = new File([buffer], file.name, { type: contentType, lastModified: file.lastModified })
   return compressImageForUpload(normalized)
 }
 

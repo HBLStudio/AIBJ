@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { Plus, X } from 'lucide-react'
-import { clipboardImageFiles, quoteImageFileTooSmall } from './quoteProductImages'
+import { clipboardImageFiles, IMAGE_FILE_UNREADABLE_MESSAGE, inspectAndSnapshotImageFile } from './quoteProductImages'
 import { MAX_IMAGE_UPLOAD_BYTES, MAX_IMAGE_UPLOAD_LABEL } from './uploadLimits'
 import { bindImageHover, useImagePreview } from './ImagePreview'
 import { releaseDraftImage, type DraftImage } from './quoteImport'
@@ -19,8 +19,12 @@ export function NewQuoteCadField({ images, onChange }: { images: DraftImage[]; o
       if (files.some((file) => !file.type.startsWith('image/'))) throw new Error('CAD图仅支持图片文件。')
       if (files.some((file) => file.size > MAX_IMAGE_UPLOAD_BYTES)) throw new Error(`CAD图不能超过${MAX_IMAGE_UPLOAD_LABEL}。`)
       if (files.length + currentImages.current.length > 10) throw new Error('CAD图最多 10 张。')
-      if ((await Promise.all(files.map(quoteImageFileTooSmall))).some(Boolean)) throw new Error('CAD图尺寸过小，请选择清晰图片。')
-      const next = files.map((file) => ({ id: crypto.randomUUID(), name: file.name, url: URL.createObjectURL(file), file }))
+      const inspected = await Promise.all(files.map(inspectAndSnapshotImageFile))
+      if (inspected.some((item) => item.status === 'unreadable')) throw new Error(IMAGE_FILE_UNREADABLE_MESSAGE)
+      if (inspected.some((item) => item.status === 'too_small')) throw new Error('CAD图尺寸过小，请选择清晰图片。')
+      const next = inspected
+        .filter((item): item is { status: 'ok'; file: File } => item.status === 'ok')
+        .map(({ file }) => ({ id: crypto.randomUUID(), name: file.name, url: URL.createObjectURL(file), file }))
       onChange([...currentImages.current, ...next])
       setError('')
     } catch (reason) { setError(reason instanceof Error ? reason.message : 'CAD图添加失败，请重试。') }

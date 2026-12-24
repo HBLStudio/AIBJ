@@ -12,6 +12,7 @@ import { GridExitConfirmation } from './GridExitConfirmation'
 import { quoteGridExitSummary } from './gridExitSummary'
 import { useNewQuoteDialogFocus } from './useNewQuoteDialogFocus'
 import { QUOTE_CAD_UPLOAD_FORBIDDEN, QuoteCadUploadPermission } from './quoteCadUploadPermission'
+import { IMAGE_FILE_UNREADABLE_IGNORED_MESSAGE, IMAGE_FILE_UNREADABLE_MESSAGE, snapshotLocalFile } from './quoteProductImages'
 
 const blank = (): QuoteGridRow => ({ id: crypto.randomUUID(), images: [], productionRequirement: '', material: '', style: '', customer: '', sku: '', source: 'image', files: [] })
 const columnWidths: Record<QuoteGridField, number> = { sku: 200, productionRequirement: 310, material: 170, style: 170, customer: 210, supplierNote: 280 }
@@ -123,17 +124,26 @@ export function QuoteOrderGridDialog({ onClose, onSubmit }: { onClose: () => voi
       onDoubleClick={() => fill(row, rows.length - 1, column)} />
   )
 
-  const addFiles = (index: number, files: File[], slot: 'images' | 'cadImages' = 'images') => {
+  const addFiles = async (index: number, files: File[], slot: 'images' | 'cadImages' = 'images') => {
     if (slot === 'cadImages' && !canUploadCad) { setError(QUOTE_CAD_UPLOAD_FORBIDDEN); return }
     const images = files.filter((file) => file.type.startsWith('image/'))
     const label = slot === 'cadImages' ? 'CAD图' : '产品图片'
-    const remaining = Math.max(0, 10 - (rows[index]?.[slot]?.length ?? 0))
-    setError(images.length !== files.length ? `${label}仅支持图片文件。` : images.length > remaining ? `${label}最多 10 张，已忽略多余图片。` : '')
-    if (!images.length) return
+    const remaining = Math.max(0, 10 - (rowsRef.current[index]?.[slot]?.length ?? 0))
+    const baseError = images.length !== files.length ? `${label}仅支持图片文件。` : images.length > remaining ? `${label}最多 10 张，已忽略多余图片。` : ''
+    if (!images.length) { setError(baseError); return }
+    const toSnapshot = images.slice(0, remaining)
+    const snapped = (await Promise.all(toSnapshot.map(async (file) => {
+      try { return await snapshotLocalFile(file) }
+      catch { return null }
+    }))).filter((file): file is File => Boolean(file))
+    const hasUnreadable = snapped.length < toSnapshot.length
+    setError([baseError, hasUnreadable ? (snapped.length ? IMAGE_FILE_UNREADABLE_IGNORED_MESSAGE : IMAGE_FILE_UNREADABLE_MESSAGE) : ''].filter(Boolean).join(' '))
+    if (!snapped.length) return
     setRows((current) => {
       const row = current[index]
       if (!row) return current
-      const accepted = images.slice(0, Math.max(0, 10 - (row[slot]?.length ?? 0)))
+      const accepted = snapped.slice(0, Math.max(0, 10 - (row[slot]?.length ?? 0)))
+      if (!accepted.length) return current
       const newImages = accepted.map((file) => ({ id: crypto.randomUUID(), name: file.name, url: URL.createObjectURL(file), file }))
       const updated = { ...row, ...(slot === 'images' ? { files: [...row.files, ...accepted] } : {}), [slot]: [...(row[slot] ?? []), ...newImages] }
       return current.map((item, rowIndex) => rowIndex === index ? updated : item)
@@ -200,19 +210,39 @@ export function QuoteOrderGridDialog({ onClose, onSubmit }: { onClose: () => voi
       setError(QUOTE_CAD_UPLOAD_FORBIDDEN)
       return
     }
-    try {
-      const pasted = cells.length ? pasteQuoteGridCells(rows, startRow, startColumn, cells, blank) : [...rows]
-      while (pasted.length < startRow + imageRows.length) pasted.push(blank())
-      let truncated = false
-      const withImages = imageRows.reduce((current, line, offset) => line.reduce((next, files, column) => {
-        const slot = imageField(column) === 'cadImages' ? 'cadImages' : 'images'
-        if (files.length > Math.max(0, 10 - (next[startRow + offset]?.[slot]?.length ?? 0))) truncated = true
-        return appendFiles(next, startRow + offset, files, slot)
-      }, current), pasted)
-      setRows(withImages)
-      setError(truncated ? '每行产品图片及CAD图各最多 10 张，已忽略多余图片。' : '')
+    const applyPaste = (resolvedImageRows: File[][][], unreadableCount: number) => {
+      try {
+        const pasted = cells.length ? pasteQuoteGridCells(rowsRef.current, startRow, startColumn, cells, blank) : [...rowsRef.current]
+        while (pasted.length < startRow + resolvedImageRows.length) pasted.push(blank())
+        let truncated = false
+        const withImages = resolvedImageRows.reduce((current, line, offset) => line.reduce((next, files, column) => {
+          const slot = imageField(column) === 'cadImages' ? 'cadImages' : 'images'
+          if (files.length > Math.max(0, 10 - (next[startRow + offset]?.[slot]?.length ?? 0))) truncated = true
+          return appendFiles(next, startRow + offset, files, slot)
+        }, current), pasted)
+        setRows(withImages)
+        setError([
+          truncated ? '每行产品图片及CAD图各最多 10 张，已忽略多余图片。' : '',
+          unreadableCount ? (withImages.some((row) => row.images.length || row.cadImages?.length) ? IMAGE_FILE_UNREADABLE_IGNORED_MESSAGE : IMAGE_FILE_UNREADABLE_MESSAGE) : '',
+        ].filter(Boolean).join(' '))
+      }
+      catch (reason) { setError(reason instanceof Error ? reason.message : '粘贴失败，请检查单元格范围。') }
     }
-    catch (reason) { setError(reason instanceof Error ? reason.message : '粘贴失败，请检查单元格范围。') }
+    if (!hasImages) {
+      applyPaste(imageRows, 0)
+      return
+    }
+    void (async () => {
+      let unreadableCount = 0
+      const snappedImageRows = await Promise.all(imageRows.map((line) => Promise.all(line.map(async (files) => {
+        const results = await Promise.all(files.map(async (file) => {
+          try { return await snapshotLocalFile(file) }
+          catch { unreadableCount += 1; return null }
+        }))
+        return results.filter((file): file is File => Boolean(file))
+      }))))
+      applyPaste(snappedImageRows, unreadableCount)
+    })()
   }
   const submit = async () => {
     if (pending.current) return
@@ -302,7 +332,7 @@ export function QuoteOrderGridDialog({ onClose, onSubmit }: { onClose: () => voi
             </tr>)}</tbody>
           </table>
         </div>
-        <input ref={filesRef} type="file" accept="image/*" multiple className="hidden" onChange={(event) => { const index = Number(event.currentTarget.getAttribute('data-row') ?? 0); addFiles(index, Array.from(event.currentTarget.files ?? []), event.currentTarget.getAttribute('data-slot') === 'cadImages' ? 'cadImages' : 'images'); event.currentTarget.value = '' }} />
+        <input ref={filesRef} type="file" accept="image/*" multiple className="hidden" onChange={(event) => { const index = Number(event.currentTarget.getAttribute('data-row') ?? 0); void addFiles(index, Array.from(event.currentTarget.files ?? []), event.currentTarget.getAttribute('data-slot') === 'cadImages' ? 'cadImages' : 'images'); event.currentTarget.value = '' }} />
         </fieldset>
       </div>
       <footer className="flex shrink-0 flex-wrap items-center justify-end gap-3 border-t border-border px-5 py-4">

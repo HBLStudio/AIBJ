@@ -38,6 +38,46 @@ export function isEditablePasteTarget(target: EventTarget | null) {
     || (target instanceof HTMLElement && target.isContentEditable)
 }
 
+export const IMAGE_FILE_UNREADABLE_MESSAGE = '原图片文件已失效或无法读取（可能被移动、删除或临时缓存已清理），请删除该图片后重新选择。'
+export const IMAGE_FILE_UNREADABLE_IGNORED_MESSAGE = '部分图片文件无法读取（可能已被移动、删除或缓存已清理），已忽略这些文件。'
+
+export function isUnreadableFileError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false
+  const name = 'name' in error && typeof error.name === 'string' ? error.name : ''
+  const message = 'message' in error && typeof error.message === 'string' ? error.message : ''
+  return name === 'NotReadableError' || /requested file could not be read|permission problems that have occurred after a reference/i.test(message)
+}
+
+export async function snapshotLocalFile(file: File): Promise<File> {
+  try {
+    const buffer = await file.arrayBuffer()
+    return new File([buffer], file.name, { type: file.type, lastModified: file.lastModified })
+  } catch (error) {
+    if (isUnreadableFileError(error)) throw new Error(IMAGE_FILE_UNREADABLE_MESSAGE)
+    throw error
+  }
+}
+
+export type InspectedImageFile =
+  | { status: 'ok'; file: File }
+  | { status: 'too_small' }
+  | { status: 'unreadable' }
+
+export async function inspectAndSnapshotImageFile(file: File): Promise<InspectedImageFile> {
+  let buffer: ArrayBuffer
+  try {
+    buffer = await file.arrayBuffer()
+  } catch {
+    return { status: 'unreadable' }
+  }
+  const bytes = new Uint8Array(buffer)
+  if (isImageUploadTooSmall(bytes)) return { status: 'too_small' }
+  return {
+    status: 'ok',
+    file: new File([bytes], file.name, { type: file.type, lastModified: file.lastModified }),
+  }
+}
+
 export async function quoteImageFileTooSmall(file: File) {
   try {
     return isImageUploadTooSmall(new Uint8Array(await file.arrayBuffer()))
@@ -56,9 +96,12 @@ export async function filterQuoteImageFiles(
   }
   const oversized = imageFiles.filter((file) => file.size > MAX_IMAGE_UPLOAD_BYTES)
   const withinSize = imageFiles.filter((file) => file.size <= MAX_IMAGE_UPLOAD_BYTES)
-  const tooSmallFlags = await Promise.all(withinSize.map(quoteImageFileTooSmall))
-  const sized = withinSize.filter((_, index) => !tooSmallFlags[index])
-  const tooSmall = tooSmallFlags.some(Boolean)
+  const inspected = await Promise.all(withinSize.map(inspectAndSnapshotImageFile))
+  const sized = inspected
+    .filter((item): item is { status: 'ok'; file: File } => item.status === 'ok')
+    .map((item) => item.file)
+  const tooSmall = inspected.some((item) => item.status === 'too_small')
+  const unreadable = inspected.some((item) => item.status === 'unreadable')
   let total = 0
   const accepted: File[] = []
   let totalOverflow = false
@@ -74,6 +117,7 @@ export async function filterQuoteImageFiles(
   const limited = accepted.slice(0, remaining)
   const messages = [
     oversized.length ? `图片不能超过${MAX_IMAGE_UPLOAD_LABEL}。` : '',
+    unreadable ? (limited.length ? IMAGE_FILE_UNREADABLE_IGNORED_MESSAGE : IMAGE_FILE_UNREADABLE_MESSAGE) : '',
     tooSmall ? (limited.length ? IMAGE_TOO_SMALL_IGNORED_MESSAGE : IMAGE_TOO_SMALL_MESSAGE) : '',
     totalOverflow ? '图片总大小超过限制。' : '',
     accepted.length > remaining ? '产品图片数量超出上限。' : '',

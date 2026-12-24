@@ -7,7 +7,7 @@ import { productionWorkspaceVisibleSql } from '../../shared/production-workspace
 import { getSessionUser } from './feishu-auth.js'
 import { applyProductionVisibility, getProductionWorkspaceRoles } from './production-order-access.js'
 import { productionColumnFilterExpressions, productionBusinessRequirementsSql, productionFollowerRequirementsSql, productionListFromSql, productionListSkuSql } from './production-order-list-query.js'
-import { productionAttachmentImages, productionPayloadObject } from './production-order-fields.js'
+import { productionAttachmentImages, productionPayloadObject, textField } from './production-order-fields.js'
 import { createProductionInventoryWorkbook, type ProductionInventoryExportRow } from './production-inventory-export-workbook.js'
 import type { ProductionInventoryImageRef } from './production-inventory-export-images.js'
 import { downloadCachedFeishuMedia } from './feishu-media-cache.js'
@@ -96,6 +96,7 @@ export async function loadProductionInventoryExportRows(pool: Pool, config: AppC
   const resolved = orderSql ? result.rows : ids.map((id) => byId.get(id)!)
   return resolved.map((row) => ({
     businessRequirements: row.business_requirements?.trim() || '',
+    businessNote: textField(productionPayloadObject(row.payload).remark),
     orderQuantity: orderQuantity(row.payload),
     sku: row.sku?.trim() || '', requirements: row.requirements?.trim() || '',
     supplier: row.supplier || '', salesperson: row.salesperson || '', purchaser: row.purchaser || '',

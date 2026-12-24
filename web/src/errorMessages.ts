@@ -1,5 +1,6 @@
 import { imageTooManyMessage } from '../../shared/upload-limits'
 import { ApiError, RequestConnectionError, RequestTimeoutError, ResponseBodyTooLargeError } from './apiClient'
+import { IMAGE_FILE_UNREADABLE_MESSAGE, isUnreadableFileError } from './quoteProductImages'
 import { IMAGE_TOO_SMALL_MESSAGE } from './uploadLimits'
 
 const apiErrorMessages: Record<string, string> = {
@@ -514,6 +515,7 @@ const apiErrorMessages: Record<string, string> = {
 export function readableApiError(reason: unknown, fallback: string): string {
   if (reason instanceof RequestTimeoutError || reason instanceof RequestConnectionError) return `${reason.message}${reason.requestId ? ` 请求 ID：${reason.requestId}` : ''}`
   if (reason instanceof ResponseBodyTooLargeError) return `${reason.message}${reason.requestId ? ` 请求 ID：${reason.requestId}` : ''}`
+  if (isUnreadableFileError(reason)) return IMAGE_FILE_UNREADABLE_MESSAGE
   if (reason instanceof TypeError && /failed to fetch|networkerror|load failed/i.test(reason.message)) return '网络连接中断，请检查网络后重试。'
   const message = reason instanceof ApiError
     ? (reason.code === 'quote_field_invalid' && reason.details ? reason.details : apiErrorMessages[reason.code ?? ''] ?? (!reason.code && [502, 503, 504].includes(reason.status) ? '服务暂时不可用，请保留当前未保存内容，稍后重试。' : fallback))

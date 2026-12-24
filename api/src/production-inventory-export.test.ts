@@ -159,7 +159,7 @@ test('inventory HTTP export uses list ordering rather than reverse selection ord
   assert.equal(response.statusCode, 200, response.body)
   const workbook = new ExcelJS.Workbook()
   await workbook.xlsx.load(response.rawPayload as never)
-  assert.deepEqual([2, 3].map((index) => workbook.worksheets[0]!.getCell(`F${index}`).value), ['FIRST', 'SECOND'])
+  assert.deepEqual([2, 3].map((index) => workbook.worksheets[0]!.getCell(`G${index}`).value), ['FIRST', 'SECOND'])
   const invalid = await request({ recordIds: ['old'], listOrder: { sorts: [{ field: 'createdAt', direction: 'sideways' }], personalView: false } })
   assert.equal(invalid.statusCode, 400)
 })
@@ -172,17 +172,41 @@ test('HTTP export authenticates and returns a real XLSX with the template defaul
   assert.ok(response.headers['content-disposition']!.includes('filename*=UTF-8'))
   const workbook = new ExcelJS.Workbook()
   await workbook.xlsx.load(response.rawPayload as never)
-  assert.equal(workbook.worksheets[0]!.columnCount, 82)
-  assert.equal(workbook.worksheets[0]!.getCell('E1').value, 'LOGO图')
-  assert.equal(workbook.worksheets[0]!.getCell('E2').value, null)
+  assert.equal(workbook.worksheets[0]!.columnCount, 83)
+  assert.equal(workbook.worksheets[0]!.getCell('F1').value, 'LOGO图')
+  assert.equal(workbook.worksheets[0]!.getCell('F2').value, null)
   assert.equal(workbook.worksheets[0]!.getCell('B1').value, '业务生产要求')
   assert.equal(workbook.worksheets[0]!.getCell('B2').value, '业务要求\n第二行')
-  assert.equal(workbook.worksheets[0]!.getCell('C1').value, '下单数量')
-  assert.equal(workbook.worksheets[0]!.getCell('C2').value, 30)
-  assert.equal(workbook.worksheets[0]!.getCell('F2').value, '00123')
-  assert.equal(workbook.worksheets[0]!.getCell('G2').value, '跟单生产要求')
-  assert.equal(workbook.worksheets[0]!.getCell('H2').value, '等待开发')
-  assert.equal(workbook.worksheets[0]!.getCell('V2').value, '默认仓库')
+  assert.equal(workbook.worksheets[0]!.getCell('D1').value, '下单数量')
+  assert.equal(workbook.worksheets[0]!.getCell('D2').value, 30)
+  assert.equal(workbook.worksheets[0]!.getCell('G2').value, '00123')
+  assert.equal(workbook.worksheets[0]!.getCell('H2').value, '跟单生产要求')
+  assert.equal(workbook.worksheets[0]!.getCell('I2').value, '等待开发')
+  assert.equal(workbook.worksheets[0]!.getCell('W2').value, '默认仓库')
+})
+
+test('follower template export places the selected order’s saved business note between requirements and quantity', async (t) => {
+  const notes = ['客户确认后安排\n第二行依样品生产', 0, '0', '', '  ', null, undefined]
+  const rows = notes.map((remark, index) => ({
+    ...row('order-' + index), sku: 'SKU-' + index,
+    payload: {
+      ...(remark === undefined ? {} : { remark }), orderQuantity: index,
+      supplierNote: '供应商备注', fields: { 备注: '历史备注' },
+    },
+  }))
+  const request = await fixture(t, 'order_follower', { rows })
+  const response = await request({ recordIds: rows.map((item) => item.id) })
+  assert.equal(response.statusCode, 200)
+  const workbook = new ExcelJS.Workbook()
+  await workbook.xlsx.load(response.rawPayload as never)
+  const sheet = workbook.worksheets[0]!
+  assert.deepEqual(['B1', 'C1', 'D1'].map((cell) => sheet.getCell(cell).value), ['业务生产要求', '业务备注', '下单数量'])
+  assert.deepEqual(rows.map((_, index) => sheet.getCell(index + 2, 3).value), [notes[0], '0', '0', null, null, null, null])
+  assert.equal(sheet.getCell('B2').value, '业务要求\n第二行')
+  assert.equal(sheet.getCell('C2').alignment.wrapText, true)
+  assert.equal(sheet.getCell('D2').value, 0)
+  assert.equal(sheet.getCell('G2').value, 'SKU-0')
+  for (const cell of ['BC2', 'BD2', 'BE2']) assert.equal(sheet.getCell(cell).value, null)
 })
 
 test('design developer HTTP export returns an XLSX for a visible selected production order', async (t) => {
@@ -208,12 +232,12 @@ test('HTTP export retains all 39 selected rows with blank fields in a real XLSX'
   const sheet = workbook.worksheets[0]!
   assert.equal(sheet.rowCount, 40)
   for (let index = 2; index <= 40; index += 1) {
-    assert.equal(sheet.getCell(`F${index}`).value, index === 40 ? '00123' : null)
-    assert.equal(sheet.getCell(`G${index}`).value, index === 40 ? '生产要求' : null)
-    assert.equal(sheet.getCell(`H${index}`).value, '等待开发')
-    assert.equal(sheet.getCell(`V${index}`).value, '默认仓库')
+    assert.equal(sheet.getCell(`G${index}`).value, index === 40 ? '00123' : null)
+    assert.equal(sheet.getCell(`H${index}`).value, index === 40 ? '生产要求' : null)
+    assert.equal(sheet.getCell(`I${index}`).value, '等待开发')
+    assert.equal(sheet.getCell(`W${index}`).value, '默认仓库')
     assert.equal(sheet.getCell(`B${index}`).value, '业务要求\n第二行')
-    for (const column of ['C', 'D', 'E', 'AB', 'AG', 'AH', 'CD']) assert.equal(sheet.getCell(`${column}${index}`).value, null)
+    for (const column of ['C', 'D', 'E', 'F', 'AC', 'AH', 'AI', 'CE']) assert.equal(sheet.getCell(`${column}${index}`).value, null)
   }
 })
 
@@ -240,7 +264,7 @@ test('HTTP export downloads every local product, CAD and LOGO image as separate 
   const sheet = workbook.worksheets[0]!
   const pictures = sheet.getImages()
   assert.deepEqual(pictures.map((picture) => [picture.range.tl.nativeCol, picture.range.tl.nativeRow]), [
-    [0, 1], [0, 1], [3, 1], [3, 1], [4, 1], [4, 1],
+    [0, 1], [0, 1], [4, 1], [4, 1], [5, 1], [5, 1],
   ])
   const pixels = []
   for (const picture of pictures) {
@@ -251,7 +275,7 @@ test('HTTP export downloads every local product, CAD and LOGO image as separate 
     pixels.push([...data.slice(0, 3)])
   }
   assert.deepEqual(pixels, [[238, 102, 102], [102, 204, 102], [102, 102, 238], [238, 238, 102], [238, 102, 238], [102, 238, 238]])
-  for (const cell of ['A2', 'D2', 'E2']) assert.equal(sheet.getCell(cell).value, null)
+  for (const cell of ['A2', 'E2', 'F2']) assert.equal(sheet.getCell(cell).value, null)
 })
 
 test('HTTP export handles expired login, forbidden role, missing records and database failure', async (t) => {

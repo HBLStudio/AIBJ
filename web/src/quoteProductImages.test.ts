@@ -4,6 +4,8 @@ import { makePng, ONE_BY_ONE_PNG } from '../../shared/test-image-bytes'
 import { IMAGE_TOO_SMALL_MESSAGE } from './uploadLimits'
 import {
   filterQuoteImageFiles,
+  IMAGE_FILE_UNREADABLE_MESSAGE,
+  inspectAndSnapshotImageFile,
   planQuoteImageAdd,
   planQuoteImageDelete,
   planQuoteImageReplace,
@@ -62,4 +64,36 @@ test('rejects 1x1 product images before building an upload plan', async () => {
   const filtered = await filterQuoteImageFiles([new File([ONE_BY_ONE_PNG], 'image3.jpeg', { type: 'image/jpeg' })], { currentCount: 0 })
   assert.deepEqual(filtered.files, [])
   assert.equal(filtered.error, IMAGE_TOO_SMALL_MESSAGE)
+})
+
+test('snapshots local files into memory so later disk invalidation does not break reading', async () => {
+  const source = png('wechat-cache.png')
+  let invalidated = false
+  const originalArrayBuffer = source.arrayBuffer.bind(source)
+  Object.defineProperty(source, 'arrayBuffer', {
+    value: async () => {
+      if (invalidated) throw new DOMException('The requested file could not be read, typically due to permission problems that have occurred after a reference to a file was acquired.', 'NotReadableError')
+      return originalArrayBuffer()
+    },
+  })
+  const inspected = await inspectAndSnapshotImageFile(source)
+  assert.equal(inspected.status, 'ok')
+  invalidated = true
+  if (inspected.status === 'ok') {
+    assert.equal(inspected.file.name, 'wechat-cache.png')
+    assert.deepEqual(new Uint8Array(await inspected.file.arrayBuffer()), new Uint8Array(PNG32))
+  }
+})
+
+test('reports unreadable local files distinctly from too-small images', async () => {
+  const unreadable = png('expired.png')
+  Object.defineProperty(unreadable, 'arrayBuffer', {
+    value: async () => {
+      throw new DOMException('The requested file could not be read, typically due to permission problems that have occurred after a reference to a file was acquired.', 'NotReadableError')
+    },
+  })
+  assert.deepEqual(await inspectAndSnapshotImageFile(unreadable), { status: 'unreadable' })
+  const filtered = await filterQuoteImageFiles([unreadable], { currentCount: 0 })
+  assert.deepEqual(filtered.files, [])
+  assert.equal(filtered.error, IMAGE_FILE_UNREADABLE_MESSAGE)
 })

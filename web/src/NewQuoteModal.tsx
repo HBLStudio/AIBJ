@@ -11,7 +11,13 @@ import {
 } from "./quoteImport";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { IMAGE_TOO_SMALL_IGNORED_MESSAGE, IMAGE_TOO_SMALL_MESSAGE, MAX_IMAGE_UPLOAD_BYTES, MAX_IMAGE_UPLOAD_LABEL } from "./uploadLimits";
-import { clipboardImageFiles, MAX_QUOTE_PRODUCT_IMAGES, quoteImageFileTooSmall } from "./quoteProductImages";
+import {
+  clipboardImageFiles,
+  IMAGE_FILE_UNREADABLE_IGNORED_MESSAGE,
+  IMAGE_FILE_UNREADABLE_MESSAGE,
+  inspectAndSnapshotImageFile,
+  MAX_QUOTE_PRODUCT_IMAGES,
+} from "./quoteProductImages";
 import { MAX_EXCEL_IMPORT_BYTES, excelImportFileTooLargeMessage } from "../../shared/upload-limits";
 import type { FieldErrors, FieldName } from "./NewQuoteProductCard";
 import { NewQuoteImportPanel } from "./NewQuoteImportPanel";
@@ -89,9 +95,12 @@ export function NewQuoteModal({
       const withinSize = imageFiles.filter(
         (file) => file.size <= MAX_IMAGE_UPLOAD_BYTES,
       );
-      const tooSmallFlags = await Promise.all(withinSize.map(quoteImageFileTooSmall));
-      const validImageFiles = withinSize.filter((_, index) => !tooSmallFlags[index]);
-      const hasTooSmall = tooSmallFlags.some(Boolean);
+      const inspected = await Promise.all(withinSize.map(inspectAndSnapshotImageFile));
+      const validImageFiles = inspected
+        .filter((item): item is { status: "ok"; file: File } => item.status === "ok")
+        .map((item) => item.file);
+      const hasTooSmall = inspected.some((item) => item.status === "too_small");
+      const hasUnreadable = inspected.some((item) => item.status === "unreadable");
       const { files: filesForProducts, truncated } = limitDraftImages(
         validImageFiles,
         grouping === "grouped" ? MAX_QUOTE_PRODUCT_IMAGES : validImageFiles.length,
@@ -99,6 +108,9 @@ export function NewQuoteModal({
       const messages = [
         hasOversized
           ? `图片不能超过${MAX_IMAGE_UPLOAD_LABEL}，已忽略超限文件。`
+          : "",
+        hasUnreadable
+          ? (validImageFiles.length ? IMAGE_FILE_UNREADABLE_IGNORED_MESSAGE : IMAGE_FILE_UNREADABLE_MESSAGE)
           : "",
         hasTooSmall ? IMAGE_TOO_SMALL_IGNORED_MESSAGE : "",
         truncated ? "产品图片数量超出上限，已忽略多余文件。" : "",
@@ -126,9 +138,12 @@ export function NewQuoteModal({
     const withinSize = imageFiles.filter(
       (file) => file.size <= MAX_IMAGE_UPLOAD_BYTES,
     );
-    const tooSmallFlags = await Promise.all(withinSize.map(quoteImageFileTooSmall));
-    const validImageFiles = withinSize.filter((_, index) => !tooSmallFlags[index]);
-    const hasTooSmall = tooSmallFlags.some(Boolean);
+    const inspected = await Promise.all(withinSize.map(inspectAndSnapshotImageFile));
+    const validImageFiles = inspected
+      .filter((item): item is { status: "ok"; file: File } => item.status === "ok")
+      .map((item) => item.file);
+    const hasTooSmall = inspected.some((item) => item.status === "too_small");
+    const hasUnreadable = inspected.some((item) => item.status === "unreadable");
     const available = Math.max(
       0,
       MAX_QUOTE_PRODUCT_IMAGES -
@@ -142,6 +157,9 @@ export function NewQuoteModal({
     const messages = [
       hasOversized
         ? `图片不能超过${MAX_IMAGE_UPLOAD_LABEL}，已忽略超限文件。`
+        : "",
+      hasUnreadable
+        ? (validImageFiles.length ? IMAGE_FILE_UNREADABLE_IGNORED_MESSAGE : IMAGE_FILE_UNREADABLE_MESSAGE)
         : "",
       hasTooSmall ? IMAGE_TOO_SMALL_IGNORED_MESSAGE : "",
       truncated ? "产品图片数量超出上限，已忽略多余文件。" : "",

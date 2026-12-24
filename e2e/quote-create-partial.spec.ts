@@ -1,3 +1,6 @@
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
 import { expect, test, type Locator } from '@playwright/test'
 import { makePng } from '../shared/test-image-bytes'
 import { selectFieldValue } from './fieldSelect'
@@ -81,5 +84,53 @@ for (const grid of [false, true]) {
     expect(calls.map((call) => call.sequence)).toEqual(['1', '2', '4', '2', '3'])
     expect(calls.map((call) => call.filename)).toEqual(['product-1.png', 'product-2.png', 'product-4.png', 'product-2.png', 'product-3.png'])
     expect(new Set(calls.map((call) => call.batch)).size).toBe(1)
+  })
+
+  test(`${grid ? 'grid' : 'image'} creation still submits after the selected local image file is deleted from disk`, async ({ page }) => {
+    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'aibj-deleted-image-'))
+    const tempFile = path.join(tempDir, 'a1817420280fe29d40beeb5ea61c16de.png')
+    const pngBytes = makePng(64, 64)
+    fs.writeFileSync(tempFile, pngBytes)
+    try {
+      await page.route('**/api/auth/me', (route) => route.fulfill({ json: { user: { unionId: 'deleted-file-test', name: '测试业务员', roles: [{ code: 'sales', name: '业务员' }] } } }))
+      await page.route('**/api/quotes/events', (route) => route.fulfill({ contentType: 'text/event-stream', body: '' }))
+      await page.route('**/api/notifications**', (route) => route.fulfill({ json: { notifications: [], unreadCount: 0 } }))
+      await page.route('**/api/quotes?*', (route) => route.fulfill({ json: { quotes: [], total: 0, summary: { all: 0 } } }))
+      if (grid) await page.addInitScript(() => localStorage.setItem('aibj.operation-settings.v1', JSON.stringify({ useGridCreateForms: true })))
+      const uploaded: Array<{ name: string; size: number }> = []
+      await page.route('**/api/quotes', async (route) => {
+        const headers = route.request().headers()
+        const form = await new Request('http://localhost/api/quotes', { method: 'POST', headers, body: new Uint8Array(route.request().postDataBuffer()!) }).formData()
+        const products = JSON.parse(String(form.get('products'))) as Array<{ sku: string; imageFields: string[] }>
+        const file = form.get(products[0].imageFields[0]) as File
+        uploaded.push({ name: file.name, size: file.size })
+        return route.fulfill({ json: { records: [{ localId: `local-${products[0].sku}`, recordId: null, status: 'pending' }] } })
+      })
+      await page.goto('/quotes')
+      await page.getByRole('button', { name: '新建报价', exact: true }).click()
+      const dialog = page.getByRole('dialog', { name: '新建报价', exact: true })
+      if (grid) {
+        await dialog.locator('input[type=file]').evaluate((input) => input.setAttribute('data-row', '0'))
+        await dialog.locator('input[type=file]').setInputFiles(tempFile)
+      } else {
+        await dialog.locator('input[type=file]').first().setInputFiles(tempFile)
+      }
+      await expect(dialog.locator('[data-product-id] img')).toHaveCount(1)
+      // Remove the underlying disk file before submitting to reproduce cache cleanup / temp file deletion.
+      fs.unlinkSync(tempFile)
+      const field = (name: string, role: 'textbox' | 'combobox'): Locator => grid
+        ? dialog.getByRole(role, { name: `第1行 ${name}`, exact: true })
+        : dialog.locator('[data-product-id]').first().getByRole(role, { name: name === '客户名称' ? /^客户名称/ : name, exact: true })
+      await field('SKU', 'textbox').fill('GSN2710')
+      await field('补充描述', 'textbox').fill('925银+铑镀+莫桑1克拉请报价')
+      await selectFieldValue(field('材质', 'combobox'), 'S925')
+      await selectFieldValue(field('款式', 'combobox'), '戒指')
+      await field('客户名称', 'textbox').fill('Rawan')
+      await dialog.getByRole('button', { name: '提交报价', exact: true }).click()
+      await expect(dialog).toHaveCount(0)
+      expect(uploaded).toEqual([{ name: 'a1817420280fe29d40beeb5ea61c16de.png', size: pngBytes.length }])
+    } finally {
+      fs.rmSync(tempDir, { recursive: true, force: true })
+    }
   })
 }

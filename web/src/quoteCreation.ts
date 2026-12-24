@@ -3,6 +3,7 @@ import type { QuoteRow } from './quoteTypes'
 import { ApiError, RequestConnectionError, RequestTimeoutError, requestJsonWithIdempotency } from './apiClient'
 import { readableApiError } from './errorMessages'
 import { assertImageUploadFileCount } from '../../shared/upload-limits'
+import { IMAGE_FILE_UNREADABLE_MESSAGE, isUnreadableFileError } from './quoteProductImages'
 import { draftImageToUploadFile } from './quoteSubmissionImages'
 import { quoteProductFieldErrors, type QuoteCreationFailure, type QuoteCreationResult } from './quoteCreationResult'
 
@@ -29,7 +30,12 @@ async function prepareProduct(product: ImportedProduct) {
       const file = await draftImageToUploadFile(image, `image-${index}.png`)
       form.append(field, file, image.name || file.name)
     } catch (reason) {
-      throw new Error(`图片「${image.name || `第 ${index + 1} 张`}」：${reason instanceof Error ? reason.message : '图片读取失败，请重新选择。'}`)
+      const detail = isUnreadableFileError(reason)
+        ? IMAGE_FILE_UNREADABLE_MESSAGE
+        : reason instanceof Error
+          ? reason.message
+          : '图片读取失败，请重新选择。'
+      throw new Error(`图片「${image.name || `第 ${index + 1} 张`}」：${detail}`)
     }
     imageFields.push(field)
   }
@@ -40,7 +46,12 @@ async function prepareProduct(product: ImportedProduct) {
       const file = await draftImageToUploadFile(image, `cad-image-${index}.png`)
       form.append(field, file, image.name || file.name)
     } catch (reason) {
-      throw new Error(`CAD图「${image.name || `第 ${index + 1} 张`}」：${reason instanceof Error ? reason.message : '图片读取失败，请重新选择。'}`)
+      const detail = isUnreadableFileError(reason)
+        ? IMAGE_FILE_UNREADABLE_MESSAGE
+        : reason instanceof Error
+          ? reason.message
+          : '图片读取失败，请重新选择。'
+      throw new Error(`CAD图「${image.name || `第 ${index + 1} 张`}」：${detail}`)
     }
     cadImageFields.push(field)
   }

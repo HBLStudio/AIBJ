@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { makePng } from '../../shared/test-image-bytes'
 import type { ImportedProduct } from './quoteImport'
+import { readableApiError } from './errorMessages'
+import { IMAGE_FILE_UNREADABLE_MESSAGE } from './quoteProductImages'
 import { createQuoteSubmissionSession, submitQuoteProducts } from './quoteCreation'
 
 function product(id: string): ImportedProduct {
@@ -147,4 +149,23 @@ test('a disconnected product does not block later products and manual retry reus
     assert.equal(retry.file.name, 'OFFLINE.png')
     assert.deepEqual(await retry.file.arrayBuffer(), await retries[0].file.arrayBuffer())
   }
+})
+
+test('translates NotReadableError on quote image submission into Chinese guidance', async () => {
+  const draft = product('EXPIRED')
+  const expired = new File([new Uint8Array(makePng(64, 64))], 'a1817420280fe29d40beeb5ea61c16de.jpg', { type: 'image/jpeg' })
+  const failRead = async () => {
+    throw new DOMException('The requested file could not be read, typically due to permission problems that have occurred after a reference to a file was acquired.', 'NotReadableError')
+  }
+  Object.defineProperty(expired, 'slice', { value: () => ({ arrayBuffer: failRead }) })
+  draft.images = [{ id: 'expired-1', name: expired.name, url: 'blob:expired', file: expired }]
+  const result = await submitQuoteProducts([draft])
+  assert.equal(result.savedProductIds.length, 0)
+  assert.equal(result.failures.length, 1)
+  assert.equal(result.failures[0].message, `图片「${expired.name}」：${IMAGE_FILE_UNREADABLE_MESSAGE}`)
+  assert.doesNotMatch(result.failures[0].message, /The requested file could not be read/)
+  assert.equal(
+    readableApiError(new DOMException('The requested file could not be read, typically due to permission problems that have occurred after a reference to a file was acquired.', 'NotReadableError'), '失败'),
+    IMAGE_FILE_UNREADABLE_MESSAGE,
+  )
 })
