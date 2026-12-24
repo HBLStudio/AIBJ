@@ -38,7 +38,7 @@ test('staging keeps the complete previous build in the compatibility window with
     assert.equal(statSync(oldChunk).ino, statSync(linkedChunk).ino)
     assert.ok(statSync(oldChunk).nlink >= 2)
     assert.notEqual(statSync(path.join(stagedWeb, 'index.html')).ino, statSync(path.join(args.previousWebDir, 'index.html')).ino)
-    assert.equal(result.hardlinked, 2)
+    assert.equal(result.hardlinked, 1)
     assert.equal(result.copiedHistorical, 0)
     // Removing an old directory must not remove chunks from the new release.
     await rm(path.dirname(args.previousWebDir), { recursive: true })
@@ -49,7 +49,7 @@ test('staging keeps the complete previous build in the compatibility window with
 test('cross-volume or unsupported hardlinks fall back to copying, without changing old files', async () => {
   await fixture((args) => {
     const result = stageRelease({ ...args, linkFile() { throw Object.assign(new Error('cross-device'), { code: 'EXDEV' }) } })
-    assert.equal(result.copiedHistorical, 2)
+    assert.equal(result.copiedHistorical, 1)
     assert.equal(result.hardlinked, 0)
     assert.equal(readFileSync(path.join(args.stagingDir, 'web', 'assets', 'old-hash.js'), 'utf8'), 'historical chunk')
     assert.equal(readFileSync(path.join(args.previousWebDir, 'index.html'), 'utf8'), 'previous html')
@@ -85,6 +85,38 @@ test('a missing retained lazy chunk or manifest path traversal refuses the new c
     manifest.history[0].files[0].path = '../outside.js'
     writeFileSync(manifestPath, JSON.stringify(manifest))
     assert.throws(() => stageRelease({ ...args, previousWebDir: path.join(args.stagingDir, 'web'), stagingDir: path.join(args.root, '.unsafe') }), /resource_path_invalid/)
+  })
+})
+
+test('a current fixed-name resource satisfies an identical retained historical resource', async () => {
+  await fixture(async (args) => {
+    const resourceRelativePath = 'downloads/AIBJ-WPS-Image-Helper.json'
+    const previousResourcePath = path.join(args.previousWebDir, 'downloads', 'AIBJ-WPS-Image-Helper.json')
+    const currentResourcePath = path.join(args.webDir, 'downloads', 'AIBJ-WPS-Image-Helper.json')
+    mkdirSync(path.dirname(previousResourcePath), { recursive: true })
+    mkdirSync(path.dirname(currentResourcePath), { recursive: true })
+    writeFileSync(previousResourcePath, 'historical bytes')
+    writeFileSync(currentResourcePath, 'intermediate bytes')
+
+    const firstStagingDir = path.join(args.root, '.first.staging')
+    stageRelease({ ...args, stagingDir: firstStagingDir })
+    const firstManifest = JSON.parse(readFileSync(path.join(firstStagingDir, 'web-resources.json'), 'utf8'))
+    assert.ok(firstManifest.history.some((build) => build.files.some((file) => file.path === resourceRelativePath)))
+    assert.equal(readFileSync(path.join(firstStagingDir, 'web', 'downloads', 'AIBJ-WPS-Image-Helper.json'), 'utf8'), 'intermediate bytes')
+
+    const returningWebDir = path.join(args.root, 'returning-build')
+    const returningResourcePath = path.join(returningWebDir, 'downloads', 'AIBJ-WPS-Image-Helper.json')
+    mkdirSync(path.dirname(returningResourcePath), { recursive: true })
+    writeFileSync(returningResourcePath, 'historical bytes')
+    const secondStagingDir = path.join(args.root, '.second.staging')
+    stageRelease({
+      backendDir: args.backendDir,
+      webDir: returningWebDir,
+      previousWebDir: path.join(firstStagingDir, 'web'),
+      stagingDir: secondStagingDir,
+    })
+
+    assert.equal(readFileSync(path.join(secondStagingDir, 'web', 'downloads', 'AIBJ-WPS-Image-Helper.json'), 'utf8'), 'historical bytes')
   })
 })
 

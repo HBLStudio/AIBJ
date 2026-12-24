@@ -83,6 +83,10 @@ export function planWebResources({ webDir, previousWebDir, now = Date.now(), com
     for (const file of build.files) {
       if (file.path === 'index.html') continue
       const newer = currentByPath.get(file.path)
+      // The candidate already carries the exact historical bytes at this path.
+      // It can satisfy the compatibility URL directly without requiring the
+      // previous release to retain another copy of that resource.
+      if (newer && newer.sha256 === file.sha256) continue
       if (newer && newer.sha256 !== file.sha256) {
         if (/\.(?:js|mjs|css)$/.test(file.path)) throw new Error(`resource_immutable_name_collision:${file.path}`)
         continue // Fixed-name public downloads intentionally serve the new version.
