@@ -1,5 +1,5 @@
 import type { PoolClient } from 'pg'
-import { canViewTestRecords, isTestRecord } from '../../shared/test-records.js'
+import { isTestRecord } from '../../shared/test-records.js'
 import { canAccessTestRecord, type TestRecordScope } from './test-record-scope.js'
 import { applyLaborVisibility, laborJobRoles, type LaborQueryRow, type WorkspaceRole } from './labor-workspace-access.js'
 import { lockProductionOrdersByQuoteIds } from './production-labor-entry.js'
@@ -42,6 +42,6 @@ export async function assertLockedLaborSourceScope(
 }
 
 export function assertLaborTransferRows(target: LaborQueryRow, source: LaborQueryRow, unionId: string) {
-  if (laborRecordScope(source) === 'test' && !canViewTestRecords(unionId)) throw new Error('labor_not_found')
+  if (!canAccessTestRecord(source, unionId)) throw new Error('labor_not_found')
   if (laborRecordScope(target) !== laborRecordScope(source)) throw new Error('sync_record_scope_mismatch')
 }

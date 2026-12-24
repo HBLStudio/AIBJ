@@ -34,7 +34,7 @@ async function setup(page: Page, role = 'sales') {
     await new Promise(resolve => setTimeout(resolve, 80))
     if (failId === id) { failId = ''; return route.fulfill({ status: 503, json: { error: 'service_unavailable' } }) }
     Object.assign(record, { status: body.action === 'confirm_void' || body.expectedVoidMode === 'direct' ? '已作废' : '待确认作废', actions: [] })
-    return route.fulfill({ json: { ok: true, deleted: body.expectedVoidMode === 'direct' } })
+    return route.fulfill({ json: { ok: true, deleted: false } })
   })
   await page.reload()
   await collapseComments(page)
@@ -176,7 +176,7 @@ test('design developer batch void follows the current immediate void rule with a
   await page.reload()
   await f.select([0])
   const dialog = await f.open()
-  await expect(dialog).toContainText('立即作废并保留原单')
+  await expect(dialog).toContainText('设计开发生产单填写原因后立即作废，无需跟单再次确认。')
   await expect(dialog.getByRole('button', { name: '确认批量作废' })).toBeDisabled()
   await dialog.getByRole('textbox').fill('停止开发')
   await dialog.getByRole('button', { name: '确认批量作废' }).click()

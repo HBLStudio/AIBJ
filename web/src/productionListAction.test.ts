@@ -123,7 +123,7 @@ test('void uses the same entry with direct, request and confirmation semantics',
   assert.match(validate({ action: 'void', reason: '   ' })!, /作废原因/)
   assert.equal(validate({ action: 'void', reason: '客户取消订单' }), null)
   assert.equal(validate({ action: 'confirm_void' }), null)
-  assert.match(productionListActionSummary({ action: 'void' }, { status: '待指派跟单员' }), /直接作废并删除/)
+  assert.match(productionListActionSummary({ action: 'void' }, { status: '待指派跟单员' }), /原单将在「已作废」视图保留/)
   assert.match(productionListActionSummary({ action: 'void', reason: '客户取消订单' }, detail), /等待本单跟单员确认.*客户取消订单/)
 })
 

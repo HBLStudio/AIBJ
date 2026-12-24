@@ -27,7 +27,6 @@ import {
 } from './contractTypes'
 import { readableApiError } from './errorMessages'
 import { ContractHistoryDialog } from './ContractHistoryDialog'
-import { ConfirmDialog } from './ConfirmDialog'
 import { BatchPreflightDialog } from './BatchPreflightDialog'
 import { requestBatchPreflight, type BatchPreflightResult } from './batchPreflight'
 import { planContractIssue, type ContractIssueImageReview } from './contractIssueReview'
@@ -200,7 +199,6 @@ export function ContractWorkspace({ canViewUnassignedPurchaser: initialCanViewUn
   })
   const activeFileOperation = useRef(false)
   const [fileOperationBusy, setFileOperationBusy] = useState(false)
-  const [issueImageFallback, setIssueImageFallback] = useState<{ ids: string[]; unavailable: number; changed?: boolean } | null>(null)
   const [issueImageError, setIssueImageError] = useState<string | null>(null)
   const [issueImageBusy, setIssueImageBusy] = useState(false)
   const [preflightBusy, setPreflightBusy] = useState(false)
@@ -236,7 +234,7 @@ export function ContractWorkspace({ canViewUnassignedPurchaser: initialCanViewUn
     operation: ContractFileOperation,
     ids: string[],
     issueOptions?: {
-      imagePolicy: 'approved' | 'pending' | 'none'
+      imagePolicy: 'approved'
       imageApprovals?: Record<string, Array<{ attachmentId: string; sourceDigest: string }>>
     },
   ) => {
@@ -247,9 +245,7 @@ export function ContractWorkspace({ canViewUnassignedPurchaser: initialCanViewUn
     startOperation({
       label: `${issue ? '下发供应商' : '导出合同'}（${ids.length} 条）`,
       successDetail: issue
-        ? issueOptions?.imagePolicy === 'approved'
-          ? '已更新合同状态并导出文件，图片已随合同外发。'
-          : '已更新合同状态并导出文件，本次未外发图片。'
+        ? '已更新合同状态并导出文件。当前产品图和最终确认图片会自动外发，暂时不可读或校验未通过的图片会标记为待补。'
         : '已导出文件，合同状态未变更。',
       recordIds: ids,
       entityPath: 'supplier-contracts',
@@ -262,8 +258,8 @@ export function ContractWorkspace({ canViewUnassignedPurchaser: initialCanViewUn
             body: JSON.stringify({
               recordIds: ids,
               ...(issue ? {
-                imagePolicy: issueOptions?.imagePolicy ?? 'pending',
-                ...(issueOptions?.imagePolicy === 'approved' ? { imageApprovals: issueOptions.imageApprovals ?? {} } : {}),
+                imagePolicy: 'approved',
+                imageApprovals: issueOptions?.imageApprovals ?? {},
               } : {}),
             }),
           })
@@ -279,9 +275,6 @@ export function ContractWorkspace({ canViewUnassignedPurchaser: initialCanViewUn
             setListReloadKey((value) => value + 1)
             throw new ApiError('contract_issue_unconfirmed', 503, 'contract_issue_unconfirmed', reason.requestId)
           }
-          if (issue && reason instanceof ApiError && reason.code === 'contract_issue_image_approval_changed') {
-            setIssueImageFallback({ ids, unavailable: 0, changed: true })
-          }
           if (issue && reason instanceof ApiError && ['contract_issue_unconfirmed', 'contract_export_changed', 'contract_issue_status_forbidden', 'contract_issue_image_approval_changed', 'contract_issue_image_unavailable'].includes(reason.code ?? '')) {
             setListReloadKey((value) => value + 1)
           }
@@ -296,7 +289,6 @@ export function ContractWorkspace({ canViewUnassignedPurchaser: initialCanViewUn
   const proceedContractIssue = (ids: string[]) => {
     setIssueImageBusy(true)
     setIssueImageError(null)
-    setIssueImageFallback(null)
     requestJson<ContractIssueImageReview>('/api/supplier-contracts/issue-image-review', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
@@ -304,10 +296,6 @@ export function ContractWorkspace({ canViewUnassignedPurchaser: initialCanViewUn
     })
       .then((review) => {
         const plan = planContractIssue(review)
-        if (plan.kind === 'unavailable') {
-          setIssueImageFallback({ ids, unavailable: plan.unavailable })
-          return
-        }
         executeFileOperation('issue', ids, plan)
       })
       .catch((reason) => setIssueImageError(readableApiError(reason, '下发准备失败，请稍后重试。')))
@@ -322,7 +310,6 @@ export function ContractWorkspace({ canViewUnassignedPurchaser: initialCanViewUn
     }
     setPreflightBusy(true)
     setIssueImageError(null)
-    setIssueImageFallback(null)
     requestBatchPreflight('contract.export', ids)
       .then((result) => {
         if (result.ineligible.length === 0) {
@@ -400,19 +387,6 @@ export function ContractWorkspace({ canViewUnassignedPurchaser: initialCanViewUn
     </section>
     </div>
     {historyRecord && <ContractHistoryDialog recordId={laborRecordKey(historyRecord)} recordLabel={[historyRecord.sku, historyRecord.supplierName].filter(Boolean).join(' · ') || historyRecord.businessId || historyRecord.feishuRecordId || historyRecord.id} record={{ kind: 'contract', id: historyRecord.id, businessId: historyRecord.businessId ?? null }} initialRelationships={historyTarget.relationships} onClose={() => setHistoryTarget(null)} />}
-    {issueImageFallback && <ConfirmDialog
-      title="图片原件不可读"
-      message={issueImageFallback.changed
-        ? '图片在准备下发期间发生变化，本次未下发。\n可重新核对后重试，或仅下发合同（不发送图片）。'
-        : `有 ${issueImageFallback.unavailable} 张图片原件暂时不可读，本次不能带图下发。\n可先处理原图后重试，或仅下发合同（不发送图片）。`}
-      confirmLabel="仅下发合同"
-      onConfirm={() => {
-        const ids = issueImageFallback.ids
-        setIssueImageFallback(null)
-        executeFileOperation('issue', ids, { imagePolicy: 'none' })
-      }}
-      onCancel={() => setIssueImageFallback(null)}
-    />}
     {preflightState && <BatchPreflightDialog
       title={preflightState.title}
       actionLabel={preflightState.actionLabel}

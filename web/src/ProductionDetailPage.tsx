@@ -333,7 +333,7 @@ export function ProductionDetailPage({
           queryClient.setQueryData(['production-order-detail', orderId], null)
           if (embedded) onCloseEmbedded?.()
           else await navigate(workspaceListReturnPath(location.state, '/production-orders'), { replace: true })
-          notify('success', '生产单已删除', '生产单已作废并删除。')
+          notify('success', '作废已完成', '生产单已转入「已作废」视图。')
           return true
         }
         setCommentsRefreshKey((value) => value + 1)

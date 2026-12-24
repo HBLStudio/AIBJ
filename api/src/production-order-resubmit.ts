@@ -31,7 +31,7 @@ const processKeys = ['status', 'workflowStatus', 'cadResult', 'cadConfirmedAt', 
   'remakeResult', 'voidStatus', 'voidConfirmedAt', 'shipped', 'contractExportedAt', 'contractStatus', 'orderStatus',
   'laborStatus', 'productionRecordId', 'feishuRecordId', 'sourceProductionOrderId', 'sourceProductionRecordId',
   'workflowEvents', 'workflowEntry', 'assignmentSubmittedAt', 'handlerAssignedAt', 'businessId', 'procurementOrderedAt',
-  'resubmissionKey', 'resubmittedFrom']
+  'resubmissionKey', 'resubmittedFrom', 'voidedAssignmentDraft']
 const processFields = ['生产单是否作废', '业务确认CAD结果', '业务确认CAD图时间', '业务确认样品结果', '业务填写（是否发货）', 'CAD确认结果', 'CAD确认时间', '样品确认结果', '样品确认时间', '样品寄回时间',
   '是否重新做', '重做判断', '是否发货', '发货状态', '合同导出时间', '合同状态', '下单状态', '工费状态', '流程状态',
   '生产单ID', '生产单编号', '业务指派跟单时间', '采购下单完成的时间']
@@ -113,7 +113,9 @@ export async function resubmitProductionOrder(pool: Pool, orderId: string, actor
     if (effective.rows[0]) return await saveResubmissionResult(client, request, effective.rows[0].id, false)
     const payload = resubmittedProductionPayload(row.payload, row.id, key)
     if (!Object.hasOwn(payload, 'sku')) payload.sku = row.sku
-    const handler = row.design_salesperson ? actor.unionId : row.handler_union_id || payload.handlerId || null
+    const draftHandler = payloadRecord(row.payload).voidedAssignmentDraft
+    const handler = row.design_salesperson ? actor.unionId : row.handler_union_id || payload.handlerId
+      || (typeof draftHandler === 'string' ? draftHandler : null)
     payload.handlerId = handler
     const status = row.design_salesperson ? '待确认供应商' : '待指派跟单员'
     const id = crypto.randomUUID()

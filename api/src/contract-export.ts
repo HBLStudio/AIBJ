@@ -57,14 +57,15 @@ export function parseContractExportBody(body: unknown) {
 
 export function parseContractIssueBody(body: unknown): {
   recordIds: string[]
-  imagePolicy: 'approved' | 'pending' | 'none'
+  imagePolicy: 'approved'
   imageApprovals: Record<string, CollaborationImageApproval[]>
 } {
   const parsed = issueSchema.safeParse(body)
   if (!parsed.success) throw new ContractExportError('contract_export_empty', 400)
   return {
     recordIds: [...new Set(parsed.data.recordIds.map((id) => id.trim()).filter(Boolean))],
-    imagePolicy: parsed.data.imagePolicy ?? 'pending',
+    // 图片策略由尚达 PCM 根据当前产品图和最终确认图片自动决定，采购不能选择不外发。
+    imagePolicy: 'approved',
     imageApprovals: parsed.data.imageApprovals ?? {},
   }
 }
@@ -150,7 +151,7 @@ export async function exportSupplierContracts(
     {
       exportedAt,
       loadImage: input.loadImage ?? ((attachment) => loadExportImage(pool, config, attachment)),
-      includeImages: operation !== 'issue' || input.imagePolicy !== 'none',
+      includeImages: true,
       createSupplierWorkbook: input.createWorkbook,
       createPurchaseWorkbook: input.createPurchaseWorkbook,
     },

@@ -30,7 +30,7 @@ type BusinessNotification = {
 
 function productionNotificationUrl(config: AppConfig, notification: BusinessNotification) {
   return (config.PUBLIC_BASE_URL ?? config.WEB_BASE_URL).replace(/\/$/, '')
-    + productionNotificationPath(notification.notification_type, notification.business_id, notification.entity_id)
+    + productionNotificationPath(notification.notification_type, notification.business_id, notification.entity_id, notification.title)
 }
 
 export async function sendBusinessNotification(pool: Pool, config: AppConfig, notificationId: string, allowedTypes?: string[], commentJob?: {

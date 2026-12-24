@@ -194,7 +194,7 @@ export function productionActionsFor(state: ProductionWorkflowState, input: { ca
 }
 export function productionViewActions(view: ProductionView, input: { canSales: boolean; canFollow: boolean }) {
   const actions: ProductionAction[] = []
-  if (!['done', 'void'].includes(view) && input.canSales) actions.push('void')
+  if (!['done', 'void', 'void_pending'].includes(view) && input.canSales) actions.push('void')
   if (view === 'assign' && input.canSales) actions.push('confirm_order')
   if (view === 'cad_submit' && input.canFollow) actions.push('submit_cad')
   if (view === 'cad' && input.canSales) actions.push('confirm_cad')
@@ -203,7 +203,7 @@ export function productionViewActions(view: ProductionView, input: { canSales: b
   if (view === 'mold_confirm' && input.canSales) actions.push('confirm_mold')
   if (view === 'sample' && input.canSales) actions.push('confirm_sample')
   if (view === 'remake' && input.canFollow) actions.push('confirm_remake')
-  if (view === 'void' && input.canFollow) actions.push('confirm_void')
+  if (view === 'void_pending' && input.canFollow) actions.push('confirm_void')
   if (view === 'all' && input.canSales) actions.push('confirm_order', 'confirm_cad', 'confirm_sample', 'confirm_mold')
   if (view === 'all' && input.canFollow) {
     actions.push('submit_cad', 'confirm_supplier', 'confirm_remake', 'confirm_void', 'submit_mold_photos')

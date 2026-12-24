@@ -160,7 +160,11 @@ export async function versionCollaborationImages(client: PoolClient, config: App
     }
     if (!input.actorId || !approved.has(approvalKey)) return false
     let prepared: Awaited<ReturnType<typeof prepareCollaborationImage>>
-    try { prepared = await prepareCollaborationImage(loaded.buffer) } catch { return false }
+    try { prepared = await prepareCollaborationImage(loaded.buffer) } catch {
+      // 原件已读取但格式或像素校验未通过，保留为待补，不让采购改选图片策略。
+      applied.add(approvalKey)
+      return false
+    }
     const extension = prepared.type === 'image/jpeg' ? 'jpg' : prepared.type.split('/')[1]
     const filename = `${category}-${attachmentId.slice(0, 12)}.${extension}`
     const manifest: CollaborationAttachment = {

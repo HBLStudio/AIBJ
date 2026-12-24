@@ -14,6 +14,11 @@ export function canViewTestRecords(unionId: unknown) {
   return unionId === TEST_RECORD_OWNER_UNION_ID
 }
 
+export function testRecordPurchaserUnionId(value: unknown): string | null {
+  const purchaserUnionId = record(value).purchaser_union_id
+  return typeof purchaserUnionId === 'string' && purchaserUnionId.trim() ? purchaserUnionId.trim() : null
+}
+
 function assignedToTestOwner(value: unknown) {
   return typeof value === 'string' && canViewTestRecords(value.trim())
 }

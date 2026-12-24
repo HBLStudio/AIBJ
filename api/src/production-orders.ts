@@ -75,14 +75,15 @@ function optionalNumber(value: string) {
 async function loadQuoteOrderMetrics(pool: Pool, quoteId: string): Promise<QuoteOrderMetrics> {
   const result = await pool.query<QuoteOrderMetrics>(
     `SELECT calculation.inputs AS "calculationInputs", calculation.result_amount AS "calculationResult",
-            approved.approved_at AS "approvedAt", quoter.name AS "quoterName"
+            approved.approved_at AS "approvedAt", quoter.name AS "quoterName", note.body AS "quoterNote"
        FROM quotes q
        LEFT JOIN LATERAL (SELECT c.inputs, c.result_amount FROM quote_calculations c WHERE c.quote_id = q.id ORDER BY c.version DESC, c.created_at DESC, c.id DESC LIMIT 1) calculation ON true
        LEFT JOIN LATERAL (SELECT a.created_at AS approved_at FROM audit_logs a WHERE a.entity_type = 'quote' AND a.entity_id = q.id AND a.action = 'quote.approve' ORDER BY a.created_at DESC, a.id DESC LIMIT 1) approved ON true
        LEFT JOIN LATERAL (SELECT u.name FROM users u WHERE u.feishu_union_id = q.payload #>> '{fields,报价员,0,id}' OR u.name = q.payload #>> '{fields,报价员,0,name}' LIMIT 1) quoter ON true
+       LEFT JOIN LATERAL (SELECT c.body FROM quote_comments c WHERE c.quote_id = q.id AND c.comment_type = 'quoter_note' AND c.withdrawn_at IS NULL ORDER BY c.created_at DESC, c.id DESC LIMIT 1) note ON true
       WHERE q.id = $1`, [quoteId],
   )
-  return result.rows[0] ?? { calculationInputs: null, calculationResult: null, approvedAt: null, quoterName: null }
+  return result.rows[0] ?? { calculationInputs: null, calculationResult: null, approvedAt: null, quoterName: null, quoterNote: null }
 }
 
 async function resolveQuote(pool: Pool, scope: Awaited<ReturnType<typeof getQuoteScope>>, recordId: string) {

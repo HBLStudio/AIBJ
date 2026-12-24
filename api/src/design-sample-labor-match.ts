@@ -11,6 +11,7 @@ type MatchInput = {
   orderType: unknown
   material: string | null
   recordScope?: TestRecordScope
+  purchaserUnionId?: string | null
 }
 
 type SampleRow = {
@@ -89,7 +90,7 @@ export async function findLatestDesignSampleLabor(
        LEFT JOIN audit_logs a ON a.entity_type = 'labor_fee_confirmation'
                              AND a.entity_id = l.id AND a.action = 'labor.approve'
       WHERE l.deleted_at IS NULL AND l.status = '审核通过' AND pq.labor_status = '审核通过'
-        AND ${testRecordListSql('pq', input.recordScope)}
+        AND ${testRecordListSql('pq', input.recordScope, input.purchaserUnionId ?? '')}
         ${laborId ? 'AND l.id::text = $3' : ''}
         AND ${fieldTextSql('SKU')} = $1
         AND COALESCE(${salespersonSql}->>'union_id', ${salespersonSql}->>'id') = $2

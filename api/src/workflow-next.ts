@@ -61,7 +61,7 @@ async function nextQuoteRecordId(
   afterAction: WorkflowAdvanceAction,
   recordScope?: string,
 ) {
-  const recordRange = testRecordListSql('q', recordScope)
+  const recordRange = testRecordListSql('q', recordScope, scope.unionId)
   const conditions = ['q.deleted_at IS NULL', recordRange]
   const values: Array<string | string[]> = []
   const addValue = (value: string | string[]) => {
@@ -129,7 +129,7 @@ async function nextLaborRecordId(
   afterAction: WorkflowAdvanceAction,
   recordScope?: string,
 ) {
-  const conditions = ['pq.deleted_at IS NULL', 'l.deleted_at IS NULL', testRecordListSql('pq', recordScope)]
+  const conditions = ['pq.deleted_at IS NULL', 'l.deleted_at IS NULL', testRecordListSql('pq', recordScope, unionId)]
   const values: Array<string | number | string[]> = []
   applyLaborVisibility(conditions, values, roles, unionId)
   const currentConditions = [...conditions]

@@ -109,13 +109,14 @@ test('only media submission reminders omit record search; other production cards
   })
   const config = loadConfig({ NODE_ENV: 'test', FEISHU_APP_ID: 'test-navigation-app', FEISHU_APP_SECRET: 'test-secret', PUBLIC_BASE_URL: 'https://aibj.example/', WEB_BASE_URL: 'http://127.0.0.1:5174' })
   const cases = [
-    { type: 'production.procurement_ordered', title: '样品待提交影像', search: false },
-    { type: 'production.procurement_ordered', title: '大货待提交版种影像', search: false },
-    { type: 'production.procurement_ordered', title: '大货待提交模具影像', search: false },
-    { type: 'production.procurement_ordered', title: '大货待提交影像', search: false },
-    { type: 'production.confirm_mold', title: '大货待提交影像', search: false },
+    { type: 'production.procurement_ordered', title: '样品待提交影像', search: false, status: 'all' },
+    { type: 'production.procurement_ordered', title: '大货待提交版种影像', search: false, status: 'all' },
+    { type: 'production.procurement_ordered', title: '大货待提交模具影像', search: false, status: 'all' },
+    { type: 'production.procurement_ordered', title: '大货待提交影像', search: false, status: 'all' },
+    { type: 'production.confirm_mold', title: '大货待提交影像', search: false, status: 'all' },
     ...['confirm_order', 'submit_cad', 'confirm_cad', 'submit_mold_photos', 'submit_sample_photos', 'confirm_sample', 'confirm_remake', 'confirm_supplier', 'withdraw_submission', 'return_to_step', 'void', 'confirm_void', 'comment']
-      .map((action) => ({ type: `production.${action}`, title: '待处理', search: true })),
+      .map((action) => ({ type: `production.${action}`, title: '待处理', search: true, status: action === 'confirm_void' ? 'void' : 'all' })),
+    { type: 'production.void', title: '生产单已作废', search: true, status: 'void' },
   ]
   for (const record of [
     { businessId: 'SC202611100015', entityId: id },
@@ -139,7 +140,7 @@ test('only media submission reminders omit record search; other production cards
     const recordId = record.businessId?.trim() || record.entityId
     assert.equal(url.searchParams.get('query'), item.search ? recordId : null, `${item.type}: ${record.businessId}`)
     if (item.search && recordId) {
-      assert.equal(url.searchParams.get('status'), 'all')
+      assert.equal(url.searchParams.get('status'), item.status ?? 'all')
       assert.equal(url.searchParams.get('category'), '')
       assert.equal(url.searchParams.get('page'), '1')
     } else assert.equal(url.search, '')

@@ -33,13 +33,13 @@ test('fixed submit and void controls show green, red and disabled gray at both s
   await expect(cells).toHaveCount(6)
   for (let index = 0; index < 6; index++) {
     const rowButtons = cells.nth(index).getByRole('button')
-    await expect(rowButtons).toHaveCount(5)
-    await expect(rowButtons).toHaveText(['', '', '', '', ''])
-    for (const label of ['提交', '退回或撤回', '作废', '复制', '历史']) {
+    await expect(rowButtons).toHaveCount(7)
+    await expect(rowButtons).toHaveText(['', '', '', '', '', '', ''])
+    for (const label of ['提交', '退回或撤回', '作废', '申请结单', '复制', '查看生产单详情', '单据关系与历史']) {
       const button = cells.nth(index).getByRole('button', { name: new RegExp('^' + label + ' ') })
       await expect(button.locator('svg')).toBeVisible()
     }
-    await expect(cells.nth(index).getByRole('button', { name: /^历史 / })).toBeEnabled()
+    await expect(cells.nth(index).getByRole('button', { name: /^单据关系与历史 / })).toBeEnabled()
     for (const [label, enabled, color] of [['提交', [0, 1].includes(index), 'rgb(18, 122, 95)'], ['退回或撤回', [3].includes(index), 'rgb(183, 121, 31)'], ['作废', index < 4, 'rgb(196, 56, 56)']] as const) {
       const button = cells.nth(index).getByRole('button', { name: new RegExp('^' + label + ' ') })
       if (enabled) await expect(button).toBeEnabled(); else await expect(button).toBeDisabled()
@@ -117,7 +117,7 @@ test('first-step void prevents duplicate submits and retains context after failu
   f.failAction()
   await submit.evaluate((node) => { (node as HTMLButtonElement).click(); (node as HTMLButtonElement).click() })
   await expect(dialog.getByRole('alert')).toBeVisible()
-  await expect(dialog.getByRole('note')).toContainText('本生产单将作废并从列表移除')
+  await expect(dialog.getByRole('note')).toContainText('本生产单将在「已作废」视图保留')
   await expect(submit).toBeEnabled()
   expect(f.actionWrites).toEqual([{ action: 'void' }])
   await submit.click()
@@ -129,7 +129,7 @@ test('later-stage void requires a reason and does not write until the request is
   const f = await workflowFixture(page, '待确认CAD', ['confirm_cad', 'void'])
   await page.getByRole('button', { name: '作废 ' + f.record.businessId, exact: true }).click()
   const dialog = page.getByRole('dialog', { name: '列表办理：申请作废', exact: true })
-  const proceed = dialog.getByRole('button', { name: '确认作废', exact: true })
+  const proceed = dialog.getByRole('button', { name: '申请作废', exact: true })
   await proceed.click()
   await expect(dialog.getByRole('alert')).toContainText('作废原因')
   expect(f.actionWrites).toHaveLength(0)
@@ -143,8 +143,8 @@ test('follower void confirmation stays in the red void control and can retry a f
   const f = await workflowFixture(page, '待确认作废', ['confirm_void'])
   await expect(page.getByRole('button', { name: '提交 ' + f.record.businessId, exact: true })).toBeDisabled()
   await page.getByRole('button', { name: '作废 ' + f.record.businessId, exact: true }).click()
-  const dialog = page.getByRole('dialog', { name: '列表办理：确认作废', exact: true })
-  const proceed = dialog.getByRole('button', { name: '确认作废', exact: true })
+  const dialog = page.getByRole('dialog', { name: '列表办理：同意作废', exact: true })
+  const proceed = dialog.getByRole('button', { name: '同意作废', exact: true })
   f.failAction()
   await proceed.click()
   await expect(dialog.getByRole('alert')).toBeVisible()
@@ -156,8 +156,8 @@ test('follower void confirmation stays in the red void control and can retry a f
 test('withdrawal uses the unified return control when it is the only available backward action', async ({ page }) => {
   const f = await workflowFixture(page, '工费确认中', ['withdraw_submission'])
   const controls = page.locator('[data-production-actions]').first()
-  await expect(controls.getByRole('button')).toHaveCount(5)
-  await expect(controls.getByRole('button')).toHaveText(['', '', '', '', ''])
+  await expect(controls.getByRole('button')).toHaveCount(7)
+  await expect(controls.getByRole('button')).toHaveText(['', '', '', '', '', '', ''])
   await expect(controls.getByRole('button', { name: /^作废 / })).toBeDisabled()
   await expect(controls.getByRole('button', { name: /^提交 / })).toBeDisabled()
   await controls.getByRole('button', { name: /^退回或撤回 / }).click()

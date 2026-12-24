@@ -5,7 +5,7 @@ import { laborSyncCandidateExpressions as expressions, laborSyncCandidateFromSql
 import { parsePositiveInt, parseQuoteSearchTerms } from './quote-list-query.js'
 import { syncCandidateFilterConditions } from './quote-sync-utils.js'
 import type { parseSyncCandidateColumnFilters, SyncCandidateColumn } from './sync-candidate-query.js'
-import { testRecordListSql, testRecordScopeError } from './test-record-scope.js'
+import { testRecordListSql, testRecordScopeError, testRecordScopedListSql } from './test-record-scope.js'
 
 export async function quoteSyncLaborCandidates(pool: Pool, input: {
   material: string
@@ -25,7 +25,7 @@ export async function quoteSyncLaborCandidates(pool: Pool, input: {
   const addValue = (value: string) => { values.push(value); return `$${values.length}` }
   const conditions = [
     'l.deleted_at IS NULL', 'pq.deleted_at IS NULL',
-    testRecordListSql('pq', query.scope),
+    testRecordListSql('pq', query.scope, input.unionId),
     `${laborSyncCandidateStyleSql} = $1`,
     `${laborSyncCandidateMaterialSql} IN (${quoteSyncMaterialsFor(input.material).map(addValue).join(', ')})`,
     ...syncCandidateFilterConditions(input.filters, addValue, expressions),

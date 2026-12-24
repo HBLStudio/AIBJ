@@ -221,7 +221,7 @@ function DesktopProductionWorkspace({
   const openUpdateLabor = (ids: string[]) => transition.request(() => setUpdateLaborIds(ids), 'action')
   useProductionNotificationNavigation(next => transition.request(() => {
     testScope.change(false)
-    setQuery(next.query); setSearchScope('all'); setView('all'); setCategory(''); setFilters([]); setFilterLogic('and'); setSorts([]); setPage(1); setSelectedIds(new Set()); setActivePersonalViewId(null)
+    setQuery(next.query); setSearchScope('all'); setView(isProductionView(next.status) ? next.status : 'all'); setCategory(''); setFilters([]); setFilterLogic('and'); setSorts([]); setPage(1); setSelectedIds(new Set()); setActivePersonalViewId(null)
   }))
   const leaveWarning = useUnsavedChangesWarning(editing.hasUnsaved)
   const [actionRecord, setActionRecord] = useState<{ record: ProductionListRecord; task: ProductionRowTask } | null>(null)
@@ -330,7 +330,7 @@ function DesktopProductionWorkspace({
         <ProductionStatusFilters testScope={testScope.tab(data?.testTotal, transition.request)} countsUnavailable={!records.length && (loading || Boolean(error))} summary={summary} categories={listQuery.hasCurrentResult ? data?.categories : undefined} view={view} category={category} roleCodes={roleCodes} personalSelectedId={activePersonalViewId} onPersonalSelected={selectPublicView} onRequestChange={transition.request} personalSlot={<ProductionPersonalViews unionId={currentUnionId} roleCodes={roleCodes} current={savedViewState} hasUnsaved={editing.hasUnsaved} selectedId={activePersonalViewId} onApply={applySavedView} onRequestChange={transition.request} onPublicSelect={selectPublicView} onActiveChange={setActivePersonalViewId} shouldApplyDefault={shouldApplyDefaultPersonalView} />} onChange={(value) => { setView(value); setPage(1) }} onCategoryChange={(value) => { setCategory(value); setPage(1) }} action={commentsCollapsed ? <button type="button" aria-label="展开评论区" aria-expanded="false" title="展开评论区" onClick={comments.toggle} className="grid size-9 place-items-center rounded-control text-brand hover:bg-brand-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2"><MessageSquareText size={18} aria-hidden="true" /></button> : undefined} />
       </div>
       <section className={listLayout.section}>
-        <ProductionNotificationNotice query={query} loading={loading} error={error} total={total} />
+        <ProductionNotificationNotice query={query} loading={loading} error={error} total={total} archivedCount={view === 'all' && !category ? summary.void : 0} onOpenArchived={() => transition.request(() => { setView('void'); setPage(1); setSelectedIds(new Set()); setActivePersonalViewId(null) })} />
         <div className="production-workbench-controls shrink-0">
           <WorkspaceToolbar
             workspace="production" recordScope={scope}
@@ -371,7 +371,7 @@ function DesktopProductionWorkspace({
             {(!contextMenu || selectedIds.size > 0) && customExportControl}
             {canSeeSupplier && canExportProductionInventory(roleCodes) && <ProductionInventoryExportButton selectedIds={selectedIds} listOrder={{ sorts, personalView: activePersonalViewId !== null }} />}
             <ProductionBatchSubmitButton selectedIds={selectedIds} disabled={loading || editing.batchSaving || editing.saving > 0} supplierPreflightDefault={view === 'supplier'} onUnselectIds={(ids) => setSelectedIds((current) => new Set([...current].filter((id) => !ids.includes(id))))} onRequestOpen={run => transition.request(run, 'action')} onSaved={async () => { setCommentsRefreshKey(value => value + 1); await reload() }} />
-            <ProductionBatchVoidButton selectedIds={selectedIds} disabled={loading || editing.batchSaving || editing.saving > 0} onRequestOpen={run => transition.request(run, 'action')} onSaved={async () => { setCommentsRefreshKey(value => value + 1); await reload() }} />
+            <ProductionBatchVoidButton selectedIds={selectedIds} disabled={loading || editing.batchSaving || editing.saving > 0} onRequestOpen={run => transition.request(run, 'action')} onSaved={async (ids) => { setSelectedIds(current => new Set([...current].filter(id => !ids.includes(id)))); setCommentsRefreshKey(value => value + 1); await reload() }} />
 
             </ProductionToolbarActions>
           </WorkspaceBatchBar>
@@ -412,7 +412,12 @@ function DesktopProductionWorkspace({
       {transition.dialog}
       {listDetail.dialog}
       {leaveWarning && <UnsavedChangesDialog warning={leaveWarning} busy={editing.batchSaving || editing.saving > 0} />}
-      {actionRecord && <Suspense fallback={<div role="status" className="fixed bottom-5 right-5 z-50 rounded-lg border bg-white p-4 shadow-lg">正在加载办理弹窗…</div>}><ProductionListActionDialog record={actionRecord.record} task={actionRecord.task} onClose={() => setActionRecord(null)} onSaved={async () => { setCommentsRefreshKey((value) => value + 1); await reload() }} /></Suspense>}
+      {actionRecord && <Suspense fallback={<div role="status" className="fixed bottom-5 right-5 z-50 rounded-lg border bg-white p-4 shadow-lg">正在加载办理弹窗…</div>}><ProductionListActionDialog record={actionRecord.record} task={actionRecord.task} onClose={() => setActionRecord(null)} onSubmitted={() => {
+        const { record, task } = actionRecord
+        if (task.action === 'confirm_void' || (task.action === 'void' && (record.designSalesperson || record.status === '待指派跟单员'))) {
+          setSelectedIds(current => new Set([...current].filter(id => id !== record.id)))
+        }
+      }} onSaved={async () => { setCommentsRefreshKey((value) => value + 1); await reload() }} /></Suspense>}
       {updateLaborIds && canUpdateLabor && <ProductionUpdateLaborDialog ids={updateLaborIds} onCancel={() => setUpdateLaborIds(null)} onSaved={() => {
         setUpdateLaborIds(null)
         setSelectedIds(current => new Set([...current].filter(id => !updateLaborIds.includes(id))))

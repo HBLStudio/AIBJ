@@ -23,6 +23,7 @@ const checks = [
   ['quote-comment-withdrawal', '../api/src/quote-comment-withdrawal.postgres.test.ts'],
   ['project-owner-quote-cad', '../api/src/public-project-owner.postgres.test.ts'],
   ['document-relationships', '../api/src/document-relationship.postgres.test.ts'],
+  ['production-void-view', '../api/src/production-void-view.postgres.test.ts'],
 ]
 
 // Deliberately do not import shared/load-env or copy the calling shell's environment.

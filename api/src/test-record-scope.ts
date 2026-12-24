@@ -21,9 +21,14 @@ export function testRecordSql(alias: string) {
 }
 
 /** Lists always select one range. The real owner can read a test detail directly. */
-export function testRecordListSql(alias: string, scope: unknown = ''): string {
+export function testRecordListSql(alias: string, scope: unknown = '', unionId?: string): string {
   const predicate = testRecordSql(alias)
+  if (scope === 'test' && unionId !== undefined && !canViewTestRecords(unionId)) return 'FALSE'
   return scope === 'test' ? predicate : `NOT (${predicate})`
+}
+
+export function testRecordScopedListSql(alias: string, scope: unknown, unionId: string) {
+  return testRecordListSql(alias, scope, unionId)
 }
 
 export function testRecordAccessibleSql(alias: string, unionId: string) {

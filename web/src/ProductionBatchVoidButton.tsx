@@ -5,7 +5,7 @@ import { WorkspaceActionButton as UiButton } from './WorkspaceActionButton'
 const ProductionBatchVoidDialog = lazy(() => import('./ProductionBatchVoidDialog'))
 
 export function ProductionBatchVoidButton({ selectedIds, disabled, onRequestOpen, onSaved }: {
-  selectedIds: Set<string>; disabled: boolean; onRequestOpen: (run: () => void) => void; onSaved: () => Promise<unknown>
+  selectedIds: Set<string>; disabled: boolean; onRequestOpen: (run: () => void) => void; onSaved: (archivedIds: string[]) => Promise<unknown>
 }) {
   const [ids, setIds] = useState<string[] | null>(null)
   const root = useRef<HTMLDivElement>(null)

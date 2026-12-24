@@ -245,7 +245,7 @@ export async function loadVisibleLaborRows(pool: Pool, recordIds: string[], role
     'pq.deleted_at IS NULL',
     'l.deleted_at IS NULL',
     "pq.labor_status = '审核通过'",
-    testRecordListSql('pq', scope),
+    testRecordListSql('pq', scope, unionId),
     `(l.id::text = ANY($1::text[]) OR pq.id::text = ANY($1::text[]) OR pq.feishu_record_id = ANY($1::text[]) OR ${businessRecordIdSql('labor', 'l.id')} = ANY($1::text[]))`,
   ]
   const values: Array<string | number | string[]> = [ids]

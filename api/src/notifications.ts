@@ -38,7 +38,7 @@ function mapNotification(row: {
     entityType: row.entity_type,
     entityId: row.entity_id,
     actionUrl: row.notification_type.startsWith('production.')
-      ? productionNotificationPath(row.notification_type, row.business_id, row.entity_id) : row.action_url,
+      ? productionNotificationPath(row.notification_type, row.business_id, row.entity_id, row.title) : row.action_url,
     businessId: row.business_id ?? null,
     source: row.source,
     readAt: row.read_at,

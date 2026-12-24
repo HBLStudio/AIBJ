@@ -105,7 +105,7 @@ test('direct contract issue sends readable images without a review dialog', asyn
   await expect(page.getByText('核对图片外发', { exact: true })).toHaveCount(0)
 })
 
-test('direct contract issue offers contract-only issue when an original image is unreadable', async ({ page }) => {
+test('direct contract issue keeps unreadable images pending without purchaser choice', async ({ page }) => {
   const issueBodies = await mockContractPage(page, {
     versioned: true,
     contracts: [],
@@ -114,12 +114,11 @@ test('direct contract issue offers contract-only issue when an original image is
   })
   await page.goto('/supplier-contracts')
   await page.getByRole('checkbox', { name: '选择合同记录 direct-1', exact: true }).check()
-  await page.getByRole('button', { name: '下发供应商（导出文件）', exact: true }).click()
-  await expect(page.getByText('图片原件不可读', { exact: true })).toBeVisible()
   const download = page.waitForEvent('download')
-  await page.getByRole('button', { name: '仅下发合同', exact: true }).click()
+  await page.getByRole('button', { name: '下发供应商（导出文件）', exact: true }).click()
   expect((await download).suggestedFilename()).toBe('contract.xlsx')
   expect(issueBodies).toHaveLength(1)
-  expect(issueBodies[0]?.imagePolicy).toBe('none')
-  expect(issueBodies[0]?.imageApprovals).toBeUndefined()
+  expect(issueBodies[0]?.imagePolicy).toBe('approved')
+  expect(issueBodies[0]?.imageApprovals).toEqual({})
+  await expect(page.getByText('仅下发合同', { exact: true })).toHaveCount(0)
 })

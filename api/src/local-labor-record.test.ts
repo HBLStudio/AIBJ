@@ -103,7 +103,9 @@ test('copies the latest matching approved sample only when creating a new bulk l
         if (sql.includes('SELECT id, name FROM users')) return { rows: [{ id: 'user-quoter', name: '报价员' }] }
         if (sql.includes('pg_advisory_xact_lock')) return { rows: [] }
         if (sql.includes('FOR SHARE OF pq, l')) return { rows: [{ id: 'sample-quote' }] }
-        if (sql.includes('SELECT payload, supplier_name FROM production_quotes')) return { rows: [{ payload: savedPayload, supplier_name: savedSupplier }] }
+        if (sql.includes('SELECT payload, supplier_name, purchaser_union_id FROM production_quotes')) {
+          return { rows: [{ payload: savedPayload, supplier_name: savedSupplier, purchaser_union_id: input.purchaserUnionId }] }
+        }
         if (sql.includes('UPDATE production_quotes SET payload = $2, supplier_name')) {
           savedPayload = params?.[1] as Record<string, unknown>; savedSupplier = String(params?.[2]); return { rows: [] }
         }

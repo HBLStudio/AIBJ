@@ -3,7 +3,7 @@ import { laborSyncWorkingPair, loadLaborSyncSourceRows } from './labor-sync-util
 import { laborBusinessIdJoinSql, laborSelect, relatedQuoteBusinessJoinSql, type LaborQueryRow } from './labor-workspace-access.js'
 import { laborRelatedQuoteId } from './labor-workspace-map.js'
 import { payloadFields } from './new-quote-fields.js'
-import { testRecordListSql, testRecordScopeError } from './test-record-scope.js'
+import { testRecordListSql, testRecordScopeError, testRecordScopedListSql } from './test-record-scope.js'
 
 // This is a quote-sync source read, explicitly shared across all quoters/statuses.
 // It does not grant access to labor editing, approval, or confirmed prices.
@@ -19,7 +19,7 @@ export async function loadQuoteSyncLaborSource(client: Pick<PoolClient, 'query'>
        ${laborBusinessIdJoinSql}
        ${relatedQuoteBusinessJoinSql}
       WHERE l.deleted_at IS NULL AND pq.deleted_at IS NULL
-        AND ${testRecordListSql('pq', input.scope)}
+        AND ${testRecordListSql('pq', input.scope, input.unionId)}
         AND (l.id::text = $1 OR pq.id::text = $1 OR pq.feishu_record_id = $1)
       LIMIT 1 FOR SHARE OF pq, l`, [recordId],
   )

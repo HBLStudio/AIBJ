@@ -8,7 +8,7 @@ import type { ProductionDetail } from './productionWorkspaceTypes'
 import { UiButton } from './UiButton'
 import { productionStatusDisplayLabel } from '../../shared/production-order-workflow'
 
-export default function ProductionBatchVoidDialog({ ids, onClose, onSaved }: { ids: string[]; onClose: () => void; onSaved: () => Promise<unknown> }) {
+export default function ProductionBatchVoidDialog({ ids, onClose, onSaved }: { ids: string[]; onClose: () => void; onSaved: (archivedIds: string[]) => Promise<unknown> }) {
   const title = useId()
   const dialog = useRef<HTMLElement>(null)
   const lock = useRef(false)
@@ -60,6 +60,7 @@ export default function ProductionBatchVoidDialog({ ids, onClose, onSaved }: { i
     if (lock.current || loading || !pending.length || (needsReason && !reason.trim())) return
     lock.current = true; setBusy(true); setAttempted(true); setRefreshError('')
     let successful = false
+    const archivedIds: string[] = []
     try {
       for (const item of pending) {
         try {
@@ -69,6 +70,7 @@ export default function ProductionBatchVoidDialog({ ids, onClose, onSaved }: { i
           assertProductionBatchVoidLatest(item.plan!, latest)
           await requestJson(url + '/actions', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input) })
           successful = true
+          if (item.plan?.mode !== 'request') archivedIds.push(item.id)
           update(item.id, { state: 'success', error: undefined })
         } catch (cause) {
           update(item.id, { state: 'failed', error: readableProductionOrderError(cause, '未确认办理成功，请核对操作历史后重试。') })
@@ -76,7 +78,7 @@ export default function ProductionBatchVoidDialog({ ids, onClose, onSaved }: { i
       }
     } finally {
       if (successful) {
-        try { await onSaved() } catch { setRefreshError('办理结果已保留，列表刷新失败。请关闭后刷新列表，不要重复办理成功项。') }
+        try { await onSaved(archivedIds) } catch { setRefreshError('办理结果已保留，列表刷新失败。请关闭后刷新列表，不要重复办理成功项。') }
       }
       lock.current = false; setBusy(false)
     }
@@ -85,13 +87,13 @@ export default function ProductionBatchVoidDialog({ ids, onClose, onSaved }: { i
     <section ref={dialog} role="dialog" aria-modal="true" aria-labelledby={title} tabIndex={-1} onKeyDown={trap} className="flex max-h-[90dvh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-border bg-surface shadow-panel outline-none">
       <header className="flex shrink-0 items-center justify-between gap-3 border-b border-border p-4 sm:px-5"><div className="flex items-center gap-3"><span className="grid size-10 shrink-0 place-items-center rounded-full bg-danger-surface text-danger"><Ban size={20} /></span><div><h2 id={title} className="text-base font-semibold text-ink">批量作废生产单</h2><p className="mt-1 text-sm text-muted">已勾选 {ids.length} 条 · 包含其他页的勾选</p></div></div><UiButton aria-label="关闭批量作废" disabled={busy} onClick={close}><X size={16} /></UiButton></header>
       <div className="min-h-0 space-y-4 overflow-y-auto p-4 text-sm leading-6 sm:p-5">
-        <div className="space-y-1 rounded-control border border-danger/30 bg-danger-surface p-3 text-ink"><p>请逐单核对：直接作废会从列表移除；申请作废须由本单跟单员确认；确认作废会结束流程。</p>{items.some(item => item.plan?.mode === 'design') && <p>设计开发生产单填写原因后立即作废，无需跟单再次确认，原单保留。</p>}<p>已产生的工费和合同记录保留。不能办理的记录将跳过。</p></div>
+        <div className="space-y-1 rounded-control border border-danger/30 bg-danger-surface p-3 text-ink"><p>作废完成的原单转入「已作废」视图。申请作废须由本单跟单员确认。</p>{items.some(item => item.plan?.mode === 'design') && <p>设计开发生产单填写原因后立即作废，无需跟单再次确认。</p>}<p>已产生的工费和合同记录保留。不能办理的记录将跳过。</p></div>
         <p aria-label="批量作废统计">直接作废 {counts('direct')} 条 · 申请作废 {counts('request')} 条 · 确认作废 {counts('confirm')} 条{counts('design') > 0 ? ` · 设计开发作废 ${counts('design')} 条` : ''}</p>
         {loading && <p role="status" className="text-muted">正在逐单核对资料…</p>}
         {attempted && <p role="status" className="text-brand">已成功 {succeeded} 条，未成功 {ids.length - succeeded} 条。成功项不会再次办理。</p>}
         <div className="space-y-2">{items.map(item => <article key={item.id} className="space-y-1 rounded-control border border-border p-3 [overflow-wrap:anywhere]">
           <p className="font-semibold text-ink">{item.businessId || item.id} · {item.sku || 'SKU未填写'}</p>
-          {item.plan && <p className="text-muted">{productionStatusDisplayLabel(item.plan.detail.status, item.plan.detail.orderType)} · {item.plan.task.label}{item.plan.mode === 'direct' ? '并从列表移除' : item.plan.mode === 'request' ? '，等待跟单确认' : item.plan.mode === 'design' ? '，立即作废并保留原单' : '并结束流程'}</p>}
+          {item.plan && <p className="text-muted">{productionStatusDisplayLabel(item.plan.detail.status, item.plan.detail.orderType)} · {item.plan.task.label}{item.plan.mode === 'request' ? '，等待跟单确认' : '，完成后转入「已作废」'}</p>}
           {item.state === 'success' && <p className="text-brand">{item.plan?.mode === 'request' ? '申请已提交，等待跟单确认' : '已作废'}</p>}
           {item.error && <p role="alert" className="text-danger">{item.error}</p>}
         </article>)}</div>

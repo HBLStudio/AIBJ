@@ -277,9 +277,11 @@ export function productionSamplePending(state: ProductionWorkflowState) {
 
 export function productionMatchesView(view: ProductionView, state: ProductionWorkflowState): boolean {
   if (state.createMethod === 'excel') return false
-  if (view === 'all') return true
   if (view === 'returned') return state.remakeResult === '确认退货'
-  if (view === 'void') return (state.workflowStatus === '待确认作废' || productionIsVoid(state)) && state.remakeResult !== '确认退货'
+  const voided = productionIsVoid(state) && state.remakeResult !== '确认退货'
+  if (view === 'void') return voided
+  if (voided) return false
+  if (view === 'all') return true
   if (view === 'closed') return productionIsClosed(state)
   if (view === 'close_pending') return state.closeStatus === '待审核' && !productionIsClosed(state)
   if (view === 'done' || view === 'inbound') {

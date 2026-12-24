@@ -61,7 +61,7 @@ export function registerLaborLinkQuoteRoutes(app: FastifyInstance, config: AppCo
       const addValue = (value: string) => { values.push(value); return `$${values.length}` }
       const conditions = [
         'q.deleted_at IS NULL',
-        testRecordListSql('q', laborRecordScope(row)),
+        testRecordListSql('q', laborRecordScope(row), session.unionId),
         "NULLIF(BTRIM(q.feishu_record_id), '') IS NOT NULL",
         ...syncCandidateFilterConditions(columnFilters, addValue),
       ]

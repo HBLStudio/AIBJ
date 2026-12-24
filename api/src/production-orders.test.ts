@@ -166,6 +166,14 @@ test('production order quote details follow the legacy material-specific format'
   assert.doesNotMatch(copper, /银价|金价|预估银重|预估金重/)
 })
 
+test('production order quote details use the current active 报价员备注 comment', () => {
+  const details = buildProductionOrderQuoteDetails(
+    { payload: { fields: { 材质: 'S925', 银价: '16' } } },
+    { calculationInputs: null, calculationResult: null, approvedAt: null, quoterName: null, quoterNote: '版费按实际画图费收取' },
+  ).quoteDetails
+  assert.match(details, /报价员备注：版费按实际画图费收取/)
+})
+
 test('production order quote details exclude stale silver plain-chain casting weight', () => {
   const details = buildProductionOrderQuoteDetails({ payload: { fields: { 材质: 'S925', 款式: '素链-项链', 银价: '13', 半成品重量: '26', 倒模重量: '26' } } }).quoteDetails
   assert.match(details, /预估银重：26g/)

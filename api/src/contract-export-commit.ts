@@ -124,15 +124,13 @@ export async function finalizeContractExport(
       const previousStatus = effectiveContractStatus(row.contract_status)
       const nextStatus = '已下发'
       const approvals = input.imageApprovals?.[row.id] ?? []
-      const issueImagePolicy = input.imagePolicy ?? 'pending'
-      if (operation === 'issue' && config.SUPPLIER_COLLABORATION_SNAPSHOT_V2 === 'true' && issueImagePolicy === 'approved') {
+      // 普通下发始终自动处理当前图片。采购不选择图片策略，能读取的图片自动固化，暂时不可读的图片保留为待补。
+      const issueImagePolicy = 'approved' as const
+      if (operation === 'issue' && config.SUPPLIER_COLLABORATION_SNAPSHOT_V2 === 'true') {
         const loaded = await loadCollaborationContractData(client, row.id, true)
         if (loaded) {
           const candidates = await listCollaborationImageApprovals(client as unknown as Pool, config, issueImageReviewInput(loaded))
           const imageCandidates = candidates.filter((item) => item.category === '产品' || item.category === '最终确认')
-          if (imageCandidates.some((item) => !item.sourceDigest)) {
-            throw new ContractExportError('contract_issue_image_unavailable', 409)
-          }
           if (staleIssueImageApprovals(expectedIssueImageApprovals(imageCandidates), approvals)) {
             throw new ContractExportError('contract_issue_image_approval_changed', 409)
           }
@@ -187,7 +185,7 @@ export async function finalizeContractExport(
             exportId,
             purchaseBatchNo,
             fileName: workbook.fileName,
-            ...(operation === 'issue' ? { 图片外发策略: issueImagePolicy, 图片核准数量: issueImagePolicy === 'approved' ? approvals.length : 0 } : {}),
+            ...(operation === 'issue' ? { 图片处理: '按当前产品图和最终确认图片自动外发', 图片外发数量: approvals.length } : {}),
           },
         ],
       )
@@ -201,7 +199,7 @@ export async function finalizeContractExport(
           exportId,
           purchaseBatchNo,
           fileName: workbook.fileName,
-          ...(operation === 'issue' ? { 图片外发策略: issueImagePolicy, 图片核准数量: issueImagePolicy === 'approved' ? approvals.length : 0 } : {}),
+          ...(operation === 'issue' ? { 图片处理: '按当前产品图和最终确认图片自动外发', 图片外发数量: approvals.length } : {}),
         },
       })
       let collaborationResult
@@ -212,9 +210,8 @@ export async function finalizeContractExport(
           exportBatchId: exportId,
           purchaseBatchNo,
           issuedAt: exportedAt,
-          actorId: operation === 'issue' && issueImagePolicy === 'approved' ? input.userId : undefined,
-          imageApprovals: operation === 'issue' && issueImagePolicy === 'approved' ? approvals : undefined,
-          forceNoImages: operation === 'issue' && issueImagePolicy === 'none',
+          actorId: operation === 'issue' ? input.userId : undefined,
+          imageApprovals: operation === 'issue' ? approvals : undefined,
         })
       } catch (error) {
         if (error instanceof Error && error.message === 'collaboration_attachment_approval_changed') {
@@ -222,12 +219,8 @@ export async function finalizeContractExport(
         }
         throw error
       }
-      if (operation === 'issue' && issueImagePolicy === 'approved' && collaborationResult && !collaborationResult.skipped) {
-        const pictures = collaborationResult.payload.合同快照.图片栏状态
-        if (pictures && Object.values(pictures).includes('待补')) {
-          throw new ContractExportError('contract_issue_image_approval_changed', 409)
-        }
-      }
+      // 图片暂时不可读时仍完成合同下发，协同快照保留「待补」状态。
+      // 原图处理完成后，由附件重试流程校验并切换当前图片。
     }
     issueCommitRequested = true
     await client.query('COMMIT')

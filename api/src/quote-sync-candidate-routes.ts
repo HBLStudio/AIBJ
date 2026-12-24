@@ -11,7 +11,7 @@ import { sameQuoteSyncMaterialGroup } from '../../shared/quote-sync.js'
 import { quoteFieldText, quoteFieldsOf, quoteSyncCandidateSearchCondition, quoteSyncMaterialSqlCondition, quoteSyncTargetError, syncCandidateExpressions, syncCandidateFilterConditions } from './quote-sync-utils.js'
 import { parseJsonArray } from '../../shared/json.js'
 import { quoteSyncLaborCandidates } from './quote-sync-labor-candidates.js'
-import { testRecordListSql, testRecordScopeError } from './test-record-scope.js'
+import { testRecordListSql, testRecordScopeError, testRecordScopedListSql } from './test-record-scope.js'
 import { quoteRecordRangeError } from './quote-test-record-scope.js'
 
 function normalizeRecordIds(value: unknown) {
@@ -56,7 +56,7 @@ export function registerQuoteSyncCandidateRoutes(app: FastifyInstance, config: A
       const scopeCondition = quoteScopeCondition(scope, addValue)
       const conditions = [
         'q.deleted_at IS NULL',
-        testRecordListSql('q', request.query.scope),
+        testRecordListSql('q', request.query.scope, scope.unionId),
         `q.payload #>> '{fields,款式}' = $1`,
         'q.id <> $2',
         quoteSyncMaterialSqlCondition(addValue, quoteFieldText(fields.材质)),

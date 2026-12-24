@@ -58,7 +58,7 @@ export const orderSchema = quoteOrderFieldsSchema.superRefine((input, context) =
 export type OrderInput = z.infer<typeof quoteOrderFieldsSchema>
 
 
-export type QuoteOrderMetrics = { calculationInputs: unknown; calculationResult: string | null; approvedAt: Date | string | null; quoterName: string | null }
+export type QuoteOrderMetrics = { calculationInputs: unknown; calculationResult: string | null; approvedAt: Date | string | null; quoterName: string | null; quoterNote?: string | null }
 
 
 export function textValue(value: unknown): string {
@@ -105,7 +105,7 @@ export function parseRecognitionFields(value: unknown) {
 }
 
 
-export function buildProductionOrderQuoteDetails(quote: { payload: unknown }, metrics: QuoteOrderMetrics = { calculationInputs: null, calculationResult: null, approvedAt: null, quoterName: null }) {
+export function buildProductionOrderQuoteDetails(quote: { payload: unknown }, metrics: QuoteOrderMetrics = { calculationInputs: null, calculationResult: null, approvedAt: null, quoterName: null, quoterNote: null }) {
   const fields = quotePayloadFields(quote.payload)
   const images = Array.isArray(fields.产品图片) ? fields.产品图片.slice(0, 10) : []
   const calculation = parseStoredCalculation(metrics.calculationInputs)
@@ -126,7 +126,7 @@ export function buildProductionOrderQuoteDetails(quote: { payload: unknown }, me
     breakdown: calculation?.breakdown.版费,
     rows: calculation?.inputs.rows,
   })
-  lines.push(`采购成本：${purchaseCost || '-'}`, `版费：${formatVersionFee(versionFee)}`, `报价人：${firstMeaningful(metrics.quoterName, fields.报价员) || '-'}`, `报价日期：${formatChinaDate(metrics.approvedAt)}`, `报价员备注：${firstMeaningful(sourceFields.报价员备注) || '-'}`)
+  lines.push(`采购成本：${purchaseCost || '-'}`, `版费：${formatVersionFee(versionFee)}`, `报价人：${firstMeaningful(metrics.quoterName, fields.报价员) || '-'}`, `报价日期：${formatChinaDate(metrics.approvedAt)}`, `报价员备注：${firstMeaningful(metrics.quoterNote, sourceFields.报价员备注) || '-'}`)
   return {
     sku: firstMeaningful(fields.SKU).slice(0, 200),
     style: firstMeaningful(fields.款式),

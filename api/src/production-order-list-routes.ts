@@ -60,9 +60,10 @@ import { listSupplierRoster } from './purchaser-users.js'
 import { mapProductionListRow, type ProductionListRow } from './production-order-list-map.js'
 import { getProductionSameOwnerPolicy, productionRecordAccess } from './production-same-owner-access.js'
 import { productionVisibleListExpressions, productionSameOwnerTodoSql } from './production-same-owner-list-policy.js'
-import { testRecordAccessibleSql, testRecordListSql, testRecordScopeError } from './test-record-scope.js'
+import { testRecordAccessibleSql, testRecordListSql, testRecordScopeError, testRecordScopedListSql } from './test-record-scope.js'
 import { loadWorkspaceTestTotal } from './workspace-test-record-count.js'
 import { isValidWorkspaceSearchScope, normalizeWorkspaceSearchScope } from '../../shared/workspace-search.js'
+import { productionVoidedSql } from '../../shared/production-workspace-views.js'
 
 export async function registerProductionListRoutes(app: FastifyInstance, config: AppConfig, pool: Pool | null) {
   const loadCandidates = createProductionCandidateLoader()
@@ -173,7 +174,7 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
       return reply.code(403).send({ error: 'production_supplier_forbidden' })
     }
     const testOnly = config.PRODUCTION_WORKSPACE_TEST_ONLY
-    const conditions = ['po.deleted_at IS NULL', productionWorkspaceVisibleSql('po', testOnly), testRecordListSql('po', query.scope)]
+    const conditions = ['po.deleted_at IS NULL', productionWorkspaceVisibleSql('po', testOnly), testRecordListSql('po', query.scope, session.unionId)]
     const values: Array<string | number | string[]> = []
     const addValue = (value: string | number | string[]) => { values.push(value); return `$${values.length}` }
     applyProductionVisibility(conditions, values, roles, session.unionId)
@@ -218,7 +219,8 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
     const canFollowAct = canFollowProductionOrder(roles)
     const todoSql = (alias = 'po') => {
       const own = productionTodoSql(canSalesAct, canFollowAct, alias, todoOwner)
-      return sameOwnerPolicy ? `(${own} OR (${sameOwnerSql} AND ${productionSameOwnerTodoSql(sameOwnerPolicy, alias)}))` : own
+      const eligible = sameOwnerPolicy ? `(${own} OR (${sameOwnerSql} AND ${productionSameOwnerTodoSql(sameOwnerPolicy, alias)}))` : own
+      return `${eligible} AND NOT ${productionVoidedSql(alias)}`
     }
     const selectedViewSql = view === 'todo'
       ? `${productionWorkspaceVisibleSql('po', testOnly)} AND ${todoSql()}`
@@ -323,7 +325,7 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
           'category:bead': productionCategorySql('bead', 'po'),
           'category:manual': productionCategorySql('manual', 'po'),
           'category:system': productionCategorySql('system', 'po'),
-        }, categorySummaryWhere, productionListFromSqlFor),
+        }, `${categorySummaryWhere} AND NOT ${productionVoidedSql()}`, productionListFromSqlFor),
         categorySummaryValues,
       ),
       pool.query<{ all_count: string }>(
@@ -385,6 +387,7 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
         mold_media: byView.mold_media ?? 0,
         mold_confirm: byView.mold_confirm ?? 0,
         remake: byView.remake ?? 0,
+        void_pending: byView.void_pending ?? 0,
         done: byView.done ?? 0,
         inbound: byView.inbound ?? 0,
         closed: byView.closed ?? 0,

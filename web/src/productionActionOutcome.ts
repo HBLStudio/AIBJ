@@ -5,7 +5,7 @@ import { productionPayloadBoolean } from '../../shared/production-payload-values
 
 export function productionActionOutcome(detail: ProductionDetail, action: string, result = '') {
   if (action === 'void' && detail.designSalesperson) return '确认后立即作废，无需跟单再次确认；原单资料、工费和合同记录保留。'
-  if (action === 'void') return detail.status === '待指派跟单员' ? '本单直接作废并删除，从列表移除；无需跟单员确认。' : '本单进入待确认作废，由本单跟单员确认；已产生的工费和合同记录保留。'
+  if (action === 'void') return detail.status === '待指派跟单员' ? '本单直接作废，原单将在「已作废」视图保留。' : '本单进入待确认作废，由本单跟单员确认。已产生的工费和合同记录保留。'
   if (action === 'return_to_step') return '退回业务重新指派跟单员；本单原CAD图及本轮提交、确认信息清空。工费和合同记录保留。'
   if (action === 'withdraw_submission') return '本单回到跟单确认供应商，由本单跟单员重新办理；原工费审核记录保留。'
   if (action === 'confirm_order') return '指派后由所选跟单员接手：需要确认CAD图时先提交CAD图，否则进入确认供应商。'

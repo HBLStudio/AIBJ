@@ -1,6 +1,6 @@
 import { productionSameOwnerSupplierStepSql } from './production-field-editing.js'
 
-export const PRODUCTION_VIEWS = ['all', 'todo', 'assign', 'cad_submit', 'cad', 'supplier', 'sample', 'follow', 'product_media', 'mold_media', 'mold_confirm', 'remake', 'done', 'inbound', 'closed', 'close_pending', 'returned', 'void'] as const
+export const PRODUCTION_VIEWS = ['all', 'todo', 'assign', 'cad_submit', 'cad', 'supplier', 'sample', 'follow', 'product_media', 'mold_media', 'mold_confirm', 'remake', 'void_pending', 'done', 'inbound', 'closed', 'close_pending', 'returned', 'void'] as const
 export type ProductionView = (typeof PRODUCTION_VIEWS)[number]
 
 export const PRODUCTION_CATEGORIES = ['bulk', 'sample_order', 'bead', 'manual', 'system'] as const
@@ -31,12 +31,13 @@ export const productionViewStatuses: Record<Exclude<ProductionView, 'all'>, read
   mold_media: ['待提交模具影像'],
   mold_confirm: ['待确认模具影像'],
   remake: ['待重新做判断'],
+  void_pending: ['待确认作废'],
   done: ['已完成'],
   inbound: ['已完成'],
   closed: ['已结单'],
   close_pending: [],
   returned: ['已作废'],
-  void: ['待确认作废', '已作废'],
+  void: ['已作废'],
 }
 
 export function normalizeProductionStatus(status: string) {
@@ -85,6 +86,10 @@ export function productionVoidSql(alias = 'po') {
   return `(COALESCE(${alias}.workflow_status, '') IN ('待确认作废', '已作废') OR COALESCE(${alias}.void_status, '') = '作废' OR COALESCE(${alias}.remake_result, '') = '确认退货')`
 }
 
+export function productionVoidedSql(alias = 'po') {
+  return `((COALESCE(${alias}.workflow_status, '') = '已作废' OR COALESCE(${alias}.void_status, '') = '作废') AND COALESCE(${alias}.remake_result, '') <> '确认退货')`
+}
+
 export function productionDoneSql(alias = 'po') {
   return `(COALESCE(${alias}.workflow_status, '') <> '已结单' AND (COALESCE(${alias}.workflow_status, '') = '已完成' OR (NOT ${productionVoidSql(alias)} AND (
   (${alias}.order_type = '串珠款' AND NULLIF(BTRIM(COALESCE(${alias}.payload->>'followerSku', ${alias}.payload #>> '{fields,SKU(跟单提供)}', '')), '') IS NOT NULL)
@@ -104,20 +109,21 @@ export function productionOpenSql(alias = 'po') {
 
 export function productionViewSql(view: ProductionView, alias = 'po', testOnly = false) {
   const visible = productionWorkspaceVisibleSql(alias, testOnly)
-  if (view === 'all') return visible
+  if (view === 'returned') return `${visible} AND COALESCE(${alias}.remake_result, '') = '确认退货'`
+  if (view === 'void') return `${visible} AND ${productionVoidedSql(alias)}`
   if (view === 'done' || view === 'inbound') {
     return `${visible} AND NOT ${productionVoidSql(alias)} AND ${view === 'done' ? productionDoneSql(alias) : productionInboundSql(alias)}`
   }
-  if (view === 'closed') return `${visible} AND COALESCE(${alias}.workflow_status, '') = '已结单'`
-  if (view === 'close_pending') return `${visible} AND COALESCE(${alias}.close_status, '') = '待审核' AND COALESCE(${alias}.workflow_status, '') <> '已结单'`
-  if (view === 'returned') return `${visible} AND COALESCE(${alias}.remake_result, '') = '确认退货'`
-  if (view === 'void') return `${visible} AND ${productionVoidSql(alias)} AND COALESCE(${alias}.remake_result, '') <> '确认退货'`
+  const current = `${visible} AND NOT ${productionVoidedSql(alias)}`
+  if (view === 'all') return current
+  if (view === 'closed') return `${current} AND COALESCE(${alias}.workflow_status, '') = '已结单'`
+  if (view === 'close_pending') return `${current} AND COALESCE(${alias}.close_status, '') = '待审核' AND COALESCE(${alias}.workflow_status, '') <> '已结单'`
   const statuses = productionViewStatuses[view]
   const predicate = statuses.length === 1 ? `= '${statuses[0]}'` : `IN (${statuses.map((status) => `'${status}'`).join(', ')})`
   const status = ['assign', 'cad_submit', 'cad', 'supplier'].includes(view)
     ? `(CASE WHEN ${productionSameOwnerSupplierStepSql(alias)} THEN '待确认供应商' ELSE COALESCE(${alias}.workflow_status, '') END)`
     : `COALESCE(${alias}.workflow_status, '')`
-  return `${visible} AND ${status} ${predicate}`
+  return `${current} AND ${status} ${predicate}`
 }
 
 export function isProductionCategory(value: string): value is ProductionCategory {

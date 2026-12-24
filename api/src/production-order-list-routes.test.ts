@@ -167,7 +167,7 @@ test('production list total applies column filters while summary keeps overall c
   assert.doesNotMatch(listSql, /ORDER BY pq\.(?:created_at|updated_at) DESC/)
   const summarySql = captured.find((item) => item.sql.includes('AS "todo"'))!.sql
   assert.match(summarySql, /AS "mold_confirm"/)
-  assert.match(summarySql, /workflow_status, ''\) = '待确认模具影像'/)
+  assert.match(summarySql, /NOT po\.is_voided AND po\.workflow_status = '待确认模具影像'/)
 })
 
 test('split cards apply the same predicate to list, total and select-all IDs', async () => {
@@ -288,7 +288,7 @@ test('production categories filter list and select-all while counts stay availab
         { view: 'cad_submit', count: '69' }, { view: 'cad', count: '1' }, { view: 'supplier', count: '0' },
         { view: 'sample', count: '0' }, { view: 'follow', count: '2' }, { view: 'product_media', count: '2' },
         { view: 'mold_media', count: '0' }, { view: 'remake', count: '1' }, { view: 'done', count: '27' },
-        { view: 'inbound', count: '26' }, { view: 'returned', count: '1' }, { view: 'void', count: '0' },
+        { view: 'void_pending', count: '0' }, { view: 'inbound', count: '26' }, { view: 'returned', count: '1' }, { view: 'void', count: '0' },
       ] }
       if (sql.includes('AS "category:bulk"')) return { rows: [
         { view: 'category:bulk', count: '11' }, { view: 'category:sample_order', count: '12' },
@@ -323,7 +323,7 @@ test('production categories filter list and select-all while counts stay availab
         const body = response.json()
         assert.deepEqual(body.summary, {
           all: 105, todo: 0, assign: 1, cad_submit: 69, cad: 1, supplier: 0, sample: 0, follow: 2,
-          product_media: 2, mold_media: 0, mold_confirm: 0, remake: 1, done: 27, inbound: 26, closed: 0, close_pending: 0,
+          product_media: 2, mold_media: 0, mold_confirm: 0, remake: 1, void_pending: 0, done: 27, inbound: 26, closed: 0, close_pending: 0,
           returned: 1, void: 0,
         })
         assert.deepEqual(body.categories, { bulk: 11, sample_order: 12, bead: 0, manual: 13, system: 14 })

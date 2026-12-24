@@ -28,7 +28,7 @@ import {
 import { isValidWorkspaceSearchScope, normalizeWorkspaceSearchScope } from '../../shared/workspace-search.js'
 import { quoteCategorySummarySql, quoteHasProductionOrderSql, quoteOrderStatusSql } from './related-order-status.js'
 import { quoteDesignSalespersonSql } from './quote-design-view.js'
-import { canViewTestRecords, testRecordListSql, testRecordScopeError, testRecordSql } from './test-record-scope.js'
+import { canViewTestRecords, testRecordListSql, testRecordScopeError, testRecordScopedListSql, testRecordSql } from './test-record-scope.js'
 
 export async function registerQuoteListRoutes(app: FastifyInstance, config: AppConfig, pool: Pool | null) {
   app.get<{ Querystring: QuoteListQuery }>('/api/quotes', async (request, reply) => {
@@ -76,13 +76,13 @@ export async function registerQuoteListRoutes(app: FastifyInstance, config: AppC
       return `${field.expression} ${rule.operator === 'contains' ? 'ILIKE' : 'NOT ILIKE'} ${addValue(`%${value}%`)}`
     })
     if (viewConditions.length) conditions.push(`(${viewConditions.join(` ${view.filterLogic} `)})`)
-    const testCountConditions = [...conditions, testRecordSql('q')]
+    const testCountConditions = [...conditions, testRecordListSql('q', 'test', session.unionId)]
     const testCountValues = [...values]
     testCountConditions.push(...joinColumnFilterSqlConditions(columnFilters, quoteColumnFilterExpressions, (value) => {
       testCountValues.push(value)
       return `$${testCountValues.length}`
     }, columnFilterLogic))
-    conditions.push(testRecordListSql('q', query.scope))
+    conditions.push(testRecordScopedListSql('q', query.scope, session.unionId))
     const candidateBaseConditions = [...conditions]
     const candidateBaseValues = [...values]
     conditions.push(...joinColumnFilterSqlConditions(columnFilters, quoteColumnFilterExpressions, addValue, columnFilterLogic))

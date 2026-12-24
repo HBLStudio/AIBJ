@@ -34,7 +34,7 @@ test('skipping product images is reflected in mold, follower submission and samp
 test('no unselected result is described as an already confirmed transition', () => {
   assert.match(productionActionOutcome(detail, 'confirm_cad'), /选择处理结果后/)
   assert.match(productionActionOutcome(detail, 'confirm_supplier'), /工费.*报价员.*合同.*采购员/)
-  assert.match(productionActionOutcome({ ...detail, status: '待指派跟单员' }, 'void'), /直接作废并删除/)
+  assert.match(productionActionOutcome({ ...detail, status: '待指派跟单员' }, 'void'), /原单将在「已作废」视图保留/)
   assert.match(productionActionOutcome(detail, 'void'), /待确认作废.*跟单员/)
   assert.match(productionActionOutcome(detail, 'return_to_step'), /业务重新指派.*CAD.*清空.*工费和合同记录保留/)
 })

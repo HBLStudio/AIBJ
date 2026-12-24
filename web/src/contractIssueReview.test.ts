@@ -36,26 +36,28 @@ test('direct issue approves every readable product and final image', () => {
   })
 })
 
-test('direct issue stays contract-only when there is no versioned image', () => {
-  assert.deepEqual(planContractIssue(review({ versioned: false })), {
+test('direct issue keeps automatic image handling when there is no versioned image', () => {
+  assert.deepEqual(planContractIssue(review({ versioned: false, contracts: [], totalImages: 0 })), {
     kind: 'issue',
-    imagePolicy: 'pending',
+    imagePolicy: 'approved',
     imageApprovals: {},
   })
   assert.deepEqual(planContractIssue(review({ totalImages: 0, contracts: [] })), {
     kind: 'issue',
-    imagePolicy: 'pending',
+    imagePolicy: 'approved',
     imageApprovals: {},
   })
 })
 
-test('direct issue stops when any image original is unreadable', () => {
+test('direct issue does not ask the purchaser to choose when an image is unreadable', () => {
   assert.deepEqual(planContractIssue(review({ totalUnavailable: 1 })), {
-    kind: 'unavailable',
-    unavailable: 1,
-  })
-  assert.deepEqual(planContractIssue(review({ totalImages: 0, totalUnavailable: 2 })), {
-    kind: 'unavailable',
-    unavailable: 2,
+    kind: 'issue',
+    imagePolicy: 'approved',
+    imageApprovals: {
+      'contract-1': [
+        { attachmentId: 'product-1', sourceDigest: digest },
+        { attachmentId: 'final-1', sourceDigest: digest },
+      ],
+    },
   })
 })

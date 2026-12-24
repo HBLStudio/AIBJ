@@ -24,7 +24,7 @@ import { productionHasAttachment, productionUpdateFields } from './production-or
 import { enqueueProductionUpdate } from './production-order-updates.js'
 import { createProductionBulkCopy } from './production-order-bulk-conversion.js'
 import { assignProductionHandler } from './production-order-assignment.js'
-import { deleteDirectlyVoidedProductionOrder } from './production-order-direct-void.js'
+import { archiveDirectlyVoidedProductionOrder } from './production-order-direct-void.js'
 import { assertProductionVoidMode } from './production-order-void-validation.js'
 import { hasProductionOwnerRole, productionNeedsCadConfirmation } from '../../shared/production-entry.js'
 import { productionPayloadBoolean } from '../../shared/production-payload-values.js'
@@ -253,7 +253,7 @@ export async function applyProductionAction(
     if (action === 'return_to_step') assertProductionReturnTarget(row, input.returnToStatus)
     assertProductionVoidMode(state, action, input, typeof payload.handlerId === 'string' ? payload.handlerId : undefined)
     if (action === 'void' && productionCanDirectVoid(state)) {
-      const result = await deleteDirectlyVoidedProductionOrder(client, row, session)
+      const result = await archiveDirectlyVoidedProductionOrder(client, row, session)
       await authorizeLocked()
       await client.query('COMMIT')
       return result

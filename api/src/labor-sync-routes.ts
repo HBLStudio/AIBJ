@@ -145,7 +145,7 @@ export function registerLaborSyncRoutes(app: FastifyInstance, config: AppConfig,
       const conditions = [
         'pq.deleted_at IS NULL',
         'l.deleted_at IS NULL',
-        testRecordListSql('pq', laborRecordScope(loaded.row)),
+        testRecordListSql('pq', laborRecordScope(loaded.row), loaded.session.unionId),
         `${laborSyncCandidateMaterialSql} = $1`,
         `${laborSyncCandidateStyleSql} = $2`,
         'l.id <> $3::uuid',

@@ -13,7 +13,7 @@ import { applyProductionVisibility, getProductionWorkspaceRoles, hasProductionWo
 import { firstProductionImage } from './production-order-fields.js'
 import { productionBusinessRequirementsSql, productionBusinessSkuSql, productionFollowerRequirementsSql, productionFollowerSkuSql, productionListFromSql, productionListFromSqlFor, productionListMabangOrderSql, productionListOrderTypeSql, productionStatusSql } from './production-order-list-query.js'
 import { getProductionSameOwnerPolicy, type ProductionSameOwnerPolicy } from './production-same-owner-access.js'
-import { testRecordListSql, testRecordScopeError } from './test-record-scope.js'
+import { testRecordListSql, testRecordScopeError, testRecordScopedListSql } from './test-record-scope.js'
 
 /** Match the detail action's role, owner, policy and completion checks before pagination. */
 export function productionMediaTasksSql(input: { kind: ProductionMediaKind; roles: Set<string>; actionKeys: Set<string>; me: string; sameOwnerPolicy?: ProductionSameOwnerPolicy }) {
@@ -52,7 +52,7 @@ export async function registerProductionMediaTaskRoutes(app: FastifyInstance, co
     const actionKeys = await getPolicyActionKeys(pool, session, 'production')
     const sameOwnerPolicy = await getProductionSameOwnerPolicy(pool, session, roles, actionKeys)
     const values: Array<string | number | string[]> = []
-    const conditions = ['po.deleted_at IS NULL', productionWorkspaceVisibleSql('po', config.PRODUCTION_WORKSPACE_TEST_ONLY), testRecordListSql('po', query.scope)]
+    const conditions = ['po.deleted_at IS NULL', productionWorkspaceVisibleSql('po', config.PRODUCTION_WORKSPACE_TEST_ONLY), testRecordListSql('po', query.scope, session.unionId)]
     applyProductionVisibility(conditions, values, roles, session.unionId)
     values.push(session.unionId)
     const me = `$${values.length}`

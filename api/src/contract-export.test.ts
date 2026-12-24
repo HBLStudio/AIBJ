@@ -57,7 +57,7 @@ test('export body rejects empty and oversized selections', () => {
   )
 })
 
-test('issue body keeps an explicit image policy and validates approval tokens', () => {
+test('issue body always uses automatic image handling and validates approval tokens', () => {
   const attachmentId = 'a'.repeat(64)
   const sourceDigest = 'b'.repeat(64)
   const parsed = parseContractIssueBody({
@@ -67,8 +67,9 @@ test('issue body keeps an explicit image policy and validates approval tokens', 
   })
   assert.equal(parsed.imagePolicy, 'approved')
   assert.deepEqual(parsed.imageApprovals['contract-1'], [{ attachmentId, sourceDigest }])
-  assert.equal(parseContractIssueBody({ recordIds: ['contract-1'], imagePolicy: 'none' }).imagePolicy, 'none')
-  assert.equal(parseContractIssueBody({ recordIds: ['contract-1'] }).imagePolicy, 'pending')
+  assert.equal(parseContractIssueBody({ recordIds: ['contract-1'], imagePolicy: 'none' }).imagePolicy, 'approved')
+  assert.equal(parseContractIssueBody({ recordIds: ['contract-1'], imagePolicy: 'pending' }).imagePolicy, 'approved')
+  assert.equal(parseContractIssueBody({ recordIds: ['contract-1'] }).imagePolicy, 'approved')
   assert.throws(() => parseContractIssueBody({
     recordIds: ['contract-1'],
     imagePolicy: 'approved',

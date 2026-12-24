@@ -27,6 +27,7 @@ const businessWorkflowViews: WorkflowView[] = [
   { value: 'mold_media', label: '跟单提交版种影像' },
   { value: 'product_media', label: '跟单提交产品影像' },
   { value: 'remake', label: '跟单确认是否重做', tone: 'warning' },
+  { value: 'void_pending', label: '跟单确认是否作废', tone: 'warning' },
   { value: 'follow', label: '核费与下发中', groupStart: true },
   { value: 'close_pending', label: '结单待审核', groupStart: true },
 ]
@@ -37,6 +38,7 @@ const followerWorkflowViews: WorkflowView[] = [
   { value: 'mold_media', label: '跟单提交版种影像' },
   { value: 'product_media', label: '跟单提交产品影像' },
   { value: 'remake', label: '跟单确认是否重做', tone: 'warning' },
+  { value: 'void_pending', label: '跟单确认是否作废', tone: 'warning' },
   { value: 'cad', label: '业务确认CAD图', groupStart: true },
   { value: 'sample', label: '业务确认产品' },
   { value: 'mold_confirm', label: '业务确认版种影像' },

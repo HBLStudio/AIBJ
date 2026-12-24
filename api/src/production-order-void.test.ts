@@ -140,16 +140,17 @@ for (const status of ['已完成', '已作废', '待确认作废']) {
   })
 }
 
-test('assignment void needs no reason and deletes the order in the same transaction', async () => {
+test('assignment void needs no reason and archives the order in the same transaction', async () => {
   const { pool, queries, row } = fixture('待指派跟单员', ['sales'])
   const result = await applyProductionAction(pool, orderId, { userId: 'user-1', unionId: 'on-sales' }, 'void', {})
-  assert.equal(result.deleted, true)
+  assert.equal(result.deleted, false)
   assert.equal(result.workflow_status, '已作废')
   assert.equal(result.void_status, '作废')
-  assert.ok(row.deleted_at instanceof Date)
-  assert.equal(row.deleted_at, result.void_confirmed_at)
+  assert.equal(row.deleted_at, null)
+  assert.equal(row.workflow_status, '已作废')
+  assert.ok(result.void_confirmed_at instanceof Date)
   const update = queries.find(({ sql }) => sql.startsWith('UPDATE production_orders SET'))!
-  assert.match(update.sql, /deleted_at =/)
+  assert.doesNotMatch(update.sql, /deleted_at\s*=/)
   assert.equal(queries.some(({ sql }) => sql.includes('INSERT INTO production_order_comments')), false)
   assert.equal(queries.filter(({ sql }) => sql.includes('INSERT INTO audit_logs')).length, 1)
   const outbox = queries.find(({ sql }) => sql.includes('INSERT INTO outbox_messages'))
@@ -161,12 +162,12 @@ test('assignment void needs no reason and deletes the order in the same transact
 test('assignment void without a Feishu record stays local and ignores legacy reason input', async () => {
   const { pool, queries } = fixture('待指派跟单员', ['sales'], { feishu_record_id: null })
   const result = await applyProductionAction(pool, orderId, { userId: 'user-1', unionId: 'on-sales' }, 'void', { reason: '旧客户端原因' })
-  assert.equal(result.deleted, true)
+  assert.equal(result.deleted, false)
   assert.equal(queries.some(({ sql }) => sql.includes('INSERT INTO outbox_messages') || sql.includes('INSERT INTO production_order_comments')), false)
 })
 
 for (const failSql of [/INSERT INTO audit_logs/, /INSERT INTO outbox_messages/]) {
-  test('assignment deletion rolls back when transaction write fails: ' + failSql.source, async () => {
+  test('assignment void rolls back when transaction write fails: ' + failSql.source, async () => {
     const { pool, queries } = fixture('待指派跟单员', ['sales'], {}, failSql)
     await assert.rejects(applyProductionAction(pool, orderId, { userId: 'user-1', unionId: 'on-sales' }, 'void', {}), /transaction_write_failed/)
     assert.equal(queries.at(-1)?.sql, 'ROLLBACK')
@@ -192,7 +193,7 @@ for (const status of ['待指派跟单员', '待合同下单', '待确认作废'
     const action = status === '待确认作废' ? 'confirm_void' : 'void'
     const actor = { userId: 'user-1', unionId: status === '待确认作废' ? 'on-follow' : 'on-sales' }
     await applyProductionAction(pool, orderId, actor, action, { reason: '客户取消' })
-    await assert.rejects(applyProductionAction(pool, orderId, actor, action, { reason: '客户取消' }), { statusCode: status === '待指派跟单员' ? 404 : 409 })
+    await assert.rejects(applyProductionAction(pool, orderId, actor, action, { reason: '客户取消' }), { statusCode: 409 })
     assert.equal(queries.filter(({ sql }) => sql.includes('INSERT INTO audit_logs')).length, 1)
     assert.equal(queries.filter(({ sql }) => sql.includes('INSERT INTO production_order_comments')).length, status === '待指派跟单员' ? 0 : 1)
     assert.ok(queries.find(({ sql }) => sql.includes('SELECT po.id, po.feishu_record_id'))?.sql.includes('FOR UPDATE OF po'))

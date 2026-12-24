@@ -16,7 +16,7 @@ import { resolveLaborListPeople } from './labor-list-people.js'
 import { mapLaborList } from './labor-workspace-map.js'
 import { payloadFields } from './new-quote-fields.js'
 import { laborImageAttachmentRefs, type LaborImageDownloadRef } from './labor-image-download-context.js'
-import { testRecordListSql, testRecordScopeError } from './test-record-scope.js'
+import { testRecordListSql, testRecordScopeError, testRecordScopedListSql } from './test-record-scope.js'
 
 export type LaborListExportImageRef = LaborImageDownloadRef
 
@@ -54,7 +54,7 @@ export async function loadLaborListExportRows(pool: Pool, input: { roles: Set<Wo
       'pq.deleted_at IS NULL',
       'l.deleted_at IS NULL',
       "pq.labor_status = '审核通过'",
-      testRecordListSql('pq', input.scope),
+      testRecordScopedListSql('pq', input.scope, input.unionId),
     ]
     const values: Array<string | number | string[]> = []
     applyLaborVisibility(conditions, values, input.roles, input.unionId)
@@ -90,7 +90,7 @@ export async function loadLaborListExportRows(pool: Pool, input: { roles: Set<Wo
               AND sample_labor.id::text = pq.payload #>> '{source,design_sample_match,labor_id}'
               AND sample.deleted_at IS NULL AND sample_labor.deleted_at IS NULL
               AND sample.feishu_record_id IS NOT NULL
-              AND ${testRecordListSql('sample', input.scope)}
+              AND ${testRecordScopedListSql('sample', input.scope, input.unionId)}
          ) sample_image_source ON true
         WHERE ${where}
         ORDER BY (l.urgent_at IS NULL) ASC, l.urgent_at DESC, l.updated_at DESC NULLS LAST, l.id DESC`,
