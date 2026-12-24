@@ -15,7 +15,7 @@ import {
   type WorkspaceRole,
 } from './labor-workspace-access.js'
 import { applyExtraContractNotifyVisibility } from './supplier-contract-extra-notify.js'
-import { testRecordAccessibleSql } from './test-record-scope.js'
+import { canViewTestRecords, testRecordAccessibleSql, testRecordSql, purchaserTrainingBatchSql } from './test-record-scope.js'
 
 export { hasContractWorkspaceAccess }
 
@@ -32,11 +32,18 @@ export function applyContractVisibility(
   roles: Set<WorkspaceRole>,
   unionId: string,
 ) {
-  conditions.push(testRecordAccessibleSql('pq', unionId))
-  if (roles.has('super_admin') || hasFullWorkspaceRead(roles)) return
+  const fullAccess = roles.has('super_admin') || hasFullWorkspaceRead(roles)
+  const ownTrainingAccess = roles.has('purchaser') && !canViewTestRecords(unionId)
+  const unionParam = !fullAccess || ownTrainingAccess ? `$${values.push(unionId)}` : ''
+  if (ownTrainingAccess) {
+    conditions.push(
+      `(NOT (${testRecordSql('pq')}) OR (${purchaserTrainingBatchSql('pq')} AND pq.purchaser_union_id = ${unionParam}))`,
+    )
+  } else {
+    conditions.push(testRecordAccessibleSql('pq', unionId))
+  }
+  if (fullAccess) return
   conditions.push(`NOT (${contractUnassignedPurchaserSql})`)
-  values.push(unionId)
-  const unionParam = `$${values.length}`
   const scopes: string[] = []
   if (roles.has('purchaser')) {
     const purchaserScope: string[] = []

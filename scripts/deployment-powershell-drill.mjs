@@ -271,9 +271,10 @@ async function main() {
   let eventFile
   try {
     const binDir = path.join(tempRoot, 'bin')
-    const distApiDir = path.join(tempRoot, 'dist', 'api', 'src')
-    const distWorkerDir = path.join(tempRoot, 'dist', 'worker', 'src')
-    const webDistDir = path.join(tempRoot, 'web', 'dist')
+    const sourceRoot = path.join(tempRoot, 'source')
+    const distApiDir = path.join(sourceRoot, 'dist', 'api', 'src')
+    const distWorkerDir = path.join(sourceRoot, 'dist', 'worker', 'src')
+    const webDistDir = path.join(sourceRoot, 'web', 'dist')
     const caddyDir = path.join(tempRoot, 'deploy', 'caddy')
     const windowsScriptsDir = path.join(tempRoot, 'scripts', 'windows')
     await mkdir(distApiDir, { recursive: true })
@@ -289,7 +290,8 @@ async function main() {
     await mkdir(path.dirname(inUseEntry), { recursive: true })
     await mkdir(staleReleaseDir, { recursive: true })
     await writeFile(path.join(tempRoot, 'package.json'), JSON.stringify({ type: 'module', scripts: { 'check:config': 'node drill-check-config.mjs', 'db:verify': 'node drill-db-verify.mjs' } }), 'utf8')
-    await writeFile(path.join(tempRoot, 'package-lock.json'), JSON.stringify({ lockfileVersion: 3, packages: { '': {} } }), 'utf8')
+    await writeFile(path.join(sourceRoot, 'package.json'), JSON.stringify({ type: 'module' }), 'utf8')
+    await writeFile(path.join(sourceRoot, 'package-lock.json'), JSON.stringify({ lockfileVersion: 3, packages: { '': {} } }), 'utf8')
     await writeFile(path.join(tempRoot, 'drill-check-config.mjs'), 'process.exit(0)\n', 'utf8')
     await writeFile(path.join(tempRoot, 'drill-db-verify.mjs'), 'process.exit(0)\n', 'utf8')
     await writeFile(path.join(distApiDir, 'index.js'), apiSource.trimStart(), 'utf8')
@@ -302,7 +304,7 @@ async function main() {
     await copyFile(recoveryScript, path.join(windowsScriptsDir, 'Recover-AIBJActiveRelease.ps1'))
     await copyFile(path.join(projectRoot, 'scripts/windows/AIBJ-ProcessIdentity.ps1'), path.join(windowsScriptsDir, 'AIBJ-ProcessIdentity.ps1'))
     await copyFile(path.join(projectRoot, 'scripts/windows/AIBJ-WorkerStop.ps1'), path.join(windowsScriptsDir, 'AIBJ-WorkerStop.ps1'))
-    for (const name of ['Publish-AIBJ.ps1', 'AIBJ-PublishSupport.ps1', 'AIBJ-PublishTiming.ps1', 'Cleanup-AIBJDisk.ps1', 'AIBJ-RecoverSupport.ps1', 'AIBJ-RecoverActiveRuntime.ps1', 'AIBJ-ReleaseRuntime.ps1', 'AIBJ-HostMaintenance.ps1']) {
+    for (const name of ['Publish-AIBJ.ps1', 'AIBJ-PublishSupport.ps1', 'AIBJ-PublishTiming.ps1', 'Cleanup-AIBJDisk.ps1', 'AIBJ-RecoverSupport.ps1', 'AIBJ-RecoverActiveRuntime.ps1', 'AIBJ-ReleaseRuntime.ps1', 'AIBJ-HostMaintenance.ps1', 'AIBJ-HostPaths.ps1']) {
       await copyFile(path.join(projectRoot, 'scripts/windows', name), path.join(windowsScriptsDir, name))
     }
     await writeFile(path.join(windowsScriptsDir, 'AIBJ-HostCandidatePermissions.ps1'), candidatePermissionFixture)
@@ -340,6 +342,7 @@ async function main() {
     const recoveryBase = [...common, recoveryScript, '-ProjectRoot', tempRoot, '-CaddyExe', caddy, '-CaddyConfigPath', path.join(tempRoot, 'deploy', 'caddy', 'Caddyfile'), '-StatePath', statePath, '-ProxyHealthUrl', `http://127.0.0.1:${proxyPort}/readyz`, '-BluePort', String(bluePort), '-GreenPort', String(greenPort), '-ReadyTimeoutSeconds', '10', '-DrainTimeoutSeconds', '5', '-AllowShortDrainForDrill', '-MutexName', mutexName]
     const watcherBase = [...common, watcherScript, '-ProjectRoot', tempRoot, '-StatePath', statePath, '-CaddyExe', caddy, '-CaddyConfigPath', path.join(tempRoot, 'deploy', 'caddy', 'Caddyfile'), '-ProxyHealthUrl', `http://127.0.0.1:${proxyPort}/readyz`, '-BluePort', String(bluePort), '-GreenPort', String(greenPort), '-ReadyTimeoutSeconds', '10', '-DrainTimeoutSeconds', '5', '-AllowShortDrainForDrill', '-MutexName', mutexName, '-Once']
 
+    publishArgs.push('-SourceRoot', sourceRoot)
     const rejectedCandidate = await run(pwsh, publishArgs, { ...env, AIBJ_DRILL_REJECT_CANDIDATE: '1' })
     assert.notEqual(rejectedCandidate.code, 0)
     assert.match(rejectedCandidate.stderr, /injected_candidate_permissions_failure/)

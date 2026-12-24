@@ -30,7 +30,7 @@ async function assertTarget(projectRoot, releaseDir) {
   const parent = await realpath(path.join(root, 'releases'))
   if (!release.startsWith(parent + path.sep) || path.dirname(release) !== parent) throw new Error('runtime_release_outside_releases')
   if ((await lstat(releaseDir)).isSymbolicLink()) throw new Error('runtime_release_link_rejected')
-  return { root, release }
+  return release
 }
 
 async function resolveEntrypoints(release, manifest, nodeExe) {
@@ -92,8 +92,9 @@ export async function verifyReleaseRuntime(releaseDir) {
   return { nodeExe, logging, dependencies: manifest.dependencies.length, resolutions: await resolveEntrypoints(release, manifest, nodeExe) }
 }
 
-export async function sealReleaseRuntime({ projectRoot, releaseDir, nodeExe = process.execPath }) {
-  const { root, release } = await assertTarget(projectRoot, releaseDir)
+export async function sealReleaseRuntime({ projectRoot, sourceRoot = projectRoot, releaseDir, nodeExe = process.execPath }) {
+  const release = await assertTarget(projectRoot, releaseDir)
+  const root = await realpath(sourceRoot)
   if (await exists(path.join(release, '.runtime/manifest.json'))) return verifyReleaseRuntime(release)
   // Never merge with an unknown, partially copied or operator-managed snapshot.
   for (const name of ['node_modules', '.runtime', 'package.json', 'api']) {
@@ -180,10 +181,10 @@ if (process.argv[1] && await realpath(process.argv[1]) === fileURLToPath(import.
   const args = process.argv.slice(2)
   const option = name => args.includes(name) ? args[args.indexOf(name) + 1] : undefined
   try {
-    if (!args.includes('--release-dir')) throw new Error('usage: --release-dir <release> [--verify | --project-root <repo> --node-exe <stable-node>]')
+    if (!args.includes('--release-dir')) throw new Error('usage: --release-dir <release> [--verify | --project-root <repo> [--source-root <checkout>] --node-exe <stable-node>]')
     const summary = args.includes('--verify')
       ? await verifyReleaseRuntime(option('--release-dir'))
-      : await sealReleaseRuntime({ projectRoot: option('--project-root'), releaseDir: option('--release-dir'), nodeExe: option('--node-exe') ?? process.execPath })
+      : await sealReleaseRuntime({ projectRoot: option('--project-root'), sourceRoot: option('--source-root'), releaseDir: option('--release-dir'), nodeExe: option('--node-exe') ?? process.execPath })
     process.stdout.write(JSON.stringify({ ok: true, ...summary }) + '\n')
   } catch (error) {
     process.stderr.write(JSON.stringify({ ok: false, error: error.message }) + '\n')

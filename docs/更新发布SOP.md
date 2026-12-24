@@ -155,6 +155,8 @@ pwsh.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\windows\Publish-AIBJ
 
 Agent 调命令时超时至少 **15 分钟**（构建 + 迁移 + 就绪 + 最多 90 秒排空）。**必须在当前未提权 `pwsh` 里直接执行**上述 `-File` 命令；不要 `Start-Process`、不要 `-Verb RunAs`、不要另开可见管理员窗口。弹出 UAC 就是走错了。未提权时 CIM `CommandLine` 为空是预期现象，身份检查已回退到 NtQuery，不要为此提权。
 
+正式工作区同时有其他开发时，可以从已通过验收的独立工作树调用同一个发布入口，显式传入正式 `-ProjectRoot` 和独立 `-SourceRoot`。构建、包体检查、资源和运行依赖从独立工作树取得，正式配置、迁移和服务状态仍使用正式项目根。本轮如涉及迁移，先核对两边迁移内容一致再使用此方式。
+
 成功标志，脚本打印类似：
 
 ```text

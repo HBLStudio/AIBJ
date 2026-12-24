@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { testRecordListSql } from './test-record-scope.js'
 import {
   applyContractVisibility,
   CONTRACT_EXPORTABLE_STATUSES,
@@ -22,7 +21,7 @@ function row(id: string, extras?: Partial<LaborQueryRow>): LaborQueryRow {
   } as LaborQueryRow
 }
 
-test('purchaser visibility is scoped to purchaser_union_id; super admin is not', () => {
+test('purchasers can only access their own assigned test contracts', () => {
   const purchaser: Array<string | number | string[]> = []
   const purchaserConditions: string[] = []
   applyContractVisibility(purchaserConditions, purchaser, new Set(['purchaser']), 'on-buy')
@@ -35,7 +34,9 @@ test('purchaser visibility is scoped to purchaser_union_id; super admin is not',
   const adminConditions: string[] = []
   const adminValues: Array<string | number | string[]> = []
   applyContractVisibility(adminConditions, adminValues, new Set(['super_admin']), 'on-admin')
-  assert.deepEqual(adminConditions, [testRecordListSql('pq')])
+  assert.equal(adminConditions.length, 1)
+  assert.match(adminConditions[0]!, /testRecordOwnerUnionId/)
+  assert.doesNotMatch(adminConditions[0]!, /srmPurchaserTrainingBatch/)
   assert.deepEqual(adminValues, [])
 })
 

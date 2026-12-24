@@ -27,7 +27,8 @@ for (const workspace of scopeWorkspaces) {
     await expect(page.locator('tbody tr > td:first-child input[type=checkbox]:checked')).toHaveCount(0)
     await expect(page.locator('tbody')).toContainText('test-SKU-1')
     await expect(page.locator('tbody')).not.toContainText('formal-SKU')
-    await bar.getByRole('group', { name: '流程状态', exact: true }).getByRole('button', { name: new RegExp(`^${workspace.flow}\\s`) }).click()
+    const flowLabel = workspace.key === 'contract' ? '待下发' : workspace.flow
+    await bar.getByRole('group', { name: '流程状态', exact: true }).getByRole('button', { name: new RegExp(`^${flowLabel}\\s`) }).click()
     await expect(testTab).toHaveAttribute('aria-pressed', 'true')
     await expect.poll(() => {
       const url = state.requests.at(-1)
@@ -110,6 +111,24 @@ for (const workspace of scopeWorkspaces) {
     } finally { releaseList() }
   })
 }
+
+test('contract: a purchaser can switch to their own training contracts and back', async ({ page }) => {
+  const workspace = scopeWorkspaces[3]
+  const state = await mockTestScopes(page, workspace, 'training-buyer', true)
+  state.testCount = 10
+  await page.goto(workspace.path)
+  await expect(page.locator('tbody')).toContainText('formal-SKU-1')
+  const bar = page.getByRole('region', { name: workspace.region, exact: true })
+  const testTab = bar.getByRole('button', { name: /^测试数据\s10$/ })
+  await testTab.click()
+  await expect(testTab).toHaveAttribute('aria-pressed', 'true')
+  await expect(page).toHaveURL(/scope=test/)
+  await expect(page.locator('tbody')).toContainText('test-SKU-10')
+  await expect(page.locator('tbody')).not.toContainText('formal-SKU')
+  await bar.getByRole('button', { name: /^全部(?:\s|$)/ }).click()
+  await expect(page.locator('tbody')).toContainText('formal-SKU-1')
+  await expect(page.locator('tbody')).not.toContainText('test-SKU')
+})
 
 test('labor: category keeps current scope for full export and selected-page export', async ({ page }) => {
   const state = await mockTestScopes(page, scopeWorkspaces[2])

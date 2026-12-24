@@ -6,11 +6,12 @@ export async function loadWorkspaceTestTotal(pool: Pool, input: {
   alias: string
   unionId: string
   scope: unknown
+  allowPurchaser?: boolean
   conditions: string[]
   values: Array<string | number | string[]>
   fromSql: string | ((where: string) => string)
 }) {
-  if (!canViewTestRecords(input.unionId)) return undefined
+  if (!canViewTestRecords(input.unionId) && !input.allowPurchaser) return undefined
   const selectedScope = testRecordListSql(input.alias, input.scope)
   const conditions = input.conditions.map(condition =>
     condition === selectedScope ? testRecordListSql(input.alias, 'test') : condition)

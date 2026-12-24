@@ -1,6 +1,7 @@
 import crypto from 'node:crypto'
 import type { FastifyRequest } from 'fastify'
 import type { Pool, PoolClient } from 'pg'
+import { purchaserTrainingBatchSql } from './test-record-scope.js'
 import type { AppConfig } from '../../shared/config.js'
 import { withTransaction } from '../../shared/db.js'
 import { contractFromSql } from './labor-list-query.js'
@@ -239,7 +240,23 @@ export const collaborationProductionJoin = `LEFT JOIN LATERAL (
   LIMIT 1
 ) collaboration_source ON true`
 
-export const collaborationScopeSql = `CASE WHEN aibj_is_test_record(to_jsonb(pq))
+export const collaborationScopeSql = `CASE WHEN ${purchaserTrainingBatchSql('pq')}
+  AND ${purchaserTrainingBatchSql('collaboration_source')}
+  AND c.deleted_at IS NULL
+  AND collaboration_source.deleted_at IS NULL
+  AND collaboration_source.id = pq.production_order_id
+  AND collaboration_source.supplier_code = pq.supplier_code
+  AND c.supplier_code = pq.supplier_code
+  AND pq.supplier_code IN ('SUP-02989','SUP-02990','SUP-02991','SUP-02992','SUP-02993','SUP-02994','SUP-02995','SUP-02996')
+  AND EXISTS (
+    SELECT 1 FROM reference_records training_supplier
+     WHERE training_supplier.category = '供应商花名册' AND training_supplier.deleted_at IS NULL
+       AND training_supplier.supplier_code = pq.supplier_code
+       AND BTRIM(COALESCE(training_supplier.payload #>> '{fields,采购员,0}', training_supplier.payload #>> '{fields,采购员}')) = pq.purchaser_union_id
+       AND BTRIM(c.supplier_name) = BTRIM(training_supplier.payload #>> '{fields,供应商名称}')
+       AND BTRIM(COALESCE(NULLIF(pq.payload #>> '{fields,修改供应商}', ''), pq.supplier_name)) = BTRIM(c.supplier_name)
+  ) THEN '正式业务'
+  WHEN aibj_is_test_record(to_jsonb(pq))
   OR aibj_is_test_record(jsonb_build_object('payload', collaboration_source.payload))
   THEN '隔离测试' ELSE '正式业务' END`
 

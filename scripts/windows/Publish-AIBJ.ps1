@@ -1,5 +1,6 @@
 param(
   [string]$ProjectRoot = (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)),
+  [string]$SourceRoot = '',
   [string]$SiteAddress = ':8780',
   [string]$CaddyExe = 'caddy.exe',
   [string]$NodeExe = 'node.exe',
@@ -48,6 +49,7 @@ if ($AllowShortDrainForDrill -and $DrainTimeoutSeconds -ge 90) {
 }
 
 $ProjectRoot = (Resolve-Path $ProjectRoot).Path
+$SourceRoot = if ($SourceRoot) { (Resolve-Path -LiteralPath $SourceRoot).Path } else { $ProjectRoot }
 $publishMutex = Enter-AibjHostMutex -Name $MutexName -ProjectRoot $ProjectRoot
 trap {
   if ($script:AibjPublishStopwatch) { Write-Host ("[publish] total failed after {0:n1}s" -f $script:AibjPublishStopwatch.Elapsed.TotalSeconds) }
@@ -104,8 +106,8 @@ New-Item -ItemType Directory -Force -Path $logDir, (Split-Path -Parent $CaddyCon
 
 Invoke-Checked $npmPath @('run', 'check:config', '--', '--production')
 if (-not $SkipBuild) {
-  Invoke-Checked $npmPath @('run', 'build')
-  Invoke-Checked $npmPath @('run', 'check:bundle')
+  Invoke-Checked $npmPath @('run', 'build') $SourceRoot
+  Invoke-Checked $npmPath @('run', 'check:bundle') $SourceRoot
 }
 if (-not $SkipMigration) { Invoke-BackwardCompatibleMigrations }
 Invoke-StrictDatabaseHealth
@@ -128,7 +130,7 @@ if ($oldState -and $oldState.workerStopFile -and -not $oldState.releaseDir) {
 }
 
 try {
-  $stageArgs = @((Join-Path $PSScriptRoot '..\stage-release.mjs'), (Join-Path $ProjectRoot 'dist'), (Join-Path $ProjectRoot 'web\dist'), $stagingDir)
+  $stageArgs = @((Join-Path $PSScriptRoot '..\stage-release.mjs'), (Join-Path $SourceRoot 'dist'), (Join-Path $SourceRoot 'web\dist'), $stagingDir)
   if ($oldState -and $oldState.releaseDir -and (Test-Path (Join-Path ([string]$oldState.releaseDir) 'web'))) {
     $stageArgs += (Join-Path ([string]$oldState.releaseDir) 'web')
   }
@@ -136,7 +138,7 @@ try {
   if (-not (Test-Path (Join-Path $stagingDir 'dist\api\src\index.js')) -or -not (Test-Path (Join-Path $stagingDir 'dist\worker\src\index.js'))) {
     throw 'Staged release is missing API or Worker entrypoint'
   }
-  Invoke-Checked $NodeExe @((Join-Path $PSScriptRoot '..\release-runtime.mjs'), '--project-root', $ProjectRoot, '--release-dir', $stagingDir, '--node-exe', $NodeExe)
+  Invoke-Checked $NodeExe @((Join-Path $PSScriptRoot '..\release-runtime.mjs'), '--project-root', $ProjectRoot, '--source-root', $SourceRoot, '--release-dir', $stagingDir, '--node-exe', $NodeExe)
   $candidatePermissions = Invoke-AibjCandidatePermissions -ProjectRoot $ProjectRoot -ReleaseDirectory $stagingDir
   if ($candidatePermissions.Enabled -and -not (Test-Path -LiteralPath (Join-Path $stagingDir '.control') -PathType Container)) {
     throw 'Strict candidate permissions did not prepare the Worker control directory.'

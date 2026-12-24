@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { testRecordListSql } from './test-record-scope.js'
+import { PURCHASER_TRAINING_BATCH, testRecordListSql } from './test-record-scope.js'
 import { applyLaborVisibility, getWorkspaceRoles, getContractWorkspaceRoles, hasLaborWorkspaceAccess, hasContractWorkspaceAccess, laborCanReaderExport, type WorkspaceRole } from './labor-workspace-access.js'
 import { applyContractVisibility, contractCanExport } from './contract-access.js'
 import { exportSupplierContracts } from './contract-export.js'
@@ -13,13 +13,19 @@ for (const role of ['workspace_reader', 'workspace_editor']) {
     assert.equal(hasContractWorkspaceAccess(roles), true)
     assert.equal(laborCanReaderExport(roles), true)
     assert.equal(contractCanExport(roles), false)
-    for (const apply of [applyLaborVisibility, applyContractVisibility]) {
-      const conditions: string[] = []
-      const values: Array<string | number | string[]> = []
-      apply(conditions, values, new Set([...roles, 'quoter', 'purchaser']) as Set<WorkspaceRole>, 'me')
-      assert.deepEqual(conditions, [testRecordListSql('pq')])
-      assert.deepEqual(values, [])
-    }
+    const combined = new Set<WorkspaceRole>([...roles, 'quoter', 'purchaser'])
+    const laborConditions: string[] = []
+    const laborValues: Array<string | number | string[]> = []
+    applyLaborVisibility(laborConditions, laborValues, combined, 'me')
+    assert.deepEqual(laborConditions, [testRecordListSql('pq')])
+    assert.deepEqual(laborValues, [])
+    const contractConditions: string[] = []
+    const contractValues: Array<string | number | string[]> = []
+    applyContractVisibility(contractConditions, contractValues, combined, 'me')
+    assert.equal(contractConditions.length, 1)
+    assert.ok(contractConditions[0]!.includes(PURCHASER_TRAINING_BATCH))
+    assert.ok(contractConditions[0]!.includes('pq.purchaser_union_id = $1'))
+    assert.deepEqual(contractValues, ['me'])
   })
 }
 

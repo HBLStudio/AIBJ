@@ -274,8 +274,9 @@ export async function registerSupplierCollaborationRoutes(
         }>(
           `SELECT pq.purchaser_union_id, pq.supplier_code, collaboration_source.supplier_code AS production_supplier_code,
                   (${collaborationScopeSql}) AS data_scope
-             FROM production_quotes pq ${collaborationProductionJoin}
-            WHERE pq.id=$1 AND pq.deleted_at IS NULL FOR UPDATE OF pq`, [source.production_quote_id],
+             FROM production_quotes pq JOIN supplier_contracts c ON c.production_quote_id=pq.id
+             ${collaborationProductionJoin}
+            WHERE pq.id=$1 AND pq.deleted_at IS NULL AND c.id=$2 FOR UPDATE OF pq`, [source.production_quote_id, contractId],
         )).rows[0]
         const contract = (await client.query<{ supplier_code: string | null; supplier_name: string; status: string }>(
           'SELECT supplier_code,supplier_name,status FROM supplier_contracts WHERE id=$1 AND production_quote_id=$2 AND deleted_at IS NULL FOR UPDATE',

@@ -237,7 +237,8 @@ export async function registerLaborListRoutes(app: FastifyInstance, config: AppC
       if (!pool) return reply.code(503).send({ error: 'database_not_configured' })
       const roles = await getContractWorkspaceRoles(pool, session)
       if (!hasContractWorkspaceAccess(roles)) return reply.code(403).send({ error: 'contract_workspace_forbidden' })
-      const scopeError = testRecordScopeError(request.query.scope, session.unionId)
+      const canReadOwnTestContracts = roles.has('purchaser')
+      const scopeError = testRecordScopeError(request.query.scope, session.unionId, { allowPurchaser: canReadOwnTestContracts })
       if (scopeError) return reply.code(scopeError.statusCode).send({ error: scopeError.error })
       const status = request.query.status?.trim() ?? ''
       if (status && !contractStatuses.has(status)) return reply.code(400).send({ error: 'invalid_contract_status' })
@@ -381,6 +382,7 @@ export async function registerLaborListRoutes(app: FastifyInstance, config: AppC
       const lastRow = rows.rows[0] && rows.rows[rows.rows.length - 1]
       const testTotal = await loadWorkspaceTestTotal(pool, {
         alias: 'pq', unionId: session.unionId, scope: request.query.scope,
+        allowPurchaser: canReadOwnTestContracts,
         conditions: summaryConditions, values: summaryValues, fromSql: contractFromSqlFor,
       })
       return {

@@ -6,11 +6,12 @@ export const scopeWorkspaces = [
   { key: 'quotation', path: '/quotes', api: '/api/quotes', region: '报价工作台分类筛选', flow: '业务确认', formal: '已下发', checkbox: 'quote' },
   { key: 'production', path: '/production-orders', api: '/api/production-workspace', region: '生产状态筛选', flow: '跟单确认供应商', formal: '大货', checkbox: 'production' },
   { key: 'labor', path: '/labor-fee', api: '/api/labor-fee-confirmations', region: '工费审核工作台分类筛选', flow: '报价处理', formal: '大货', checkbox: 'labor' },
-  { key: 'contract', path: '/supplier-contracts', api: '/api/supplier-contracts', region: '合同工作台分类筛选', flow: '未下发', formal: '变更', checkbox: 'contract' },
+  { key: 'contract', path: '/supplier-contracts', api: '/api/supplier-contracts', region: '合同工作台分类筛选', flow: '未下发', formal: '变更合同', checkbox: 'contract' },
 ] as const
 export type ScopeWorkspace = typeof scopeWorkspaces[number]
 
-export async function mockTestScopes(page: Page, workspace: ScopeWorkspace, unionId = owner) {
+export async function mockTestScopes(page: Page, workspace: ScopeWorkspace, unionId = owner, purchaser = false) {
+  const canReadTests = unionId === owner || (purchaser && workspace.key === 'contract')
   const state = {
     requests: [] as URL[], exports: [] as { url: URL; body: unknown }[],
     delay: null as Promise<void> | null,
@@ -49,7 +50,8 @@ export async function mockTestScopes(page: Page, workspace: ScopeWorkspace, unio
     const url = new URL(route.request().url()), path = url.pathname
     if (path === '/api/auth/me') return route.fulfill({ json: { user: {
       unionId, name: '范围验收用户', grayEnabled: true,
-      roles: [{ code: 'super_admin', name: '超级管理员' }, { code: 'sales', name: '业务员' }, { code: 'workspace_reader', name: '仅阅读' }],
+      roles: purchaser ? [{ code: 'purchaser', name: '采购员' }]
+        : [{ code: 'super_admin', name: '超级管理员' }, { code: 'sales', name: '业务员' }, { code: 'workspace_reader', name: '仅阅读' }],
       workspaceScopes: { read: ['labor'], edit: [] },
     } } })
     if (path === '/api/production-workspace/public-columns') return route.fulfill({ json: { columns: null } })
@@ -61,7 +63,7 @@ export async function mockTestScopes(page: Page, workspace: ScopeWorkspace, unio
       const scope = url.searchParams.get('scope') === 'test' ? 'test' : 'formal'
       const ids = url.searchParams.get('idsOnly') === '1'
       if (!ids && state.delay) await state.delay
-      if (scope === 'test' && unionId !== owner) return route.fulfill({ status: 403, json: { error: 'test_record_scope_forbidden' } })
+      if (scope === 'test' && !canReadTests) return route.fulfill({ status: 403, json: { error: 'test_record_scope_forbidden' } })
       if (state.fail) return route.fulfill({ status: 503, json: { error: 'service_unavailable' } })
       const count = scope === 'test' ? state.emptyTest ? 0 : state.testCount : state.formalCount
       const all = Array.from({ length: count }, (_, i) => record(scope, i + 1))
@@ -70,7 +72,7 @@ export async function mockTestScopes(page: Page, workspace: ScopeWorkspace, unio
       const records = all.slice((current - 1) * size, current * size)
       return route.fulfill({ json: {
         records, quotes: records, total: count, page: current, pageSize: size,
-        ...(unionId === owner ? { testTotal: state.emptyTest ? 0 : state.testCount } : {}),
+        ...(canReadTests ? { testTotal: state.emptyTest ? 0 : state.testCount } : {}),
         view: url.searchParams.get('view') || 'all',
         permissions: { createManual: false, editSalesFields: false, editFollowerFields: false, canSeeSupplier: true, actions: [] },
         categories: { bulk: count, sample_order: 0, manual: count, system: 0 },

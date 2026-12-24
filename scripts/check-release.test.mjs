@@ -98,7 +98,11 @@ test('CI, forced checks, expired entries, invalid clocks and malformed records n
 
 test('the production build and actual bundle budget run before migrations and database checks', async () => {
   const publish = await readFile(new URL('./windows/Publish-AIBJ.ps1', import.meta.url), 'utf8')
-  assert.match(publish, /if \(-not \$SkipBuild\) \{\s*Invoke-Checked \$npmPath @\('run', 'build'\)\s*Invoke-Checked \$npmPath @\('run', 'check:bundle'\)\s*\}\s*if \(-not \$SkipMigration\) \{ Invoke-BackwardCompatibleMigrations \}\s*Invoke-StrictDatabaseHealth/)
+  assert.match(publish, /if \(-not \$SkipBuild\) \{\s*Invoke-Checked \$npmPath @\('run', 'build'\) \$SourceRoot\s*Invoke-Checked \$npmPath @\('run', 'check:bundle'\) \$SourceRoot\s*\}\s*if \(-not \$SkipMigration\) \{ Invoke-BackwardCompatibleMigrations \}\s*Invoke-StrictDatabaseHealth/)
+  assert.match(publish, /Join-Path \$SourceRoot 'dist'/)
+  assert.match(publish, /Join-Path \$SourceRoot 'web\\dist'/)
+  assert.match(publish, /'--project-root', \$ProjectRoot, '--source-root', \$SourceRoot, '--release-dir', \$stagingDir/)
+  assert.match(publish, /Join-Path \$ProjectRoot 'deploy\\state\.json'/)
 })
 
 test('a forced failed rerun clears earlier passes and a failed full build is never reusable', async context => {

@@ -13,9 +13,12 @@ import { registerLaborListRoutes } from './labor-list-routes.js'
 import { registerContractFieldSaveRoute } from './contract-field-save.js'
 import { registerContractExportDownloadRoute } from './contract-export-download.js'
 import { registerContractExportRoute } from './contract-export-route.js'
+import { registerBatchPreflightRoutes } from './batch-preflight-routes.js'
 import { contractFieldSaveToken } from './contract-field-policy.js'
 import { loadVisibleContractRow, loadVisibleContractRows } from './contract-access.js'
 import { loadVisibleLaborRow, type WorkspaceRole } from './labor-workspace-access.js'
+import { PURCHASER_TRAINING_BATCH } from './test-record-scope.js'
+import { collaborationProductionJoin, collaborationScopeSql } from './supplier-collaboration-outbox.js'
 
 const connectionString = process.env.TEST_DATABASE_URL
 const isolated = { skip: !connectionString }
@@ -28,14 +31,14 @@ async function fixture(t: test.TestContext, logger = false) {
   const db = new Client({ connectionString, statement_timeout: 10000 })
   await db.connect()
   t.after(() => db.end())
-  await db.query('SET search_path TO pg_temp')
+  await db.query('SET search_path TO pg_temp, public')
   // Clone the migrated schema instead of inventing columns or types. Only these
   // empty connection-private tables are reachable by the actual route queries.
   for (const table of [
     'users', 'auth_sessions', 'roles', 'role_assignments', 'personnel_workspace_scopes', 'permission_policies',
     'quotes', 'quote_calculations', 'business_record_ids', 'production_orders', 'production_quotes',
     'labor_fee_confirmations', 'supplier_contracts', 'labor_save_records', 'contract_save_records',
-    'contract_export_items', 'contract_export_records', 'file_assets', 'audit_logs',
+    'contract_export_items', 'contract_export_records', 'file_assets', 'audit_logs', 'reference_records',
   ]) await db.query(`CREATE TEMP TABLE ${table} (LIKE public.${table} INCLUDING DEFAULTS)`)
   const laborColumns = (await db.query(`SELECT attname FROM pg_attribute
     WHERE attrelid='pg_temp.labor_fee_confirmations'::regclass AND attnum>0 AND NOT attisdropped`)).rows.map(r => r.attname)
@@ -153,7 +156,7 @@ test('real contract export and issue routes return Excel and only successful iss
   await assign(owner, 'super_admin')
   await db.query(`INSERT INTO permission_policies (role_code, workspace, action_key, effect, is_published)
     VALUES ('super_admin', 'contract', 'contract.export', 'allow', true)`)
-  for (const table of ['reference_records', 'labor_comments', 'labor_comment_attachments', 'quote_comments', 'quote_comment_attachments', 'contract_purchase_batch_counters']) {
+  for (const table of ['labor_comments', 'labor_comment_attachments', 'quote_comments', 'quote_comment_attachments', 'contract_purchase_batch_counters']) {
     await db.query(`CREATE TEMP TABLE ${table} (LIKE public.${table} INCLUDING DEFAULTS INCLUDING INDEXES)`)
   }
   await db.query(`INSERT INTO reference_records (category, feishu_record_id, payload)
@@ -279,8 +282,106 @@ test('real reader/editor and another administrator cannot bypass inherited contr
   const buyer = await get('/api/supplier-contracts', 'buyer')
   assert.equal(buyer.statusCode, 200, buyer.body)
   assert.equal(buyer.json().total, 1)
-  assert.equal(buyer.json().testTotal, undefined)
+  assert.equal(buyer.json().testTotal, 0)
   assert.equal(buyer.json().summary.byCategory.unassignedPurchaser, 1, 'global unassigned count uses the production quote mark')
+})
+
+test('buyers issue their own training contract with an SRM matching workbook and a scoped collaboration event', isolated, async t => {
+  const { db, pool, app, get, assign, config } = await fixture(t, true)
+  await assign('buyer', 'purchaser')
+  await assign('other-admin', 'purchaser')
+  await db.query(`INSERT INTO permission_policies (role_code, workspace, action_key, effect, is_published)
+    VALUES ('purchaser', 'contract', 'contract.export', 'allow', true)`)
+  for (const table of ['labor_comments', 'labor_comment_attachments', 'quote_comments', 'quote_comment_attachments',
+    'contract_purchase_batch_counters', 'supplier_contract_sync_state', 'supplier_collaboration_outbox']) {
+    await db.query(`CREATE TEMP TABLE ${table} (LIKE public.${table} INCLUDING DEFAULTS INCLUDING INDEXES)`)
+  }
+  const collaborationConfig = {
+    ...config, SUPPLIER_COLLABORATION_ENV: '正式', SUPPLIER_COLLABORATION_DATA_SCOPE: '正式业务',
+    SUPPLIER_COLLABORATION_SNAPSHOT_V2: 'true',
+  } as const
+  await registerContractExportRoute(app, collaborationConfig, pool)
+  await registerContractExportDownloadRoute(app, collaborationConfig, pool)
+  await registerBatchPreflightRoutes(app, collaborationConfig, pool)
+  const roles = new Set<WorkspaceRole>(['purchaser'])
+  const mark = { testRecordOwnerUnionId: owner, srmPurchaserTrainingBatch: PURCHASER_TRAINING_BATCH }
+  await db.query(`INSERT INTO production_orders (id, supplier_code, payload) VALUES ($1,'SUP-02989',$2)`, [uuid(800), mark])
+  await db.query(`UPDATE production_quotes SET payload=payload || $1::jsonb, production_order_id=$2, feishu_record_id=NULL,
+    supplier_code='SUP-02989', supplier_name='专属测试供应商' WHERE id=$3`, [mark, uuid(800), uuid(101)])
+  await db.query(`UPDATE supplier_contracts SET supplier_code='SUP-02989', supplier_name='专属测试供应商' WHERE id=$1`, [uuid(301)])
+  await db.query(`INSERT INTO reference_records(category, feishu_record_id, supplier_code, payload)
+    VALUES ('供应商花名册','test-training-supplier','SUP-02989',$1)`, [{ fields: { 供应商名称: '专属测试供应商', 采购员: 'buyer' } }])
+  const own = await get('/api/supplier-contracts?scope=test&idsOnly=true', 'buyer')
+  assert.equal(own.statusCode, 200, own.body)
+  assert.deepEqual(own.json().ids, [uuid(301)])
+  const other = await get('/api/supplier-contracts?scope=test&idsOnly=true', 'other-admin')
+  assert.equal(other.statusCode, 200, other.body)
+  assert.deepEqual(other.json().ids, [])
+  assert.deepEqual((await get('/api/supplier-contracts?idsOnly=true', 'buyer')).json().ids, [uuid(300)])
+  assert.ok(await loadVisibleContractRow(pool, uuid(301), roles, 'buyer'))
+  assert.equal(await loadVisibleContractRow(pool, uuid(301), roles, 'other-admin'), null)
+  assert.equal(await loadVisibleContractRow(pool, uuid(303), roles, 'buyer'), null)
+  const scope = async (id: number) => (await db.query(`SELECT (${collaborationScopeSql}) AS scope
+    FROM supplier_contracts c JOIN production_quotes pq ON pq.id=c.production_quote_id
+    ${collaborationProductionJoin} WHERE c.id=$1`, [uuid(id)])).rows[0].scope
+  assert.equal(await scope(301), '正式业务')
+  assert.equal(await scope(303), '隔离测试')
+  await db.query(`UPDATE supplier_contracts SET supplier_code='SUP-02990' WHERE id=$1`, [uuid(301)])
+  assert.equal(await scope(301), '隔离测试')
+  await db.query(`UPDATE supplier_contracts SET supplier_code='SUP-02989' WHERE id=$1`, [uuid(301)])
+
+  const post = (url: string, unionId: string, payload: object) => app.inject({ method: 'POST', url,
+    headers: { cookie: `test_session=${unionId}` }, payload })
+  const preflight = await post('/api/batch-preflight', 'buyer', { action: 'contract.export', ids: [uuid(301)] })
+  assert.equal(preflight.statusCode, 200, preflight.body)
+  assert.deepEqual(preflight.json().eligible.map((item: { id: string }) => item.id), [uuid(301)])
+  const review = await post('/api/supplier-contracts/issue-image-review', 'buyer', { recordIds: [uuid(301)] })
+  assert.equal(review.statusCode, 200, review.body)
+  assert.equal(review.json().totalUnavailable, 0)
+  assert.equal(review.json().totalImages, 0)
+  const issue = (unionId: string) => post('/api/supplier-contracts/issue', unionId,
+    { recordIds: [uuid(301)], imagePolicy: 'pending' })
+  assert.equal((await issue('other-admin')).statusCode, 403)
+  const issued = await issue('buyer')
+  assert.equal(issued.statusCode, 200, issued.body.slice(0, 400))
+  const workbook = new ExcelJS.Workbook()
+  await workbook.xlsx.load(issued.rawPayload as unknown as Parameters<typeof workbook.xlsx.load>[0])
+  const rows = workbook.worksheets.flatMap(sheet => {
+    let matchColumn = 0
+    const matching: { code: string; hidden: boolean }[] = []
+    sheet.eachRow(row => {
+      row.eachCell((cell, column) => { if (cell.text === '匹配码') matchColumn = column })
+      if (matchColumn && row.getCell(matchColumn).text !== '匹配码' && row.getCell(matchColumn).text) {
+        matching.push({ code: row.getCell(matchColumn).text, hidden: sheet.getColumn(matchColumn).hidden })
+      }
+    })
+    return matching
+  })
+  assert.ok(rows.some(row => row.code === uuid(301) && row.hidden))
+  const events = (await db.query('SELECT event_type, data_scope, status, payload FROM supplier_collaboration_outbox')).rows
+  assert.equal(events.length, 1)
+  assert.equal(events[0].event_type, '首次下发')
+  assert.equal(events[0].data_scope, '正式业务')
+  assert.equal(events[0].status, 'pending')
+  assert.equal(events[0].payload.合同永久编号, uuid(301))
+  assert.equal(events[0].payload.合同快照.采购员飞书统一身份, 'buyer')
+  assert.equal((await db.query('SELECT status FROM supplier_contracts WHERE id=$1', [uuid(301)])).rows[0].status, '已下发')
+  const archive = (await db.query('SELECT id FROM contract_export_records')).rows[0].id
+  const archiveUrl = `/api/supplier-contracts/${uuid(301)}/exports/${archive}/file`
+  assert.equal((await get(archiveUrl, 'other-admin')).statusCode, 404)
+  assert.deepEqual((await get(archiveUrl, 'buyer')).rawPayload, issued.rawPayload)
+  assert.deepEqual((await get('/api/supplier-contracts?idsOnly=true', 'buyer')).json().ids, [uuid(300)])
+
+  await db.query(`UPDATE production_quotes SET contract_status='已变更',
+    payload=jsonb_set(payload, '{fields,下单数量}', '46'::jsonb) WHERE id=$1`, [uuid(101)])
+  await db.query(`UPDATE supplier_contracts SET status='已变更' WHERE id=$1`, [uuid(301)])
+  const reissued = await issue('buyer')
+  assert.equal(reissued.statusCode, 200, reissued.body.slice(0, 400))
+  const revisions = (await db.query('SELECT sync_seq::int, event_type, data_scope FROM supplier_collaboration_outbox ORDER BY sync_seq')).rows
+  assert.deepEqual(revisions, [
+    { sync_seq: 1, event_type: '首次下发', data_scope: '正式业务' },
+    { sync_seq: 2, event_type: '内容变化', data_scope: '正式业务' },
+  ])
 })
 
 test('real contract editor cannot save inherited test data, including a mark added after initial visibility', isolated, async t => {
