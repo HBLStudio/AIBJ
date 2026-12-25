@@ -10,6 +10,7 @@ import { productionRecordAccess, type ProductionSameOwnerPolicy } from './produc
 import { productionDesignSyncActive } from './production-design-sync.js'
 import { productionPayloadObject } from './production-order-fields.js'
 import { productionPayloadBoolean } from '../../shared/production-payload-values.js'
+import { productionTimelinessColumnValues, type ProductionTimelinessEvent } from '../../shared/production-timeliness.js'
 
 export type ProductionListRow = {
   design_salesperson?: boolean
@@ -70,6 +71,7 @@ export type ProductionListRow = {
   updated_at: string | null
   pushed_at?: string | Date | null
   contract_status: string | null
+  timeliness_events?: ProductionTimelinessEvent[]
   labor_status: string | null
   labor_review_submitted: boolean
   contract_previously_issued: boolean
@@ -87,6 +89,7 @@ export type ProductionListRow = {
 export function mapProductionListRow(row: ProductionListRow, input: { roles: Set<string>; actionKeys: Set<string>; unionId: string; canSeeSupplier: boolean; canSeeConfirmedLaborFee: boolean; sameOwnerPolicy?: ProductionSameOwnerPolicy }) {
   const { unionId, canSeeConfirmedLaborFee } = input
   const access = productionRecordAccess(input.roles, input.actionKeys, unionId, row.salesperson_union_id, row.handler_union_id, input.sameOwnerPolicy ?? null)
+  const pushedAt = row.pushed_at instanceof Date ? row.pushed_at.toISOString() : row.pushed_at ?? null
   const { roles, actionKeys } = access
   const canSeeSupplier = input.canSeeSupplier || Boolean(access.sameOwnerAccess)
   const canSeeFollowerSku = canSeeSupplier || row.contract_status === '已下发' || row.contract_status === '已变更'
@@ -192,7 +195,8 @@ export function mapProductionListRow(row: ProductionListRow, input: { roles: Set
     ...(canSeeSupplier ? { supplier: row.supplier || null } : {}),
     createdAt: row.created_at,
     updatedAt: row.updated_at ?? null,
-    pushedAt: row.pushed_at instanceof Date ? row.pushed_at.toISOString() : row.pushed_at ?? null,
+    pushedAt,
+    timeliness: productionTimelinessColumnValues(row.timeliness_events ?? [], pushedAt),
     orderStatus: row.contract_status?.trim() || null,
     relatedQuoteAmbiguous: row.related_quote_ambiguous,
     syncStatus: row.sync_status,

@@ -1,3 +1,4 @@
+import { isProductionTimelinessColumn } from '../../shared/production-custom-export'
 import { ProductionTableBody } from './ProductionTableBody'
 import { useProductionListDetail } from './useProductionListDetail'
 import { ProductionBatchSubmitButton } from './ProductionBatchSubmitButton'
@@ -276,18 +277,20 @@ function DesktopProductionWorkspace({
   const defaultActionWidth = PRODUCTION_ACTION_COLUMN_WIDTH + (canUpdateLabor ? 36 : 0)
   const actionColumnWidth = contextMenu ? 0 : actionColumn.expanded ? Math.max(defaultActionWidth, columnWidths.widthOf('__actions', defaultActionWidth)) : PRODUCTION_COMPACT_ACTION_WIDTH
   const tableMinWidth = 96 + actionColumnWidth + visibleColumns.reduce((sum, field) => sum + columnWidths.widthOf(field.id, field.width ?? 128), 0)
+  const queryFields = useMemo(() => [...availableFields.filter(({ id }) => !isProductionTimelinessColumn(id)), productionOrderStatusFilterField], [availableFields])
   const filterMetaById = useMemo(
-    () => mergeWorkspaceFilterMeta([...availableFields, productionOrderStatusFilterField], data?.columnFilterFields ?? [], (field) => records.map((record) => productionFieldValue(field, record))),
-    [availableFields, data?.columnFilterFields, records],
+    () => mergeWorkspaceFilterMeta(queryFields, data?.columnFilterFields ?? [], (field) => records.map((record) => productionFieldValue(field, record))),
+    [queryFields, data?.columnFilterFields, records],
   )
   const productionFilterFields = useMemo(
-    () => [...availableFields, productionOrderStatusFilterField].map((field) => ({
+    () => queryFields.map((field) => ({
       field: field.id,
       label: field.id === 'status' ? '流程状态' : field.id === 'orderStatus' ? '下单状态' : field.label,
     })),
-    [availableFields],
+    [queryFields],
   )
   const renderProductionHeaderFilter = (field: typeof visibleColumns[number]): WorkspaceHeaderFilterConfig | undefined => {
+    if (isProductionTimelinessColumn(field.id)) return undefined
     const selectedFilter = filters.find((item) => item.field === field.id)
     const statusSort = field.id === 'status'
       ? sorts.find((rule) => rule.field === 'status' || rule.field === 'orderStatus')

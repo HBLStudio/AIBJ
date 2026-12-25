@@ -9,8 +9,9 @@ import {
 } from '../../shared/production-order-workflow.js'
 import type { ProductionCustomExportFieldId } from '../../shared/production-custom-export.js'
 import type { ProductionCustomExportAttachment } from './production-custom-export-images.js'
+import { productionTimelinessColumnValues, type ProductionTimelinessEvent } from '../../shared/production-timeliness.js'
 
-export type ProductionCustomExportCell = string | { attachments: ProductionCustomExportAttachment[] }
+export type ProductionCustomExportCell = string | number | { attachments: ProductionCustomExportAttachment[] }
 
 export type ProductionCustomExportSource = {
   id: string
@@ -37,6 +38,7 @@ export type ProductionCustomExportSource = {
   createdAt: string | null
   updatedAt: string | null
   pushedAt?: string | null
+  timelinessEvents?: ProductionTimelinessEvent[]
   contractStatus: string | null
   laborStatus: string | null
   cadResult: string | null
@@ -91,6 +93,7 @@ export function productionCustomExportSource(row: Record<string, unknown>): Prod
     createdAt: text(row.created_at),
     updatedAt: text(row.updated_at),
     pushedAt: text(row.pushed_at),
+    timelinessEvents: Array.isArray(row.timeliness_events) ? row.timeliness_events : undefined,
     contractStatus: text(row.contract_status),
     laborStatus: text(row.labor_status),
     cadResult: text(row.cad_result),
@@ -164,6 +167,7 @@ export function productionCustomExportCells(
   const complete = productionIsComplete(state)
   const visibleFollowerSku = followerSkuVisible(access.canSeeSupplier, source.contractStatus) ? source.followerSku : null
   const extra = productionListExtraValues(source.id, source.listPayload, access.canSeeSupplier, access.canSeeConfirmedLaborFee)
+  const timeliness = productionTimelinessColumnValues(source.timelinessEvents ?? [], source.pushedAt ?? null)
   const hasPrice = source.salePrice != null && source.salePrice !== ''
   const currency = source.saleCurrency || (hasPrice ? 'CNY' : '')
   const values: Record<string, ProductionCustomExportCell> = {
@@ -199,6 +203,15 @@ export function productionCustomExportCells(
     createdAt: formatExportDateTime(source.createdAt),
     updatedAt: formatExportDateTime(source.updatedAt),
     pushedAt: formatExportDateTime(source.pushedAt ?? null),
+    supplierConfirmedAt: formatExportDateTime(timeliness.supplierConfirmedAt),
+    cadConfirmedAt: formatExportDateTime(timeliness.cadConfirmedAt),
+    procurementOrderedAt: formatExportDateTime(timeliness.procurementOrderedAt),
+    samplePhotosSubmittedAt: formatExportDateTime(timeliness.samplePhotosSubmittedAt),
+    supplierConfirmationDays: timeliness.supplierConfirmationDays ?? '',
+    cadDrawingDays: timeliness.cadDrawingDays ?? '',
+    laborConfirmationDays: timeliness.laborConfirmationDays ?? '',
+    supplierProductionDays: timeliness.supplierProductionDays ?? '',
+    fullProcessDays: timeliness.fullProcessDays ?? '',
     recordId: source.businessId || source.feishuRecordId || source.id,
   }
   return fields.map((field) => values[field] ?? extraText(extra, field))

@@ -81,6 +81,31 @@ test('the application exposes custom export separately from a production order i
   assert.deepEqual((await f.request('GET', preference)).json().fields, fields)
 })
 
+test('the custom export offers timeliness columns and Excel preserves numeric zero and blank pending work', async (t) => {
+  const events = [
+    { action: 'production_order.confirm_supplier', createdAt: '2026-12-23T15:59:00Z', skipsLabor: false },
+    { action: 'contract.export', createdAt: '2026-12-23T16:01:00Z', beforeStatus: '未下发', afterStatus: '已下发' },
+  ]
+  const pushed_at = '2026-12-23T10:00:00Z'
+  const f = await fixture({ rows: [
+    { ...row('a', 'SC-A'), pushed_at, timeliness_events: events },
+    { ...row('b', 'SC-B'), pushed_at, timeliness_events: [...events, { action: 'labor.update_labor', createdAt: '2026-12-24T01:00:00Z' }] },
+  ] })
+  t.after(() => f.app.close())
+  const available = (await f.request('GET', preference)).json().available
+  const timingFields = ['pushedAt', 'supplierConfirmationDays', 'cadDrawingDays', 'laborConfirmationDays', 'procurementOrderedAt', 'supplierProductionDays', 'fullProcessDays']
+  assert(timingFields.every((id) => available.some((field: { id: string }) => field.id === id)))
+  const response = await f.request('POST', endpoint, { recordIds: ['a', 'b'], fields: timingFields })
+  assert.equal(response.statusCode, 200)
+  const workbook = new ExcelJS.Workbook()
+  await workbook.xlsx.load(response.rawPayload)
+  const sheet = workbook.getWorksheet('生产单')!
+  assert.deepEqual((sheet.getRow(1).values as unknown[]).slice(1), ['业务指派跟单时间', '业务指派-确认供应商（天）', 'CAD出图时效（天）',
+    '确认工费时效（天）', '采购下单时间', '供应商生产时间（天）', '全流程时效（天）'])
+  assert.deepEqual(timingFields.map((_, index) => sheet.getCell(2, index + 1).value), ['2026-12-23 18:00:00', 0, null, 1, '2026-12-24 00:01:00', null, null])
+  assert.deepEqual(timingFields.map((_, index) => sheet.getCell(3, index + 1).value), ['2026-12-23 18:00:00', 0, null, null, null, null, null])
+})
+
 test('preferences belong to the signed-in sales account', async (t) => {
   const store = new Map<string, unknown>()
   const owner = await fixture({ store })

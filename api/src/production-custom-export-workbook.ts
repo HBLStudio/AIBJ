@@ -1,5 +1,6 @@
 import ExcelJS from 'exceljs'
 import { createHash } from 'node:crypto'
+import { PRODUCTION_TIMELINESS_EXPORT_FIELDS } from '../../shared/production-custom-export.js'
 import {
   prepareProductionCustomExportImage,
   productionCustomExportIsImage,
@@ -12,6 +13,8 @@ import type { ProductionCustomExportCell } from './production-custom-export-valu
 const textColumns = new Set(['mabangOrder', 'sku', 'businessSku', 'followerSku', 'recordId'])
 const wideColumns = new Set(['sku', 'businessSku', 'followerSku', 'recordId', 'mabangOrder', 'productionRequirements', 'followerRequirements', 'quoteDetails', 'remark', 'supplierNote'])
 const wrappedColumns = new Set(['productionRequirements', 'followerRequirements', 'quoteDetails', 'remark', 'supplierNote', 'image', 'customerLogos', 'dxfFiles', 'packagingImages', 'cadImages', 'sampleImages', 'moldImages', 'finalConfirmationImages'])
+
+const timelinessColumns = new Set<string>(PRODUCTION_TIMELINESS_EXPORT_FIELDS.map(({ id }) => id))
 
 export class ProductionCustomExportTooLargeError extends Error {}
 
@@ -36,7 +39,7 @@ async function resolveCell(value: ProductionCustomExportCell, input: {
   loadAttachment?: (ref: ProductionCustomExportAttachment) => Promise<ProductionCustomExportAttachmentData | null>
   onImageFailure?: (failure: ImageFailure) => void
 }, position: Omit<ImageFailure, 'name'>) {
-  if (typeof value === 'string') return { text: value, images: [] as ProductionCustomExportImage[] }
+  if (typeof value !== 'object') return { value, images: [] as ProductionCustomExportImage[] }
   const notes: string[] = []
   const images: ProductionCustomExportImage[] = []
   for (const ref of value.attachments) {
@@ -54,7 +57,7 @@ async function resolveCell(value: ProductionCustomExportCell, input: {
       input.onImageFailure?.({ ...position, name: ref.name })
     }
   }
-  return { text: notes.join('\n'), images }
+  return { value: notes.join('\n'), images }
 }
 
 export async function createProductionCustomExportWorkbook(input: {
@@ -73,26 +76,29 @@ export async function createProductionCustomExportWorkbook(input: {
   input.fields.forEach((field, index) => {
     const column = sheet.getColumn(index + 1)
     const label = input.headers[index] ?? ''
+    const headerWidth = label.length * 2 + 6
     column.width = ['image', 'customerLogos', 'dxfFiles', 'packagingImages', 'cadImages', 'sampleImages', 'moldImages', 'finalConfirmationImages'].includes(field)
-      ? 32 : wideColumns.has(field) ? 28 : Math.min(24, Math.max(14, label.length * 2 + 6))
+      ? 32 : wideColumns.has(field) ? 28 : Math.min(24, Math.max(14, headerWidth))
+    if (timelinessColumns.has(field)) column.width = Math.max(22, headerWidth)
     if (textColumns.has(field)) column.numFmt = '@'
     if (wrappedColumns.has(field)) column.alignment = { wrapText: true, vertical: 'top' }
   })
   for (const [index, values] of input.rows.entries()) {
-    const texts: string[] = []
+    const cells: (string | number | null)[] = []
     const groups: ImageGroup[] = []
     for (const [column, value] of values.entries()) {
       const cell = await resolveCell(value, input, { row: index + 2, field: input.fields[column] ?? '' })
-      texts.push(cell.text)
+      cells.push(cell.value === '' ? null : cell.value)
       if (cell.images.length) {
-        const lines = textLines(cell.text, sheet.getColumn(column + 1).width ?? 32)
+        const lines = textLines(String(cell.value), sheet.getColumn(column + 1).width ?? 32)
         groups.push({ column: column + 1, images: cell.images, textHeight: lines * 20 })
       }
     }
-    const row = sheet.addRow(texts.map((value) => value || null))
+    const row = sheet.addRow(cells)
     row.alignment = { vertical: 'top' }
     let lines = 1
-    texts.forEach((text, column) => {
+    cells.forEach((value, column) => {
+      const text = String(value ?? '')
       const wrapped = wrappedColumns.has(input.fields[column] ?? '')
       if (wrapped) row.getCell(column + 1).alignment = { wrapText: true, vertical: 'top' }
       lines = Math.max(lines, wrapped ? textLines(text, sheet.getColumn(column + 1).width ?? 32) : text.split('\n').length)

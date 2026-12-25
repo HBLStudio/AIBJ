@@ -5,6 +5,9 @@ import { normalizeProductionStatusFilterValues, PRODUCTION_COMPLETION_OUTCOMES, 
 import { SALE_CURRENCIES } from '../../shared/currencies'
 import { MATERIAL_OPTIONS, STYLE_OPTIONS } from '../../shared/quote-product-options'
 import { productionListAttachmentFields, productionListBooleanFields, productionListNumberFields, productionListRestrictedFields, productionListTextFields, type ProductionListExtraValues } from '../../shared/production-list-fields'
+import { isProductionTimelinessColumn, PRODUCTION_TIMELINESS_COLUMNS } from '../../shared/production-custom-export'
+import type { ProductionTimelinessColumnValues } from '../../shared/production-timeliness'
+import { formatBeijingDateTime } from './dateTime'
 
 export type ProductionPerson = { unionId: string; name: string | null; avatarUrl?: string | null }
 export type ProductionSalePrice = { amount: number; currency: string; rmb: number; exchangeRate: number; exchangeRateMonth?: string | null }
@@ -73,6 +76,7 @@ export type ProductionListRecord = ProductionListExtraValues & Partial<Record<(t
   createdAt: string
   updatedAt?: string | null
   pushedAt?: string | null
+  timeliness?: ProductionTimelinessColumnValues
   orderStatus?: string | null
   salePrice?: ProductionSalePrice | null
   saleCurrency?: string | null
@@ -217,6 +221,7 @@ export const productionFields: WorkspaceField[] = [
   productionField('createdAt', '创建时间', 'time', WORKSPACE_LIST_DATETIME_COLUMN_MIN_WIDTH),
   productionField('updatedAt', '更新时间', 'time', WORKSPACE_LIST_DATETIME_COLUMN_MIN_WIDTH),
   productionField('pushedAt', '业务指派跟单时间', 'time', WORKSPACE_LIST_DATETIME_COLUMN_MIN_WIDTH),
+  ...PRODUCTION_TIMELINESS_COLUMNS.map(({ id, label, type }) => productionField(id, label, type, type === 'time' ? WORKSPACE_LIST_DATETIME_COLUMN_MIN_WIDTH : 148)),
   productionField('recordId', '单据编号', 'text', 168),
 ]
 
@@ -254,6 +259,10 @@ export function productionFollowerHidesRestrictedFields(canSalesAct: boolean, ca
 }
 
 export function productionFieldValue(field: string, record: ProductionListRecord): string {
+  if (isProductionTimelinessColumn(field)) {
+    const value = record.timeliness?.[field]
+    return typeof value === 'number' ? String(value) : formatBeijingDateTime(value)
+  }
   if (field === 'laborFlow') return record.laborFlow === '否' ? '否' : '是'
   if (productionListTextFields.some((id) => id === field) || productionListNumberFields.some((id) => id === field)) return record[field as (typeof productionListTextFields)[number] | (typeof productionListNumberFields)[number]] ?? ''
   if (productionListBooleanFields.some((id) => id === field)) {

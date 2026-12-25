@@ -4,6 +4,29 @@ export const PRODUCTION_CUSTOM_EXPORT_PREFERENCE_PATH = '/api/production-workspa
 export const PRODUCTION_CUSTOM_EXPORT_PATH = '/api/production-workspace/custom-export'
 export const MAX_PRODUCTION_CUSTOM_EXPORT_RECORDS = 5000
 
+export const PRODUCTION_TIMELINESS_COLUMNS = [
+  { id: 'supplierConfirmedAt', label: '跟单确认供应商时间', type: 'time' },
+  { id: 'cadConfirmedAt', label: '业务确认CAD时间', type: 'time' },
+  { id: 'procurementOrderedAt', label: '采购下单时间', type: 'time' },
+  { id: 'samplePhotosSubmittedAt', label: '跟单提交产品影像', type: 'time' },
+  { id: 'supplierConfirmationDays', label: '业务指派-确认供应商（天）', type: 'number' },
+  { id: 'cadDrawingDays', label: 'CAD出图时效（天）', type: 'number' },
+  { id: 'laborConfirmationDays', label: '确认工费时效（天）', type: 'number' },
+  { id: 'supplierProductionDays', label: '供应商生产时间（天）', type: 'number' },
+  { id: 'fullProcessDays', label: '全流程时效（天）', type: 'number' },
+] as const
+
+const productionTimelinessColumnIds: ReadonlySet<string> = new Set(PRODUCTION_TIMELINESS_COLUMNS.map(({ id }) => id))
+
+export function isProductionTimelinessColumn(id: string): id is (typeof PRODUCTION_TIMELINESS_COLUMNS)[number]['id'] {
+  return productionTimelinessColumnIds.has(id)
+}
+
+export const PRODUCTION_TIMELINESS_EXPORT_FIELDS = [
+  { id: 'pushedAt', label: '业务指派跟单时间' },
+  ...PRODUCTION_TIMELINESS_COLUMNS.map(({ id, label }) => ({ id, label })),
+] as const
+
 /** Labels match the production list. Images are embedded in their selected columns; other files keep their names. */
 export const PRODUCTION_CUSTOM_EXPORT_FIELDS = [
   { id: 'status', label: '状态' },
@@ -52,7 +75,7 @@ export const PRODUCTION_CUSTOM_EXPORT_FIELDS = [
   { id: 'createMethod', label: '创建方式' },
   { id: 'createdAt', label: '创建时间' },
   { id: 'updatedAt', label: '更新时间' },
-  { id: 'pushedAt', label: '业务指派跟单时间' },
+  ...PRODUCTION_TIMELINESS_EXPORT_FIELDS,
   { id: 'recordId', label: '单据编号' },
 ] as const
 

@@ -5,6 +5,7 @@ import { ProductionPersonValue } from './ProductionPersonValue'
 import { WorkspaceStatusCell } from './WorkspaceStatusCell'
 import { DataWorkspaceSelectTag } from './DataWorkspaceSelectTag'
 import { productionStatusDisplayLabel } from '../../shared/production-order-workflow'
+import { isProductionTimelinessColumn } from '../../shared/production-custom-export'
 import { workspaceListTextClampStyle } from './workspaceListDensity'
 import { isMissingSupplierDetail, productionFieldValue, type ProductionListRecord } from './productionWorkspaceTypes'
 import { ProductionSkuCell } from './ProductionSkuCell'
@@ -50,6 +51,7 @@ export function productionCell(field: string, record: ProductionListRecord, atta
   if (field === 'supplier') return <span className="block truncate" title={record.supplier || undefined}>{record.supplier ? <HighlightedText text={record.supplier} field="supplier" /> : '—'}</span>
   if (field === 'createMethod') return record.createMethodLabel ? <DataWorkspaceSelectTag value={record.createMethodLabel} /> : '—'
   if (field === 'createdAt' || field === 'updatedAt' || field === 'pushedAt') return formatBeijingDateTime(record[field]) || '—'
+  if (isProductionTimelinessColumn(field)) return productionFieldValue(field, record)
   if (field === 'recordId') {
     const idText = record.businessId || record.feishuRecordId || record.id
     return <span className="block truncate font-mono text-xs" title={idText}><HighlightedText text={idText} field="recordId" /></span>

@@ -2,6 +2,7 @@ import { conditionalCountsSql } from './list-conditional-counts.js'
 import { productionDesignSalespersonSql } from './production-order-resubmit.js'
 import { businessRecordIdJoin } from './business-record-ids.js'
 import { productionPushedAtSql } from './production-pushed-at.js'
+import { productionTimelinessEventsSql } from './production-timeliness-query.js'
 import { productionListOrderSql } from './production-list-order.js'
 import { canSeeProductionConfirmedLaborFee, productionListFieldVisible } from '../../shared/production-list-fields.js'
 import { productionListExtraPayloadSql } from './production-order-list-extra-fields.js'
@@ -293,6 +294,7 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
               follower.name AS handler_name,
               po.salesperson_union_id, sales.name AS salesperson_name, po.created_at::text, po.updated_at::text,
               ${productionPushedAtSql} AS pushed_at,
+              ${productionTimelinessEventsSql} AS timeliness_events,
               quoter.feishu_union_id AS quoter_union_id, quoter.name AS quoter_name,
               purchaser.feishu_union_id AS purchaser_union_id, purchaser.name AS purchaser_name,
               ${canSeeSupplier ? columnExpressions.supplier.expression : 'NULL::text'} AS supplier,

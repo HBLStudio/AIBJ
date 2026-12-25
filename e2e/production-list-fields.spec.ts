@@ -3,6 +3,51 @@ import { allGridColumns, allGridAttachmentColumns } from '../web/src/productionO
 import { productionFields } from '../web/src/productionWorkspaceTypes'
 import { productionPublicColumnsKey } from '../web/src/productionPublicColumns'
 import { productionListRestrictedFields } from '../shared/production-list-fields'
+import { cell as productionCell, fixture } from './production-table-fixture'
+
+test('production timeliness columns can be shown in the list and preserve zeros and blanks', async ({ page }) => {
+  test.setTimeout(60_000)
+  const f = await fixture(page, 'sales', false, false, ['sku', 'pushedAt'])
+  Object.assign(f.records[0], { timeliness: {
+    supplierConfirmedAt: '2026-12-25T01:00:00Z', cadConfirmedAt: '2026-12-25T00:00:00Z',
+    procurementOrderedAt: '2026-12-26T00:00:00Z', samplePhotosSubmittedAt: null,
+    supplierConfirmationDays: 0, cadDrawingDays: 0, laborConfirmationDays: 1,
+    supplierProductionDays: null, fullProcessDays: null,
+  } })
+  await page.reload()
+  const fields = page.getByRole('button', { name: '字段配置', exact: true })
+  await fields.click()
+  const dialog = page.getByRole('dialog', { name: '字段配置', exact: true })
+  const search = dialog.getByRole('textbox', { name: '搜索字段' })
+  const expected = [
+    ['supplierConfirmedAt', '跟单确认供应商时间', '2026-12-25 09:00:00'],
+    ['cadConfirmedAt', '业务确认CAD时间', '2026-12-25 08:00:00'],
+    ['procurementOrderedAt', '采购下单时间', '2026-12-26 08:00:00'],
+    ['samplePhotosSubmittedAt', '跟单提交产品影像', ''],
+    ['supplierConfirmationDays', '业务指派-确认供应商（天）', '0'],
+    ['cadDrawingDays', 'CAD出图时效（天）', '0'],
+    ['laborConfirmationDays', '确认工费时效（天）', '1'],
+    ['supplierProductionDays', '供应商生产时间（天）', ''],
+    ['fullProcessDays', '全流程时效（天）', ''],
+  ]
+  for (const [id, label] of expected) {
+    await expect(productionCell(page, id)).toHaveCount(0)
+    await search.fill(label)
+    await dialog.getByRole('button', { name: '显示' + label, exact: true }).click()
+  }
+  await fields.click()
+  for (const [id, label, value] of expected) {
+    const header = page.locator('thead').getByRole('columnheader').filter({ hasText: label })
+    await expect(header).toHaveAttribute('data-workspace-column', id)
+    await expect(productionCell(page, id)).toHaveText(value)
+  }
+  await expect.poll(() => f.publicColumns()?.visible).toEqual(expect.arrayContaining(expected.map(([id]) => id)))
+  await page.evaluate(() => localStorage.removeItem('aibj.production-public-columns.v1.sales'))
+  await page.reload()
+  await expect(page.locator('.production-workspace-table tbody tr')).toHaveCount(6)
+  for (const [id, , value] of expected) await expect(productionCell(page, id)).toHaveText(value)
+  await expect(productionCell(page, 'pushedAt')).toBeVisible()
+})
 
 async function mockWorkspace(page: Page, sales = false) {
   const requests: URL[] = []

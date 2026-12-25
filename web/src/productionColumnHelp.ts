@@ -13,6 +13,9 @@ const followerEdit = '当前跟单员在提交工费审核前可编辑；超级�
 const supplierEdit = '当前跟单员或超级管理员在待确认供应商时，具备确认供应商权限且关联工费未冲突、合同状态为空时可编辑。'
 const salesUpload = '业务负责人或超级管理员在待指派跟单员时，具备业务资料编辑权限可追加上传。'
 const sourceOnly = '列表只读，由来源资料或系统维护。'
+const timelinessTime = '取本单最终有效轮次，按北京时间显示。未完成、跳过环节或无办理记录时留空。'
+const timelinessDays = '按北京时间的自然日计算，同日完成为 0。起点或终点缺失时留空。'
+const timelinessReadonly = '列表只读，由办理记录更新。'
 
 export const productionColumnHelp: Record<string, FieldHelp> = {
   status: { meaning: '同时显示生产流程与合同下单进展，流程在前、下单在后。', values: '两项以“·”连接，列宽不足时上下显示；固定在第一项业务字段并冻结。流程使用本单当前办理阶段，下单使用关联合同的下发、变更或撤回状态，缺失显示“—”；关联工费不唯一时保留异常提示。', edit: '列表只读，由流程办理和关联合同操作更新。' },
@@ -62,6 +65,15 @@ export const productionColumnHelp: Record<string, FieldHelp> = {
   createdAt: { meaning: '生产单在系统中创建的时间。', values: '按北京时间展示的日期和时间。', edit: '只读，由系统记录。' },
   updatedAt: { meaning: '本地生产单记录最近一次更新的时间，包括系统同步等更新。', values: '按北京时间展示到秒；缺失时显示“—”，不使用创建时间代替。', edit: '只读，由系统记录，不能手动填写或清空。' },
   pushedAt: { meaning: '业务首次完成指派跟单流程的时间（北京时间），后续改派或重办不刷新。', values: '读取本生产单首次成功完成业务指派跟单的历史记录；只选择或保存跟单员不计时。创建时自动完成指派的采用该次成功记录；缺少可核对历史时显示“—”。', edit: '只读，由系统记录，不能手动填写或清空。' },
+  supplierConfirmedAt: { meaning: '本单最终一次有效的「跟单确认供应商」办理时间。' + timelinessTime, edit: timelinessReadonly },
+  cadConfirmedAt: { meaning: '业务最终确认本单 CAD 图可生产的办理时间。' + timelinessTime, edit: timelinessReadonly },
+  procurementOrderedAt: { meaning: '采购对本单关联合同最终一次有效的「下发供应商」办理时间。' + timelinessTime, edit: timelinessReadonly },
+  samplePhotosSubmittedAt: { meaning: '本单跟单员最终一次有效提交产品影像的时间。' + timelinessTime, edit: timelinessReadonly },
+  supplierConfirmationDays: { meaning: '从「业务指派跟单时间」到「跟单确认供应商时间」。' + timelinessDays, edit: timelinessReadonly },
+  cadDrawingDays: { meaning: '从「业务指派跟单时间」到「业务确认CAD时间」。' + timelinessDays, edit: timelinessReadonly },
+  laborConfirmationDays: { meaning: '从提交给报价员核算工费到「采购下单时间」。「更新工费」后从本轮提交重新起算。' + timelinessDays, edit: timelinessReadonly },
+  supplierProductionDays: { meaning: '从「采购下单时间」到「跟单提交产品影像」。' + timelinessDays, edit: timelinessReadonly },
+  fullProcessDays: { meaning: '从「业务指派跟单时间」到「跟单提交产品影像」。' + timelinessDays, edit: timelinessReadonly },
   recordId: { meaning: '用于定位生产单的记录编号。', values: '优先生产单业务编号，其次飞书关联记录编号，最后为本地记录编号。', edit: '只读，由系统生成或关联。' },
 }
 
