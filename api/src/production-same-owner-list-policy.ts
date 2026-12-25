@@ -23,5 +23,10 @@ const todoActionStages: Record<string, string> = {
 
 export function productionSameOwnerTodoSql(policy: ProductionSameOwnerPolicy, alias = 'po') {
   const statuses = Object.entries(todoActionStages).filter(([action]) => policy?.actionKeys.has(`production.${action}`)).map(([, status]) => `'${status}'`)
-  return statuses.length ? `(${productionStatusSql(alias)} IN (${statuses.join(', ')}))` : 'FALSE'
+  const pauseBranches: string[] = []
+  if (policy?.actionKeys.has('production.confirm_pause')) pauseBranches.push(`COALESCE(${alias}.pause_status, '') = '待确认暂停'`)
+  if (policy?.actionKeys.has('production.confirm_resume')) pauseBranches.push(`COALESCE(${alias}.pause_status, '') = '待确认启用'`)
+  const normal = statuses.length ? `(COALESCE(${alias}.pause_status, '') NOT IN ('待确认暂停', '已暂停', '待确认启用') AND ${productionStatusSql(alias)} IN (${statuses.join(', ')}))` : ''
+  const parts = [normal, ...(pauseBranches.length ? [`((${pauseBranches.join(' OR ')}) AND COALESCE(${alias}.workflow_status, '') NOT IN ('已结单', '已完成', '已作废', '待确认作废'))`] : [])].filter(Boolean)
+  return parts.length ? `(${parts.join(' OR ')})` : 'FALSE'
 }

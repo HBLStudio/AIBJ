@@ -173,6 +173,7 @@ export function productionListStatus(input: {
   sampleResult: string | null
   needsCadConfirmation?: boolean | null
   closeStatus?: string | null
+  pauseStatus?: string | null
 }) {
   // Keep the workflow status canonical. Terminal business outcomes are
   // exposed separately so action and timeline consumers keep seeing the
@@ -181,6 +182,8 @@ export function productionListStatus(input: {
   if (input.closeStatus === '待审核') return '结单待审核'
   if (input.complete && !input.voided) return '已完成'
   if (input.voided) return '已作废'
+  if (input.workflowStatus === '待确认作废') return '待确认作废'
+  if (input.pauseStatus === '待确认暂停' || input.pauseStatus === '已暂停' || input.pauseStatus === '待确认启用') return input.pauseStatus
   if (productionSameOwnerSupplierStep(input.workflowStatus, input.salespersonUnionId, input.handlerUnionId)) return '待确认供应商'
   if (!input.voided && !input.complete && input.needsCadConfirmation === false && input.workflowStatus?.trim() && ['待提交CAD', '待确认CAD'].includes(input.workflowStatus.trim())) return '待确认供应商'
   if (!input.voided && !input.complete && input.createMethod !== 'sample_to_bulk' && input.needsCadConfirmation !== false && input.workflowStatus?.trim() === '待确认供应商' && !input.cadResult?.trim()) return '待提交CAD'
@@ -275,7 +278,7 @@ export function productionAttachmentImages(
 export function productionImageKeys(payload: unknown) {
   const record = productionPayloadObject(payload)
   const fields = asRecord(record.fields)
-  const buckets = [record.productImages, record.customerLogos, record.cadImages, record.dxfFiles, record.packagingImages, record.sampleImages, record.moldImages, record.finalConfirmationImages, fields.产品图片, fields.CAD图, fields.客户logo, fields.镭射DXF文件, fields.样品实物图, fields.模具影像]
+  const buckets = [record.productImages, record.customerLogos, record.cadImages, record.dxfFiles, record.packagingImages, record.sampleImages, record.moldImages, record.finalConfirmationImages, record.supplierConfirmImages, fields.产品图片, fields.CAD图, fields.客户logo, fields.镭射DXF文件, fields.样品实物图, fields.模具影像]
   const keys = new Set<string>()
   for (const bucket of buckets) {
     if (!Array.isArray(bucket)) continue

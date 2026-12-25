@@ -3,13 +3,30 @@ import { contractFinalAmountChangedSql } from './contract-history.js'
 
 export { contractStatusOptions as contractListStatusOptions } from '../../shared/contract-export-access.js'
 
-// Contract-only projection: keep the saved issue state and historical files intact.
-// Returns are a separate production outcome and must not become void contracts.
-export const contractVoidedSql = `(
-  c.status = '已作废' OR ((production_order.production_order_workflow_status = '已作废'
+// Shared projection: keep the saved workflow/issue states and historical files intact.
+// Returns are a separate production outcome and must not become void contracts or labor records.
+export const productionOrderVoidedSql = `(
+  (production_order.production_order_workflow_status = '已作废'
     OR production_order.production_order_void_status = '作废')
-  AND COALESCE(production_order.production_order_remake_result, '') <> '确认退货')
+  AND COALESCE(production_order.production_order_remake_result, '') <> '确认退货'
 )`
+
+export const contractVoidedSql = `(
+  c.status = '已作废' OR ${productionOrderVoidedSql}
+)`
+
+export const laborVoidedSql = `(
+  l.status = '已作废' OR pq.labor_status = '已作废' OR ${productionOrderVoidedSql}
+)`
+
+export const laborListStatusSql = `CASE WHEN ${laborVoidedSql} THEN '已作废'
+  ELSE pq.labor_status END`
+
+export const laborListContractStatusSql = `CASE WHEN ${laborVoidedSql} THEN '已作废'
+  ELSE pq.contract_status END`
+
+export const laborVoidedAtSql = `CASE WHEN ${laborVoidedSql}
+  THEN production_order.production_order_void_confirmed_at ELSE NULL END`
 
 export const contractListStatusSql = `CASE WHEN ${contractVoidedSql} THEN '已作废'
   ELSE COALESCE(NULLIF(BTRIM(pq.contract_status), ''), '未下发') END`

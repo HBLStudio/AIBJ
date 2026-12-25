@@ -33,9 +33,26 @@ export function validateProductionListAction(detail: ProductionDetail, input: Pr
     if (String(input.reason ?? '').length > 4000) return '结单说明最多 4,000 字。'
     return null
   }
+  if (action === 'request_pause') {
+    if (!String(input.reason ?? '').trim()) return '请填写暂停生产原因。'
+    if (String(input.reason).length > 4000) return '暂停原因最多 4,000 字。'
+    return null
+  }
+  if (action === 'request_resume') {
+    if (String(input.reason ?? '').length > 4000) return '启用说明最多 4,000 字。'
+    return null
+  }
+  if (action === 'confirm_pause' || action === 'confirm_resume' || action === 'confirm_void') {
+    if (!files.length) return '请上传供应商确认收到信息的聊天截图。'
+    if (files.length > 10) return '每次最多上传 10 张截图。'
+    if (files.some((file) => !file.type.startsWith('image/'))) return '供应商确认截图仅支持图片格式。'
+    if (files.reduce((total, file) => total + file.size, 0) > PRODUCTION_IMAGE_MAX_BYTES) return '本次上传截图合计不能超过 1024MB。'
+    if (String(input.reason ?? '').length > 4000) return '跟单备注最多 4,000 字。'
+    return null
+  }
   const requiresProductImages = detail.needsProductImages !== false && productionPayloadBoolean(detail.payload, 'needsProductImages') !== false
   const media = (action === 'submit_sample_photos' && requiresProductImages) || action === 'submit_mold_photos'
-  if (action === 'void' && (detail.designSalesperson || detail.status !== '待指派跟单员') && !String(input.reason ?? '').trim()) return '请填写作废原因。'
+  if (action === 'void' && (detail.underlyingWorkflowStatus || detail.status) !== '待指派跟单员' && !String(input.reason ?? '').trim()) return '请填写作废原因。'
   if (action === 'return_to_step') {
     if (!String(input.returnToStatus ?? '').trim()) return '请选择退回节点。'
     if (!productionDetailWorkflowReturnTargets(detail).some((target) => target.status === input.returnToStatus)) return '所选退回节点已不适用于当前流程，请刷新后重试。'

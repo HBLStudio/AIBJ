@@ -66,8 +66,9 @@ export const productionLaborReviewSubmittedSql = `EXISTS (
  */
 export function productionTodoSql(canSales: boolean, canFollow: boolean, alias = 'po', me?: string) {
   const branches: string[] = []
-  if (canSales) branches.push(`(${productionStatusSql(alias)} IN ('待指派跟单员', '待确认CAD', '待确认模具影像', '待确认样品')${me ? ` AND ${alias}.salesperson_union_id = ${me}` : ''})`)
-  if (canFollow) branches.push(`(${productionStatusSql(alias)} IN ('待提交CAD', '待确认供应商', '待提交模具影像', '待提交样品图', '待重新做判断', '待确认作废')${me ? ` AND COALESCE(${alias}.handler_union_id, NULLIF(${alias}.payload->>'handlerId', '')) = ${me}` : ''})`)
+  const notPaused = `COALESCE(${alias}.pause_status, '') NOT IN ('待确认暂停', '已暂停', '待确认启用')`
+  if (canSales) branches.push(`(${notPaused} AND ${productionStatusSql(alias)} IN ('待指派跟单员', '待确认CAD', '待确认模具影像', '待确认样品')${me ? ` AND ${alias}.salesperson_union_id = ${me}` : ''})`)
+  if (canFollow) branches.push(`(((${notPaused} AND ${productionStatusSql(alias)} IN ('待提交CAD', '待确认供应商', '待提交模具影像', '待提交样品图', '待重新做判断')) OR ${productionStatusSql(alias)} = '待确认作废' OR (COALESCE(${alias}.pause_status, '') IN ('待确认暂停', '待确认启用') AND COALESCE(${alias}.workflow_status, '') NOT IN ('已结单', '已完成', '已作废', '待确认作废')))${me ? ` AND COALESCE(${alias}.handler_union_id, NULLIF(${alias}.payload->>'handlerId', '')) = ${me}` : ''})`)
   return branches.length ? `(${branches.join(' OR ')})` : 'FALSE'
 }
 
@@ -106,16 +107,19 @@ export function productionViewCountsSql(input: { todoSql: string; summaryWhere: 
   return `SELECT facet.view, facet.count
     FROM (
       SELECT COUNT(*) FILTER (WHERE po.is_todo)::text AS "todo",
-             COUNT(*) FILTER (WHERE NOT po.is_voided AND po.effective_step = '待指派跟单员')::text AS "assign",
-             COUNT(*) FILTER (WHERE NOT po.is_voided AND po.effective_step = '待提交CAD')::text AS "cad_submit",
-             COUNT(*) FILTER (WHERE NOT po.is_voided AND po.effective_step = '待确认CAD')::text AS "cad",
-             COUNT(*) FILTER (WHERE NOT po.is_voided AND po.effective_step = '待确认供应商')::text AS "supplier",
-             COUNT(*) FILTER (WHERE NOT po.is_voided AND po.workflow_status = '待确认样品')::text AS "sample",
-             COUNT(*) FILTER (WHERE NOT po.is_voided AND po.workflow_status IN ('工费确认中', '待合同下单'))::text AS "follow",
-             COUNT(*) FILTER (WHERE NOT po.is_voided AND po.workflow_status IN ('待提交样品图', '待寄回样品'))::text AS "product_media",
-             COUNT(*) FILTER (WHERE NOT po.is_voided AND po.workflow_status = '待提交模具影像')::text AS "mold_media",
-             COUNT(*) FILTER (WHERE NOT po.is_voided AND po.workflow_status = '待确认模具影像')::text AS "mold_confirm",
-             COUNT(*) FILTER (WHERE NOT po.is_voided AND po.workflow_status = '待重新做判断')::text AS "remake",
+             COUNT(*) FILTER (WHERE NOT po.is_voided AND NOT po.is_pause_state AND po.effective_step = '待指派跟单员')::text AS "assign",
+             COUNT(*) FILTER (WHERE NOT po.is_voided AND NOT po.is_pause_state AND po.effective_step = '待提交CAD')::text AS "cad_submit",
+             COUNT(*) FILTER (WHERE NOT po.is_voided AND NOT po.is_pause_state AND po.effective_step = '待确认CAD')::text AS "cad",
+             COUNT(*) FILTER (WHERE NOT po.is_voided AND NOT po.is_pause_state AND po.effective_step = '待确认供应商')::text AS "supplier",
+             COUNT(*) FILTER (WHERE NOT po.is_voided AND NOT po.is_pause_state AND po.workflow_status = '待确认样品')::text AS "sample",
+             COUNT(*) FILTER (WHERE NOT po.is_voided AND NOT po.is_pause_state AND po.workflow_status IN ('工费确认中', '待合同下单'))::text AS "follow",
+             COUNT(*) FILTER (WHERE NOT po.is_voided AND NOT po.is_pause_state AND po.workflow_status IN ('待提交样品图', '待寄回样品'))::text AS "product_media",
+             COUNT(*) FILTER (WHERE NOT po.is_voided AND NOT po.is_pause_state AND po.workflow_status = '待提交模具影像')::text AS "mold_media",
+             COUNT(*) FILTER (WHERE NOT po.is_voided AND NOT po.is_pause_state AND po.workflow_status = '待确认模具影像')::text AS "mold_confirm",
+             COUNT(*) FILTER (WHERE NOT po.is_voided AND NOT po.is_pause_state AND po.workflow_status = '待重新做判断')::text AS "remake",
+             COUNT(*) FILTER (WHERE NOT po.is_voided AND po.pause_status = '待确认暂停' AND COALESCE(po.workflow_status, '') NOT IN ('已结单', '已完成', '待确认作废'))::text AS "pause_pending",
+             COUNT(*) FILTER (WHERE NOT po.is_voided AND po.pause_status = '已暂停' AND COALESCE(po.workflow_status, '') NOT IN ('已结单', '已完成', '待确认作废'))::text AS "paused",
+             COUNT(*) FILTER (WHERE NOT po.is_voided AND po.pause_status = '待确认启用' AND COALESCE(po.workflow_status, '') NOT IN ('已结单', '已完成', '待确认作废'))::text AS "resume_pending",
              COUNT(*) FILTER (WHERE NOT po.is_voided AND po.workflow_status = '待确认作废')::text AS "void_pending",
              COUNT(*) FILTER (WHERE NOT po.is_void AND po.remake_result IS DISTINCT FROM '确认退货' AND po.is_done)::text AS "done",
              COUNT(*) FILTER (WHERE NOT po.is_void AND po.is_inbound)::text AS "inbound",
@@ -126,6 +130,8 @@ export function productionViewCountsSql(input: { todoSql: string; summaryWhere: 
         FROM (
           SELECT po.workflow_status,
                  po.close_status,
+                 po.pause_status,
+                 (COALESCE(po.pause_status, '') IN ('待确认暂停', '已暂停', '待确认启用')) AS is_pause_state,
                  po.remake_result,
                  (CASE WHEN ${productionSameOwnerSupplierStepSql('po')} THEN '待确认供应商' ELSE COALESCE(po.workflow_status, '') END) AS effective_step,
                  (${productionVoidSql('po')}) AS is_void,
@@ -137,7 +143,7 @@ export function productionViewCountsSql(input: { todoSql: string; summaryWhere: 
            WHERE ${input.summaryWhere}
         ) po
     ) counts
-    CROSS JOIN LATERAL (VALUES ('todo', counts."todo"), ('assign', counts."assign"), ('cad_submit', counts."cad_submit"), ('cad', counts."cad"), ('supplier', counts."supplier"), ('sample', counts."sample"), ('follow', counts."follow"), ('product_media', counts."product_media"), ('mold_media', counts."mold_media"), ('mold_confirm', counts."mold_confirm"), ('remake', counts."remake"), ('void_pending', counts."void_pending"), ('done', counts."done"), ('inbound', counts."inbound"), ('closed', counts."closed"), ('close_pending', counts."close_pending"), ('returned', counts."returned"), ('void', counts."void")) facet(view, count)`
+    CROSS JOIN LATERAL (VALUES ('todo', counts."todo"), ('assign', counts."assign"), ('cad_submit', counts."cad_submit"), ('cad', counts."cad"), ('supplier', counts."supplier"), ('sample', counts."sample"), ('follow', counts."follow"), ('product_media', counts."product_media"), ('mold_media', counts."mold_media"), ('mold_confirm', counts."mold_confirm"), ('remake', counts."remake"), ('pause_pending', counts."pause_pending"), ('paused', counts."paused"), ('resume_pending', counts."resume_pending"), ('void_pending', counts."void_pending"), ('done', counts."done"), ('inbound', counts."inbound"), ('closed', counts."closed"), ('close_pending', counts."close_pending"), ('returned', counts."returned"), ('void', counts."void")) facet(view, count)`
 }
 
 export const productionRowHeightJoinSql = `LEFT JOIN system_settings production_row_height ON production_row_height.key = 'production_row_height:' || po.id::text`
@@ -204,12 +210,17 @@ export function productionStatusFilterSql(alias = 'po') {
     WHEN NOT ${productionVoidSql(alias)} AND ${productionDoneSql(alias)} THEN
       CASE WHEN ${alias}.order_type = '样品' AND ${alias}.sample_result = '确认做大货' THEN '已转大货' ELSE '流程完成' END
     WHEN ${productionVoidedSql(alias)} THEN '作废'
+    WHEN COALESCE(${alias}.workflow_status, '') = '待确认作废' THEN '待确认作废'
+    WHEN COALESCE(${alias}.pause_status, '') IN ('待确认暂停', '已暂停', '待确认启用') THEN ${alias}.pause_status
     ELSE ${productionStatusSql(alias)}
   END`
 }
 
 export const productionStatusFilterOptions = [
   ...PRODUCTION_WORKFLOW_STATUSES.filter((status) => status !== '已完成' && status !== '已作废' && status !== '已结单'),
+  '待确认暂停',
+  '已暂停',
+  '待确认启用',
   '结单待审核',
   '已结单',
   ...PRODUCTION_COMPLETION_OUTCOMES,

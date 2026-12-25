@@ -34,7 +34,7 @@ async function fixture(options: {
     if (sql.includes('SELECT l.production_quote_id')) return { rows: [{ production_quote_id: 'pq-id' }] }
     if (sql.includes('SELECT pq.id FROM production_quotes pq')) return { rows: [{ id: 'pq-id' }] }
     if (sql.includes('SELECT DISTINCT po.id')) return { rows: [{ id: 'order-id' }] }
-    if (sql.includes('pg_advisory_xact_lock') || sql.includes('SELECT id FROM production_orders')) return { rows: [] }
+    if (sql.includes('pg_advisory_xact_lock') || sql.includes('FROM production_orders WHERE id = $1 FOR UPDATE')) return { rows: [] }
     if (sql.includes('FOR UPDATE OF pq, l')) {
       const quoter = options.quoter ?? 'actor-union'
       const hidden = options.deleted && sql.includes(`${options.deleted}.deleted_at IS NULL`)
@@ -112,8 +112,8 @@ test('ordinary detail save locks order and parent before details and recalculate
     const response = await f.save()
     assert.equal(response.statusCode, 200, response.body)
     const index = (sql: string) => f.calls.findIndex((call) => call.sql.includes(sql))
-    assert.ok(index('SELECT id FROM production_orders') >= 0)
-    assert.ok(index('SELECT id FROM production_orders') < index('FOR UPDATE OF pq, l'))
+    assert.ok(index('FROM production_orders WHERE id = $1 FOR UPDATE') >= 0)
+    assert.ok(index('FROM production_orders WHERE id = $1 FOR UPDATE') < index('FOR UPDATE OF pq, l'))
     assert.ok(index('FOR UPDATE OF pq, l') < index('FROM labor_detail_sets'))
     assert.equal(f.state.payload.fields.半成品重量, '4')
     assert.equal(response.json().calculation.inputs.fields.半成品重量, '4')

@@ -20,6 +20,6 @@ export function productionColumnHeaderClassName(field: { id: string }) {
 
 export function productionWorkflowOwnership(view: string): keyof typeof productionColumnOwnershipLabels {
   if (['assign', 'cad', 'sample', 'mold_confirm'].includes(view)) return 'sales'
-  if (['cad_submit', 'supplier', 'mold_media', 'product_media', 'remake', 'void_pending'].includes(view)) return 'follower'
+  if (['cad_submit', 'supplier', 'mold_media', 'product_media', 'remake', 'pause_pending', 'resume_pending', 'void_pending'].includes(view)) return 'follower'
   return 'readonly'
 }

@@ -44,3 +44,8 @@ test('existing privileged reading access remains visible before ordering', () =>
   assert.equal(result.followerSku, 'SECRET-FOLLOWER')
   assert.equal(result.followerSkuHidden, false)
 })
+
+test('list exposes the server recorded returned contract state for supplier editing', () => {
+  assert.equal(map({ list_payload: { contractReturnPending: true } }).contractReturnPending, true)
+  assert.equal(map({ list_payload: {} }).contractReturnPending, false)
+})

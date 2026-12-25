@@ -32,6 +32,7 @@ export function displayLaborStatus(value: string | null | undefined): string {
     审核通过: '工费已通过',
     退回报价: '已退回核算',
     退回跟单: '已退回跟单',
+    已作废: '已作废',
   } as Record<string, string>)[status] ?? status
 }
 
@@ -43,6 +44,7 @@ export function normalizeLaborStatusValue(value: string): string {
     工费已通过: '审核通过',
     已退回核算: '退回报价',
     已退回跟单: '退回跟单',
+    已作废: '已作废',
   } as Record<string, string>)[status] ?? status
 }
 

@@ -36,7 +36,7 @@ function fixture(options: {
     if (sql.includes('SELECT pq.id FROM production_quotes')) return { rows: [] }
     if (sql.includes('SELECT pq.payload FROM labor_fee_confirmations')) return { rows: [{ payload: { fields: {} } }] }
     if (sql.includes('SELECT DISTINCT po.id')) return { rows: [{ id: 'production-order' }] }
-    if (sql.includes('pg_advisory_xact_lock') || sql.includes('SELECT id FROM production_orders')) return { rows: [] }
+    if (sql.includes('pg_advisory_xact_lock') || sql.includes('FROM production_orders WHERE id = $1 FOR UPDATE')) return { rows: [] }
     if (sql.includes('FOR UPDATE OF pq, l')) {
       const hidden = options.deleted && sql.includes(`${options.deleted}.deleted_at IS NULL`)
       const quoter = options.quoter === undefined ? 'actor-union' : options.quoter
@@ -125,8 +125,8 @@ test('sync locks production order, target and then details, using current payloa
   f.input.sourceRows = [{ id: 'chain', groupKey: '链条明细', sourceType: 'custom', fieldValues: { unitWeight: '10', unit: 'm' } }]
   await applyLaborSyncFromSource(f.pool, f.input)
   const index = (text: string) => f.calls.findIndex(({ sql }) => sql.includes(text))
-  assert.ok(index('SELECT id FROM production_orders') >= 0)
-  assert.ok(index('SELECT id FROM production_orders') < index('FOR UPDATE OF pq, l'))
+  assert.ok(index('FROM production_orders WHERE id = $1 FOR UPDATE') >= 0)
+  assert.ok(index('FROM production_orders WHERE id = $1 FOR UPDATE') < index('FOR UPDATE OF pq, l'))
   assert.ok(index('FOR UPDATE OF pq, l') < index('FROM labor_detail_sets'))
   assert.equal(f.state.version, 8)
   assert.equal(f.state.payload.fields.半成品重量, '4')

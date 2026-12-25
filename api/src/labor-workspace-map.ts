@@ -154,6 +154,7 @@ export function mapLaborList(row: LaborQueryRow, imageBase = '/api/labor-fee-con
     syncStatus: row.sync_status,
     createdAt: row.created_at ?? null,
     updatedAt: row.updated_at,
+    voidedAt: row.voided_at instanceof Date ? row.voided_at.toISOString() : fieldDisplayTime(row.voided_at),
     urgentAt: row.urgent_at ?? null,
   }
 }

@@ -37,7 +37,30 @@ for (const [status, action, body, next] of [
 ] as const) {
   test(`assigned design developer handles ${action} and commits normal transition`, async () => {
     const f = fixture(status)
-    assert.equal((await f.run(action, body)).workflow_status, next)
+    if (action === 'confirm_void') {
+      const fs = await import('node:fs/promises')
+      const os = await import('node:os')
+      const path = await import('node:path')
+      const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'aibj-design-void-'))
+      const filepath = path.join(dir, 'confirm.png')
+      await fs.writeFile(filepath, Buffer.from([0x89, 0x50, 0x4e, 0x47]))
+      try {
+        const res = await applyProductionAction(
+          { query: async (sql: string, params?: unknown[]) => { f.calls.push({ sql, params }); if (sql.includes('SELECT DISTINCT r.code')) return { rows: [{ code: 'design_dev' }] }; if (sql.includes('SELECT po.id, po.feishu_record_id')) return { rows: [f.row] }; return { rows: [{ allowed: true }] } }, connect: async () => ({ query: async (sql: string, params?: unknown[]) => { f.calls.push({ sql, params }); if (sql.includes('SELECT DISTINCT r.code')) return { rows: [{ code: 'design_dev' }] }; if (sql.includes('SELECT po.id, po.feishu_record_id')) return { rows: [f.row] }; return { rows: [{ allowed: true }] } }, release() {} }) } as never,
+          f.row.id,
+          { userId: 'design-user', unionId: 'design', grayEnabled: true },
+          action,
+          { confirmationFiles: [{ filename: 'confirm.png', mimetype: 'image/png', filepath }] },
+          false,
+          { PUBLIC_BASE_URL: 'https://example.test', WEB_BASE_URL: 'https://example.test', BUSINESS_DATA_DIR: dir },
+        )
+        assert.equal(res.workflow_status, next)
+      } finally {
+        await fs.rm(dir, { recursive: true, force: true })
+      }
+    } else {
+      assert.equal((await f.run(action, body)).workflow_status, next)
+    }
     assert.ok(f.calls.some(({ sql }) => sql === 'COMMIT'))
     assert.ok(f.calls.some(({ sql }) => sql.includes('INSERT INTO audit_logs')))
   })

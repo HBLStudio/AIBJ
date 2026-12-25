@@ -8,8 +8,10 @@ export type LaborBatchFinalResultsValues = {
   supplier?: string
   finalPrice?: string
   finalPlateFee?: string
+  sampleFee?: string
   finalPriceOperation?: LaborBatchDeltaOperation
   finalPlateFeeOperation?: LaborBatchDeltaOperation
+  sampleFeeOperation?: LaborBatchDeltaOperation
 }
 
 export type LaborBatchFinalResultsBody = {
@@ -17,6 +19,7 @@ export type LaborBatchFinalResultsBody = {
   supplier?: string
   finalPrice?: number
   finalPlateFee?: number
+  sampleFee?: number
   operation?: LaborBatchDeltaOperation
 }
 
@@ -58,37 +61,31 @@ export function laborBatchFinalResultsBodies(
 ): LaborBatchFinalResultsBody[] {
   if (!recordIds.length || recordIds.length > LABOR_BATCH_FINAL_RESULTS_MAX) return []
   if (laborBatchAmountError(values.finalPrice, values.finalPriceOperation)
-    || laborBatchAmountError(values.finalPlateFee, values.finalPlateFeeOperation)) return []
+    || laborBatchAmountError(values.finalPlateFee, values.finalPlateFeeOperation)
+    || laborBatchAmountError(values.sampleFee, values.sampleFeeOperation)) return []
   const supplier = values.supplier?.trim() || null
-  const price = parsedField(values.finalPrice, values.finalPriceOperation)
-  const plate = parsedField(values.finalPlateFee, values.finalPlateFeeOperation)
-  if (!price && !plate) return supplier ? [{ recordIds, supplier }] : []
-  const sameOperation = (price?.operation ?? undefined) === (plate?.operation ?? undefined)
-  let bodies: LaborBatchFinalResultsBody[]
-  if (price && plate && sameOperation) {
-    bodies = [{
-      recordIds,
-      finalPrice: price.amount,
-      finalPlateFee: plate.amount,
-      ...(price.operation ? { operation: price.operation } : {}),
-    }]
-  } else {
-    bodies = []
-    if (price) {
-      bodies.push({
+  const fields: Array<['finalPrice' | 'finalPlateFee' | 'sampleFee', { amount: number; operation?: LaborBatchDeltaOperation } | null]> = [
+    ['finalPrice', parsedField(values.finalPrice, values.finalPriceOperation)],
+    ['finalPlateFee', parsedField(values.finalPlateFee, values.finalPlateFeeOperation)],
+    ['sampleFee', parsedField(values.sampleFee, values.sampleFeeOperation)],
+  ]
+  const present = fields.filter((entry): entry is ['finalPrice' | 'finalPlateFee' | 'sampleFee', { amount: number; operation?: LaborBatchDeltaOperation }] => Boolean(entry[1]))
+  if (!present.length) return supplier ? [{ recordIds, supplier }] : []
+  const grouped = new Map<LaborBatchDeltaOperation | 'set', LaborBatchFinalResultsBody>()
+  for (const [key, field] of present) {
+    const opKey = field.operation ?? 'set'
+    const existing = grouped.get(opKey)
+    if (existing) {
+      existing[key] = field.amount
+    } else {
+      grouped.set(opKey, {
         recordIds,
-        finalPrice: price.amount,
-        ...(price.operation ? { operation: price.operation } : {}),
-      })
-    }
-    if (plate) {
-      bodies.push({
-        recordIds,
-        finalPlateFee: plate.amount,
-        ...(plate.operation ? { operation: plate.operation } : {}),
+        [key]: field.amount,
+        ...(field.operation ? { operation: field.operation } : {}),
       })
     }
   }
+  const bodies = [...grouped.values()]
   if (supplier && bodies[0]) bodies[0] = { ...bodies[0], supplier }
   return bodies
 }

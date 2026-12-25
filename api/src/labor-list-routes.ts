@@ -5,7 +5,7 @@ import type { AppConfig } from '../../shared/config.js'
 import { getSessionUser } from './feishu-auth.js'
 import { applyContractVisibility } from './contract-access.js'
 import { contractChangedSql, contractClosedSql, contractUnassignedPurchaserSql } from './contract-list-category.js'
-import { contractWorkspaceStatusSql as effectiveContractStatusSql, contractVoidedSql } from './contract-void-status.js'
+import { contractWorkspaceStatusSql as effectiveContractStatusSql, contractVoidedSql, laborListStatusSql } from './contract-void-status.js'
 import { testRecordListSql, testRecordScopeError } from './test-record-scope.js'
 import { loadWorkspaceTestTotal } from './workspace-test-record-count.js'
 import {
@@ -106,7 +106,7 @@ export async function registerLaborListRoutes(app: FastifyInstance, config: AppC
         return `$${categoryValues.length}`
       }, columnFilterLogic))
       const categoryWhere = categoryConditions.join(' AND ')
-      const { listWhere } = buildStatusWheres(conditions, 'pq.labor_status', status || null, (value) => addValue(value))
+      const { listWhere } = buildStatusWheres(conditions, laborListStatusSql, status || null, (value) => addValue(value))
       if (parseIdsOnly(request.query.idsOnly)) {
         const idsPageSize = parseIdsPageSize(request.query.idsPageSize)
         if (idsPageSize === null) return reply.code(400).send({ error: 'invalid_ids_page_size' })
@@ -146,7 +146,7 @@ export async function registerLaborListRoutes(app: FastifyInstance, config: AppC
       listValues.push(pageSize, offset)
       if (status) {
         facetValues.push(status)
-        facetConditions.push(`pq.labor_status = $${facetValues.length}`)
+        facetConditions.push(`(${laborListStatusSql}) = $${facetValues.length}`)
       }
       const [rows, counts, columnFilterFields] = await Promise.all([
         pool.query(
@@ -174,8 +174,8 @@ export async function registerLaborListRoutes(app: FastifyInstance, config: AppC
           listValues,
         ),
         loadListFacetCounts(pool, {
-          fromSql: laborFromSqlFor(`${categoryWhere} pq.labor_status ${Object.values(laborCategorySql).join(' ')}`), where: categoryWhere, values: categoryValues,
-          statusSql: 'pq.labor_status', categories: laborCategorySql, category, status,
+          fromSql: laborFromSqlFor(`${categoryWhere} ${laborListStatusSql} ${Object.values(laborCategorySql).join(' ')}`), where: categoryWhere, values: categoryValues,
+          statusSql: laborListStatusSql, categories: laborCategorySql, category, status,
         }),
         loadSelectColumnFilterFields(pool, {
           fromSql: laborFromSql,
@@ -221,6 +221,7 @@ export async function registerLaborListRoutes(app: FastifyInstance, config: AppC
           legacy: Number(categoryResult.rows[0]?.legacy ?? 0),
           bitable: Number(categoryResult.rows[0]?.bitable ?? 0),
           closed: Number(categoryResult.rows[0]?.closed ?? 0),
+          voided: Number(categoryResult.rows[0]?.voided ?? 0),
         } },
         columnFilterFields,
       }

@@ -8,6 +8,7 @@ import { confirmProductionSupplier, withdrawProductionSubmission } from './produ
 import { payloadRecord, type Actor, type OrderRow } from './production-order-action-context.js'
 import type { Pool } from 'pg'
 import { applyProductionMediaAction } from './production-order-media-action.js'
+import fs from 'node:fs/promises'
 import {
 isProductionCadResult,
 isProductionRemakeResult,
@@ -16,8 +17,16 @@ productionActionAllowed,
 productionCanDirectVoid,
 productionActionReasonRequired,
 productionNextStatus,
+productionRequiresSupplierScreenshot,
 type ProductionAction,
 } from '../../shared/production-order-workflow.js'
+import {
+  persistConfirmationImages,
+  recordStateChangeConfirmation,
+  recordStateChangeRequest,
+  type PersistedConfirmationAttachment,
+  type UploadedConfirmationImage,
+} from './production-state-changes.js'
 import { getProductionRecordFieldAccess, getProductionFieldActionKeys, getProductionSameOwnerPolicy, productionPolicyReader } from './production-same-owner-access.js'
 import { getProductionWorkspaceRoles, hasProductionWorkspaceAccess, productionAssignmentSubmitted, canActOnProductionOrder } from './production-order-access.js'
 import { productionHasAttachment, productionUpdateFields } from './production-order-fields.js'
@@ -82,9 +91,10 @@ export async function applyProductionAction(
     returnToStatus?: string
     closeReviewCard?: boolean
     isMobileRequest?: boolean
+    confirmationFiles?: UploadedConfirmationImage[]
   },
   testOnly = false,
-  notificationConfig?: Pick<AppConfig, 'PUBLIC_BASE_URL' | 'WEB_BASE_URL'>,
+  notificationConfig?: Pick<AppConfig, 'PUBLIC_BASE_URL' | 'WEB_BASE_URL'> & { BUSINESS_DATA_DIR?: string },
 ) {
   const closeAction = action === 'request_close' || action === 'approve_close' || action === 'reject_close'
   let roles: Set<string> = await getProductionWorkspaceRoles(pool, session)
@@ -98,6 +108,7 @@ export async function applyProductionAction(
   if (action === 'withdraw_submission' && !notificationConfig) throw new Error('production_order_notification_failed')
   const client = await pool.connect()
   let copiedOrderId: string | null = null
+  const writtenConfirmationPaths: string[] = []
   try {
     await client.query('BEGIN')
     await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))', [orderId])
@@ -106,6 +117,8 @@ export async function applyProductionAction(
               po.sample_result, po.remake_result, po.shipped, po.handler_union_id, po.salesperson_union_id, po.payload,
               po.workflow_status, po.close_status, po.close_requested_by_union_id, po.close_requested_at,
               po.close_request_note, po.close_reviewed_by_union_id, po.close_reviewed_at, po.close_review_note,
+              po.pause_status, po.pause_requested_by_union_id, po.pause_requested_at, po.pause_request_note,
+              po.pause_confirmed_by_union_id, po.pause_confirmed_at, po.pause_confirm_note,
               ${productionFinalFromCadSql()} AS final_confirmation_from_cad,
               ${productionDesignSalespersonSql()} AS design_salesperson,
               ${action === 'withdraw_submission' ? `current_pq.labor_status, ${productionLaborReviewSubmittedSql} AS labor_review_submitted, COALESCE(current_pq.ambiguous, false) AS related_quote_ambiguous` : `NULL::text AS labor_status, false AS labor_review_submitted, false AS related_quote_ambiguous`},
@@ -166,8 +179,8 @@ export async function applyProductionAction(
       const isSales = hasProductionOwnerRole(roles) && row.salesperson_union_id === session.unionId
       const isFollower = hasProductionFollowerRole(roles) && handlerId === session.unionId && productionAssignmentSubmitted(row.workflow_status, row.salesperson_union_id, handlerId)
       if (!isSales && !isFollower) throw Object.assign(new Error('production_order_not_found'), { statusCode: 404 })
-      if (((action === 'void' || (action === 'confirm_cad' && input.cadResult === '作废')) && !isSales)
-        || ((action === 'confirm_void' || action === 'withdraw_submission') && !isFollower)) {
+      if (((action === 'void' || action === 'request_pause' || action === 'request_resume' || (action === 'confirm_cad' && input.cadResult === '作废')) && !isSales)
+        || ((action === 'confirm_void' || action === 'confirm_pause' || action === 'confirm_resume' || action === 'withdraw_submission') && !isFollower)) {
         throw Object.assign(new Error('production_order_action_forbidden'), { statusCode: 403 })
       }
     }
@@ -185,7 +198,7 @@ export async function applyProductionAction(
         : hasProductionOwnerRole(roles) && row.salesperson_union_id === session.unionId
       if (!allowedActor) throw Object.assign(new Error('production_order_action_forbidden'), { statusCode: 403 })
     }
-    const historyBefore = structuredClone({ ...payload, handler_union_id: row.handler_union_id || payload.handlerId || null, cadResult: row.cad_result, sampleResult: row.sample_result, voidStatus: row.void_status, orderType: row.order_type, status: row.workflow_status, remakeResult: row.remake_result, shipped: row.shipped, closeStatus: row.close_status, closeRequestedBy: row.close_requested_by_union_id, closeRequestedAt: row.close_requested_at, closeRequestNote: row.close_request_note, closeReviewedBy: row.close_reviewed_by_union_id, closeReviewedAt: row.close_reviewed_at, closeReviewNote: row.close_review_note })
+    const historyBefore = structuredClone({ ...payload, handler_union_id: row.handler_union_id || payload.handlerId || null, cadResult: row.cad_result, sampleResult: row.sample_result, voidStatus: row.void_status, orderType: row.order_type, status: row.workflow_status, remakeResult: row.remake_result, shipped: row.shipped, closeStatus: row.close_status, closeRequestedBy: row.close_requested_by_union_id, closeRequestedAt: row.close_requested_at, closeRequestNote: row.close_request_note, closeReviewedBy: row.close_reviewed_by_union_id, closeReviewedAt: row.close_reviewed_at, closeReviewNote: row.close_review_note, pauseStatus: row.pause_status ?? null, pause_status: row.pause_status ?? null })
     const state = {
       designSalesperson: row.design_salesperson === true,
       createMethod: row.create_method,
@@ -201,6 +214,7 @@ export async function applyProductionAction(
       orderQuantity: null,
       workflowStatus: row.workflow_status,
       closeStatus: row.close_status,
+      pauseStatus: row.pause_status ?? null,
       laborStatus: row.labor_status ?? null,
       laborReviewSubmitted: row.labor_review_submitted === true,
       relatedQuoteAmbiguous: row.related_quote_ambiguous === true,
@@ -253,13 +267,31 @@ export async function applyProductionAction(
     if (action === 'return_to_step') assertProductionReturnTarget(row, input.returnToStatus)
     assertProductionVoidMode(state, action, input, typeof payload.handlerId === 'string' ? payload.handlerId : undefined)
     if (action === 'void' && productionCanDirectVoid(state)) {
-      const result = await archiveDirectlyVoidedProductionOrder(client, row, session)
+      if ((row.workflow_status ?? '待指派跟单员') !== '待指派跟单员' && !input.reason?.trim()) {
+        throw Object.assign(new Error('production_order_reason_required'), { statusCode: 400 })
+      }
+      const result = await archiveDirectlyVoidedProductionOrder(client, row, session, input.reason)
       await authorizeLocked()
       await client.query('COMMIT')
       return result
     }
     if (productionActionReasonRequired(action, extra) && !input.reason?.trim()) {
       throw Object.assign(new Error('production_order_reason_required'), { statusCode: 400 })
+    }
+    let currentConfirmationAttachments: PersistedConfirmationAttachment[] = []
+    if (productionRequiresSupplierScreenshot(action)) {
+      if (!input.confirmationFiles?.length) {
+        throw Object.assign(new Error('production_order_supplier_screenshot_required'), { statusCode: 400 })
+      }
+      const businessDataDir = notificationConfig?.BUSINESS_DATA_DIR
+      if (!businessDataDir) {
+        throw Object.assign(new Error('production_order_storage_not_configured'), { statusCode: 500 })
+      }
+      const persisted = await persistConfirmationImages(client, businessDataDir, orderId, input.confirmationFiles)
+      currentConfirmationAttachments = persisted.attachments
+      writtenConfirmationPaths.push(...persisted.writtenPaths)
+      const existingConfirmImages = Array.isArray(payload.supplierConfirmImages) ? payload.supplierConfirmImages : []
+      payload.supplierConfirmImages = [...existingConfirmImages, ...currentConfirmationAttachments]
     }
     const patch: Record<string, unknown> = {}
     const column: Record<string, unknown> = {}
@@ -299,11 +331,91 @@ export async function applyProductionAction(
         if (input.sampleResult === '重新做') clearProductionSampleMedia(payload, patch)
       }
     } else if (action === 'void') {
-      if (state.designSalesperson) {
-        column.void_status = '作废'
-        column.void_confirmed_at = now
-        Object.assign(patch, productionUpdateFields({ voidStatus: '作废' }))
-      }
+      column.pause_status = null
+      await recordStateChangeRequest(client, {
+        orderId,
+        changeType: 'void',
+        status: 'pending_confirm',
+        workflowStatusBefore: row.workflow_status,
+        actorUnionId: session.unionId,
+        actorName: session.name,
+        reason: input.reason,
+        now,
+      })
+    } else if (action === 'request_pause') {
+      Object.assign(column, {
+        pause_status: '待确认暂停',
+        pause_requested_by_union_id: session.unionId,
+        pause_requested_at: now,
+        pause_request_note: input.reason?.trim() || null,
+        pause_confirmed_by_union_id: null,
+        pause_confirmed_at: null,
+        pause_confirm_note: null,
+      })
+      await recordStateChangeRequest(client, {
+        orderId,
+        changeType: 'pause',
+        status: 'pending_confirm',
+        workflowStatusBefore: row.workflow_status,
+        actorUnionId: session.unionId,
+        actorName: session.name,
+        reason: input.reason,
+        now,
+      })
+    } else if (action === 'confirm_pause') {
+      Object.assign(column, {
+        pause_status: '已暂停',
+        pause_confirmed_by_union_id: session.unionId,
+        pause_confirmed_at: now,
+        pause_confirm_note: input.reason?.trim() || null,
+      })
+      await recordStateChangeConfirmation(client, {
+        orderId,
+        changeType: 'pause',
+        workflowStatusBefore: row.workflow_status,
+        actorUnionId: session.unionId,
+        actorName: session.name,
+        note: input.reason,
+        attachments: currentConfirmationAttachments,
+        now,
+      })
+    } else if (action === 'request_resume') {
+      Object.assign(column, {
+        pause_status: '待确认启用',
+        pause_requested_by_union_id: session.unionId,
+        pause_requested_at: now,
+        pause_request_note: input.reason?.trim() || null,
+        pause_confirmed_by_union_id: null,
+        pause_confirmed_at: null,
+        pause_confirm_note: null,
+      })
+      await recordStateChangeRequest(client, {
+        orderId,
+        changeType: 'resume',
+        status: 'pending_confirm',
+        workflowStatusBefore: row.workflow_status,
+        actorUnionId: session.unionId,
+        actorName: session.name,
+        reason: input.reason,
+        now,
+      })
+    } else if (action === 'confirm_resume') {
+      Object.assign(column, {
+        pause_status: null,
+        pause_confirmed_by_union_id: session.unionId,
+        pause_confirmed_at: now,
+        pause_confirm_note: input.reason?.trim() || null,
+      })
+      await recordStateChangeConfirmation(client, {
+        orderId,
+        changeType: 'resume',
+        workflowStatusBefore: row.workflow_status,
+        actorUnionId: session.unionId,
+        actorName: session.name,
+        note: input.reason,
+        attachments: currentConfirmationAttachments,
+        now,
+      })
     } else if (action === 'mark_shipped') {
       if (input.shipped !== undefined && input.shipped !== '已发货') throw Object.assign(new Error('production_order_shipped_invalid'), { statusCode: 400 })
       column.shipped = '已发货'
@@ -315,7 +427,18 @@ export async function applyProductionAction(
     } else if (action === 'confirm_void') {
       column.void_status = '作废'
       column.void_confirmed_at = now
+      column.pause_status = null
       Object.assign(patch, productionUpdateFields({ voidStatus: '作废' }))
+      await recordStateChangeConfirmation(client, {
+        orderId,
+        changeType: 'void',
+        workflowStatusBefore: row.workflow_status,
+        actorUnionId: session.unionId,
+        actorName: session.name,
+        note: input.reason,
+        attachments: currentConfirmationAttachments,
+        now,
+      })
     } else if (action === 'confirm_remake') {
       if (!input.remakeResult || !isProductionRemakeResult(input.remakeResult)) throw Object.assign(new Error('production_order_sample_result_invalid'), { statusCode: 400 })
       column.remake_result = input.remakeResult
@@ -389,7 +512,7 @@ export async function applyProductionAction(
     } else {
       throw Object.assign(new Error('production_order_action_invalid'), { statusCode: 400 })
     }
-    const nextStatus = action === 'void' && state.designSalesperson ? '已作废' : action === 'confirm_order' && row.workflow_status !== '待指派跟单员'
+    const nextStatus = action === 'confirm_order' && row.workflow_status !== '待指派跟单员'
         ? row.workflow_status
         : productionNextStatus(action, extra, typeof column.order_type === 'string' ? column.order_type : row.order_type, productionHasAttachment(payload, 'cadImages', 'CAD图'), productionNeedsCadConfirmation(payload), productionPayloadBoolean(payload, 'needsProductImages') !== false)
     if (nextStatus) column.workflow_status = productionSameOwnerSupplierStep(nextStatus, row.salesperson_union_id, typeof column.handler_union_id === 'string' ? column.handler_union_id : state.handlerUnionId) ? '待确认供应商' : nextStatus
@@ -421,6 +544,13 @@ export async function applyProductionAction(
     if ('close_reviewed_by_union_id' in column) add('close_reviewed_by_union_id', column.close_reviewed_by_union_id)
     if ('close_reviewed_at' in column) add('close_reviewed_at', column.close_reviewed_at)
     if ('close_review_note' in column) add('close_review_note', column.close_review_note)
+    if ('pause_status' in column) add('pause_status', column.pause_status)
+    if ('pause_requested_by_union_id' in column) add('pause_requested_by_union_id', column.pause_requested_by_union_id)
+    if ('pause_requested_at' in column) add('pause_requested_at', column.pause_requested_at)
+    if ('pause_request_note' in column) add('pause_request_note', column.pause_request_note)
+    if ('pause_confirmed_by_union_id' in column) add('pause_confirmed_by_union_id', column.pause_confirmed_by_union_id)
+    if ('pause_confirmed_at' in column) add('pause_confirmed_at', column.pause_confirmed_at)
+    if ('pause_confirm_note' in column) add('pause_confirm_note', column.pause_confirm_note)
     await client.query(`UPDATE production_orders SET ${assignments.join(', ')} WHERE id = $1`, values)
     const reason = input.reason?.trim() || null
     if (reason) {
@@ -440,6 +570,7 @@ export async function applyProductionAction(
         orderId,
         historyBefore,
         { ...payload, ...column, reason, skipLaborConfirmation: !productionNeedsLaborConfirmation(payload),
+          ...(currentConfirmationAttachments.length ? { supplierConfirmImages: currentConfirmationAttachments } : {}),
           ...(action === 'confirm_sample' && input.sampleResult === '退回重交影像' ? { sampleResult: input.sampleResult } : {}) },
       ],
     )
@@ -456,9 +587,10 @@ export async function applyProductionAction(
     }
     await authorizeLocked()
     await client.query('COMMIT')
-    return { id: orderId, deleted: false, ...column, ...(copiedOrderId ? { copiedOrderId } : {}) }
+    return { id: orderId, deleted: false, auditId: audit.rows[0]?.id ?? null, ...column, ...(copiedOrderId ? { copiedOrderId } : {}) }
   } catch (error) {
     await client.query('ROLLBACK').catch(() => undefined)
+    await Promise.all(writtenConfirmationPaths.map((filePath) => fs.unlink(filePath).catch(() => undefined)))
     throw error
   } finally {
     client.release()

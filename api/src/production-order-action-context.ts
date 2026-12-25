@@ -26,6 +26,13 @@ export type OrderRow = {
   close_reviewed_by_union_id?: string | null
   close_reviewed_at?: Date | string | null
   close_review_note?: string | null
+  pause_status?: string | null
+  pause_requested_by_union_id?: string | null
+  pause_requested_at?: Date | string | null
+  pause_request_note?: string | null
+  pause_confirmed_by_union_id?: string | null
+  pause_confirmed_at?: Date | string | null
+  pause_confirm_note?: string | null
   labor_status?: string | null
   labor_review_submitted?: boolean
   related_quote_ambiguous?: boolean

@@ -3,6 +3,7 @@ import { businessRecordIdPrefixSql, businessRecordIdSql } from './business-recor
 import { matchingDetailRows } from '../../shared/detail-row-match.js'
 import { hasLaborQuoterPowers, laborActionAllowed, laborWithinJobScope } from '../../shared/labor-actions.js'
 import { quoteSyncCastingWeight } from './quote-sync-fields.js'
+import { laborListStatusSql } from './contract-void-status.js'
 import { laborFromSql, laborListMaterialSql, laborListRequirementsSql, laborListStyleSql, payloadFieldTextSql } from './labor-list-query.js'
 import { laborRelatedCalculationFields, laborWorkingMaterialStyle } from './labor-material.js'
 import { loadLaborFeeDetailRows } from './labor-quote-details.js'
@@ -84,7 +85,7 @@ export const laborSyncCandidateExpressions: Record<SyncCandidateColumn, string> 
   客户: skuText,
   '系统 ID': `COALESCE(${businessRecordIdSql('labor', 'l.id')}, '')`,
   '多维表格记录 ID': `COALESCE(pq.feishu_record_id, '')`,
-  业务状态: `COALESCE(NULLIF(BTRIM(pq.labor_status), ''), '')`,
+  业务状态: `COALESCE(NULLIF(BTRIM(${laborListStatusSql}), ''), '')`,
   最后修改: `TO_CHAR(l.updated_at AT TIME ZONE 'Asia/Shanghai', 'YYYY-MM-DD HH24:MI:SS')`,
   产品描述: laborListRequirementsSql,
 }

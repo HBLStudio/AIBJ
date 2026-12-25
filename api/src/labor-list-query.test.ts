@@ -32,12 +32,13 @@ import {
 } from './labor-list-query.js'
 
 test('labor categories classify order type and legacy imports', () => {
-  assert.deepEqual(laborCategories, ['bulk', 'sample', 'legacy', 'bitable', 'closed'])
+  assert.deepEqual(laborCategories, ['bulk', 'sample', 'legacy', 'bitable', 'closed', 'voided'])
   assert.match(laborCategorySql.bulk, /订单类型/)
   assert.match(laborCategorySql.sample, /订单类型/)
   assert.match(laborCategorySql.legacy, /legacy_labor_id/)
   assert.match(laborCategorySql.bitable, /feishu_record_id/)
   assert.match(laborCategorySql.closed, /已结单/)
+  assert.match(laborCategorySql.voided, /已作废/)
 })
 
 test('supplier notes support text filtering and sorting with the same active comment sources', () => {
@@ -75,7 +76,7 @@ test('parseLaborColumnFilters accepts known fields and rejects unknown or invali
   assert.deepEqual(parseLaborColumnFilters(JSON.stringify([{ field: 'orderStatus', values: ['已下发供应商'] }])), [
     { field: 'orderStatus', values: ['已下发供应商'] },
   ])
-  assert.deepEqual(laborColumnFilterExpressions.orderStatus.options, ['未下发供应商', '已下发供应商', '合同已变更', '撤回工费审核'])
+  assert.deepEqual(laborColumnFilterExpressions.orderStatus.options, ['未下发供应商', '已下发供应商', '合同已变更', '撤回工费审核', '已作废'])
   assert.deepEqual(parseLaborColumnFilters(JSON.stringify([{ field: 'quantity', values: ['10'], operator: 'greaterThan' }])), [
     { field: 'quantity', values: ['10'], operator: 'greaterThan' },
   ])

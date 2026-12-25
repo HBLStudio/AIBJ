@@ -1,3 +1,4 @@
+import { laborVoidedSql } from './contract-void-status.js'
 import { effectiveContractStatusSql } from './labor-workspace-access.js'
 import { personUnionIdSql } from './quote-store-records.js'
 
@@ -20,13 +21,16 @@ export const relatedContractStatusOptions = [
   '已下发供应商',
   '合同已变更',
   '撤回工费审核',
+  '已作废',
 ] as const
 
-export const relatedContractStatusSql = `CASE ${effectiveContractStatusSql}
-  WHEN '已下发' THEN '已下发供应商'
-  WHEN '已变更' THEN '合同已变更'
-  WHEN '已撤回' THEN '撤回工费审核'
-  ELSE '未下发供应商'
+export const relatedContractStatusSql = `CASE WHEN ${laborVoidedSql} THEN '已作废'
+  ELSE CASE ${effectiveContractStatusSql}
+    WHEN '已下发' THEN '已下发供应商'
+    WHEN '已变更' THEN '合同已变更'
+    WHEN '已撤回' THEN '撤回工费审核'
+    ELSE '未下发供应商'
+  END
 END`
 
 export function productionRelatedOrderStatusSql(productionRecordIdExpr = 'po.feishu_record_id', productionOrderIdExpr = 'po.id') {

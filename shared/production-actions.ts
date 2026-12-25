@@ -2,10 +2,12 @@ import { normalizeProductionStatus } from './production-workspace-views.js'
 import { productionSameOwnerSupplierStep } from './production-field-editing.js'
 import { inferProductionWorkflowStatus, isProductionWorkflowStatus, productionIsClosed, productionIsComplete, productionIsVoid, type ProductionAction, type ProductionWorkflowState, type ProductionWorkflowStatus, type ProductionView } from './production-order-workflow.js'
 
-export const SALES_PRODUCTION_ACTIONS = new Set<ProductionAction>(['confirm_order', 'confirm_cad', 'confirm_sample', 'confirm_mold', 'void', 'mark_shipped', 'return_to_step'])
+export const SALES_PRODUCTION_ACTIONS = new Set<ProductionAction>(['confirm_order', 'confirm_cad', 'confirm_sample', 'confirm_mold', 'void', 'request_pause', 'request_resume', 'mark_shipped', 'return_to_step'])
 export const FOLLOWER_PRODUCTION_ACTIONS = new Set<ProductionAction>([
   'submit_cad',
   'confirm_void',
+  'confirm_pause',
+  'confirm_resume',
   'confirm_remake',
   'confirm_supplier',
   'withdraw_submission',
@@ -14,11 +16,22 @@ export const FOLLOWER_PRODUCTION_ACTIONS = new Set<ProductionAction>([
   'submit_mold_photos',
 ])
 
+const PRE_SUPPLIER_DIRECT_VOID_STATUSES = new Set<string>(['待指派跟单员', '待提交CAD', '待确认CAD', '待确认供应商', '待跟单填写SKU'])
+
+export function productionIsPausedOrPending(state: Pick<ProductionWorkflowState, 'pauseStatus'>) {
+  return state.pauseStatus === '待确认暂停' || state.pauseStatus === '已暂停' || state.pauseStatus === '待确认启用'
+}
+
+export function productionRequiresSupplierScreenshot(action: ProductionAction) {
+  return action === 'confirm_pause' || action === 'confirm_resume' || action === 'confirm_void'
+}
+
 export function productionActionReasonRequired(action: ProductionAction, extra?: string) {
   if (action === 'confirm_cad') return extra === '重画' || extra === '作废'
   if (action === 'confirm_sample') return extra === '退回重交影像'
   if (action === 'confirm_remake') return extra === '确认退货'
   if (action === 'void') return true
+  if (action === 'request_pause') return true
   if (action === 'return_to_step') return true
   if (action === 'withdraw_submission') return true
   if (action === 'reject_close') return true
@@ -72,16 +85,47 @@ export function productionCanConfirmSample(state: ProductionWorkflowState) {
 
 export function productionCanVoid(state: ProductionWorkflowState) {
   const status = resolvedStatus(state)
-  return !['已完成', '已作废', '待确认作废'].includes(status)
-    && !productionIsComplete(state) && !productionIsVoid(state)
+  return !['已完成', '已作废', '已结单', '待确认作废'].includes(status)
+    && state.pauseStatus !== '待确认暂停'
+    && state.pauseStatus !== '待确认启用'
+    && !productionIsComplete(state) && !productionIsVoid(state) && !productionIsClosed(state)
 }
 
 export function productionCanDirectVoid(state: ProductionWorkflowState) {
-  return productionCanVoid(state) && state.designSalesperson !== true && resolvedStatus(state) === '待指派跟单员'
+  if (!productionCanVoid(state)) return false
+  const status = resolvedStatus(state)
+  if (status === '待指派跟单员') return true
+  if (state.contractPreviouslyIssued === true || Boolean(state.contractExportedAt)) return false
+  return PRE_SUPPLIER_DIRECT_VOID_STATUSES.has(status)
 }
 
 export function productionCanConfirmVoid(state: ProductionWorkflowState) {
   return resolvedStatus(state) === '待确认作废'
+}
+
+export function productionCanRequestPause(state: ProductionWorkflowState) {
+  const status = resolvedStatus(state)
+  if (productionIsClosed(state) || productionIsComplete(state) || productionIsVoid(state)) return false
+  if (state.closeStatus === '待审核' || status === '待确认作废') return false
+  if (productionIsPausedOrPending(state)) return false
+  if (status === '待指派跟单员' || !state.handlerUnionId?.trim()) return false
+  return true
+}
+
+export function productionCanConfirmPause(state: ProductionWorkflowState) {
+  if (productionIsClosed(state) || productionIsComplete(state) || productionIsVoid(state)) return false
+  return state.pauseStatus === '待确认暂停'
+}
+
+export function productionCanRequestResume(state: ProductionWorkflowState) {
+  if (productionIsClosed(state) || productionIsComplete(state) || productionIsVoid(state)) return false
+  if (state.closeStatus === '待审核' || resolvedStatus(state) === '待确认作废') return false
+  return state.pauseStatus === '已暂停'
+}
+
+export function productionCanConfirmResume(state: ProductionWorkflowState) {
+  if (productionIsClosed(state) || productionIsComplete(state) || productionIsVoid(state)) return false
+  return state.pauseStatus === '待确认启用'
 }
 
 export function productionCanSubmitSamplePhotos(state: ProductionWorkflowState) {
@@ -141,11 +185,18 @@ export function productionNextStatus(action: ProductionAction, extra?: string, o
 }
 
 export function productionActionAllowed(state: ProductionWorkflowState, action: ProductionAction) {
-  if (action === 'request_close') return !productionIsClosed(state) && !productionIsVoid(state) && state.closeStatus !== '待审核' && resolvedStatus(state) !== '待确认作废'
+  if (action === 'request_close') return !productionIsClosed(state) && !productionIsVoid(state) && !productionIsPausedOrPending(state) && state.closeStatus !== '待审核' && resolvedStatus(state) !== '待确认作废'
   if (action === 'approve_close' || action === 'reject_close') return state.closeStatus === '待审核' && !productionIsClosed(state) && !productionIsVoid(state)
   if (state.closeStatus === '待审核') return false
   if (productionIsVoid(state) || productionIsComplete(state)) return false
   if (resolvedStatus(state) === '待确认作废') return action === 'confirm_void'
+  if (state.pauseStatus === '待确认暂停') return action === 'confirm_pause'
+  if (state.pauseStatus === '待确认启用') return action === 'confirm_resume'
+  if (state.pauseStatus === '已暂停') return action === 'request_resume' || action === 'void'
+  if (action === 'request_pause') return productionCanRequestPause(state)
+  if (action === 'confirm_pause') return productionCanConfirmPause(state)
+  if (action === 'request_resume') return productionCanRequestResume(state)
+  if (action === 'confirm_resume') return productionCanConfirmResume(state)
   if (action === 'submit_cad') return productionCanSubmitCad(state)
   if (action === 'confirm_cad') return productionCanConfirmCad(state)
   if (action === 'confirm_supplier') return productionCanConfirmSupplier(state)
@@ -187,6 +238,10 @@ export function productionActionsFor(state: ProductionWorkflowState, input: { ca
   allow('confirm_mold', 'sales')
   allow('confirm_sample', 'sales')
   allow('confirm_remake', 'follower')
+  allow('request_pause', 'sales')
+  allow('confirm_pause', 'follower')
+  allow('request_resume', 'sales')
+  allow('confirm_resume', 'follower')
   allow('void', 'sales')
   allow('confirm_void', 'follower')
   if (input.canRequestClose && productionActionAllowed(state, 'request_close')) actions.push('request_close')
@@ -194,7 +249,7 @@ export function productionActionsFor(state: ProductionWorkflowState, input: { ca
 }
 export function productionViewActions(view: ProductionView, input: { canSales: boolean; canFollow: boolean }) {
   const actions: ProductionAction[] = []
-  if (!['done', 'void', 'void_pending'].includes(view) && input.canSales) actions.push('void')
+  if (!['done', 'void', 'void_pending', 'pause_pending', 'resume_pending'].includes(view) && input.canSales) actions.push('void')
   if (view === 'assign' && input.canSales) actions.push('confirm_order')
   if (view === 'cad_submit' && input.canFollow) actions.push('submit_cad')
   if (view === 'cad' && input.canSales) actions.push('confirm_cad')
@@ -203,10 +258,13 @@ export function productionViewActions(view: ProductionView, input: { canSales: b
   if (view === 'mold_confirm' && input.canSales) actions.push('confirm_mold')
   if (view === 'sample' && input.canSales) actions.push('confirm_sample')
   if (view === 'remake' && input.canFollow) actions.push('confirm_remake')
+  if (view === 'pause_pending' && input.canFollow) actions.push('confirm_pause')
+  if (view === 'paused' && input.canSales) actions.push('request_resume')
+  if (view === 'resume_pending' && input.canFollow) actions.push('confirm_resume')
   if (view === 'void_pending' && input.canFollow) actions.push('confirm_void')
-  if (view === 'all' && input.canSales) actions.push('confirm_order', 'confirm_cad', 'confirm_sample', 'confirm_mold')
+  if (view === 'all' && input.canSales) actions.push('confirm_order', 'confirm_cad', 'confirm_sample', 'confirm_mold', 'request_pause', 'request_resume')
   if (view === 'all' && input.canFollow) {
-    actions.push('submit_cad', 'confirm_supplier', 'confirm_remake', 'confirm_void', 'submit_mold_photos')
+    actions.push('submit_cad', 'confirm_supplier', 'confirm_remake', 'confirm_pause', 'confirm_resume', 'confirm_void', 'submit_mold_photos')
   }
   return actions
 }

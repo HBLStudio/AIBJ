@@ -27,6 +27,9 @@ export const PRODUCTION_REMAKE_RESULTS = ['可以重新提供样品', '确认退
 export const PRODUCTION_ORDER_TYPES = ['样品', '大货', '串珠款'] as const
 export const PRODUCTION_URGENCY = ['紧急', '正常交期'] as const
 export const PRODUCTION_SHIPPED = ['已发货', '未发货'] as const
+export const PRODUCTION_PAUSE_STATUSES = ['待确认暂停', '已暂停', '待确认启用'] as const
+export type ProductionPauseStatus = (typeof PRODUCTION_PAUSE_STATUSES)[number]
+
 export const PRODUCTION_ACTIONS = [
   'confirm_order',
   'confirm_cad',
@@ -34,6 +37,10 @@ export const PRODUCTION_ACTIONS = [
   'confirm_remake',
   'void',
   'confirm_void',
+  'request_pause',
+  'confirm_pause',
+  'request_resume',
+  'confirm_resume',
   'mark_shipped',
   'submit_cad',
   'confirm_supplier',
@@ -90,6 +97,7 @@ export type ProductionWorkflowState = {
   samplePhotosSubmittedAt?: Date | string | null
   cadSubmittedAt?: Date | string | null
   closeStatus?: string | null
+  pauseStatus?: string | null
 }
 
 const createMethodSet = new Set<string>(PRODUCTION_CREATE_METHODS)
@@ -284,11 +292,15 @@ export function productionMatchesView(view: ProductionView, state: ProductionWor
   if (view === 'all') return true
   if (view === 'closed') return productionIsClosed(state)
   if (view === 'close_pending') return state.closeStatus === '待审核' && !productionIsClosed(state)
+  if (view === 'pause_pending') return state.pauseStatus === '待确认暂停' && !productionIsClosed(state) && !productionIsComplete(state) && state.workflowStatus !== '待确认作废'
+  if (view === 'paused') return state.pauseStatus === '已暂停' && !productionIsClosed(state) && !productionIsComplete(state) && state.workflowStatus !== '待确认作废'
+  if (view === 'resume_pending') return state.pauseStatus === '待确认启用' && !productionIsClosed(state) && !productionIsComplete(state) && state.workflowStatus !== '待确认作废'
   if (view === 'done' || view === 'inbound') {
     if (productionIsClosed(state)) return false
     return state.workflowStatus !== '待确认作废' && !productionIsVoid(state)
       && (view === 'done' ? productionIsComplete(state) : productionHasShipment(state))
   }
+  if (view !== 'void_pending' && (state.pauseStatus === '待确认暂停' || state.pauseStatus === '已暂停' || state.pauseStatus === '待确认启用')) return false
   const storedStatus = normalizeProductionStatus(state.workflowStatus ?? '')
   const normalized = productionSameOwnerSupplierStep(storedStatus, state.salespersonUnionId, state.handlerUnionId)
     ? '待确认供应商'
@@ -301,4 +313,4 @@ export function productionMatchesView(view: ProductionView, state: ProductionWor
   return productionViewStatuses[view].includes(status)
 }
 
-export { SALES_PRODUCTION_ACTIONS, FOLLOWER_PRODUCTION_ACTIONS, productionActionReasonRequired, productionCanSubmitCad, productionCanConfirmCad, productionCanConfirmSupplier, productionCanWithdrawSubmission, productionCanConfirmSample, productionCanVoid, productionCanDirectVoid, productionCanConfirmVoid, productionCanSubmitSamplePhotos, productionCanSubmitMoldPhotos, productionCanConfirmRemake, productionCanAssignHandler, productionNextStatus, productionActionAllowed, productionActionsFor, productionViewActions } from './production-actions.js'
+export { SALES_PRODUCTION_ACTIONS, FOLLOWER_PRODUCTION_ACTIONS, productionActionReasonRequired, productionIsPausedOrPending, productionCanSubmitCad, productionCanConfirmCad, productionCanConfirmSupplier, productionCanWithdrawSubmission, productionCanConfirmSample, productionCanVoid, productionCanDirectVoid, productionCanConfirmVoid, productionCanRequestPause, productionCanConfirmPause, productionCanRequestResume, productionCanConfirmResume, productionRequiresSupplierScreenshot, productionCanSubmitSamplePhotos, productionCanSubmitMoldPhotos, productionCanConfirmRemake, productionCanAssignHandler, productionNextStatus, productionActionAllowed, productionActionsFor, productionViewActions } from './production-actions.js'

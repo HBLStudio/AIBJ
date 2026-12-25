@@ -73,7 +73,7 @@ export async function increaseLaborFee(pool: Pool, row: LaborQueryRow, session: 
     const syncToFeishu = laborIncreaseSyncsToFeishu(quote)
     const syncStatus = syncToFeishu ? 'pending' : 'synced'
     const labor = await client.query(
-      `SELECT owner_id, final_amount, final_price, final_plate_fee, sample_fee, snapshot, quote_id
+      `SELECT status, owner_id, final_amount, final_price, final_plate_fee, sample_fee, snapshot, quote_id
          FROM labor_fee_confirmations
         WHERE id = $1 AND production_quote_id = $2 AND deleted_at IS NULL
         FOR UPDATE`,
@@ -81,6 +81,7 @@ export async function increaseLaborFee(pool: Pool, row: LaborQueryRow, session: 
     )
     const sourceLabor = labor.rows[0]
     if (!sourceLabor) throw new Error('labor_not_found')
+    if (sourceLabor.status === '已作废') throw new Error('invalid_labor_action')
     const sourceOrder = await client.query<{
       id: string
       quote_id: string | null
@@ -90,8 +91,12 @@ export async function increaseLaborFee(pool: Pool, row: LaborQueryRow, session: 
       salesperson_union_id: string | null
       sku: string | null
       order_type: string | null
+      workflow_status: string | null
+      void_status: string | null
+      remake_result: string | null
     }>(
-      `SELECT id, quote_id, quote_version, handler_union_id, payload, salesperson_union_id, sku, order_type
+      `SELECT id, quote_id, quote_version, handler_union_id, payload, salesperson_union_id, sku, order_type,
+              workflow_status, void_status, remake_result
          FROM production_orders
         WHERE deleted_at IS NULL
           AND (id = $1::uuid OR ($1::uuid IS NULL AND NULLIF(BTRIM($2::text), '') IS NOT NULL AND feishu_record_id = $2))
@@ -103,6 +108,9 @@ export async function increaseLaborFee(pool: Pool, row: LaborQueryRow, session: 
     const sourcePo = sourceOrder.rows[0]
     if (sourcePo && !canAccessTestRecord(sourcePo, session.unionId ?? '')) throw new Error('production_order_not_found')
     if (quote.production_order_id && !sourcePo) throw new Error('production_order_not_found')
+    if (sourcePo && (sourcePo.workflow_status === '已作废' || sourcePo.void_status === '作废') && sourcePo.remake_result !== '确认退货') {
+      throw new Error('invalid_labor_action')
+    }
     roles = laborJobRoles(await getWorkspaceRoles(client as unknown as Pool, session))
     if (!await hasPolicyAction(client as unknown as Pool, session, 'labor', 'labor.increase_labor')
       || !laborActionAllowed(roles, 'increase_labor', quote.labor_status, {

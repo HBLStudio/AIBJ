@@ -4,9 +4,11 @@ import type { AppConfig } from '../../shared/config.js'
 import { getSessionUser } from './feishu-auth.js'
 import { getQuoteScope, quoteScopeCondition } from './quote-access.js'
 import { personUnionIdSql } from './quote-store-records.js'
+import { laborListStatusSql } from './contract-void-status.js'
 import {
   MAX_RECORD_ID_LENGTH,
   applyLaborVisibility,
+  contractProductionOrderJoin,
   getWorkspaceRoles,
   hasLaborWorkspaceAccess,
 } from './labor-workspace-access.js'
@@ -137,7 +139,7 @@ async function nextLaborRecordId(
     values.push(value)
     return `$${values.length}`
   }
-  conditions.push(`pq.labor_status = ANY(${addValue(laborWorkflowNextStatuses(afterAction))})`)
+  conditions.push(`(${laborListStatusSql}) = ANY(${addValue(laborWorkflowNextStatuses(afterAction))})`)
   const current = addValue(currentRecordId)
   conditions.push('l.id <> current_labor.id')
   if (afterAction === 'submit_review' && !roles.has('super_admin')) {
@@ -158,6 +160,7 @@ async function nextLaborRecordId(
      SELECT COALESCE(${businessRecordIdSql('labor', 'l.id')}, NULLIF(pq.feishu_record_id, ''), l.id::text) AS record_id
        FROM labor_fee_confirmations l
        JOIN production_quotes pq ON pq.id = l.production_quote_id
+       ${contractProductionOrderJoin}
        CROSS JOIN current_labor
       WHERE ${conditions.join(' AND ')}
       ORDER BY l.updated_at DESC NULLS LAST, l.id DESC

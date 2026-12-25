@@ -22,7 +22,7 @@ test('same owner and assigned follower retains both field capabilities and attac
   }
 })
 
-async function fixture(t: test.TestContext, status: string, options: { handler?: string; owner?: string; actor?: string; role?: string; deny?: string; linked?: boolean; fail?: boolean; singleRole?: boolean } = {}) {
+async function fixture(t: test.TestContext, status: string, options: { handler?: string; owner?: string; actor?: string; role?: string; deny?: string; linked?: boolean; contractReturned?: boolean; fail?: boolean; singleRole?: boolean } = {}) {
   const queries: Array<{ sql: string; values?: unknown[] }> = []
   const row = {
     id, salesperson_union_id: options.owner ?? 'person', handler_union_id: options.handler ?? 'person',
@@ -30,7 +30,7 @@ async function fixture(t: test.TestContext, status: string, options: { handler?:
     remake_result: status === '退货' ? '确认退货' : null, shipped: status === '已完成' ? '已发货' : null,
     feishu_record_id: null, create_method: 'manual', cad_result: '已确认', order_type: '大货',
     sku: 'OLD', created_at: '2026-11-01T00:00:00Z',
-    payload: { needsCadConfirmation: false, needsMold: false, supplier: '易发配件', material: 'S925', remark: '保留' },
+    payload: { needsCadConfirmation: false, needsMold: false, supplier: '易发配件', material: 'S925', remark: '保留', ...(options.contractReturned ? { contractReturnPending: true } : {}) },
   }
   const query = async (sql: string, values?: unknown[]) => {
     queries.push({ sql, values })
@@ -44,6 +44,8 @@ async function fixture(t: test.TestContext, status: string, options: { handler?:
     if (sql.includes('SELECT DISTINCT r.code')) return { rows: values?.[2] === options.deny && options.deny ? [] : [{ code: options.role ?? 'design_dev' }] }
     if (sql.includes('FOR UPDATE OF po')) return { rows: [row] }
     if (sql.includes('SELECT u.name FROM users')) return { rows: [{ name: '新跟单员' }] }
+    if (sql.includes('FROM reference_records r')) return { rows: [{ payload: { fields: { 供应商名称: '新供应商', 采购员: 'new-purchaser' } }, purchaser_union_id: 'new-purchaser', purchaser_name: '新采购员' }] }
+    if (sql.includes('SELECT pq.labor_status, pq.contract_status')) return { rows: options.linked ? [{ labor_status: options.contractReturned ? '退回跟单' : '报价处理', contract_status: options.contractReturned ? '已撤回' : '未下发' }] : [] }
     if (sql.includes('SELECT 1 FROM production_quotes')) return { rows: options.linked ? [{}] : [] }
     if (sql.startsWith('UPDATE production_orders') && options.fail) throw new Error('database unavailable')
     return { rows: [] }
@@ -112,6 +114,23 @@ test('same person cannot change supplier choices after linked labor exists and f
   const failed = await fixture(t, '工费确认中', { fail: true })
   assert.equal((await failed.save({ remark: '保留草稿' })).statusCode, 500)
   assert.ok(failed.queries.some(({ sql }) => sql === 'ROLLBACK'))
+})
+
+test('returned contract lets the assigned follower save only the supplier draft until resubmission', async (t) => {
+  const returned = await fixture(t, '待确认供应商', { linked: true, contractReturned: true, role: 'order_follower', singleRole: true })
+  const response = await returned.save({ supplier: '新供应商' }, '/supplier-draft')
+  assert.equal(response.statusCode, 200, response.body)
+  const savedOrder = returned.queries.find(({ sql }) => sql.startsWith('UPDATE production_orders'))
+  assert.equal((savedOrder?.values?.[1] as Record<string, unknown>).supplier, '新供应商')
+  assert.equal(returned.queries.some(({ sql }) => /UPDATE (production_quotes|labor_fee_confirmations|supplier_contracts)/.test(sql)), false)
+
+  for (const body of [{ quoterUnionId: null }, { supplier: '新供应商', needLaborConfirmation: true }]) {
+    const invalid = await fixture(t, '待确认供应商', { linked: true, contractReturned: true, role: 'order_follower', singleRole: true })
+    assert.equal((await invalid.save(body, '/supplier-draft')).statusCode, 409)
+    assert.ok(!invalid.queries.some(({ sql }) => sql.startsWith('UPDATE production_orders') || sql === 'COMMIT'))
+  }
+  const notReturned = await fixture(t, '待确认供应商', { linked: true, role: 'order_follower', singleRole: true })
+  assert.equal((await notReturned.save({ supplier: '新供应商' }, '/supplier-draft')).statusCode, 409)
 })
 
 test('follower identity can maintain own follower fields at later stages without obtaining business role', async (t) => {

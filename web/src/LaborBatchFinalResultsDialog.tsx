@@ -89,8 +89,10 @@ export function LaborBatchFinalResultsDialog({
   const cancelRef = useRef<HTMLButtonElement>(null)
   const [finalPrice, setFinalPrice] = useState('')
   const [finalPlateFee, setFinalPlateFee] = useState('')
+  const [sampleFee, setSampleFee] = useState('')
   const [priceOperation, setPriceOperation] = useState<LaborBatchDeltaOperation | null>(null)
   const [plateOperation, setPlateOperation] = useState<LaborBatchDeltaOperation | null>(null)
+  const [sampleOperation, setSampleOperation] = useState<LaborBatchDeltaOperation | null>(null)
   const [suppliers, setSuppliers] = useState<SupplierChoice[]>([])
   const [supplier, setSupplier] = useState('')
   const [supplierSelected, setSupplierSelected] = useState(false)
@@ -121,13 +123,15 @@ export function LaborBatchFinalResultsDialog({
     ...(hasSelectedSupplier && supplier.trim() ? { supplier: supplier.trim() } : {}),
     ...(finalPrice.trim() ? { finalPrice: finalPrice.trim() } : {}),
     ...(finalPlateFee.trim() ? { finalPlateFee: finalPlateFee.trim() } : {}),
+    ...(sampleFee.trim() ? { sampleFee: sampleFee.trim() } : {}),
     ...(priceOperation ? { finalPriceOperation: priceOperation } : {}),
     ...(plateOperation ? { finalPlateFeeOperation: plateOperation } : {}),
+    ...(sampleOperation ? { sampleFeeOperation: sampleOperation } : {}),
   }
   const invalidSupplierSelection = supplierTouched && !hasSelectedSupplier
   const tooMany = count > LABOR_BATCH_FINAL_RESULTS_MAX
   const confirmDisabled = !count || tooMany || !canConfirmLaborBatchFinalResults(values) || invalidSupplierSelection
-  const hasDelta = Boolean(priceOperation || plateOperation)
+  const hasDelta = Boolean(priceOperation || plateOperation || sampleOperation)
   useEffect(() => {
     cancelRef.current?.focus()
     const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape') onCancel() }
@@ -180,6 +184,13 @@ export function LaborBatchFinalResultsDialog({
             operation={plateOperation}
             onChange={setFinalPlateFee}
             onOperation={setPlateOperation}
+          />
+          <AmountField
+            label="样品费"
+            value={sampleFee}
+            operation={sampleOperation}
+            onChange={setSampleFee}
+            onOperation={setSampleOperation}
           />
           {hasDelta ? <p>已选择增加或减少，点「确认修改」后才会提交。</p> : null}
           {formError && <p role="alert" className="text-sm text-danger">{formError}</p>}

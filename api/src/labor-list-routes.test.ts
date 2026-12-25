@@ -106,7 +106,7 @@ test('labor list summary counts ignore the selected status filter', () => {
   assert.match(source, /buildStatusWheres/)
   assert.match(source, /summaryWhere/)
   assert.match(source, /summaryFromCounts/)
-  assert.match(source, /statusSql: 'pq\.labor_status'/)
+  assert.match(source, /statusSql: laborListStatusSql/)
   assert.match(source, /statusSql: effectiveContractStatusSql/)
   assert.match(source, /summaryFromContractCounts/)
   assert.match(source, /CONTRACT_WORKSPACE_VISIBLE_SQL/)
@@ -127,7 +127,7 @@ test('labor total and category facets ignore selected category and status while 
     assert.equal(response.statusCode, 200, response.body)
     const summary = response.json().summary
     assert.equal(summary.total, 10)
-    assert.deepEqual(summary.byCategory, { bulk: 2, sample: 3, legacy: 4, bitable: 3, closed: 0 })
+    assert.deepEqual(summary.byCategory, { bulk: 2, sample: 3, legacy: 4, bitable: 3, closed: 0, voided: 0 })
 
     const counts = captured.find(({ sql }) => sql.includes('WITH list_facets AS MATERIALIZED'))
     assert.ok(counts)
@@ -144,7 +144,7 @@ test('labor total and category facets ignore selected category and status while 
 test('Bitable source category filters rows and uses the same exact source predicate for counts', async () => {
   const { response, captured } = await requestLabor('?category=bitable&status=审核通过')
   assert.equal(response.statusCode, 200, response.body)
-  assert.deepEqual(response.json().summary.byCategory, { bulk: 2, sample: 3, legacy: 4, bitable: 3, closed: 0 })
+  assert.deepEqual(response.json().summary.byCategory, { bulk: 2, sample: 3, legacy: 4, bitable: 3, closed: 0, voided: 0 })
 
   const list = captured.find(({ sql }) => sql.startsWith('WITH paged_labors AS ('))
   assert.ok(list)

@@ -1156,6 +1156,50 @@ test('boss can batch increase selected final prices', async ({ page }) => {
   expect(posted).toEqual({ recordIds: [pendingReviewRecord.id, approvedRecord.id], finalPrice: 0.5, operation: 'add', requestId: expect.any(String) })
 })
 
+test('boss can batch set and adjust sample fee', async ({ page }) => {
+  const posted: Array<Record<string, unknown>> = []
+  await page.route('**/api/auth/me', async (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(bossPayload) }))
+  await page.route('**/api/labor-fee-confirmations**', async (route) => {
+    if (route.request().method() !== 'GET' || route.request().url().includes('/actions') || route.request().url().includes('/batch/')) return route.fallback()
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ records: [pendingReviewRecord, approvedRecord], summary: { total: 2, byStatus: { 老板审核: 1, 审核通过: 1 } }, total: 2 }),
+    })
+  })
+  await page.route('**/api/labor-fee-confirmations/batch/final-results', async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback()
+    posted.push(route.request().postDataJSON() as Record<string, unknown>)
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        ok: true,
+        results: [
+          { recordId: pendingReviewRecord.id, ok: true },
+          { recordId: approvedRecord.id, ok: true },
+        ],
+      }),
+    })
+  })
+
+  await page.goto('/labor-fee')
+  await expect(page.getByText('SKU-PENDING')).toBeVisible()
+  await page.getByRole('checkbox', { name: '选择当前工费记录' }).check()
+  await page.getByLabel('批量工费操作').getByRole('button', { name: '批量改终价/版费' }).click()
+  const dialog = page.getByRole('dialog', { name: '批量改终价/版费' })
+  await expect(dialog).toBeVisible()
+  await expect(dialog.getByRole('button', { name: '样品费增加' })).toBeEnabled()
+  await expect(dialog.getByRole('button', { name: '样品费减少' })).toBeEnabled()
+  await dialog.getByLabel('样品费', { exact: true }).fill('40')
+  await dialog.getByRole('button', { name: '样品费增加' }).click()
+  await expect(dialog.getByRole('button', { name: '样品费增加' })).toHaveAttribute('aria-pressed', 'true')
+  await dialog.getByRole('button', { name: '确认修改' }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(page.locator('[data-operation-toast]').getByRole('status').filter({ hasText: /批量修改.*(完成|成功)/ })).toBeVisible()
+  expect(posted).toEqual([{ recordIds: [pendingReviewRecord.id, approvedRecord.id], sampleFee: 40, operation: 'add', requestId: expect.any(String) }])
+})
+
 test('resets labor search from the toolbar without adding filters or sorting', async ({ page }) => {
   const listUrls: string[] = []
   await page.route('**/api/auth/me', async (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(userPayload) }))

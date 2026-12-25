@@ -48,6 +48,15 @@ export type ProductionListRow = {
   close_reviewed_by_name: string | null
   close_reviewed_at: string | null
   close_review_note: string | null
+  pause_status?: string | null
+  pause_requested_by_union_id?: string | null
+  pause_requested_by_name?: string | null
+  pause_requested_at?: string | null
+  pause_request_note?: string | null
+  pause_confirmed_by_union_id?: string | null
+  pause_confirmed_by_name?: string | null
+  pause_confirmed_at?: string | null
+  pause_confirm_note?: string | null
   handler_union_id: string | null
   handler_name: string | null
   salesperson_union_id: string | null
@@ -104,6 +113,7 @@ export function mapProductionListRow(row: ProductionListRow, input: { roles: Set
     orderQuantity: null,
     workflowStatus: row.workflow_status,
     closeStatus: row.close_status,
+    pauseStatus: row.pause_status ?? null,
     laborStatus: row.labor_status,
     laborReviewSubmitted: row.labor_review_submitted,
     needsCadConfirmation: row.payload_needs_cad_confirmation !== 'false',
@@ -119,7 +129,7 @@ export function mapProductionListRow(row: ProductionListRow, input: { roles: Set
     quoteSku: explicitSources ? null : row.quote_sku,
   })
   const productImages = listProductionImages(row.id, row.product_images, '产品图')
-  const statusInput = { createMethod: row.create_method, workflowStatus: row.workflow_status, closeStatus: row.close_status, salespersonUnionId: row.salesperson_union_id, handlerUnionId: row.handler_union_id, remakeResult: row.remake_result, voided, complete, cadResult: row.cad_result, orderType, sampleResult: row.sample_result, needsCadConfirmation: row.payload_needs_cad_confirmation !== 'false', needsProductImages: productionPayloadBoolean(row.list_payload, 'needsProductImages') !== false }
+  const statusInput = { createMethod: row.create_method, workflowStatus: row.workflow_status, closeStatus: row.close_status, pauseStatus: row.pause_status ?? null, salespersonUnionId: row.salesperson_union_id, handlerUnionId: row.handler_union_id, remakeResult: row.remake_result, voided, complete, cadResult: row.cad_result, orderType, sampleResult: row.sample_result, needsCadConfirmation: row.payload_needs_cad_confirmation !== 'false', needsProductImages: productionPayloadBoolean(row.list_payload, 'needsProductImages') !== false }
   const listPayload = productionPayloadObject(row.list_payload)
   const supplierMissingDetails = productionSameOwnerSupplierStep(row.workflow_status, row.salesperson_union_id, row.handler_union_id)
     ? productionSupplierDetailsMissingFields(row.order_type, listPayload) : []
@@ -165,6 +175,16 @@ export function mapProductionListRow(row: ProductionListRow, input: { roles: Set
     closeReviewedBy: row.close_reviewed_by_union_id ? { unionId: row.close_reviewed_by_union_id, name: row.close_reviewed_by_name } : null,
     closeReviewedAt: row.close_reviewed_at,
     closeReviewNote: row.close_review_note,
+    pauseStatus: row.pause_status ?? null,
+    pauseRequestedBy: row.pause_requested_by_union_id ? { unionId: row.pause_requested_by_union_id, name: row.pause_requested_by_name ?? null } : null,
+    pauseRequestedAt: row.pause_requested_at ?? null,
+    pauseRequestNote: row.pause_request_note ?? null,
+    pauseConfirmedBy: row.pause_confirmed_by_union_id ? { unionId: row.pause_confirmed_by_union_id, name: row.pause_confirmed_by_name ?? null } : null,
+    pauseConfirmedAt: row.pause_confirmed_at ?? null,
+    pauseConfirmNote: row.pause_confirm_note ?? null,
+    underlyingWorkflowStatus: row.workflow_status ?? null,
+    contractPreviouslyIssued: row.contract_previously_issued === true,
+    contractReturnPending: productionPayloadObject(row.list_payload).contractReturnPending === true,
     handler: row.handler_union_id ? { unionId: row.handler_union_id, name: row.handler_name } : null,
     salesperson: row.salesperson_union_id ? { unionId: row.salesperson_union_id, name: row.salesperson_name } : null,
     quoter: row.quoter_union_id ? { unionId: row.quoter_union_id, name: row.quoter_name } : null,

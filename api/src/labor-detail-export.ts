@@ -5,7 +5,8 @@ import { z } from 'zod'
 import type { AppConfig } from '../../shared/config.js'
 import { getSessionUser } from './feishu-auth.js'
 import { hasPolicyAction } from './permission-policies.js'
-import { getWorkspaceRoles, hasLaborWorkspaceAccess, applyLaborVisibility, type WorkspaceRole, type LaborQueryRow } from './labor-workspace-access.js'
+import { laborListContractStatusSql, laborListStatusSql } from './contract-void-status.js'
+import { getWorkspaceRoles, hasLaborWorkspaceAccess, applyLaborVisibility, contractProductionOrderJoin, type WorkspaceRole, type LaborQueryRow } from './labor-workspace-access.js'
 import { attachmentRefs, loadExportImage } from './labor-reader-export.js'
 import { loadLaborFeeDetailRows } from './labor-quote-details.js'
 import { laborRelatedQuoteId, loadRelatedQuotes } from './labor-workspace-map.js'
@@ -102,13 +103,14 @@ export async function registerLaborDetailExportRoute(app: FastifyInstance, confi
       const found = await pool.query<LaborQueryRow>(`SELECT l.id, pq.id AS production_quote_id, pq.feishu_record_id, l.legacy_labor_id,
         pq.source_base_token, pq.source_table_id,
         COALESCE(pq.production_record_id, pq.production_order_id::text) AS production_record_id, pq.payload->'fields' AS fields,
-        NULLIF(pq.supplier_name, '') AS supplier_name, pq.labor_type, pq.labor_status, pq.contract_status,
+        NULLIF(pq.supplier_name, '') AS supplier_name, pq.labor_type, (${laborListStatusSql}) AS labor_status, (${laborListContractStatusSql}) AS contract_status,
         pq.effective_quoter_union_id AS quoter_union_id, quoter.name AS quoter_name, pq.purchaser_union_id,
         purchaser.name AS purchaser_name, l.final_amount, l.final_price, l.final_plate_fee, l.sync_status,
         l.updated_at::text, l.created_at::text
         FROM labor_fee_confirmations l JOIN production_quotes pq ON pq.id = l.production_quote_id
         LEFT JOIN users quoter ON quoter.feishu_union_id = pq.effective_quoter_union_id
         LEFT JOIN users purchaser ON purchaser.feishu_union_id = pq.purchaser_union_id
+        ${contractProductionOrderJoin}
         WHERE ${conditions.join(' AND ')}`, values)
       const resolved = resolveLaborRowsByRequestIds(found.rows, ids)
       if (!resolved) return reply.code(403).send({ error: 'labor_detail_export_forbidden' })

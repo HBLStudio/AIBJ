@@ -18,7 +18,7 @@ async function fixture(t: test.TestContext, options: { role?: string; owner?: st
     if (sql.includes('SELECT 1 FROM users')) return { rows: options.invalidQuoter ? [] : [{}] }
     if (sql.includes('SELECT DISTINCT r.code')) return { rows: options.denied ? [] : [{ code: options.role ?? 'order_follower' }] }
     if (sql.includes('FOR UPDATE OF po')) return { rows: [row] }
-    if (sql.includes('SELECT 1 FROM production_quotes')) return { rows: options.linked ? [{}] : [] }
+    if (sql.includes('FROM production_quotes pq')) return { rows: options.linked ? [{ labor_status: '报价处理', contract_status: '未下发' }] : [] }
     if (sql.includes('FROM reference_records r')) return { rows: options.invalidSupplier ? [] : [{ payload: { fields: { [SUPPLIER_ROSTER_NAME_FIELD]: '测试供应商' } }, purchaser_union_id: 'purchaser', purchaser_name: '采购员' }] }
     if (sql.startsWith('UPDATE production_orders') && options.failWrite) throw new Error('database unavailable')
     if (sql.includes('INSERT INTO notifications')) return { rows: [{ id: 'notification' }] }

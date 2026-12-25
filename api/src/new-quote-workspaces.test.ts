@@ -42,7 +42,7 @@ test('labor detail save does not write quote calculation result as 确认工费'
 
 test('labor field save locks production_quotes payload without a quotes version column', () => {
   const source = laborWorkspaceSource()
-  assert.match(source, /SELECT pq\.payload, pq\.labor_status/)
+  assert.match(source, /SELECT pq\.payload,\s+\(\$\{laborListStatusSql\}\) AS labor_status/)
   assert.match(source, /FOR UPDATE OF pq, l/)
   assert.doesNotMatch(source, /SELECT payload, version FROM production_quotes/)
   assert.match(source, /error: 'labor_save_failed', requestId: request\.id/)

@@ -9,7 +9,8 @@ import { insertLaborFeishuUpdate } from './labor-outbox.js'
 import { insertLaborSaveRecord } from './labor-save-records.js'
 import { enqueueIssuedContractsForQuoteIfEnabled } from './supplier-collaboration-outbox.js'
 import type { AppConfig } from '../../shared/config.js'
-import { getWorkspaceRoles, type LaborQueryRow, type WorkspaceRole } from './labor-workspace-access.js'
+import { laborListStatusSql } from './contract-void-status.js'
+import { contractProductionOrderJoin, getWorkspaceRoles, type LaborQueryRow, type WorkspaceRole } from './labor-workspace-access.js'
 import { isDirectDesignDevLaborSkuEditableEntry } from './labor-local-delete-policy.js'
 import { hasPolicyAction } from './permission-policies.js'
 import { canAccessTestRecord, testRecordAccessibleSql } from './test-record-scope.js'
@@ -87,12 +88,13 @@ export async function saveLaborFields(pool: Pool, input: {
       await client.query('BEGIN')
       await lockProductionLaborOrder(client, row.production_quote_id)
       const current = await client.query<LockedLaborFields>(
-        `SELECT pq.payload, pq.labor_status, pq.labor_type, pq.contract_status, pq.effective_quoter_union_id AS quoter_union_id,
+        `SELECT pq.payload, (${laborListStatusSql}) AS labor_status, pq.labor_type, pq.contract_status, pq.effective_quoter_union_id AS quoter_union_id,
                 pq.purchaser_union_id, pq.supplier_name, pq.feishu_record_id,
                 pq.production_record_id, pq.production_order_id::text AS production_order_id,
                 l.legacy_labor_id,
                 l.final_price, l.final_plate_fee, l.sample_fee, l.version
            FROM production_quotes pq JOIN labor_fee_confirmations l ON l.production_quote_id = pq.id
+           ${contractProductionOrderJoin}
           WHERE pq.id = $1 AND l.id = $2 AND pq.deleted_at IS NULL AND l.deleted_at IS NULL
             AND ${testRecordAccessibleSql('pq', session.unionId)}
           FOR UPDATE OF pq, l`,

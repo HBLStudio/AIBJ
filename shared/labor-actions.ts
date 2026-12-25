@@ -60,6 +60,7 @@ export function hasLaborQuoterPowers(roles: Iterable<string>) {
 export function canBatchUpdateLaborFinalResults(roles: Iterable<string>, status?: string | null) {
   const assigned = roleSet(roles)
   if (assigned.has('workspace_editor')) return true
+  if (status === '已作废') return false
   if (assigned.has('super_admin')) return status == null || status === '老板审核' || status === '报价处理'
   if (status == null) return assigned.has('boss') || assigned.has('quoter')
   return (assigned.has('boss') && status === '老板审核') || (assigned.has('quoter') && status === '报价处理')
@@ -97,6 +98,7 @@ export function laborEditAllowed(
   options?: { actorUnionId?: string | null; assignedQuoterUnionId?: string | null; legacyLaborId?: string | null },
 ) {
   if (roleSet(roles).has('workspace_editor')) return true
+  if (status === '已作废') return false
   if (!laborWithinJobScope(roles, status, options)) return false
   if (laborActionAllowed(roles, 'save', status ?? null, options)) return true
   return Boolean(options?.legacyLaborId && hasLaborQuoterPowers(roles))
@@ -112,6 +114,7 @@ export function laborRequirementsEditAllowed(
   options?: Parameters<typeof laborEditAllowed>[2],
 ) {
   if (roleSet(roles).has('workspace_editor')) return true
+  if (status === '已作废') return false
   // Approved requirements are frozen for ordinary jobs, including legacy imports.
   if (status === '审核通过') return false
   if (!laborWithinJobScope(roles, status, options)) return false
@@ -207,6 +210,7 @@ export function laborActionAllowed(
 ) {
   const assigned = roleSet(roles)
   if (action === 'save' && assigned.has('workspace_editor')) return true
+  if (status === '已作废') return false
   if (!laborWithinJobScope(assigned, status, options)) return false
   const isSuper = assigned.has('super_admin')
   const isQuoter = hasLaborQuoterPowers(assigned)

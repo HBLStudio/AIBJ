@@ -41,6 +41,7 @@ type ContractReturnRow = {
   production_order_workflow_status: string | null
   production_order_void_status: string | null
   production_order_close_status: string | null
+  production_order_pause_status?: string | null
   production_order_handler_union_id: string | null
   production_order_feishu_record_id: string | null
   purchaser_union_id: string | null
@@ -92,6 +93,7 @@ async function loadReturnRows(client: Pick<Pool, 'query'>, recordIds: string[], 
             production_order.production_order_workflow_status,
             production_order.production_order_void_status,
             production_order.production_order_close_status,
+            production_order.production_order_pause_status,
             production_order.production_order_handler_union_id,
             production_order.production_order_feishu_record_id
        FROM supplier_contracts c
@@ -125,6 +127,7 @@ const contractReturnProductionOrderJoin = `LEFT JOIN LATERAL (
          po.workflow_status AS production_order_workflow_status,
          po.void_status AS production_order_void_status,
          po.close_status AS production_order_close_status,
+         po.pause_status AS production_order_pause_status,
          po.handler_union_id AS production_order_handler_union_id,
          po.feishu_record_id AS production_order_feishu_record_id
     FROM production_orders po
@@ -196,6 +199,9 @@ function assertReturnAllowed(
   }
   if (textValue(row.production_order_close_status) === '待审核') {
     throw new ContractReturnError('contract_return_close_pending', 409)
+  }
+  if (['待确认暂停', '已暂停', '待确认启用'].includes(textValue(row.production_order_pause_status) || '')) {
+    throw new ContractReturnError('production_order_paused', 409)
   }
 }
 

@@ -36,8 +36,8 @@ test('desktop field-panel mold confirmation works without mobile capture and kee
     onAction: async () => true, onOpen: () => {},
   }))
   assert.match(render(['confirm_mold']), />确认版种影像<\/button>/)
-  assert.doesNotMatch(render(['confirm_mold']), /退回|退货|重画|处理结果|申请作废/)
-  assert.match(render(['confirm_mold', 'void']), />申请作废<\/button>/)
+  assert.doesNotMatch(render(['confirm_mold']), /退回|退货|重画|处理结果|作废生产单/)
+  assert.match(render(['confirm_mold', 'void']), />作废生产单<\/button>/)
 })
 
 test('mobile media submission enables with a photo even when no video is selected', () => {

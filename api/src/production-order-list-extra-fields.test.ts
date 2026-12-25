@@ -21,6 +21,10 @@ test('AI-generated SKU values are projected from their saved value and can be fi
   assert.match(productionListExtraPayloadSql(true), /aiGeneratedSku/)
 })
 
+test('the production list carries the saved returned contract marker into its edit permissions', () => {
+  assert.match(productionListExtraPayloadSql(false), /'contractReturnPending', po.payload->'contractReturnPending'/)
+})
+
 test('empty or malformed list payloads yield null scalar values and empty attachment arrays', () => {
   for (const payload of [null, undefined, [], '', 1, false]) {
     const result = productionListExtraValues('order-1', payload, true)

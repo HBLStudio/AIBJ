@@ -309,7 +309,7 @@ test('persists a required action reason as a production comment in the same tran
   assert.ok(beginIndex >= 0 && beginIndex < commentIndex && commentIndex < commitIndex)
 })
 
-test('void request during CAD confirmation waits for follower confirmation', async () => {
+test('void during CAD confirmation directly voids because supplier is not yet confirmed', async () => {
   const queries: Array<{ sql: string; params?: unknown[] }> = []
   const orderId = '22222222-2222-4222-8222-222222222222'
   const client = {
@@ -343,18 +343,15 @@ test('void request during CAD confirmation waits for follower confirmation', asy
     connect: async () => client,
   } as never
 
-  await applyProductionAction(pool, orderId, { userId: 'user-1', unionId: 'on-sales', name: '测试业务员' }, 'void', { reason: '客户取消' }, true)
+  const result = await applyProductionAction(pool, orderId, { userId: 'user-1', unionId: 'on-sales', name: '测试业务员' }, 'void', { reason: '客户取消' }, true)
 
-  const update = queries.find((item) => item.sql.startsWith('UPDATE production_orders SET'))
-  assert.ok(update)
-  assert.doesNotMatch(update?.sql ?? '', /void_status/)
-  assert.match(update?.sql ?? '', /workflow_status/)
-  assert.equal(update?.params?.includes('待确认作废'), true)
-  assert.equal(update?.params?.includes('作废'), false)
+  assert.equal(result.workflow_status, '已作废')
+  assert.equal(result.void_status, '作废')
+  assert.equal(queries.some((item) => item.sql.includes('INSERT INTO production_order_state_changes')), true)
   assert.equal(queries.some((item) => item.sql === 'COMMIT'), true)
 })
 
-test('void request is allowed after CAD confirmation', async () => {
+test('void request after supplier confirmation enters 待确认作废', async () => {
   const queries: string[] = []
   const client = {
     query: async (sql: string) => {
@@ -375,7 +372,7 @@ test('void request is allowed after CAD confirmation', async () => {
           salesperson_union_id: 'on-sales',
           payload: { origin: 'test' },
           contract_exported_at: null,
-          workflow_status: '待确认供应商',
+          workflow_status: '工费确认中',
         }] }
       }
       return { rows: [] }

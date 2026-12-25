@@ -221,12 +221,13 @@ async function saveProductionWorkspaceRecord(
       handler_union_id: string | null
       salesperson_union_id: string | null
       workflow_status: string | null
+      pause_status?: string | null
       payload: unknown
       sku: string | null
       created_at: string | Date
       final_confirmation_from_cad?: boolean
     }>(
-      `SELECT po.id, po.feishu_record_id, po.create_method, po.order_type, po.cad_result, po.void_status, po.remake_result, po.handler_union_id, po.salesperson_union_id, po.workflow_status, po.payload, po.sku, po.created_at, ${productionFinalFromCadSql()} AS final_confirmation_from_cad
+      `SELECT po.id, po.feishu_record_id, po.create_method, po.order_type, po.cad_result, po.void_status, po.remake_result, po.handler_union_id, po.salesperson_union_id, po.workflow_status, po.pause_status, po.payload, po.sku, po.created_at, ${productionFinalFromCadSql()} AS final_confirmation_from_cad
          FROM production_orders po
         WHERE po.id = $1 AND po.deleted_at IS NULL AND po.create_method <> 'excel'
           AND (NOT $2::boolean OR po.payload->>'origin' = 'test')
@@ -297,6 +298,9 @@ async function saveProductionWorkspaceRecord(
     }
     if (!workspaceEditor && !mabangOnly && !sameOwnerFollower && (row.void_status === '作废' || row.remake_result === '确认退货')) {
       throw Object.assign(new Error('production_order_action_forbidden'), { statusCode: 409 })
+    }
+    if (!workspaceEditor && !mabangOnly && (row.pause_status === '待确认暂停' || row.pause_status === '已暂停' || row.pause_status === '待确认启用')) {
+      throw Object.assign(new Error('production_order_paused'), { statusCode: 409 })
     }
     const fieldPermissions = productionDetailFieldPermissions({
       salesPolicy: input.canSales,

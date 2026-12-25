@@ -63,6 +63,18 @@ export function productionCurrentTask(input: {
     if (input.canFollow) return act('confirm_remake', '跟单确认是否重做')
     return wait()
   }
+  if (status === '待确认暂停') {
+    if (input.canFollow) return act('confirm_pause', '确认暂停生产')
+    return wait()
+  }
+  if (status === '待确认启用') {
+    if (input.canFollow) return act('confirm_resume', '确认启用生产')
+    return wait()
+  }
+  if (status === '已暂停') {
+    if (input.canSales) return act('request_resume', '启用生产')
+    return wait()
+  }
   if (status === '待确认作废') {
     if (input.canFollow) return act('confirm_void', '跟单确认是否作废')
     return wait()

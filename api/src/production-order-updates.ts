@@ -69,6 +69,7 @@ export async function setProductionWorkflowStatusByRecordId(
         SET workflow_status = $2
       WHERE (feishu_record_id = $1 OR id::text = $1) AND deleted_at IS NULL AND workflow_status IS DISTINCT FROM $2
         AND COALESCE(workflow_status, '') NOT IN ('待确认作废', '已作废', '已结单')
+        AND COALESCE(pause_status, '') NOT IN ('待确认暂停', '已暂停', '待确认启用')
         AND COALESCE(void_status, '') <> '作废'`,
     [id, status],
   )
@@ -86,6 +87,7 @@ export async function applyProductionContractExportStatus(client: QueryClient, r
           ELSE '已完成'
         END
       WHERE (feishu_record_id = $1 OR id::text = $1) AND deleted_at IS NULL
+        AND COALESCE(pause_status, '') NOT IN ('待确认暂停', '已暂停', '待确认启用')
         AND workflow_status IN ('工费确认中', '待合同下单', '待确认供应商')`,
     [id],
   )

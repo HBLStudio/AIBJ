@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
-import { Info } from 'lucide-react'
+import { Ban, Info } from 'lucide-react'
+import { StatusBadge } from './StatusBadge'
 import { ClampedTextarea } from './ClampedTextarea'
 import { FieldSelect } from './FieldSelect'
 import { LaborDetailImagePane } from './LaborDetailImagePane'
@@ -104,11 +105,21 @@ export function LaborDetailProductInfo({
   const silverSource = draft?.银价来源 === 'manual' ? 'manual' : 'auto'
   const links = parseQuoteLinks(draft?.链接 ?? detail.quoteLink)
   const withdrawn = isWithdrawnContract(detail.contractStatus)
-  return <div id="labor-product-info" data-withdrawn={withdrawn ? 'true' : undefined} className={`rounded-lg border p-4 shadow-[0_1px_2px_rgba(15,23,42,0.035)] ${withdrawn ? withdrawnContractCardClass : 'border-border bg-white'}`} style={{ scrollMarginTop: '88px' }}>
+  const voided = detail.laborStatus === '已作废'
+  return <div id="labor-product-info" data-withdrawn={withdrawn ? 'true' : undefined} data-voided={voided ? 'true' : undefined} className={`rounded-lg border p-4 shadow-[0_1px_2px_rgba(15,23,42,0.035)] ${withdrawn ? withdrawnContractCardClass : 'border-border bg-white'}`} style={{ scrollMarginTop: '88px' }}>
     <div className="sticky top-0 z-20 -mx-4 mb-3 flex flex-wrap items-center justify-between gap-3 border-b border-border-subtle bg-white/95 px-4 py-3 backdrop-blur">
-      <h2 className="text-sm font-semibold text-ink">产品信息</h2>
+      <div className="flex items-center gap-2">
+        <h2 className="text-sm font-semibold text-ink">产品信息</h2>
+        {voided && <StatusBadge status="已作废">已作废</StatusBadge>}
+      </div>
       {actions && <div data-workspace-action-bar className="flex flex-wrap items-center justify-end gap-2">{actions}</div>}
     </div>
+    {voided && (
+      <div role="status" className="mb-3 flex items-center gap-2 rounded-md border border-[#f4c8be] bg-[#fff7f5] px-3 py-2 text-sm text-[#a94a36]">
+        <Ban size={15} className="shrink-0" aria-hidden="true" />
+        <span>关联生产单已作废，该工费单已同步作废，仅保留历史记录供查看。</span>
+      </div>
+    )}
     <div className="grid gap-4 lg:grid-cols-2">
       <LaborDetailImagePane detail={detail} imageTab={imageTab} imageIndex={imageIndex} onSelectTab={onSelectTab} onSelectImage={onSelectImage} showFinalConfirmationImages={showFinalConfirmationImages} />
       <div className="space-y-3">

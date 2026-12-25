@@ -55,6 +55,7 @@ export function bitableLaborUpdateContractSql(base: string, table: string, actor
         SELECT 1 FROM production_orders po WHERE ${bitableLaborProductionMatchSql}
           AND (po.deleted_at IS NOT NULL OR po.workflow_status IN ('待确认作废', '已作废') OR po.void_status = '作废'
             OR po.close_status = '待审核'
+            OR po.pause_status IN ('待确认暂停', '已暂停', '待确认启用')
             OR (CASE po.payload->>'skipLaborConfirmation'
                   WHEN 'true' THEN true WHEN 'false' THEN false
                   ELSE COALESCE(po.payload->>'laborFlow' IN ('直接合同下单', '否'), false) END))

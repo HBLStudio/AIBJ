@@ -15,7 +15,7 @@ import { MATERIAL_OPTIONS, STYLE_OPTIONS } from '../../shared/quote-product-opti
 import { storedMaterialSql } from './stored-material-sql.js'
 import { CONTRACT_WORKSPACE_ENTERED_AT_FIELD } from './labor-fields.js'
 import { laborSupplierNotesSql } from './labor-list-supplier-notes.js'
-import { contractListDisplayStatusSql, contractListStatusOptions, contractVoidedAtSql } from './contract-void-status.js'
+import { contractListDisplayStatusSql, contractListStatusOptions, contractVoidedAtSql, laborListStatusSql, laborVoidedSql } from './contract-void-status.js'
 import { normalizeContractStatusFilterValue } from '../../shared/contract-export-access.js'
 import { laborOrderQuantityNumericSql } from './labor-order-quantity.js'
 import { bitableLaborSourceSql } from './labor-increase-source.js'
@@ -42,7 +42,7 @@ export type WorkspaceListQuery = {
   idsPageSize?: string
 }
 
-export const laborCategories = ['bulk', 'sample', 'legacy', 'bitable', 'closed'] as const
+export const laborCategories = ['bulk', 'sample', 'legacy', 'bitable', 'closed', 'voided'] as const
 export type LaborCategory = typeof laborCategories[number]
 
 export const laborOrderTypeSql = `COALESCE(
@@ -65,6 +65,7 @@ export const laborCategorySql: Record<LaborCategory, string> = {
   legacy: `NULLIF(BTRIM(l.legacy_labor_id), '') IS NOT NULL`,
   bitable: bitableLaborSourceSql,
   closed: `COALESCE(production_order.production_order_workflow_status, '') = '已结单'`,
+  voided: laborVoidedSql,
 }
 
 export function payloadFieldTextSql(payloadExpr: string, fieldName: string) {
@@ -207,7 +208,7 @@ export const laborColumnFilterExpressions = {
   quantity: { expression: laborQuantityNumeric, type: 'number' },
   orderType: { expression: laborOrderTypeSql, type: 'select', options: ['大货', '样品'] },
   laborType: { expression: `COALESCE(pq.labor_type, '')`, type: 'select', options: laborTypeOptions },
-  laborStatus: { expression: `COALESCE(pq.labor_status, '')`, type: 'select', options: [...laborStatuses] },
+  laborStatus: { expression: `COALESCE(${laborListStatusSql}, '')`, type: 'select', options: [...laborStatuses] },
   orderStatus: { expression: relatedContractStatusSql, type: 'select', options: relatedContractStatusOptions },
   quoter: { expression: `COALESCE(quoter.name, '')`, type: 'select', optionRoles: ['quoter', 'design_dev', 'super_admin'] },
   finalAmount: { expression: laborConfirmedAmountSql, type: 'number' },
@@ -236,7 +237,7 @@ export const laborSortExpressions: Record<keyof typeof laborColumnFilterExpressi
   quantity: laborQuantityNumeric,
   orderType: laborOrderTypeSql,
   laborType: `COALESCE(pq.labor_type, '')`,
-  laborStatus: `COALESCE(pq.labor_status, '')`,
+  laborStatus: `COALESCE(${laborListStatusSql}, '')`,
   orderStatus: relatedContractStatusSql,
   quoter: `COALESCE(quoter.name, '')`,
   finalAmount: laborConfirmedAmountSql,

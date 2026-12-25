@@ -8,7 +8,7 @@ import type { LaborQueryRow } from './labor-workspace-access.js'
 // Only SQL persistence is simulated; amount calculation, transactions, audit and receipts run production code.
 function database() {
   let state = {
-    final_price: 10, final_plate_fee: 2, labor_status: '老板审核',
+    final_price: 10, final_plate_fee: 2, sample_fee: 40, labor_status: '老板审核',
     supplier_name: '旧供应商', supplier_writes: 0, outbox_writes: 0,
     requests: {} as Record<string, { actor_union_id: string; request_hash: string }>,
     receipts: {} as Record<string, unknown>, audits: 0, saves: 0,
@@ -68,6 +68,7 @@ function database() {
       } else if (sql.includes('UPDATE labor_fee_confirmations')) {
         if (params[1]) state.final_price = Number(params[2])
         if (params[3]) state.final_plate_fee = Number(params[4])
+        if (params[5]) state.sample_fee = Number(params[6])
       } else if (sql.includes('INSERT INTO audit_logs')) state.audits++
       else if (sql.includes('INSERT INTO labor_save_records')) {
         if (failSave) throw new Error('save unavailable')
@@ -200,4 +201,18 @@ test('a keyed alias preserves the caller record ID while deduplicating on the ca
   assert.deepEqual(replay, first)
   assert.equal(db.state().final_price, 10.5)
   assert.equal(Object.keys(db.state().receipts)[0], 'batch-operation-1:labor-1')
+})
+
+test('sampleFee participates in request hash and replays add once', async () => {
+  const db = database()
+  const sampleRequest = { ...request, requestId: 'sample-fee-replay-1' }
+  const first = await applyLaborBatchFinalResult(db.pool, row, session, { sampleFee: 5 }, 'add', ['boss'], sampleRequest)
+  const second = await applyLaborBatchFinalResult(db.pool, row, session, { sampleFee: 5 }, 'add', ['boss'], sampleRequest)
+  assert.deepEqual(second, first)
+  assert.equal(db.state().sample_fee, 45)
+  assert.equal(db.state().audits, 1)
+  await assert.rejects(
+    () => applyLaborBatchFinalResult(db.pool, row, session, { sampleFee: 6 }, 'add', ['boss'], sampleRequest),
+    /labor_batch_request_conflict/,
+  )
 })

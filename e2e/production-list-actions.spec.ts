@@ -326,9 +326,17 @@ test('CAD already on the production order is shown and can be submitted without 
 test('permissions are rechecked immediately before submission and block all writes', async ({ page }) => {
   const f = await actionFixture(page, 'confirm_void', '待确认作废')
   await page.getByRole('button', { name: '作废 ' + f.record.businessId, exact: true }).click()
-  await expect(page.getByRole('button', { name: '同意作废', exact: true })).toBeVisible()
+  const confirmButton = page.getByRole('button', { name: '确认作废生产单', exact: true })
+  await expect(confirmButton).toBeVisible()
+  await expect(confirmButton).toBeDisabled()
+  await page.getByRole('dialog').locator('input[type="file"][accept="image/*"]').setInputFiles({
+    name: 'supplier-confirm.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j7mQAAAAASUVORK5CYII=', 'base64'),
+  })
+  await expect(confirmButton).toBeEnabled()
   f.deny()
-  await page.getByRole('button', { name: '同意作废', exact: true }).click()
+  await confirmButton.click()
   await expect(page.getByRole('alert').filter({ hasText: '环节或权限已变化' })).toBeVisible()
   expect(f.writes).toHaveLength(0)
 })

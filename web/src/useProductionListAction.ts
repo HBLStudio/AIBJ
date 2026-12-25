@@ -36,9 +36,10 @@ export function useProductionListAction(record: ProductionListRecord, action: st
       if (latest.designSourceSync) follower = { followerSku: productionFollowerValue(latest, 'followerSku'), followerRequirements: productionFollowerValue(latest, 'followerRequirements') }
       const message = validateProductionListAction(latest, input, follower, files, mobile)
       if (message) throw new Error(message)
+      const confirmationAction = action === 'confirm_pause' || action === 'confirm_resume' || action === 'confirm_void'
       const followerJson = JSON.stringify(follower)
       const fieldChanged = !latest.designSourceSync && action === 'confirm_supplier' && (productionFollowerValue(latest, 'followerSku') !== follower.followerSku || productionFollowerValue(latest, 'followerRequirements') !== follower.followerRequirements)
-      if (fieldChanged || files.length) {
+      if (!confirmationAction && (fieldChanged || files.length)) {
         const body = new FormData()
         body.append('payload', fieldChanged ? followerJson : '{}')
         const slot = action === 'confirm_supplier' ? 'finalConfirmationImages' : action === 'submit_cad' ? 'cadImages' : action === 'submit_mold_photos' ? 'moldImages' : 'sampleImages'
@@ -53,8 +54,13 @@ export function useProductionListAction(record: ProductionListRecord, action: st
       if (action === 'resubmit') {
         resubmission?.onAttempt()
         await requestJson(url + '/resubmit', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ idempotencyKey: resubmissionKey.current }) })
+      } else if (confirmationAction) {
+        const body = new FormData()
+        body.append('payload', JSON.stringify(input))
+        for (const file of files) body.append('confirmationImages', file)
+        await requestJson(url + '/actions', { method: 'POST', headers: mobile ? { 'x-aibj-mobile-production': '1' } : undefined, body })
       } else {
-        await requestJson(url + '/actions', { method: 'POST', headers: { 'Content-Type': 'application/json', ...(mobile ? { 'x-aibj-mobile-production': '1' } : {}) }, body: JSON.stringify({ ...input, ...(action === 'void' && latest.designSalesperson ? { expectedVoidMode: 'design' } : {}) }) })
+        await requestJson(url + '/actions', { method: 'POST', headers: { 'Content-Type': 'application/json', ...(mobile ? { 'x-aibj-mobile-production': '1' } : {}) }, body: JSON.stringify(input) })
       }
     } catch (cause) {
       setError((saved || savedAttachments.current || savedFollower.current ? '资料已保存，流程尚未确认成功；可重试办理。' : '') + readableProductionOrderError(cause, '操作失败，请稍后重试。'))

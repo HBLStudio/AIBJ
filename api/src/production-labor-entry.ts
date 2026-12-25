@@ -12,11 +12,13 @@ export type ProductionLaborSupplierSync = {
 
 export async function lockProductionOrdersByQuoteIds(client: Client, quoteIds: string[]) {
   const ids = [...new Set(quoteIds.map((id) => id.trim()).filter(Boolean))]
-  if (!ids.length) return
+  if (!ids.length) return [] as Array<{ id: string; pause_status?: string | null }>
   const orders = await client.query<{ id: string }>(
     `SELECT DISTINCT po.id::text AS id
        FROM production_orders po
-       JOIN production_quotes pq ON pq.production_order_id = po.id
+       JOIN production_quotes pq
+         ON (pq.production_order_id = po.id
+           OR (pq.production_order_id IS NULL AND po.feishu_record_id IS NOT NULL AND pq.production_record_id = po.feishu_record_id))
       WHERE pq.id = ANY($1::uuid[]) AND pq.deleted_at IS NULL AND po.deleted_at IS NULL
       ORDER BY po.id::text`,
     [ids],
@@ -24,13 +26,22 @@ export async function lockProductionOrdersByQuoteIds(client: Client, quoteIds: s
   for (const order of orders.rows) {
     await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))', [order.id])
   }
+  const locked: Array<{ id: string; pause_status?: string | null }> = []
   for (const order of orders.rows) {
-    await client.query('SELECT id FROM production_orders WHERE id = $1 FOR UPDATE', [order.id])
+    const res = await client.query<{ id: string; pause_status?: string | null }>('SELECT id, pause_status FROM production_orders WHERE id = $1 FOR UPDATE', [order.id])
+    if (res.rows[0]) locked.push(res.rows[0])
   }
+  return locked
 }
 
 export async function lockProductionLaborOrder(client: Client, quoteId: string) {
-  await lockProductionOrdersByQuoteIds(client, [quoteId])
+  return lockProductionOrdersByQuoteIds(client, [quoteId])
+}
+
+export function assertLockedProductionOrdersNotPaused(locked: Array<{ pause_status?: string | null }>) {
+  if (locked.some((row) => ['待确认暂停', '已暂停', '待确认启用'].includes(String(row.pause_status ?? '')))) {
+    throw Object.assign(new Error('production_order_paused'), { statusCode: 409 })
+  }
 }
 
 export async function syncProductionLaborSupplier(client: Client, quoteId: string, fields: Record<string, unknown>): Promise<ProductionLaborSupplierSync | null> {

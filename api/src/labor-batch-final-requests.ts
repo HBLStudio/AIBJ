@@ -9,7 +9,7 @@ export type LaborBatchFinalRequest = { requestId: string; recordIds: string[]; u
 export async function ensureLaborBatchFinalRequest(
   client: QueryClient,
   request: LaborBatchFinalRequest,
-  amounts: { finalPrice?: number | null; finalPlateFee?: number | null },
+  amounts: { finalPrice?: number | null; finalPlateFee?: number | null; sampleFee?: number | null },
   operation: 'set' | 'add' | 'sub',
   supplier?: string,
 ) {
@@ -18,6 +18,7 @@ export async function ensureLaborBatchFinalRequest(
     operation,
     finalPrice: amounts.finalPrice,
     finalPlateFee: amounts.finalPlateFee,
+    sampleFee: amounts.sampleFee,
     ...(supplier !== undefined ? { supplier } : {}),
   })).digest('hex')
   await client.query(

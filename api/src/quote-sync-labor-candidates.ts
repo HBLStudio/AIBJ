@@ -1,6 +1,7 @@
 import type { Pool } from 'pg'
 import { businessRecordIdJoin } from './business-record-ids.js'
 import { quoteSyncMaterialsFor } from '../../shared/quote-sync.js'
+import { laborListStatusSql } from './contract-void-status.js'
 import { laborSyncCandidateExpressions as expressions, laborSyncCandidateFromSql, laborSyncCandidateMaterialSql, laborSyncCandidateSearchCondition, laborSyncCandidateStyleSql } from './labor-sync-utils.js'
 import { parsePositiveInt, parseQuoteSearchTerms } from './quote-list-query.js'
 import { syncCandidateFilterConditions } from './quote-sync-utils.js'
@@ -34,7 +35,7 @@ export async function quoteSyncLaborCandidates(pool: Pool, input: {
   const from = `FROM ${laborSyncCandidateFromSql} WHERE ${conditions.join(' AND ')}`
   const count = await pool.query<{ total: string }>(`SELECT COUNT(*)::text AS total ${from}`, values)
   const list = await pool.query(
-    `SELECT l.id, pq.feishu_record_id, labor_business.business_id AS business_id, ${expressions.客户} AS customer, pq.labor_status AS status,
+    `SELECT l.id, pq.feishu_record_id, labor_business.business_id AS business_id, ${expressions.客户} AS customer, (${laborListStatusSql}) AS status,
             ${expressions.产品描述} AS description, l.updated_at
        FROM ${laborSyncCandidateFromSql}
        ${businessRecordIdJoin('labor_business', 'labor', 'l.id')}

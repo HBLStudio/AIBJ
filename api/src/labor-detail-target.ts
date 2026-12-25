@@ -1,6 +1,7 @@
 import type { PoolClient } from 'pg'
 import { lockProductionLaborOrder } from './production-labor-entry.js'
-import { applyLaborVisibility, type LaborQueryRow, type WorkspaceRole } from './labor-workspace-access.js'
+import { laborListContractStatusSql, laborListStatusSql } from './contract-void-status.js'
+import { applyLaborVisibility, contractProductionOrderJoin, type LaborQueryRow, type WorkspaceRole } from './labor-workspace-access.js'
 import { canAccessTestRecord } from './test-record-scope.js'
 
 // All detail writers take the same locks, including when no detail set exists.
@@ -26,9 +27,10 @@ export async function lockLaborDetailTarget(
     supplier_name: string | null
     legacy_labor_id: string | null
   }>(
-    `SELECT pq.payload, pq.labor_status, pq.contract_status, pq.feishu_record_id, pq.production_order_id::text AS production_order_id,
+    `SELECT pq.payload, (${laborListStatusSql}) AS labor_status, (${laborListContractStatusSql}) AS contract_status, pq.feishu_record_id, pq.production_order_id::text AS production_order_id,
             pq.effective_quoter_union_id AS quoter_union_id, pq.purchaser_union_id, pq.supplier_name, l.legacy_labor_id
        FROM production_quotes pq JOIN labor_fee_confirmations l ON l.production_quote_id = pq.id
+       ${contractProductionOrderJoin}
       WHERE ${conditions.join(' AND ')}
       FOR UPDATE OF pq, l`,
     values,

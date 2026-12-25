@@ -52,7 +52,7 @@ export default function ProductionBatchVoidDialog({ ids, onClose, onSaved }: { i
     else if (!event.shiftKey && document.activeElement === controls.at(-1)) { event.preventDefault(); controls[0]?.focus() }
   }
   const pending = items.filter(item => item.plan && item.state !== 'success')
-  const needsReason = pending.some(item => item.plan?.mode === 'request' || item.plan?.mode === 'design')
+  const needsReason = pending.some(item => item.plan?.requiresReason)
   const succeeded = items.filter(item => item.state === 'success').length
   const counts = (mode: string) => pending.filter(item => item.plan?.mode === mode).length
   const update = (id: string, patch: Partial<Item>) => setItems(current => current.map(item => item.id === id ? { ...item, ...patch } : item))
@@ -87,8 +87,8 @@ export default function ProductionBatchVoidDialog({ ids, onClose, onSaved }: { i
     <section ref={dialog} role="dialog" aria-modal="true" aria-labelledby={title} tabIndex={-1} onKeyDown={trap} className="flex max-h-[90dvh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-border bg-surface shadow-panel outline-none">
       <header className="flex shrink-0 items-center justify-between gap-3 border-b border-border p-4 sm:px-5"><div className="flex items-center gap-3"><span className="grid size-10 shrink-0 place-items-center rounded-full bg-danger-surface text-danger"><Ban size={20} /></span><div><h2 id={title} className="text-base font-semibold text-ink">批量作废生产单</h2><p className="mt-1 text-sm text-muted">已勾选 {ids.length} 条 · 包含其他页的勾选</p></div></div><UiButton aria-label="关闭批量作废" disabled={busy} onClick={close}><X size={16} /></UiButton></header>
       <div className="min-h-0 space-y-4 overflow-y-auto p-4 text-sm leading-6 sm:p-5">
-        <div className="space-y-1 rounded-control border border-danger/30 bg-danger-surface p-3 text-ink"><p>作废完成的原单转入「已作废」视图。申请作废须由本单跟单员确认。</p>{items.some(item => item.plan?.mode === 'design') && <p>设计开发生产单填写原因后立即作废，无需跟单再次确认。</p>}<p>已产生的工费和合同记录保留。不能办理的记录将跳过。</p></div>
-        <p aria-label="批量作废统计">直接作废 {counts('direct')} 条 · 申请作废 {counts('request')} 条 · 确认作废 {counts('confirm')} 条{counts('design') > 0 ? ` · 设计开发作废 ${counts('design')} 条` : ''}</p>
+        <div className="space-y-1 rounded-control border border-danger/30 bg-danger-surface p-3 text-ink"><p>尚未指派跟单或尚未确认供应商的生产单将直接作废并转入「已作废」视图。</p><p>已确认供应商的生产单发起作废后，系统将自动通知跟单、报价、采购及老板，由跟单员逐单上传供应商确认截图后完成作废。</p><p>已产生的工费和合同记录保留。不能办理的记录将跳过。</p></div>
+        <p aria-label="批量作废统计">直接作废 {counts('direct')} 条 · 发起作废待跟单确认 {counts('request')} 条</p>
         {loading && <p role="status" className="text-muted">正在逐单核对资料…</p>}
         {attempted && <p role="status" className="text-brand">已成功 {succeeded} 条，未成功 {ids.length - succeeded} 条。成功项不会再次办理。</p>}
         <div className="space-y-2">{items.map(item => <article key={item.id} className="space-y-1 rounded-control border border-border p-3 [overflow-wrap:anywhere]">

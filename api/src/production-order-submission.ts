@@ -15,13 +15,24 @@ type SubmissionOrder = OrderRow & { contract_previously_issued?: boolean }
 async function reopenReturnedContractForFeishu(
   client: Client,
   row: OrderRow,
-  input: { needLaborConfirmation: boolean; contractStatus: '已撤回' | '已变更' | '未下发' },
+  input: { needLaborConfirmation: boolean; contractStatus: '已撤回' | '已变更' | '未下发'; supplierName: string; purchaserUnionId: string; purchaserName: string },
 ) {
   const recordId = row.feishu_record_id?.trim()
   if (!recordId) return
   const laborStatus = input.needLaborConfirmation ? '报价处理' : '审核通过'
-  const statusFields = JSON.stringify({
+  const supplierFields = {
+    供应商: input.supplierName,
+    修改供应商: input.supplierName,
+    采购员: [{ id: input.purchaserUnionId, id_type: 'union_id', name: input.purchaserName || input.purchaserUnionId }],
+  }
+  const quoteAndLaborFields = JSON.stringify({
+    ...supplierFields,
     确认工费状态: laborStatus,
+    合同状态: input.contractStatus,
+    合同导出时间: null,
+  })
+  const contractFields = JSON.stringify({
+    ...supplierFields,
     合同状态: input.contractStatus,
     合同导出时间: null,
   })
@@ -30,6 +41,8 @@ async function reopenReturnedContractForFeishu(
         SET labor_status = $2,
             status = $2,
             contract_status = $3,
+            supplier_name = $5,
+            purchaser_union_id = $6,
             payload = jsonb_set(
               COALESCE(payload, '{}'::jsonb),
               '{fields}',
@@ -38,7 +51,7 @@ async function reopenReturnedContractForFeishu(
             ),
             sync_status = 'pending'
       WHERE production_record_id = $1 AND deleted_at IS NULL`,
-    [recordId, laborStatus, input.contractStatus, statusFields],
+    [recordId, laborStatus, input.contractStatus, quoteAndLaborFields, input.supplierName, input.purchaserUnionId],
   )
   await client.query(
     `UPDATE labor_fee_confirmations
@@ -57,12 +70,14 @@ async function reopenReturnedContractForFeishu(
                WHERE production_record_id = $1 AND deleted_at IS NULL
             )
         AND deleted_at IS NULL`,
-    [recordId, laborStatus, statusFields],
+    [recordId, laborStatus, quoteAndLaborFields],
   )
   await client.query(
     `UPDATE supplier_contracts
         SET status = $3,
             version = version + 1,
+            supplier_name = $4,
+            owner_id = (SELECT id FROM users WHERE feishu_union_id = $5 AND is_active = true LIMIT 1),
             payload = jsonb_set(
               COALESCE(payload, '{}'::jsonb),
               '{fields}',
@@ -75,7 +90,7 @@ async function reopenReturnedContractForFeishu(
                WHERE production_record_id = $1 AND deleted_at IS NULL
             )
         AND deleted_at IS NULL`,
-    [recordId, JSON.stringify({ 合同状态: input.contractStatus, 合同导出时间: null }), input.contractStatus],
+    [recordId, contractFields, input.contractStatus, input.supplierName, input.purchaserUnionId],
   )
 }
 
@@ -141,6 +156,9 @@ export async function confirmProductionSupplier(
       await reopenReturnedContractForFeishu(client, row, {
         needLaborConfirmation: input.needLaborConfirmation,
         contractStatus: returnContractStatus ?? '未下发',
+        supplierName: roster.name,
+        purchaserUnionId: roster.purchaserUnionId,
+        purchaserName: roster.purchaserName,
       })
     }
     await client.query(

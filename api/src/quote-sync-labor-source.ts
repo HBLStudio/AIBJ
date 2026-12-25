@@ -1,6 +1,6 @@
 import type { PoolClient } from 'pg'
 import { laborSyncWorkingPair, loadLaborSyncSourceRows } from './labor-sync-utils.js'
-import { laborBusinessIdJoinSql, laborSelect, relatedQuoteBusinessJoinSql, type LaborQueryRow } from './labor-workspace-access.js'
+import { contractProductionOrderJoin, laborBusinessIdJoinSql, laborSelect, relatedQuoteBusinessJoinSql, type LaborQueryRow } from './labor-workspace-access.js'
 import { laborRelatedQuoteId } from './labor-workspace-map.js'
 import { payloadFields } from './new-quote-fields.js'
 import { testRecordListSql, testRecordScopeError, testRecordScopedListSql } from './test-record-scope.js'
@@ -18,6 +18,7 @@ export async function loadQuoteSyncLaborSource(client: Pick<PoolClient, 'query'>
        LEFT JOIN users purchaser ON purchaser.feishu_union_id = pq.purchaser_union_id
        ${laborBusinessIdJoinSql}
        ${relatedQuoteBusinessJoinSql}
+       ${contractProductionOrderJoin}
       WHERE l.deleted_at IS NULL AND pq.deleted_at IS NULL
         AND ${testRecordListSql('pq', input.scope, input.unionId)}
         AND (l.id::text = $1 OR pq.id::text = $1 OR pq.feishu_record_id = $1)

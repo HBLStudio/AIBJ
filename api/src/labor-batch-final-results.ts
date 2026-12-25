@@ -20,7 +20,9 @@ import {
   ensureLaborBatchFinalRequest, insertLaborBatchFinalReceipt, lockLaborBatchFinalReceipt,
   type LaborBatchFinalRequest,
 } from './labor-batch-final-requests.js'
+import { laborListStatusSql } from './contract-void-status.js'
 import {
+  contractProductionOrderJoin,
   getWorkspaceRoles,
   hasLaborWorkspaceAccess,
   loadVisibleLaborRow,
@@ -31,7 +33,7 @@ export { LABOR_BATCH_FINAL_RESULTS_MAX }
 export const LABOR_BATCH_FINAL_OPERATIONS = ['set', 'add', 'sub'] as const
 
 export type LaborBatchFinalOperation = (typeof LABOR_BATCH_FINAL_OPERATIONS)[number]
-type BatchFinalAmounts = { finalPrice?: number | null; finalPlateFee?: number | null }
+type BatchFinalAmounts = { finalPrice?: number | null; finalPlateFee?: number | null; sampleFee?: number | null }
 export type LaborBatchFinalChange = { amounts: BatchFinalAmounts; supplier?: string }
 
 function isEmptyAmount(value: unknown) {
@@ -59,7 +61,7 @@ function applyAmountDelta(current: string | number | null | undefined, delta: nu
 }
 
 export function resolveLaborBatchFinalAmounts(
-  current: { final_price: string | number | null; final_plate_fee: string | number | null },
+  current: { final_price: string | number | null; final_plate_fee: string | number | null; sample_fee?: string | number | null },
   requested: BatchFinalAmounts,
   operation: LaborBatchFinalOperation,
 ): { ok: true; amounts: BatchFinalAmounts } | { ok: false; error: string } {
@@ -77,6 +79,12 @@ export function resolveLaborBatchFinalAmounts(
     const next = applyAmountDelta(current.final_plate_fee, sign * requested.finalPlateFee)
     if (!next.ok) return { ok: false, error: 'labor_final_plate_fee_invalid' }
     amounts.finalPlateFee = next.value
+  }
+  if (requested.sampleFee !== undefined) {
+    if (!isPositiveAmount(requested.sampleFee)) return { ok: false, error: 'labor_batch_delta_invalid' }
+    const next = applyAmountDelta(current.sample_fee, sign * requested.sampleFee)
+    if (!next.ok) return { ok: false, error: 'labor_sample_fee_invalid' }
+    amounts.sampleFee = next.value
   }
   return { ok: true, amounts }
 }
@@ -105,19 +113,23 @@ export function parseLaborBatchFinalResultsBody(body: unknown):
   }
   const hasFinalPrice = Object.prototype.hasOwnProperty.call(input, 'finalPrice') && !isEmptyAmount(input.finalPrice)
   const hasFinalPlateFee = Object.prototype.hasOwnProperty.call(input, 'finalPlateFee') && !isEmptyAmount(input.finalPlateFee)
-  if (!hasFinalPrice && !hasFinalPlateFee && supplier === undefined) return { ok: false, error: 'labor_batch_final_results_empty' }
+  const hasSampleFee = Object.prototype.hasOwnProperty.call(input, 'sampleFee') && !isEmptyAmount(input.sampleFee)
+  if (!hasFinalPrice && !hasFinalPlateFee && !hasSampleFee && supplier === undefined) return { ok: false, error: 'labor_batch_final_results_empty' }
   const fields: Record<string, string | number | null> = {}
   if (hasFinalPrice) fields.最终价格 = input.finalPrice as string | number
   if (hasFinalPlateFee) fields.最终版费 = input.finalPlateFee as string | number
+  if (hasSampleFee) fields.样品费 = input.sampleFee as string | number
   const amounts = parseLaborConfirmationAmounts(fields)
   if (!amounts.ok) return { ok: false, error: amounts.error }
   const parsedAmounts = {
     ...(hasFinalPrice ? { finalPrice: amounts.finalPrice ?? null } : {}),
     ...(hasFinalPlateFee ? { finalPlateFee: amounts.finalPlateFee ?? null } : {}),
+    ...(hasSampleFee ? { sampleFee: amounts.sampleFee ?? null } : {}),
   }
   if (operation !== 'set') {
     if (hasFinalPrice && !isPositiveAmount(parsedAmounts.finalPrice)) return { ok: false, error: 'labor_batch_delta_invalid' }
     if (hasFinalPlateFee && !isPositiveAmount(parsedAmounts.finalPlateFee)) return { ok: false, error: 'labor_batch_delta_invalid' }
+    if (hasSampleFee && !isPositiveAmount(parsedAmounts.sampleFee)) return { ok: false, error: 'labor_batch_delta_invalid' }
   }
   return {
     ok: true,
@@ -171,14 +183,16 @@ export async function applyLaborBatchFinalResult(
       purchaser_union_id: string | null
       final_price: string | number | null
       final_plate_fee: string | number | null
+      sample_fee?: string | number | null
       quoter_union_id: string | null
       payload: unknown
     }>(
-      `SELECT pq.labor_status, pq.contract_status, pq.feishu_record_id, pq.id AS production_quote_id,
+      `SELECT (${laborListStatusSql}) AS labor_status, pq.contract_status, pq.feishu_record_id, pq.id AS production_quote_id,
               pq.labor_type, pq.supplier_name, pq.purchaser_union_id,
-              l.final_price, l.final_plate_fee, pq.effective_quoter_union_id AS quoter_union_id, pq.payload
+              l.final_price, l.final_plate_fee, l.sample_fee, pq.effective_quoter_union_id AS quoter_union_id, pq.payload
          FROM labor_fee_confirmations l
          JOIN production_quotes pq ON pq.id = l.production_quote_id
+         ${contractProductionOrderJoin}
         WHERE l.id = $1 AND l.deleted_at IS NULL AND pq.deleted_at IS NULL
           ${session.unionId ? `AND ${testRecordAccessibleSql('pq', session.unionId)}` : ''}
         FOR UPDATE OF pq, l`,
@@ -239,22 +253,24 @@ export async function applyLaborBatchFinalResult(
     const resolved = resolveLaborBatchFinalAmounts(current, amounts, operation)
     if (!resolved.ok) throw new Error(resolved.error)
     const nextAmounts = resolved.amounts
-    const confirmationBefore = { 最终价格: moneyText(current.final_price), 最终版费: moneyText(current.final_plate_fee) }
+    const confirmationBefore = { 最终价格: moneyText(current.final_price), 最终版费: moneyText(current.final_plate_fee), 样品费: moneyText(current.sample_fee) }
     const confirmationAfter = {
       最终价格: nextAmounts.finalPrice === undefined ? confirmationBefore.最终价格 : nextAmounts.finalPrice === null ? null : String(nextAmounts.finalPrice),
       最终版费: nextAmounts.finalPlateFee === undefined ? confirmationBefore.最终版费 : nextAmounts.finalPlateFee === null ? null : String(nextAmounts.finalPlateFee),
+      样品费: nextAmounts.sampleFee === undefined ? confirmationBefore.样品费 : nextAmounts.sampleFee === null ? null : String(nextAmounts.sampleFee),
     }
     const nextContractStatus = contractStatusAfterFinalAmountChange(
       current.contract_status,
-      { finalPrice: confirmationBefore.最终价格, finalPlateFee: confirmationBefore.最终版费 },
-      { finalPrice: confirmationAfter.最终价格, finalPlateFee: confirmationAfter.最终版费 },
+      { finalPrice: confirmationBefore.最终价格, finalPlateFee: confirmationBefore.最终版费, sampleFee: confirmationBefore.样品费 },
+      { finalPrice: confirmationAfter.最终价格, finalPlateFee: confirmationAfter.最终版费, sampleFee: confirmationAfter.样品费 },
     )
     const contractWasChanged = nextContractStatus === '已变更' && current.contract_status?.trim() === '已下发'
-    if (nextAmounts.finalPrice !== undefined || nextAmounts.finalPlateFee !== undefined) {
+    if (nextAmounts.finalPrice !== undefined || nextAmounts.finalPlateFee !== undefined || nextAmounts.sampleFee !== undefined) {
       await client.query(
         `UPDATE labor_fee_confirmations
             SET final_price = CASE WHEN $2 THEN $3 ELSE final_price END,
-                final_plate_fee = CASE WHEN $4 THEN $5 ELSE final_plate_fee END
+                final_plate_fee = CASE WHEN $4 THEN $5 ELSE final_plate_fee END,
+                sample_fee = CASE WHEN $6 THEN $7 ELSE sample_fee END
           WHERE id = $1`,
         [
           row.id,
@@ -262,12 +278,15 @@ export async function applyLaborBatchFinalResult(
           nextAmounts.finalPrice ?? null,
           nextAmounts.finalPlateFee !== undefined,
           nextAmounts.finalPlateFee ?? null,
+          nextAmounts.sampleFee !== undefined,
+          nextAmounts.sampleFee ?? null,
         ],
       )
     }
     const clears = {
       ...(nextAmounts.finalPrice === null ? { 最终价格: null } : {}),
       ...(nextAmounts.finalPlateFee === null ? { 最终版费: null } : {}),
+      ...(nextAmounts.sampleFee === null ? { 样品费: null } : {}),
     }
     if (Object.keys(clears).length) {
       await client.query(
@@ -345,6 +364,8 @@ export async function applyLaborBatchFinalResult(
       afterFinalPrice: confirmationAfter.最终价格,
       beforeFinalPlateFee: confirmationBefore.最终版费,
       afterFinalPlateFee: confirmationAfter.最终版费,
+      beforeSampleFee: confirmationBefore.样品费,
+      afterSampleFee: confirmationAfter.样品费,
       auditId,
       actedAt: new Date().toISOString(),
       sourceAction: 'labor.fields.batch_save',
@@ -359,7 +380,7 @@ export async function applyLaborBatchFinalResult(
 }
 
 export async function registerLaborBatchFinalResultsRoutes(app: FastifyInstance, config: AppConfig, pool: Pool | null) {
-  app.post<{ Body: { recordIds?: string[]; finalPrice?: number | string | null; finalPlateFee?: number | string | null; supplier?: string | null; operation?: string; requestId?: string } }>(
+  app.post<{ Body: { recordIds?: string[]; finalPrice?: number | string | null; finalPlateFee?: number | string | null; sampleFee?: number | string | null; supplier?: string | null; operation?: string; requestId?: string } }>(
     '/api/labor-fee-confirmations/batch/final-results',
     async (request, reply) => {
       const session = await getSessionUser(request, config, pool)
@@ -405,8 +426,8 @@ export async function registerLaborBatchFinalResultsRoutes(app: FastifyInstance,
             (change) => { contractChange = change })
           if (contractChange) {
             const finalChanges = diffLaborFinalAmountChanges(
-              { finalPrice: contractChange.beforeFinalPrice, finalPlateFee: contractChange.beforeFinalPlateFee },
-              { finalPrice: contractChange.afterFinalPrice, finalPlateFee: contractChange.afterFinalPlateFee },
+              { finalPrice: contractChange.beforeFinalPrice, finalPlateFee: contractChange.beforeFinalPlateFee, sampleFee: contractChange.beforeSampleFee },
+              { finalPrice: contractChange.afterFinalPrice, finalPlateFee: contractChange.afterFinalPlateFee, sampleFee: contractChange.afterSampleFee },
             )
             if (finalChanges.length > 0) {
               let followerUnionId: string | null = null
@@ -416,7 +437,7 @@ export async function registerLaborBatchFinalResultsRoutes(app: FastifyInstance,
                 productionQuoteId: contractChange.productionQuoteId,
                 feishuRecordId: contractChange.feishuRecordId ?? row.feishu_record_id,
                 productionOrderId: row.production_record_id ?? null,
-                sourceLabel: '老板已批量修改最终价格/最终版费',
+                sourceLabel: '老板已批量修改最终价格/最终版费/样品费',
                 changes: finalChanges,
                 operatorUnionId: session.unionId,
                 operatorName: session.name,
@@ -451,6 +472,7 @@ export async function registerLaborBatchFinalResultsRoutes(app: FastifyInstance,
             code === 'labor_not_found'
             || code === 'labor_final_price_invalid'
             || code === 'labor_final_plate_fee_invalid'
+            || code === 'labor_sample_fee_invalid'
             || code === 'labor_batch_delta_invalid'
             || code === 'labor_batch_supplier_required'
             || code === 'labor_batch_supplier_invalid'

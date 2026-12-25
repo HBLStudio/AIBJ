@@ -6,6 +6,7 @@ import type { AppConfig } from '../../shared/config.js'
 import { parseJsonArray } from '../../shared/json.js'
 import { hasLaborQuoterPowers } from '../../shared/labor-actions.js'
 import { getSessionUser } from './feishu-auth.js'
+import { laborListStatusSql } from './contract-void-status.js'
 import { applyLaborSyncFromSource } from './labor-sync-apply.js'
 import {
   laborCanSync,
@@ -161,7 +162,7 @@ export function registerLaborSyncRoutes(app: FastifyInstance, config: AppConfig,
       const totalResult = await pool.query<{ total: string }>(`SELECT COUNT(*)::text AS total FROM ${laborSyncCandidateFromSql} WHERE ${where}`, values)
       const listValues = [...values, String(pageSize), String((page - 1) * pageSize)]
       const result = await pool.query(
-        `SELECT l.id, pq.feishu_record_id, labor_business.business_id AS business_id, pq.labor_status, l.updated_at, l.created_at, pq.payload
+        `SELECT l.id, pq.feishu_record_id, labor_business.business_id AS business_id, (${laborListStatusSql}) AS labor_status, l.updated_at, l.created_at, pq.payload
          FROM ${laborSyncCandidateFromSql}
          ${businessRecordIdJoin('labor_business', 'labor', 'l.id')}
          WHERE ${where}

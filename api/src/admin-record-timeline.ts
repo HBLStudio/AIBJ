@@ -43,7 +43,12 @@ const PRODUCTION_ACTION_LABELS: Record<string, string> = {
   'production_order.confirm_shipment': '确认发货',
   'production_order.confirm_return': '确认退货',
   'production_order.request_void': '发起作废',
+  'production_order.void': '发起作废',
   'production_order.confirm_void': '确认作废',
+  'production_order.request_pause': '发起暂停生产',
+  'production_order.confirm_pause': '确认暂停生产',
+  'production_order.request_resume': '发起启用生产',
+  'production_order.confirm_resume': '确认启用生产',
   'production_order.withdraw_submission': '撤回提交',
 }
 

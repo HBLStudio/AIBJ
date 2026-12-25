@@ -1,6 +1,6 @@
 import { productionSameOwnerSupplierStepSql } from './production-field-editing.js'
 
-export const PRODUCTION_VIEWS = ['all', 'todo', 'assign', 'cad_submit', 'cad', 'supplier', 'sample', 'follow', 'product_media', 'mold_media', 'mold_confirm', 'remake', 'void_pending', 'done', 'inbound', 'closed', 'close_pending', 'returned', 'void'] as const
+export const PRODUCTION_VIEWS = ['all', 'todo', 'assign', 'cad_submit', 'cad', 'supplier', 'sample', 'follow', 'product_media', 'mold_media', 'mold_confirm', 'remake', 'pause_pending', 'paused', 'resume_pending', 'void_pending', 'done', 'inbound', 'closed', 'close_pending', 'returned', 'void'] as const
 export type ProductionView = (typeof PRODUCTION_VIEWS)[number]
 
 export const PRODUCTION_CATEGORIES = ['bulk', 'sample_order', 'bead', 'manual', 'system'] as const
@@ -31,6 +31,9 @@ export const productionViewStatuses: Record<Exclude<ProductionView, 'all'>, read
   mold_media: ['待提交模具影像'],
   mold_confirm: ['待确认模具影像'],
   remake: ['待重新做判断'],
+  pause_pending: ['待确认暂停'],
+  paused: ['已暂停'],
+  resume_pending: ['待确认启用'],
   void_pending: ['待确认作废'],
   done: ['已完成'],
   inbound: ['已完成'],
@@ -59,6 +62,9 @@ export function productionStatusDisplayLabel(status: string, orderType?: string 
     工费确认中: '工费核算中',
     待合同下单: '待下发合同',
     待重新做判断: '跟单确认是否重做',
+    待确认暂停: '跟单确认暂停',
+    已暂停: '已暂停生产',
+    待确认启用: '跟单确认启用',
     待确认作废: '跟单确认是否作废',
     结单待审核: '结单待审核',
     已结单: '已结单',
@@ -118,12 +124,16 @@ export function productionViewSql(view: ProductionView, alias = 'po', testOnly =
   if (view === 'all') return current
   if (view === 'closed') return `${current} AND COALESCE(${alias}.workflow_status, '') = '已结单'`
   if (view === 'close_pending') return `${current} AND COALESCE(${alias}.close_status, '') = '待审核' AND COALESCE(${alias}.workflow_status, '') <> '已结单'`
+  if (view === 'pause_pending') return `${current} AND COALESCE(${alias}.pause_status, '') = '待确认暂停' AND COALESCE(${alias}.workflow_status, '') NOT IN ('已结单', '待确认作废', '已完成')`
+  if (view === 'paused') return `${current} AND COALESCE(${alias}.pause_status, '') = '已暂停' AND COALESCE(${alias}.workflow_status, '') NOT IN ('已结单', '待确认作废', '已完成')`
+  if (view === 'resume_pending') return `${current} AND COALESCE(${alias}.pause_status, '') = '待确认启用' AND COALESCE(${alias}.workflow_status, '') NOT IN ('已结单', '待确认作废', '已完成')`
   const statuses = productionViewStatuses[view]
   const predicate = statuses.length === 1 ? `= '${statuses[0]}'` : `IN (${statuses.map((status) => `'${status}'`).join(', ')})`
   const status = ['assign', 'cad_submit', 'cad', 'supplier'].includes(view)
     ? `(CASE WHEN ${productionSameOwnerSupplierStepSql(alias)} THEN '待确认供应商' ELSE COALESCE(${alias}.workflow_status, '') END)`
     : `COALESCE(${alias}.workflow_status, '')`
-  return `${current} AND ${status} ${predicate}`
+  if (view === 'void_pending') return `${current} AND ${status} ${predicate}`
+  return `${current} AND COALESCE(${alias}.pause_status, '') NOT IN ('待确认暂停', '已暂停', '待确认启用') AND ${status} ${predicate}`
 }
 
 export function isProductionCategory(value: string): value is ProductionCategory {

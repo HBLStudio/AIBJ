@@ -11,7 +11,8 @@ test('related order status filter options expose the combined labor, contract, a
 })
 
 test('contract status display values match the localized list filter candidates', () => {
-  assert.deepEqual(relatedContractStatusOptions, ['未下发供应商', '已下发供应商', '合同已变更', '撤回工费审核'])
+  assert.deepEqual(relatedContractStatusOptions, ['未下发供应商', '已下发供应商', '合同已变更', '撤回工费审核', '已作废'])
+  assert.match(relatedContractStatusSql, /THEN '已作废'/)
   assert.match(relatedContractStatusSql, /WHEN '已下发' THEN '已下发供应商'/)
   assert.match(relatedContractStatusSql, /WHEN '已变更' THEN '合同已变更'/)
   assert.match(relatedContractStatusSql, /WHEN '已撤回' THEN '撤回工费审核'/)

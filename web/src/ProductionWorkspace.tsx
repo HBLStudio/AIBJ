@@ -414,7 +414,7 @@ function DesktopProductionWorkspace({
       {leaveWarning && <UnsavedChangesDialog warning={leaveWarning} busy={editing.batchSaving || editing.saving > 0} />}
       {actionRecord && <Suspense fallback={<div role="status" className="fixed bottom-5 right-5 z-50 rounded-lg border bg-white p-4 shadow-lg">正在加载办理弹窗…</div>}><ProductionListActionDialog record={actionRecord.record} task={actionRecord.task} onClose={() => setActionRecord(null)} onSubmitted={() => {
         const { record, task } = actionRecord
-        if (task.action === 'confirm_void' || (task.action === 'void' && (record.designSalesperson || record.status === '待指派跟单员'))) {
+        if (task.action === 'confirm_void' || (task.action === 'void' && ['待指派跟单员', '待提交CAD', '待确认CAD', '待确认供应商', '待跟单填写SKU'].includes(record.underlyingWorkflowStatus || record.status) && !record.contractPreviouslyIssued)) {
           setSelectedIds(current => new Set([...current].filter(id => id !== record.id)))
         }
       }} onSaved={async () => { setCommentsRefreshKey((value) => value + 1); await reload() }} /></Suspense>}

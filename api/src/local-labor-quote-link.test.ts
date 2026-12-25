@@ -140,7 +140,41 @@ test('supplier confirmation passes the persisted source quote instead of payload
   assert.deepEqual(calls.find(({ sql }) => sql.includes('FROM quotes'))?.params, ['source-quote'])
 })
 
-test('supplier reconfirmation after a local labor return keeps the saved labor and contract information', async () => {
+test('returned contract resubmission updates supplier and purchaser on the linked quote, labor and contract', async () => {
+  const calls: Array<{ sql: string; params?: unknown[] }> = []
+  const client = { query: async (sql: string, params?: unknown[]) => {
+    calls.push({ sql, params })
+    if (sql.includes('FROM reference_records r')) return { rows: [{
+      payload: { fields: { [SUPPLIER_ROSTER_NAME_FIELD]: '新供应商' } },
+      purchaser_union_id: 'new-purchaser', purchaser_name: '新采购员',
+    }] }
+    if (sql.includes('SELECT 1 FROM users')) return { rows: [{}] }
+    return { rows: [] }
+  } } as unknown as Parameters<typeof confirmProductionSupplier>[0]
+
+  await confirmProductionSupplier(client, {
+    id: 'production-order', quote_id: null, feishu_record_id: 'rec-production',
+    order_type: '大货', handler_union_id: 'on-follower', salesperson_union_id: 'on-sales',
+    workflow_status: '待确认供应商',
+  } as Parameters<typeof confirmProductionSupplier>[1], {
+    supplier: '原供应商', quoterUnionId: 'on-quoter', followerSku: 'FOLLOWER-SKU', followerRequirements: '跟单要求', contractReturnPending: true,
+    finalConfirmationImages: [{ asset_id: 'final-image', name: '最终确认.jpg', content_type: 'image/jpeg' }],
+  }, { supplier: '新供应商', quoterUnionId: 'on-quoter', needLaborConfirmation: true }, 'on-follower')
+
+  const quote = calls.find(({ sql }) => sql.startsWith('UPDATE production_quotes') && sql.includes('SET labor_status'))!
+  const labor = calls.find(({ sql }) => sql.startsWith('UPDATE labor_fee_confirmations'))!
+  const contract = calls.find(({ sql }) => sql.startsWith('UPDATE supplier_contracts'))!
+  assert.equal(quote.params?.[4], '新供应商')
+  assert.equal(quote.params?.[5], 'new-purchaser')
+  assert.equal(JSON.parse(String(labor.params?.[2])).供应商, '新供应商')
+  assert.deepEqual(JSON.parse(String(labor.params?.[2])).采购员, [{ id: 'new-purchaser', id_type: 'union_id', name: '新采购员' }])
+  assert.equal(contract.params?.[3], '新供应商')
+  assert.equal(contract.params?.[4], 'new-purchaser')
+  assert.equal(JSON.parse(String(contract.params?.[1])).供应商, '新供应商')
+  assert.equal(JSON.parse(String(contract.params?.[1])).合同状态, '已撤回')
+})
+
+test('local contract return resubmission keeps saved prices and updates supplier, purchaser and contract data', async () => {
   const { client, calls } = fixture({
     existing: {
       id: 'production-quote', labor_id: 'labor', contract_id: 'contract', contract_status: '已下发',
@@ -152,7 +186,7 @@ test('supplier reconfirmation after a local labor return keeps the saved labor a
   const query = client.query.bind(client)
   client.query = (async (sql: string, params?: unknown[]) => {
     if (sql.includes('FROM reference_records r')) return { rows: [{
-      payload: { fields: { [SUPPLIER_ROSTER_NAME_FIELD]: '供应商' } },
+      payload: { fields: { [SUPPLIER_ROSTER_NAME_FIELD]: '新供应商' } },
       purchaser_union_id: 'on-purchaser', purchaser_name: '采购员',
     }] }
     if (sql.includes('SELECT 1 FROM users')) return { rows: [{}] }
@@ -166,8 +200,9 @@ test('supplier reconfirmation after a local labor return keeps the saved labor a
   } as Parameters<typeof confirmProductionSupplier>[1], {
     ...input.order.payload, followerSku: 'FOLLOWER-RESUBMITTED',
     followerRequirements: '重新提交的生产要求',
+    supplier: '原供应商', contractReturnPending: true, contractReturnPreviouslyIssued: true,
     finalConfirmationImages: [{ asset_id: 'supplier-final-image', name: '最终确认.jpg', content_type: 'image/jpeg' }],
-  }, { supplier: '供应商', quoterUnionId: 'on-quoter', needLaborConfirmation: true }, 'on-follower')
+  }, { supplier: '新供应商', quoterUnionId: 'on-quoter', needLaborConfirmation: true }, 'on-follower')
 
   const written = writtenFields(calls)
   assert.equal(written.fields.工费, 99)
@@ -175,6 +210,10 @@ test('supplier reconfirmation after a local labor return keeps the saved labor a
   assert.equal(written.fields.报价备注, '原报价')
   assert.equal(written.fields.SKU, 'FOLLOWER-RESUBMITTED')
   assert.equal(written.fields.生产要求, '重新提交的生产要求')
+  assert.equal(written.fields.供应商, '新供应商')
+  assert.deepEqual(written.fields.采购员, [{ id: 'on-purchaser', id_type: 'union_id', name: '采购员' }])
   assert.equal(written.contract.工费, 100)
   assert.equal(written.contract.合同备注, '原合同资料')
+  assert.equal(written.contract.供应商, '新供应商')
+  assert.equal(written.contract.合同状态, '已撤回')
 })

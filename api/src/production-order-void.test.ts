@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict'
+import fs from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
 import test from 'node:test'
 import { applyProductionAction } from './production-order-actions.js'
 import { productionCanVoid, productionActionsFor, productionActionAllowed, PRODUCTION_ACTIONS } from '../../shared/production-order-workflow.js'
@@ -6,10 +9,21 @@ import { productionCanVoid, productionActionsFor, productionActionAllowed, PRODU
 const orderId = '22222222-2222-4222-8222-222222222222'
 const activeStatuses = ['待指派跟单员', '待提交CAD', '待确认CAD', '待确认供应商', '工费确认中', '待合同下单', '待提交模具影像', '待提交样品图', '待确认样品', '待重新做判断']
 
-test('design void finishes on first confirmation and keeps source data at every active step', async () => {
-  for (const status of activeStatuses) {
-    const f = fixture(status, ['sales'], { design_salesperson: true, handler_union_id: null, payload: { sku: '0', remark: '', productImages: [{ asset_id: 'keep' }] } })
-    const result = await applyProductionAction(f.pool, orderId, { userId: 'owner', unionId: 'on-sales' }, 'void', { reason: '设计取消', expectedVoidMode: 'design' })
+async function withTempScreenshot<T>(fn: (file: { filename: string; mimetype: string; filepath: string }, dataDir: string) => Promise<T>) {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'aibj-void-test-'))
+  const filepath = path.join(dir, 'confirm.png')
+  await fs.writeFile(filepath, Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))
+  try {
+    return await fn({ filename: 'supplier-confirm.png', mimetype: 'image/png', filepath }, dir)
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true })
+  }
+}
+
+test('pre-supplier void directly voids and keeps source data while post-supplier void enters 待确认作废', async () => {
+  for (const status of ['待指派跟单员', '待提交CAD', '待确认CAD', '待确认供应商']) {
+    const f = fixture(status, ['sales'], { contract_exported_at: null, payload: { sku: '0', remark: '', productImages: [{ asset_id: 'keep' }] } })
+    const result = await applyProductionAction(f.pool, orderId, { userId: 'owner', unionId: 'on-sales' }, 'void', { reason: '尚未确认供应商作废', expectedVoidMode: 'direct' })
     assert.equal(result.workflow_status, '已作废', status)
     assert.equal(result.void_status, '作废')
     assert.equal(result.deleted, false)
@@ -20,7 +34,7 @@ test('design void finishes on first confirmation and keeps source data at every 
 })
 
 test('batch void locks and rejects a changed direct/application mode without any write', async () => {
-  for (const [status, expectedVoidMode] of [['待指派跟单员', 'request'], ['待确认CAD', 'direct']] as const) {
+  for (const [status, expectedVoidMode] of [['待指派跟单员', 'request'], ['待合同下单', 'direct']] as const) {
     const { pool, queries } = fixture(status)
     await assert.rejects(applyProductionAction(pool, orderId, { userId: 'admin', unionId: 'admin' }, 'void', { reason: '客户取消', expectedVoidMode }), /production_order_void_mode_changed/)
     assert.equal(queries.some(({ sql }) => /^(UPDATE|INSERT INTO|DELETE FROM)/.test(sql)), false)
@@ -29,18 +43,28 @@ test('batch void locks and rejects a changed direct/application mode without any
   }
 })
 
-test('batch void mode guard preserves all three existing transactional actions', async () => {
-  for (const [status, expectedVoidMode, action, after] of [
-    ['待指派跟单员', 'direct', 'void', '已作废'],
-    ['待确认CAD', 'request', 'void', '待确认作废'],
-    ['待确认作废', 'confirm', 'confirm_void', '已作废'],
-  ] as const) {
-    const { pool, row, queries } = fixture(status)
-    await applyProductionAction(pool, orderId, { userId: 'admin', unionId: 'admin' }, action, { expectedVoidMode, reason: '客户取消' })
-    assert.equal(row.workflow_status, after)
-    assert.equal(queries.at(-1)?.sql, 'COMMIT')
-    assert.equal(queries.some(({ sql }) => /^(UPDATE|DELETE FROM) (production_quotes|supplier_contracts)/.test(sql)), false)
-  }
+test('batch void mode guard preserves direct, request and screenshot-verified confirm actions', async () => {
+  await withTempScreenshot(async (file, dataDir) => {
+    for (const [status, expectedVoidMode, action, after] of [
+      ['待指派跟单员', 'direct', 'void', '已作废'],
+      ['待合同下单', 'request', 'void', '待确认作废'],
+      ['待确认作废', 'confirm', 'confirm_void', '已作废'],
+    ] as const) {
+      const { pool, row, queries } = fixture(status)
+      await applyProductionAction(
+        pool,
+        orderId,
+        { userId: 'admin', unionId: 'admin' },
+        action,
+        { expectedVoidMode, reason: '客户取消', ...(action === 'confirm_void' ? { confirmationFiles: [file] } : {}) },
+        false,
+        { PUBLIC_BASE_URL: 'http://localhost', WEB_BASE_URL: 'http://localhost', BUSINESS_DATA_DIR: dataDir },
+      )
+      assert.equal(row.workflow_status, after)
+      assert.equal(queries.at(-1)?.sql, 'COMMIT')
+      assert.equal(queries.some(({ sql }) => /^(UPDATE|DELETE FROM) (production_quotes|supplier_contracts)/.test(sql)), false)
+    }
+  })
 })
 
 function fixture(status: string, roles = ['super_admin'], overrides: Record<string, unknown> = {}, failSql?: RegExp) {
@@ -120,15 +144,32 @@ for (const status of activeStatuses.slice(1)) {
   })
 }
 
-test('follower approval finishes voiding without modifying labor or contracts', async () => {
-  const { pool, queries } = fixture('待确认作废')
-  const result = await applyProductionAction(pool, orderId, { userId: 'user-1', unionId: 'on-follow' }, 'confirm_void', {})
-  assert.equal(result.workflow_status, '已作废')
-  assert.equal(result.void_status, '作废')
-  assert.ok(result.void_confirmed_at instanceof Date)
-  assert.equal(queries.some(({ sql }) => /(?:UPDATE|DELETE FROM|INSERT INTO) (?:production_quotes|supplier_contracts)/.test(sql)), false)
-  const outbox = queries.find(({ sql }) => sql.includes('INSERT INTO outbox_messages'))
-  assert.deepEqual((outbox?.params?.[1] as { fields: unknown }).fields, { 生产单是否作废: '作废' })
+test('follower approval requires supplier screenshot and finishes voiding without modifying labor or contracts', async () => {
+  const { pool: noShotPool } = fixture('待确认作废')
+  await assert.rejects(
+    applyProductionAction(noShotPool, orderId, { userId: 'user-1', unionId: 'on-follow' }, 'confirm_void', {}),
+    { statusCode: 400, message: 'production_order_supplier_screenshot_required' },
+  )
+  await withTempScreenshot(async (file, dataDir) => {
+    const { pool, queries } = fixture('待确认作废')
+    const result = await applyProductionAction(
+      pool,
+      orderId,
+      { userId: 'user-1', unionId: 'on-follow' },
+      'confirm_void',
+      { confirmationFiles: [file] },
+      false,
+      { PUBLIC_BASE_URL: 'http://localhost', WEB_BASE_URL: 'http://localhost', BUSINESS_DATA_DIR: dataDir },
+    )
+    assert.equal(result.workflow_status, '已作废')
+    assert.equal(result.void_status, '作废')
+    assert.ok(result.void_confirmed_at instanceof Date)
+    assert.equal(queries.some(({ sql }) => /(?:UPDATE|DELETE FROM|INSERT INTO) (?:production_quotes|supplier_contracts)/.test(sql)), false)
+    assert.equal(queries.some(({ sql }) => sql.includes('INSERT INTO file_assets')), true)
+    assert.equal(queries.some(({ sql }) => sql.includes('production_order_state_changes')), true)
+    const outbox = queries.find(({ sql }) => sql.includes('INSERT INTO outbox_messages'))
+    assert.deepEqual((outbox?.params?.[1] as { fields: unknown }).fields, { 生产单是否作废: '作废' })
+  })
 })
 
 for (const status of ['已完成', '已作废', '待确认作废']) {
@@ -189,14 +230,18 @@ test('later requests require a follower rather than entering an unowned approval
 
 for (const status of ['待指派跟单员', '待合同下单', '待确认作废']) {
   test('duplicate void submissions cannot repeat effects from ' + status, async () => {
-    const { pool, queries } = fixture(status)
-    const action = status === '待确认作废' ? 'confirm_void' : 'void'
-    const actor = { userId: 'user-1', unionId: status === '待确认作废' ? 'on-follow' : 'on-sales' }
-    await applyProductionAction(pool, orderId, actor, action, { reason: '客户取消' })
-    await assert.rejects(applyProductionAction(pool, orderId, actor, action, { reason: '客户取消' }), { statusCode: 409 })
-    assert.equal(queries.filter(({ sql }) => sql.includes('INSERT INTO audit_logs')).length, 1)
-    assert.equal(queries.filter(({ sql }) => sql.includes('INSERT INTO production_order_comments')).length, status === '待指派跟单员' ? 0 : 1)
-    assert.ok(queries.find(({ sql }) => sql.includes('SELECT po.id, po.feishu_record_id'))?.sql.includes('FOR UPDATE OF po'))
+    await withTempScreenshot(async (file, dataDir) => {
+      const { pool, queries } = fixture(status)
+      const action = status === '待确认作废' ? 'confirm_void' : 'void'
+      const actor = { userId: 'user-1', unionId: status === '待确认作废' ? 'on-follow' : 'on-sales' }
+      const input = status === '待确认作废' ? { confirmationFiles: [file] } : { reason: '客户取消' }
+      const config = { PUBLIC_BASE_URL: 'http://localhost', WEB_BASE_URL: 'http://localhost', BUSINESS_DATA_DIR: dataDir }
+      await applyProductionAction(pool, orderId, actor, action, input, false, config)
+      await assert.rejects(applyProductionAction(pool, orderId, actor, action, input, false, config), { statusCode: 409 })
+      assert.equal(queries.filter(({ sql }) => sql.includes('INSERT INTO audit_logs')).length, 1)
+      assert.equal(queries.filter(({ sql }) => sql.includes('INSERT INTO production_order_comments')).length, status === '待合同下单' ? 1 : 0)
+      assert.ok(queries.find(({ sql }) => sql.includes('SELECT po.id, po.feishu_record_id'))?.sql.includes('FOR UPDATE OF po'))
+    })
   })
 }
 

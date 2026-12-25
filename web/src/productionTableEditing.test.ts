@@ -74,6 +74,11 @@ test('person selectors save union IDs, supplier drafts respect follower and link
   // Supplier and quoter both stay locked once a linked order exists.
   assert.equal(productionCellEditor('supplier', { ...current, orderStatus: '未下发' }, follower), null)
   assert.equal(productionCellEditor('quoter', { ...current, orderStatus: '未下发' }, follower), null)
+  const returned = { ...current, orderStatus: '已撤回', contractReturnPending: true }
+  assert.equal(productionCellEditor('supplier', returned, follower)?.endpoint, 'supplier')
+  assert.equal(productionCellEditor('quoter', returned, follower), null)
+  assert.equal(productionCellEditor('supplier', { ...returned, status: '工费确认中' }, follower), null)
+  assert.equal(productionCellEditor('supplier', { ...returned, relatedQuoteAmbiguous: true }, follower), null)
   for (const field of ['supplier', 'quoter']) {
     assert.equal(productionCellEditor(field, { ...current, handler: null }, follower), null)
     assert.equal(productionCellEditor(field, record, follower), null)

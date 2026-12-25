@@ -78,8 +78,21 @@ export async function registerProductionSupplierDraftRoute(app: FastifyInstance,
       if (!workspaceEditor && !sameOwnerFollower && workflowStatus !== '待确认供应商') {
         throw Object.assign(new Error('production_order_follower_fields_locked'), { statusCode: 409 })
       }
-      const linkedQuote = await client.query('SELECT 1 FROM production_quotes pq WHERE pq.deleted_at IS NULL AND (pq.production_order_id = $1 OR ($2::text IS NOT NULL AND pq.production_record_id = $2)) LIMIT 1', [request.params.orderId, row.feishu_record_id])
-      if (linkedQuote.rows.length) throw Object.assign(new Error('production_order_follower_fields_locked'), { statusCode: 409 })
+      const linkedQuote = await client.query<{ labor_status: string | null; contract_status: string | null }>(
+        'SELECT pq.labor_status, pq.contract_status FROM production_quotes pq WHERE pq.deleted_at IS NULL AND (pq.production_order_id = $1 OR ($2::text IS NOT NULL AND pq.production_record_id = $2)) ORDER BY pq.updated_at DESC, pq.id DESC',
+        [request.params.orderId, row.feishu_record_id],
+      )
+      const returnedSupplierEdit = payload.contractReturnPending === true
+        && row.workflow_status === '待确认供应商'
+        && parsed.data.supplier !== undefined
+        && parsed.data.quoterUnionId === undefined
+        && parsed.data.needLaborConfirmation === undefined
+        && linkedQuote.rows.length === 1
+        && linkedQuote.rows[0]?.labor_status === '退回跟单'
+        && linkedQuote.rows[0]?.contract_status === '已撤回'
+      if ((payload.contractReturnPending === true && !returnedSupplierEdit) || (linkedQuote.rows.length > 0 && !returnedSupplierEdit)) {
+        throw Object.assign(new Error('production_order_follower_fields_locked'), { statusCode: 409 })
+      }
       const fields: Record<string, unknown> = {}
       if (parsed.data.supplier !== undefined) {
         const supplier = await findSupplierRoster(client, parsed.data.supplier)
@@ -114,7 +127,7 @@ export async function registerProductionSupplierDraftRoute(app: FastifyInstance,
       await client.query("UPDATE production_orders SET payload = $2, sync_status = CASE WHEN $3::boolean AND feishu_record_id IS NOT NULL THEN 'pending' ELSE sync_status END WHERE id = $1", [request.params.orderId, payload, hasExternalFields])
       await client.query("INSERT INTO audit_logs (id, actor_id, acting_as_role, action, entity_type, entity_id, before_value, after_value, source) VALUES ($1, $2, $3, 'production_order.save_supplier_draft', 'production_order', $4, $5, $6, 'web')", [auditId, session.userId, session.actingAsRole ?? null, request.params.orderId, row.payload, changeList.length ? { ...payload, _changeList: changeList } : payload])
       if (hasExternalFields) await enqueueProductionUpdate(client, request.params.orderId, row.feishu_record_id, fields)
-      if (changeList.length > 0) {
+      if (changeList.length > 0 && !returnedSupplierEdit) {
         const linkedSync = await syncProductionContractChangesToLinkedChain(client, config, {
           orderId: request.params.orderId,
           feishuRecordId: row.feishu_record_id,

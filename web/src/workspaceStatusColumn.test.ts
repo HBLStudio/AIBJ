@@ -1,7 +1,15 @@
 import assert from 'node:assert/strict'
-import test from 'node:test'
+import test, { after } from 'node:test'
+import { fileURLToPath } from 'node:url'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { register } from 'tsx/esm/api'
 import { quoteTableColumns, mergeQuoteColumnOrder } from './QuoteListControls'
-import { laborFields } from './laborTypes'
+import { laborFields, laborStatusOptions } from './laborTypes'
+
+const ssr = register({ namespace: 'workspace-status-column', tsconfig: fileURLToPath(new URL('../tsconfig.app.json', import.meta.url)) })
+after(() => ssr.unregister())
+const { WorkspaceStatusCell } = await ssr.import('./WorkspaceStatusCell.tsx', import.meta.url) as typeof import('./WorkspaceStatusCell')
 import { productionFields } from './productionWorkspaceTypes'
 import { contractFields } from './contractTypes'
 import { loadLaborColumns } from './useLaborColumns'
@@ -102,4 +110,17 @@ test('a combined status filter keeps empty modes and removes both parts when cle
     status: { values: [], empty: undefined },
     orderStatus: { values: [], empty: undefined },
   }), [{ field: 'createdAt', values: ['2026-11-20'], operator: 'onOrAfter' }])
+})
+
+test('labor voided status collapses duplicate 已作废·已作废 into a single danger status badge', () => {
+  assert.equal(laborStatusOptions.includes('已作废'), true)
+  const voidedHtml = renderToStaticMarkup(createElement(WorkspaceStatusCell, { workflow: '已作废', order: '已作废', tone: '已作废' }))
+  assert.match(voidedHtml, /title="已作废"/)
+  assert.doesNotMatch(voidedHtml, /已作废<span>·<\/span>/)
+  assert.equal((voidedHtml.match(/已作废/g) ?? []).length >= 2, true)
+  assert.doesNotMatch(voidedHtml, /data-workspace-order-status/)
+
+  const activeHtml = renderToStaticMarkup(createElement(WorkspaceStatusCell, { workflow: '工费核算中', order: '已撤回', tone: '报价处理' }))
+  assert.match(activeHtml, /工费核算中<span>·<\/span>/)
+  assert.match(activeHtml, /待提交变更/)
 })

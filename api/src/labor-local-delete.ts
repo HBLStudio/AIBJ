@@ -5,7 +5,8 @@ import type { Pool } from 'pg'
 import type { AppConfig } from '../../shared/config.js'
 import { canDeleteDesignDevLabor } from '../../shared/labor-local-delete.js'
 import { getSessionUser } from './feishu-auth.js'
-import { getWorkspaceRoles, hasLaborWorkspaceAccess, loadVisibleLaborRow, MAX_RECORD_ID_LENGTH, type LaborQueryRow } from './labor-workspace-access.js'
+import { laborListStatusSql } from './contract-void-status.js'
+import { contractProductionOrderJoin, getWorkspaceRoles, hasLaborWorkspaceAccess, loadVisibleLaborRow, MAX_RECORD_ID_LENGTH, type LaborQueryRow } from './labor-workspace-access.js'
 import { isDirectDesignDevLaborEntry } from './labor-local-delete-policy.js'
 import { canAccessTestRecord } from './test-record-scope.js'
 
@@ -76,9 +77,10 @@ export async function registerLaborLocalDeleteRoutes(app: FastifyInstance, confi
                   pq.payload #>> '{source,origin}' AS production_source_origin,
                   pq.feishu_record_id, l.legacy_labor_id,
                   COALESCE(pq.production_record_id, pq.production_order_id::text) AS production_record_id,
-                  pq.labor_type, pq.labor_status, l.status, pq.contract_status,
+                  pq.labor_type, (${laborListStatusSql}) AS labor_status, l.status, pq.contract_status,
                   pq.effective_quoter_union_id AS quoter_union_id, l.version
              FROM labor_fee_confirmations l JOIN production_quotes pq ON pq.id = l.production_quote_id
+             ${contractProductionOrderJoin}
             WHERE l.id = $1 AND pq.id = $2 AND l.deleted_at IS NULL AND pq.deleted_at IS NULL
             FOR UPDATE OF pq, l`,
           [row.id, row.production_quote_id],

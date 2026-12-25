@@ -1,13 +1,14 @@
 import type { Pool } from 'pg'
 import { canAccessTestRecord } from './test-record-scope.js'
-import { assertProductionLaborReady, lockProductionLaborOrder } from './production-labor-entry.js'
+import { assertLockedProductionOrdersNotPaused, assertProductionLaborReady, lockProductionLaborOrder } from './production-labor-entry.js'
 import { laborActionAllowed, laborActionExpectedStatuses, laborFeishuFields, laborTransition, laborUrgentTooSoon } from '../../shared/labor-actions.js'
 import { CONTRACT_WORKSPACE_ENTERED_AT_FIELD, LABOR_OWNER_CONFIRMED_AT_FIELD, laborStatusOccurrenceId } from './labor-fields.js'
 import { insertLaborFeishuStatus } from './labor-outbox.js'
 import { insertLaborSaveRecord } from './labor-save-records.js'
 import { enqueueProductionOrderFieldUpdate, revertProductionContractExportStatus, setProductionWorkflowStatusByRecordId } from './production-order-actions.js'
 import { productionProcurementOrderedAtFields } from './production-order-fields.js'
-import { getWorkspaceRoles, laborJobRoles, type LaborQueryRow } from './labor-workspace-access.js'
+import { laborListStatusSql } from './contract-void-status.js'
+import { contractProductionOrderJoin, getWorkspaceRoles, laborJobRoles, type LaborQueryRow } from './labor-workspace-access.js'
 import { hasPolicyAction } from './permission-policies.js'
 import { payloadFields } from './new-quote-fields.js'
 import { laborRequirementsSnapshot } from './labor-requirements.js'
@@ -84,7 +85,7 @@ export async function applyLaborAction(
   const client = await pool.connect()
   try {
     await client.query('BEGIN')
-    await lockProductionLaborOrder(client, row.production_quote_id)
+    const lockedOrders = await lockProductionLaborOrder(client, row.production_quote_id)
     const locked = await client.query<{
       labor_status: string | null
       labor_type: string | null
@@ -99,12 +100,13 @@ export async function applyLaborAction(
       version: string | number
       payload: unknown
     }>(
-      `SELECT pq.labor_status, pq.labor_type, pq.contract_status, pq.feishu_record_id,
+      `SELECT (${laborListStatusSql}) AS labor_status, pq.labor_type, pq.contract_status, pq.feishu_record_id,
               COALESCE(pq.production_record_id, pq.production_order_id::text) AS production_record_id,
               pq.id AS production_quote_id, pq.effective_quoter_union_id, pq.purchaser_union_id, pq.supplier_name,
               l.urgent_at, l.version, pq.payload
          FROM labor_fee_confirmations l
          JOIN production_quotes pq ON pq.id = l.production_quote_id
+         ${contractProductionOrderJoin}
         WHERE l.id = $1 AND l.deleted_at IS NULL AND pq.deleted_at IS NULL
         FOR UPDATE OF pq, l`,
       [row.id],
@@ -115,6 +117,7 @@ export async function applyLaborAction(
     current.feishu_record_id = current.feishu_record_id?.trim() || null
     if (!laborActionExpectedStatuses(action).includes(current.labor_status ?? '')) throw new Error('invalid_labor_action')
     if (action !== 'urgent') {
+      assertLockedProductionOrdersNotPaused(lockedOrders)
       await client.query(
         'SELECT id FROM supplier_contracts WHERE production_quote_id = $1 ORDER BY id FOR UPDATE',
         [current.production_quote_id],

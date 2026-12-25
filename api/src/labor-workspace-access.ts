@@ -3,7 +3,7 @@ import type { Pool } from 'pg'
 import { productionFinalFromCadSql } from './production-final-cad.js'
 import { hasLaborQuoterRole } from '../../shared/labor-actions.js'
 import { getPolicyRoles, type PermissionSession } from './permission-policies.js'
-import { contractListStatusSql, contractVoidedAtSql } from './contract-void-status.js'
+import { contractListStatusSql, contractVoidedAtSql, laborListContractStatusSql, laborListStatusSql, laborVoidedAtSql, laborVoidedSql } from './contract-void-status.js'
 import { testRecordAccessibleSql, testRecordListSql, testRecordSql, type TestRecordScope } from './test-record-scope.js'
 
 export type WorkspaceRole = 'super_admin' | 'boss' | 'quoter' | 'design_dev' | 'purchaser' | 'order_follower' | 'labor_fee_reader' | 'workspace_reader' | 'workspace_editor'
@@ -66,7 +66,7 @@ export type LaborQueryRow = Omit<QueueRow, 'sku' | 'quantity'> & {
 export const MAX_ROWS = 200
 export const MAX_RECORD_ID_LENGTH = 200
 export const MAX_IMAGE_TOKEN_LENGTH = 500
-export const laborStatuses = new Set(['报价处理', '老板审核', '审核通过', '退回报价', '退回跟单'])
+export const laborStatuses = new Set(['报价处理', '老板审核', '审核通过', '退回报价', '退回跟单', '已作废'])
 export const contractStatuses = new Set(['未下发', '已下发', '已变更', '已变更已下发', '已撤回', '已作废'])
 export const effectiveContractStatusSql = `COALESCE(NULLIF(BTRIM(pq.contract_status), ''), '未下发')`
 export const CONTRACT_WORKSPACE_VISIBLE_SQL = `(pq.labor_status = '审核通过' OR pq.contract_status = '已撤回')`
@@ -114,7 +114,8 @@ export const laborSelect = `l.id, labor_business.business_id AS business_id, pq.
               pq.payload #>> '{source,origin}' AS production_source_origin,
               COALESCE(pq.production_record_id, pq.production_order_id::text) AS production_record_id,
               related_quote_business.business_id AS related_quote_business_id, pq.payload -> 'fields' AS fields, pq.payload #>> '{source,workflow_entry}' AS production_workflow_entry,
-              NULLIF(pq.supplier_name, '') AS supplier_name, pq.labor_type, pq.labor_status, pq.contract_status,
+              NULLIF(pq.supplier_name, '') AS supplier_name, pq.labor_type, (${laborListStatusSql}) AS labor_status, (${laborListContractStatusSql}) AS contract_status,
+              (${laborVoidedAtSql})::text AS voided_at,
               pq.effective_quoter_union_id AS quoter_union_id, quoter.name AS quoter_name,
               pq.purchaser_union_id, purchaser.name AS purchaser_name, l.final_amount,
               l.final_price, l.final_plate_fee, l.sample_fee, l.urgent_at::text AS urgent_at,
@@ -245,6 +246,7 @@ export async function loadVisibleLaborRows(pool: Pool, recordIds: string[], role
     'pq.deleted_at IS NULL',
     'l.deleted_at IS NULL',
     "pq.labor_status = '审核通过'",
+    `NOT (${laborVoidedSql})`,
     testRecordListSql('pq', scope, unionId),
     `(l.id::text = ANY($1::text[]) OR pq.id::text = ANY($1::text[]) OR pq.feishu_record_id = ANY($1::text[]) OR ${businessRecordIdSql('labor', 'l.id')} = ANY($1::text[]))`,
   ]
@@ -258,6 +260,7 @@ export async function loadVisibleLaborRows(pool: Pool, recordIds: string[], role
        LEFT JOIN users purchaser ON purchaser.feishu_union_id = pq.purchaser_union_id
        ${laborBusinessIdJoinSql}
        ${relatedQuoteBusinessJoinSql}
+       ${contractProductionOrderJoin}
       WHERE ${conditions.join(' AND ')}`,
     values,
   )

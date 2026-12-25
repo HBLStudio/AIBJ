@@ -41,7 +41,7 @@ export default function ProductionTableFieldPanel({ field, label, record, access
   const action = kind !== 'workflow' ? null
     : field === 'cadResult' ? ['confirm_cad', 'submit_cad'].find((value) => allowed.has(value)) ?? null
     : field === 'sampleResult' ? ['confirm_sample', 'confirm_remake', 'submit_sample_photos', 'submit_mold_photos'].find((value) => allowed.has(value)) ?? null
-    : field === 'status' ? ['confirm_order', 'confirm_supplier', 'submit_cad', 'confirm_cad', 'confirm_mold', 'confirm_sample', 'confirm_remake', 'confirm_void', 'submit_sample_photos', 'submit_mold_photos'].find((value) => allowed.has(value)) ?? null
+    : field === 'status' ? ['confirm_order', 'confirm_supplier', 'submit_cad', 'confirm_cad', 'confirm_mold', 'confirm_sample', 'confirm_remake', 'confirm_pause', 'confirm_resume', 'confirm_void', 'submit_sample_photos', 'submit_mold_photos'].find((value) => allowed.has(value)) ?? null
     : null
   const close = () => { if (!busy && (!files.length || window.confirm('已选文件尚未上传，确认关闭并放弃所选文件？'))) onClose() }
   const closeRef = useRef(close)
@@ -83,7 +83,7 @@ export default function ProductionTableFieldPanel({ field, label, record, access
     } catch (cause) { setError(readableProductionOrderError(cause, '上传失败，所选文件已保留，请重试。')) }
     finally { setBusy(false) }
   }
-  const runAction = async (body: Record<string, unknown>) => {
+  const runAction = async (body: Record<string, unknown>, _headers?: HeadersInit, confirmationFiles?: File[]) => {
     if (busy || !detail || typeof body.action !== 'string' || !allowed.has(body.action)) return false
     setBusy(true); setError(null); setSaved(false)
     let imagesSaved = false
@@ -102,7 +102,14 @@ export default function ProductionTableFieldPanel({ field, label, record, access
           await query.refetch()
         }
       }
-      await requestJson('/api/production-workspace/' + encodeURIComponent(record.id) + '/actions', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+      if (confirmationFiles?.length) {
+        const form = new FormData()
+        form.append('payload', JSON.stringify(body))
+        for (const file of confirmationFiles) form.append('confirmationImages', file)
+        await requestJson('/api/production-workspace/' + encodeURIComponent(record.id) + '/actions', { method: 'POST', body: form })
+      } else {
+        await requestJson('/api/production-workspace/' + encodeURIComponent(record.id) + '/actions', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+      }
       setSaved(true); await refresh(); return true
     } catch (cause) { setError((imagesSaved ? '图片已保存，流程尚未确认成功；可重试办理。' : '') + readableProductionOrderError(cause, '操作失败，请重试。')); return false }
     finally { setBusy(false) }
@@ -133,7 +140,7 @@ export default function ProductionTableFieldPanel({ field, label, record, access
           {(field === 'cadResult' ? detail.cadImages : field === 'sampleResult' ? detail.sampleImages : [])?.map((file) => <a key={file.fileToken} href={file.url} target="_blank" rel="noopener noreferrer" className="inline-block max-w-full rounded border border-border p-2 text-sm text-brand underline">{file.name}</a>)}
           {action === 'confirm_order' ? <ProductionConfirmOrderDialog count={1} busy={busy} actionError={error} initialValues={{ orderType: detail.orderType, urgency: detail.urgency, orderQuantity: detail.orderQuantity, handlerId: detail.handler?.unionId, ...assignmentWorkflowValues(detail.payload) }} onConfirm={(input) => { void runAction({ action: 'confirm_order', ...input }) }} />
             : action === 'confirm_supplier' ? <ProductionConfirmSupplierDialog finalImages={{ images: detail.finalConfirmationImages ?? [], files, onFiles: setFiles, sourceSynced: detail.finalConfirmationFromCad || detail.designSourceSync }} initialValues={{ supplier: detail.supplier, quoterUnionId: detail.quoter?.unionId, needLaborConfirmation: productionNeedsLaborConfirmation(payload) }} busy={busy} actionError={error} onConfirm={(input) => { void runAction({ action: 'confirm_supplier', ...input }) }} />
-              : action && (['confirm_cad', 'confirm_mold', 'confirm_sample', 'confirm_remake', 'confirm_void', 'submit_cad'].includes(action) || (action === 'submit_sample_photos' && (detail.needsProductImages === false || productionPayloadBoolean(payload, 'needsProductImages') === false))) ? <ProductionDetailActions detail={{ ...detail, actions: [action] }} action={action} locked={busy} error={error} mobileClient={false} hasUnsavedChanges={false} ready={{ cad: Boolean(detail.cadImages?.length), samplePhoto: false, sampleVideo: false, moldPhoto: false, moldVideo: false }} onAction={runAction} onOpen={() => setError(null)} />
+              : action && (['confirm_cad', 'confirm_mold', 'confirm_sample', 'confirm_remake', 'confirm_pause', 'confirm_resume', 'confirm_void', 'submit_cad'].includes(action) || (action === 'submit_sample_photos' && (detail.needsProductImages === false || productionPayloadBoolean(payload, 'needsProductImages') === false))) ? <ProductionDetailActions detail={{ ...detail, actions: [action] }} action={action} locked={busy} error={error} mobileClient={false} hasUnsavedChanges={false} ready={{ cad: Boolean(detail.cadImages?.length), samplePhoto: false, sampleVideo: false, moldPhoto: false, moldVideo: false }} onAction={runAction} onOpen={() => setError(null)} />
                 : <p className="text-sm text-muted">{action === 'submit_sample_photos' || action === 'submit_mold_photos' ? '此环节需使用手机采集照片，视频可选，请在原流程办理。' : '当前环节或身份没有此列的可办理操作。'}</p>}
           {action === 'submit_cad' && !detail.cadImages?.length && <p className="text-sm text-muted">请先在表格「CAD图」栏上传附件。</p>}
         </ProductionWorkflowPreviewProvider>}

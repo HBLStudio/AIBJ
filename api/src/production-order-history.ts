@@ -38,6 +38,7 @@ const fields: Field[] = [
   { label: '倒模重量', keys: ['castingWeight'] },
   { label: '是否需要工费审核', keys: ['skipLaborConfirmation', 'laborFlow'] },
   { label: '流程状态', keys: ['workflow_status', 'status'] },
+  { label: '暂停状态', keys: ['pause_status', 'pauseStatus'] },
   { label: 'CAD图确认结果', keys: ['cad_result', 'cadResult'] },
   { label: '样品确认结果', keys: ['sample_result', 'sampleResult'] },
   { label: '重做确认结果', keys: ['remake_result', 'remakeResult'] },
@@ -50,6 +51,7 @@ const fields: Field[] = [
   { label: '样品/大货影像', keys: ['sampleImages', '样品实物图'], files: true },
   { label: '版种影像', keys: ['moldImages', '模具影像'], files: true },
   { label: '最终确认图片', keys: ['finalConfirmationImages'], files: true },
+  { label: '供应商确认截图', keys: ['supplierConfirmImages'], files: true },
 ]
 const labels: Record<string, string> = {
   'production_order.assignment_time_backfill': '补录业务指派跟单时间',
@@ -70,6 +72,10 @@ const labels: Record<string, string> = {
   'production_order.confirm_remake': '跟单确认是否重做',
   'production_order.void': '申请作废',
   'production_order.confirm_void': '确认作废',
+  'production_order.request_pause': '发起暂停生产',
+  'production_order.confirm_pause': '确认暂停生产',
+  'production_order.request_resume': '发起启用生产',
+  'production_order.confirm_resume': '确认启用生产',
   'production_order.resubmit': '作废单再次提交',
   'production_order.mark_shipped': '确认发货',
   'production_order.withdraw_submission': '撤回提交',

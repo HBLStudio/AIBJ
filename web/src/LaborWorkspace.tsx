@@ -15,7 +15,7 @@ import { useListPageVerticalScroll, useOpenRecordsInNewTab, useSelectOnlyFromChe
 import { WorkspaceActionMenu, WorkspaceRowActionMenu, WorkspaceRowMenuTrigger } from './WorkspaceActionMenu'
 import { WorkspaceIconAction } from './WorkspaceActionButton'
 import { workspaceListRowHeight, workspaceListRowHeightClass } from './workspaceListDensity'
-import { CheckCircle2, CircleAlert, Clock3, Eye, FileText, PackageCheck, Undo2 } from 'lucide-react'
+import { Ban, CheckCircle2, CircleAlert, Clock3, Eye, FileText, PackageCheck, Undo2 } from 'lucide-react'
 import { urgentListAccentClass, urgentListRowTone } from './workspaceUrgentRow'
 import { ConfirmDialog } from './ConfirmDialog'
 import { LaborBatchFinalResultsDialog } from './LaborBatchFinalResultsDialog'
@@ -364,6 +364,7 @@ export function LaborWorkspace({ roleCodes = [], currentUnionId = null, canViewT
         { value: 'category:legacy', label: '历史导入', count: summary.byCategory?.legacy ?? 0 },
         { value: 'category:bitable', label: '来源：多维表格', count: summary.byCategory?.bitable ?? 0 },
         { value: 'category:closed', label: '结单', count: summary.byCategory?.closed ?? 0, icon: PackageCheck },
+        { value: 'category:voided', label: '已作废', count: summary.byCategory?.voided ?? 0, icon: Ban },
       ]}
       secondary={[
         { value: '报价处理', label: '工费核算中', count: summary.byStatus.报价处理 ?? 0, icon: Clock3 },
@@ -371,6 +372,7 @@ export function LaborWorkspace({ roleCodes = [], currentUnionId = null, canViewT
         { value: '审核通过', label: '工费已通过', count: summary.byStatus.审核通过 ?? 0, icon: CheckCircle2 },
         { value: '退回报价', label: '已退回核算', count: summary.byStatus.退回报价 ?? 0, icon: Clock3 },
         { value: '退回跟单', label: '已退回跟单', count: summary.byStatus.退回跟单 ?? 0, icon: Undo2 },
+        { value: '已作废', label: '已作废', count: summary.byStatus.已作废 ?? 0, icon: Ban },
       ]}
     />
     <section className={listLayout.section}>

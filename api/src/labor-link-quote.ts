@@ -9,8 +9,10 @@ import { getSessionUser } from './feishu-auth.js'
 import { hasPolicyAction } from './permission-policies.js'
 import { insertLaborFeishuUpdate } from './labor-outbox.js'
 import { insertLaborSaveRecord } from './labor-save-records.js'
+import { laborListStatusSql } from './contract-void-status.js'
 import {
   applyLaborVisibility,
+  contractProductionOrderJoin,
   getWorkspaceRoles,
   hasLaborWorkspaceAccess,
   loadVisibleLaborRow,
@@ -143,8 +145,9 @@ export function registerLaborLinkQuoteRoutes(app: FastifyInstance, config: AppCo
         const current = await client.query<{
           payload: Record<string, unknown>; labor_status: string | null; feishu_record_id: string | null; version: number
         }>(
-          `SELECT pq.payload, pq.labor_status, pq.feishu_record_id, l.version
+          `SELECT pq.payload, (${laborListStatusSql}) AS labor_status, pq.feishu_record_id, l.version
              FROM production_quotes pq JOIN labor_fee_confirmations l ON l.production_quote_id = pq.id
+             ${contractProductionOrderJoin}
             WHERE ${conditions.join(' AND ')} FOR UPDATE OF pq, l`,
           values,
         )

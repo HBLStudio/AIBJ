@@ -15,7 +15,7 @@ test('batch final results body requires ids and at least one amount', () => {
   assert.deepEqual(parseLaborBatchFinalResultsBody(null), { ok: false, error: 'invalid_labor_fields' })
   assert.deepEqual(parseLaborBatchFinalResultsBody({ recordIds: [] }), { ok: false, error: 'record_ids_required' })
   assert.deepEqual(
-    parseLaborBatchFinalResultsBody({ recordIds: ['labor-1'], finalPrice: '', finalPlateFee: '  ' }),
+    parseLaborBatchFinalResultsBody({ recordIds: ['labor-1'], finalPrice: '', finalPlateFee: '  ', sampleFee: '' }),
     { ok: false, error: 'labor_batch_final_results_empty' },
   )
   assert.deepEqual(
@@ -53,6 +53,32 @@ test('batch final results body requires ids and at least one amount', () => {
     recordIds: ['labor-1'],
     amounts: { finalPlateFee: 0.5 },
     operation: 'sub',
+  })
+  assert.deepEqual(parseLaborBatchFinalResultsBody({ recordIds: ['labor-1'], sampleFee: '40.50' }), {
+    ok: true,
+    recordIds: ['labor-1'],
+    amounts: { sampleFee: 40.5 },
+    operation: 'set',
+  })
+  assert.deepEqual(parseLaborBatchFinalResultsBody({ recordIds: ['labor-1'], sampleFee: 0 }), {
+    ok: true,
+    recordIds: ['labor-1'],
+    amounts: { sampleFee: 0 },
+    operation: 'set',
+  })
+  assert.deepEqual(parseLaborBatchFinalResultsBody({ recordIds: ['labor-1'], sampleFee: '5', operation: 'add' }), {
+    ok: true,
+    recordIds: ['labor-1'],
+    amounts: { sampleFee: 5 },
+    operation: 'add',
+  })
+  assert.deepEqual(parseLaborBatchFinalResultsBody({ recordIds: ['labor-1'], sampleFee: '-1' }), {
+    ok: false,
+    error: 'labor_sample_fee_invalid',
+  })
+  assert.deepEqual(parseLaborBatchFinalResultsBody({ recordIds: ['labor-1'], sampleFee: 0, operation: 'sub' }), {
+    ok: false,
+    error: 'labor_batch_delta_invalid',
   })
   assert.deepEqual(parseLaborBatchFinalResultsBody({ recordIds: ['labor-1'], finalPrice: 0, operation: 'add' }), {
     ok: false,
@@ -114,6 +140,22 @@ test('batch final results add/sub adjusts each current amount', () => {
   assert.deepEqual(
     resolveLaborBatchFinalAmounts({ final_price: '10', final_plate_fee: '2' }, { finalPrice: 88 }, 'set'),
     { ok: true, amounts: { finalPrice: 88 } },
+  )
+  assert.deepEqual(
+    resolveLaborBatchFinalAmounts({ final_price: '10', final_plate_fee: '2', sample_fee: '40' }, { sampleFee: 5.5 }, 'add'),
+    { ok: true, amounts: { sampleFee: 45.5 } },
+  )
+  assert.deepEqual(
+    resolveLaborBatchFinalAmounts({ final_price: '10', final_plate_fee: '2', sample_fee: null }, { sampleFee: 15 }, 'add'),
+    { ok: true, amounts: { sampleFee: 15 } },
+  )
+  assert.deepEqual(
+    resolveLaborBatchFinalAmounts({ final_price: '10', final_plate_fee: '2', sample_fee: '40' }, { sampleFee: 10 }, 'sub'),
+    { ok: true, amounts: { sampleFee: 30 } },
+  )
+  assert.deepEqual(
+    resolveLaborBatchFinalAmounts({ final_price: '10', final_plate_fee: '2', sample_fee: '5' }, { sampleFee: 10 }, 'sub'),
+    { ok: false, error: 'labor_sample_fee_invalid' },
   )
 })
 
@@ -187,7 +229,7 @@ function laborRow(overrides: Partial<LaborQueryRow> = {}): LaborQueryRow {
   }
 }
 
-function mockPool(row: { labor_status: string | null; contract_status?: string | null; feishu_record_id?: string | null; production_quote_id?: string; final_price: string | number | null; final_plate_fee: string | number | null; missing?: boolean }) {
+function mockPool(row: { labor_status: string | null; contract_status?: string | null; feishu_record_id?: string | null; production_quote_id?: string; final_price: string | number | null; final_plate_fee: string | number | null; sample_fee?: string | number | null; missing?: boolean }) {
   const queries: Array<{ sql: string; params?: unknown[] }> = []
   const client = {
     async query(sql: string, params?: unknown[]) {
@@ -247,7 +289,7 @@ function supplierPool(options: SupplierPoolOptions = {}) {
           rows: options.productionOrder === 'labor' ? [{ id: 'production-1', workflow_entry: 'labor' }] : [],
           rowCount: options.productionOrder === 'labor' ? 1 : 0,
         }
-      } else if (sql.includes('SELECT id FROM production_orders WHERE id = $1 FOR UPDATE')) {
+      } else if (sql.includes('FROM production_orders WHERE id = $1 FOR UPDATE')) {
         return { rows: [], rowCount: 1 }
       } else if (sql.includes('FROM reference_records r')) {
         return { rows: options.roster ?? [{
@@ -385,20 +427,59 @@ test('invalid batch supplier rolls back the whole record', async () => {
 })
 
 test('batch final results updates only provided local confirmation amounts', async () => {
-  const { pool, queries } = mockPool({ labor_status: '老板审核', final_price: '10', final_plate_fee: '2' })
+  const { pool, queries } = mockPool({ labor_status: '老板审核', final_price: '10', final_plate_fee: '2', sample_fee: '40' })
   await applyLaborBatchFinalResult(pool, laborRow(), { userId: 'user-boss' }, { finalPrice: 88 })
   const update = queries.find(({ sql }) => sql.includes('UPDATE labor_fee_confirmations'))
-  assert.deepEqual(update?.params, ['labor-1', true, 88, false, null])
+  assert.deepEqual(update?.params, ['labor-1', true, 88, false, null, false, null])
   assert.equal(queries.some(({ sql }) => sql.includes('UPDATE production_quotes')), false)
   assert.equal(queries.some(({ sql }) => sql.includes('INSERT INTO outbox_messages') && sql.includes('feishu.new_quote')), false)
   const audit = queries.find(({ sql }) => sql.includes('INSERT INTO audit_logs'))
   assert.equal(audit?.params?.[2], 'labor-1')
-  assert.deepEqual(audit?.params?.[3], { confirmation: { 最终价格: '10', 最终版费: '2' } })
-  assert.deepEqual(audit?.params?.[4], { confirmation: { 最终价格: '88', 最终版费: '2' } })
+  assert.deepEqual(audit?.params?.[3], { confirmation: { 最终价格: '10', 最终版费: '2', 样品费: '40' } })
+  assert.deepEqual(audit?.params?.[4], { confirmation: { 最终价格: '88', 最终版费: '2', 样品费: '40' } })
   const save = queries.find(({ sql }) => sql.includes('INSERT INTO labor_save_records'))
   assert.equal(save?.params?.[3], 'labor.fields.save')
   assert.equal(JSON.stringify(queries).includes('最终价格'), true)
   assert.equal(queries.some(({ sql }) => sql.includes('INSERT INTO outbox_messages')), false)
+})
+
+test('batch final results updates sample fee, supports deltas, and marks issued contract as 已变更', async () => {
+  const { pool, queries } = mockPool({
+    labor_status: '老板审核',
+    contract_status: '已下发',
+    feishu_record_id: 'rec-labor-1',
+    production_quote_id: 'pq-1',
+    final_price: '10',
+    final_plate_fee: '2',
+    sample_fee: '40',
+  })
+  let committed: { beforeSampleFee?: string | null; afterSampleFee?: string | null; afterContractStatus?: string | null } | undefined
+  await applyLaborBatchFinalResult(
+    pool,
+    laborRow({ contract_status: '已下发' }),
+    { userId: 'user-boss' },
+    { sampleFee: 5.5 },
+    'add',
+    ['boss'],
+    undefined,
+    (change) => { committed = change },
+  )
+  const update = queries.find(({ sql }) => sql.includes('UPDATE labor_fee_confirmations'))
+  assert.deepEqual(update?.params, ['labor-1', false, null, false, null, true, 45.5])
+  const audit = queries.find(({ sql }) => sql.includes('INSERT INTO audit_logs'))
+  assert.deepEqual(audit?.params?.[3], { confirmation: { 最终价格: '10', 最终版费: '2', 样品费: '40' } })
+  assert.deepEqual(audit?.params?.[4], { confirmation: { 最终价格: '10', 最终版费: '2', 样品费: '45.5' } })
+  assert.equal(committed?.beforeSampleFee, '40')
+  assert.equal(committed?.afterSampleFee, '45.5')
+  assert.equal(committed?.afterContractStatus, '已变更')
+  assert.equal(queries.some(({ sql }) => sql.includes("UPDATE supplier_contracts SET status = '已变更'")), true)
+
+  const subPool = mockPool({ labor_status: '老板审核', final_price: '10', final_plate_fee: '2', sample_fee: '5' })
+  await assert.rejects(
+    () => applyLaborBatchFinalResult(subPool.pool, laborRow(), { userId: 'user-boss' }, { sampleFee: 10 }, 'sub'),
+    /labor_sample_fee_invalid/,
+  )
+  assert.equal(subPool.queries.some(({ sql }) => sql.includes('UPDATE labor_fee_confirmations')), false)
 })
 
 test('boss changing an issued contract amount marks it 已变更 and syncs only the status to Feishu', async () => {
@@ -423,9 +504,9 @@ test('batch final results add writes the adjusted local amount', async () => {
   const { pool, queries } = mockPool({ labor_status: '老板审核', final_price: '10', final_plate_fee: '2' })
   await applyLaborBatchFinalResult(pool, laborRow(), { userId: 'user-boss' }, { finalPrice: 0.5 }, 'add')
   const update = queries.find(({ sql }) => sql.includes('UPDATE labor_fee_confirmations'))
-  assert.deepEqual(update?.params, ['labor-1', true, 10.5, false, null])
+  assert.deepEqual(update?.params, ['labor-1', true, 10.5, false, null, false, null])
   const audit = queries.find(({ sql }) => sql.includes('INSERT INTO audit_logs'))
-  assert.deepEqual(audit?.params?.[4], { confirmation: { 最终价格: '10.5', 最终版费: '2' } })
+  assert.deepEqual(audit?.params?.[4], { confirmation: { 最终价格: '10.5', 最终版费: '2', 样品费: null } })
 })
 
 test('batch final results sub rejects a negative result without writing', async () => {
@@ -439,10 +520,10 @@ test('batch final results sub rejects a negative result without writing', async 
 })
 
 test('batch final results can set an amount to zero without clearing the other field', async () => {
-  const { pool, queries } = mockPool({ labor_status: '老板审核', final_price: '10', final_plate_fee: '2' })
+  const { pool, queries } = mockPool({ labor_status: '老板审核', final_price: '10', final_plate_fee: '2', sample_fee: '30' })
   await applyLaborBatchFinalResult(pool, laborRow(), { userId: 'user-boss' }, { finalPlateFee: 0 })
   const update = queries.find(({ sql }) => sql.includes('UPDATE labor_fee_confirmations'))
-  assert.deepEqual(update?.params, ['labor-1', false, null, true, 0])
+  assert.deepEqual(update?.params, ['labor-1', false, null, true, 0, false, null])
 })
 
 test('batch final results rejects boss outside 老板审核', async () => {
@@ -462,7 +543,7 @@ test('quoter batch final results updates 报价处理 records', async () => {
   const { pool, queries } = mockPool({ labor_status: '报价处理', final_price: '10', final_plate_fee: '2' })
   await applyLaborBatchFinalResult(pool, laborRow({ labor_status: '报价处理' }), { userId: 'user-quoter' }, { finalPrice: 88 }, 'set', ['quoter'])
   const update = queries.find(({ sql }) => sql.includes('UPDATE labor_fee_confirmations'))
-  assert.deepEqual(update?.params, ['labor-1', true, 88, false, null])
+  assert.deepEqual(update?.params, ['labor-1', true, 88, false, null, false, null])
 })
 
 test('quoter batch final results cannot update 老板审核 records', async () => {

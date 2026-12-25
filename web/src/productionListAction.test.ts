@@ -117,12 +117,18 @@ test('decisions validate reasons, quantities and sample versus bulk outcomes', (
   assert.equal(validate({ action: 'confirm_order', orderType: '大货', handlerId: 'follower', orderQuantity: 0, needsCadConfirmation: false, needsProductImages: false, needsMold: false }), null)
 })
 
-test('void uses the same entry with direct, request and confirmation semantics', () => {
+test('void uses the same entry with direct, request and screenshot-required confirmation semantics', () => {
   assert.equal(validate({ action: 'void' }, { status: '待指派跟单员' }), null)
   assert.match(validate({ action: 'void' })!, /作废原因/)
   assert.match(validate({ action: 'void', reason: '   ' })!, /作废原因/)
   assert.equal(validate({ action: 'void', reason: '客户取消订单' }), null)
-  assert.equal(validate({ action: 'confirm_void' }), null)
+  assert.match(validate({ action: 'confirm_void' })!, /供应商确认/)
+  assert.equal(validateProductionListAction(detail, { action: 'confirm_void' }, { followerSku: '', followerRequirements: '' }, [new File(['img'], 'ok.png', { type: 'image/png' })], false), null)
+  assert.match(validate({ action: 'request_pause' })!, /暂停生产原因/)
+  assert.equal(validate({ action: 'request_pause', reason: '客户暂缓' }), null)
+  assert.equal(validate({ action: 'request_resume' }), null)
+  assert.match(validate({ action: 'confirm_pause' })!, /供应商确认/)
+  assert.match(validate({ action: 'confirm_resume' })!, /供应商确认/)
   assert.match(productionListActionSummary({ action: 'void' }, { status: '待指派跟单员' }), /原单将在「已作废」视图保留/)
   assert.match(productionListActionSummary({ action: 'void', reason: '客户取消订单' }, detail), /等待本单跟单员确认.*客户取消订单/)
 })

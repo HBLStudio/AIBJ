@@ -58,6 +58,7 @@ export type LaborListRecord = {
   syncStatus: string
   createdAt?: string | null
   updatedAt: string
+  voidedAt?: string | null
   urgentAt?: string | null
 }
 
@@ -101,7 +102,7 @@ export type LaborDetail = Omit<LaborListRecord, 'purchaseCost' | 'plateFee' | 'f
 
 export type LaborImageTab = 'product' | 'packaging' | 'logo' | 'cad' | 'finalConfirmation'
 
-export const laborStatusOptions = ['报价处理', '老板审核', '审核通过', '退回报价', '退回跟单']
+export const laborStatusOptions = ['报价处理', '老板审核', '审核通过', '退回报价', '退回跟单', '已作废']
 export const laborTypeOptions = ['原始工费', '更新工费', '涨价工费']
 export const orderStatusOptions = ['未下发供应商', '已下发供应商', '合同已变更', '撤回工费审核', '已作废']
 

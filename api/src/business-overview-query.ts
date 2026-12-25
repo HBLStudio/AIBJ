@@ -3,6 +3,7 @@ import { WEB_WORKSPACE_ROLE_CODES } from './access-request-card.js'
 import { personUnionIdSql } from './quote-store-records.js'
 import { testRecordListSql } from './test-record-scope.js'
 import { overviewRegularActivitySql, overviewRegularLaborSql } from './business-overview-test-scope.js'
+import { contractVoidedSql, laborVoidedSql } from './contract-void-status.js'
 import {
   assembleBacklogStages,
   assembleBusinessOverview,
@@ -119,6 +120,21 @@ function currentStintEnteredAtSql(
   ), ${fallbackSql})`
 }
 
+const overviewProductionOrderJoin = `LEFT JOIN LATERAL (
+  SELECT po.workflow_status AS production_order_workflow_status,
+         po.void_status AS production_order_void_status,
+         po.remake_result AS production_order_remake_result
+    FROM production_orders po
+   WHERE po.deleted_at IS NULL
+     AND ${testRecordListSql('po')}
+     AND (
+       po.id = pq.production_order_id
+       OR (pq.production_record_id IS NOT NULL AND po.feishu_record_id = pq.production_record_id)
+     )
+   ORDER BY CASE WHEN po.id = pq.production_order_id THEN 0 ELSE 1 END, po.updated_at DESC, po.id DESC
+   LIMIT 1
+) production_order ON true`
+
 export const overviewStageItemsSql = `
 WITH overview_stage_items AS (
   SELECT 'businessConfirmation'::text AS overview_stage,
@@ -142,10 +158,12 @@ WITH overview_stage_items AS (
          '未分配'::text
     FROM labor_fee_confirmations l
     JOIN production_quotes pq ON pq.id = l.production_quote_id
+    ${overviewProductionOrderJoin}
    WHERE l.deleted_at IS NULL AND ${overviewRegularLaborSql()}
      AND pq.deleted_at IS NULL
      AND ${testRecordListSql('pq')}
      AND pq.labor_status = '老板审核'
+     AND NOT (${laborVoidedSql})
   UNION ALL
   SELECT 'contractNotIssued'::text,
          ${currentStintEnteredAtSql('supplier_contract', 'c.id', `'未下发'`, 'COALESCE(c.created_at, c.updated_at)')},
@@ -153,12 +171,14 @@ WITH overview_stage_items AS (
     FROM supplier_contracts c
     JOIN production_quotes pq ON pq.id = c.production_quote_id
     LEFT JOIN users purchaser ON purchaser.feishu_union_id = pq.purchaser_union_id
+    ${overviewProductionOrderJoin}
    WHERE c.deleted_at IS NULL
      AND ${testRecordListSql('c')}
      AND pq.deleted_at IS NULL
      AND ${testRecordListSql('pq')}
      AND pq.labor_status = '审核通过'
      AND COALESCE(NULLIF(BTRIM(pq.contract_status), ''), '未下发') = '未下发'
+     AND NOT (${contractVoidedSql})
 ),
 overview_stage_holders AS (
   SELECT DISTINCT ON (overview_stage) overview_stage, holder_name
@@ -185,19 +205,23 @@ export const overviewBacklogSql = `
     (SELECT COUNT(*)::int
        FROM labor_fee_confirmations l
        JOIN production_quotes pq ON pq.id = l.production_quote_id
+       ${overviewProductionOrderJoin}
       WHERE l.deleted_at IS NULL AND ${overviewRegularLaborSql()}
         AND pq.deleted_at IS NULL
         AND ${testRecordListSql('pq')}
-        AND pq.labor_status = '老板审核') AS backlog_labor_boss,
+        AND pq.labor_status = '老板审核'
+        AND NOT (${laborVoidedSql})) AS backlog_labor_boss,
     (SELECT COUNT(*)::int
        FROM supplier_contracts c
        JOIN production_quotes pq ON pq.id = c.production_quote_id
+       ${overviewProductionOrderJoin}
       WHERE c.deleted_at IS NULL
         AND ${testRecordListSql('c')}
         AND pq.deleted_at IS NULL
         AND ${testRecordListSql('pq')}
         AND pq.labor_status = '审核通过'
-        AND COALESCE(NULLIF(BTRIM(pq.contract_status), ''), '未下发') = '未下发') AS backlog_contract_open`
+        AND COALESCE(NULLIF(BTRIM(pq.contract_status), ''), '未下发') = '未下发'
+        AND NOT (${contractVoidedSql})) AS backlog_contract_open`
 
 export const overviewLaborSql = `
   SELECT to_char((a.created_at AT TIME ZONE 'Asia/Shanghai')::date, 'YYYY-MM-DD') AS day,

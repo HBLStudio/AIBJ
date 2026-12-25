@@ -311,10 +311,10 @@ test('inbound empty CAD result does not send 待确认CAD back to 待提交CAD',
   assert.equal(mergeInboundWorkflowStatus('已作废', '已完成', '可生产'), '已作废')
 })
 
-test('workflow actions include the current node and permitted return or void actions', () => {
+test('workflow actions include the current node and permitted return, pause or void actions', () => {
   assert.deepEqual(
     productionActionsFor(openCad, { canSales: true, canFollow: false }),
-    ['return_to_step', 'void'],
+    ['return_to_step', 'request_pause', 'void'],
   )
   assert.deepEqual(
     productionActionsFor(openCad, { canSales: false, canFollow: true }),
@@ -322,11 +322,11 @@ test('workflow actions include the current node and permitted return or void act
   )
   assert.deepEqual(
     productionActionsFor({ ...openCad, workflowStatus: '待确认CAD' }, { canSales: true, canFollow: true }),
-    ['confirm_cad', 'void'],
+    ['confirm_cad', 'request_pause', 'void'],
   )
   assert.deepEqual(
     productionActionsFor({ ...openCad, cadResult: '可生产', workflowStatus: '待确认供应商' }, { canSales: true, canFollow: false }),
-    ['void'],
+    ['request_pause', 'void'],
   )
 })
 

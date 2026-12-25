@@ -10,7 +10,7 @@ import { insertContractSaveRecord } from './contract-save-records.js'
 import { insertNewQuoteFieldUpdate } from './labor-outbox.js'
 import { applyProductionContractExportStatus, enqueueProductionOrderFieldUpdate } from './production-order-actions.js'
 import { productionProcurementOrderedAtFields } from './production-order-fields.js'
-import { lockProductionOrdersByQuoteIds } from './production-labor-entry.js'
+import { assertLockedProductionOrdersNotPaused, lockProductionOrdersByQuoteIds } from './production-labor-entry.js'
 import { contractFromSql } from './labor-list-query.js'
 import { contractBusinessIdJoinSql, contractSelect, getContractWorkspaceRoles, relatedQuoteBusinessJoinSql, type LaborQueryRow } from './labor-workspace-access.js'
 import { hasPolicyAction } from './permission-policies.js'
@@ -70,7 +70,7 @@ export async function finalizeContractExport(
   let issueCommitRequested = false
   try {
     await client.query('BEGIN')
-    await lockProductionOrdersByQuoteIds(client, resolved.map((row) => row.production_quote_id))
+    const lockedOrders = await lockProductionOrdersByQuoteIds(client, resolved.map((row) => row.production_quote_id))
     const conditions = [
       'c.id = ANY($1::uuid[])',
       'pq.deleted_at IS NULL',
@@ -102,6 +102,7 @@ export async function finalizeContractExport(
       await client.query('COMMIT')
       return []
     }
+    assertLockedProductionOrdersNotPaused(lockedOrders)
     const exportId = crypto.randomUUID()
     const persisted = await persistContractExportFile(config, {
       exportId,

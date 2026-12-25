@@ -14,7 +14,7 @@ test('matching business and follower values enter supplier step without submitti
   for (const workflowStatus of ['待指派跟单员', '待提交CAD', '待确认CAD', '待确认供应商']) {
     const same = { ...state, salespersonUnionId: 'same', workflowStatus }
     assert.equal(productionListStatus({ ...same, voided: false, complete: false }), '待确认供应商', workflowStatus)
-    assert.deepEqual(productionActionsFor(same, { canSales: true, canFollow: true }), ['confirm_supplier', 'void'], workflowStatus)
+    assert.deepEqual(productionActionsFor(same, { canSales: true, canFollow: true }), ['confirm_supplier', 'request_pause', 'void'], workflowStatus)
     assert.equal(productionMatchesView('supplier', same), true, workflowStatus)
     for (const view of ['assign', 'cad_submit', 'cad'] as const) assert.equal(productionMatchesView(view, same), false, view)
     for (const action of ['confirm_order', 'submit_cad', 'confirm_cad'] as const) assert.equal(productionActionAllowed(same, action), false, action)

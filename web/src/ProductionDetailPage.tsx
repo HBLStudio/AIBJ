@@ -14,6 +14,8 @@ import { useProductionAssignmentDetails } from './useProductionAssignmentDetails
 import { ProductionSupplementaryAssignment } from './ProductionSupplementaryAssignment'
 import { ProductionSupplierStep } from './ProductionSupplierStep'
 import { ProductionDetailActions } from './ProductionDetailActions'
+import { ProductionStateChangeHistory } from './ProductionStateChangeHistory'
+import { productionStatusDisplayLabel } from '../../shared/production-workspace-views'
 import { ProductionMoldConfirmation } from './ProductionMoldConfirmation'
 import { ProductionDetailCadUpload } from './ProductionDetailCadUpload'
 import { productionFollowerFieldsEditableBeforeLabor } from '../../shared/production-field-editing'
@@ -113,11 +115,20 @@ export function ProductionDetailPage({
     mutationFn: (body: FormData) => requestJson(`/api/production-workspace/${encodeURIComponent(orderId!)}`, { method: 'PATCH', body }),
   })
   const actionMutation = useMutation({
-    mutationFn: ({ body, extraHeaders }: { body: Record<string, unknown>; extraHeaders?: HeadersInit }) => requestJson<{ deleted?: boolean }>(`/api/production-workspace/${encodeURIComponent(orderId!)}/${body.action === 'save_assignment_draft' ? 'assignment-draft' : 'actions'}`, {
-      method: body.action === 'save_assignment_draft' ? 'PATCH' : 'POST',
-      headers: { 'content-type': 'application/json', ...extraHeaders },
-      body: JSON.stringify(body),
-    }),
+    mutationFn: ({ body, extraHeaders, files }: { body: Record<string, unknown>; extraHeaders?: HeadersInit; files?: File[] }) => {
+      const endpoint = `/api/production-workspace/${encodeURIComponent(orderId!)}/${body.action === 'save_assignment_draft' ? 'assignment-draft' : 'actions'}`
+      if (files?.length) {
+        const form = new FormData()
+        form.append('payload', JSON.stringify(body))
+        for (const file of files) form.append('confirmationImages', file)
+        return requestJson<{ deleted?: boolean }>(endpoint, { method: 'POST', headers: extraHeaders, body: form })
+      }
+      return requestJson<{ deleted?: boolean }>(endpoint, {
+        method: body.action === 'save_assignment_draft' ? 'PATCH' : 'POST',
+        headers: { 'content-type': 'application/json', ...extraHeaders },
+        body: JSON.stringify(body),
+      })
+    },
   })
   const detail = useMemo(() => !detailQuery.data ? null : canSalesAct || canFollowAct || canCloseAct || canEditFields ? detailQuery.data : { ...detailQuery.data, workspaceEditor: false, canEditSalesFields: false, canEditFollowerFields: false, canEditAcrossWorkflow: false, canEditMabangOrder: false, actions: [] }, [detailQuery.data, canSalesAct, canFollowAct, canCloseAct, canEditFields])
   const pageError = detailQuery.error && (embedded || !isDetailUnavailableError(detailQuery.error))
@@ -281,12 +292,13 @@ export function ProductionDetailPage({
     if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) target.focus({ preventScroll: true })
   }
 
-  const runAction = async (body: Record<string, unknown>, extraHeaders?: HeadersInit) => {
+  const runAction = async (body: Record<string, unknown>, extraHeaders?: HeadersInit, files?: File[]) => {
     if (!(canSalesAct || canFollowAct || canCloseAct) || actionInFlight.current) return false
     actionInFlight.current = true
     try {
       if (!orderId) return false
-      if (scopedFields.current && !await scopedFields.current.save()) return false
+      const stateChangeAction = ['void', 'confirm_void', 'request_pause', 'confirm_pause', 'request_resume', 'confirm_resume'].includes(String(body.action))
+      if (!stateChangeAction && scopedFields.current && !await scopedFields.current.save()) return false
       let savedBeforeValidation = false
       if (body.action === 'confirm_supplier') {
         if (detail?.designSourceSync && dirty) {
@@ -317,12 +329,11 @@ export function ProductionDetailPage({
         const imageError = productionFinalConfirmationImagesError(latest.finalConfirmationImages ?? [], finalFiles, latest.finalConfirmationFromCad || latest.designSourceSync)
         if (imageError) { setActionError(imageError); notify('failure', '操作失败', imageError); return false }
       }
-      const voidAction = body.action === 'void' || body.action === 'confirm_void'
-      if (!voidAction && dirty && !savedBeforeValidation && !(await saveFields(false))) return false
+      if (!stateChangeAction && dirty && !savedBeforeValidation && !(await saveFields(false))) return false
       setActionError(null)
       try {
-        const result = await actionMutation.mutateAsync({ body, extraHeaders })
-        if (voidAction && detail) {
+        const result = await actionMutation.mutateAsync({ body, extraHeaders, files })
+        if (stateChangeAction && detail) {
           setSku(detail.sku || '')
           setProductionRequirements(detail.productionRequirements || '')
           setFollowerSku(productionPayloadText(detail.payload, 'followerSku'))
@@ -375,10 +386,31 @@ export function ProductionDetailPage({
     </p>
   ) : null
   const mobileOnlyAction = action === 'submit_mold_photos' || (action === 'submit_sample_photos' && needsProductImages)
-  const workflowActions = detail && (allowed.has('void') || allowed.has('withdraw_submission') || allowed.has('request_close') || (action && !(mobileOnlyAction && !mobileClient))) ? (
+  const hasStateChangeAction = allowed.has('void') || allowed.has('confirm_void') || allowed.has('request_pause') || allowed.has('confirm_pause') || allowed.has('request_resume') || allowed.has('confirm_resume')
+  const workflowActions = detail && (hasStateChangeAction || allowed.has('withdraw_submission') || allowed.has('request_close') || (action && !(mobileOnlyAction && !mobileClient))) ? (
     <ProductionDetailActions key={orderId} detail={detail} action={action} locked={locked} error={actionError} mobileClient={mobileClient} hasUnsavedChanges={dirty}
       ready={{ cad: cadReady, samplePhoto: samplePhotoReady, sampleVideo: sampleVideoReady, moldPhoto: moldPhotoReady, moldVideo: moldVideoReady }}
       onAction={runAction} onOpen={() => setActionError(null)} />
+  ) : null
+  const isPausedState = detail?.pauseStatus === '待确认暂停' || detail?.pauseStatus === '已暂停' || detail?.pauseStatus === '待确认启用'
+  const pauseNotice = detail && (isPausedState || detail.status === '待确认作废') ? (
+    <div role="status" className={`rounded-control border p-3 text-sm leading-6 ${detail.status === '待确认作废' ? 'border-danger-border bg-danger-surface text-danger' : 'border-warning-border bg-warning-surface text-warning'}`}>
+      <p className="font-semibold">
+        {detail.status === '待确认作废'
+          ? '当前生产单已发起作废，等待跟单联系供应商并上传供应商确认截图后完成作废。'
+          : detail.pauseStatus === '待确认暂停'
+            ? '当前生产单已发起暂停生产（原流程推进已锁定），等待跟单联系供应商并上传供应商确认截图。'
+            : detail.pauseStatus === '已暂停'
+              ? '当前生产单已暂停生产，原流程推进已锁定；业务员可发起「启用生产」或「作废生产单」。'
+              : '当前生产单已发起启用生产，等待跟单联系供应商并上传供应商确认截图后恢复原生产环节。'}
+      </p>
+      {detail.underlyingWorkflowStatus && detail.status !== '待确认作废' && (
+        <p className="mt-1 text-xs opacity-90">
+          暂停前原环节：{productionStatusDisplayLabel(detail.underlyingWorkflowStatus, detail.orderType, detail.laborStatus)}
+          {detail.pauseRequestNote ? ` · 业务说明：${detail.pauseRequestNote}` : ''}
+        </p>
+      )}
+    </div>
   ) : null
   const saveAction = canSaveLegacyFields && (!detail?.voided || detail.canEditAcrossWorkflow) && dirty ? (
     <UiButton
@@ -466,7 +498,7 @@ export function ProductionDetailPage({
       {!detailQuery.isPending && pageError && !detail && <div role="alert" className="min-w-0 flex-1 self-start rounded-panel border border-danger bg-danger-surface p-5 text-sm text-danger"><p>{pageError}</p><div className="mt-4 flex flex-wrap gap-2"><UiButton icon={RefreshCw} onClick={() => { void detailQuery.refetch() }}>重试</UiButton><UiButton icon={ArrowLeft} onClick={() => embedded ? onCloseEmbedded?.() : navigate(workspaceListReturnPath(location.state, '/production-orders'))}>{embedded ? '返回单据关系' : '返回列表'}</UiButton></div></div>}
       {!detailQuery.isPending && detail && <ProductionWorkflowPreviewProvider key={`${detail.id}:${detail.status}`}>
         {!isMobileSampleWorkspace && <ProductionDetailWorkflowProgress detail={detail} />}
-        <WorkflowWorkspace detail={detail} content={taskContent} actions={workflowActions || closeReviewNotice || saveAction || (allowed.has('confirm_order') && action !== 'confirm_order') ? <>{workflowActions}{closeReviewNotice}{saveAction}{allowed.has('confirm_order') && action !== 'confirm_order' && <ProductionSupplementaryAssignment busy={locked} error={actionError} onAssign={(handlerId) => runAction({ action: 'confirm_order', handlerId })} />}</> : null} onActionHostReady={setActionHost} error={actionError} details={<>{action !== 'submit_cad' && cadUpload}{(detail.hasLinkedContract || Boolean(detail.contractExportedAt)) && <SrmDeliveryProgressCard key={`srm-${detail.id}`} endpoint={`/api/production-orders/${encodeURIComponent(detail.id)}/srm-delivery-progress`} />}{productInfo}</>} />
+        <WorkflowWorkspace detail={detail} content={<>{pauseNotice}{taskContent}</>} actions={workflowActions || closeReviewNotice || saveAction || (allowed.has('confirm_order') && action !== 'confirm_order') ? <>{workflowActions}{closeReviewNotice}{saveAction}{allowed.has('confirm_order') && action !== 'confirm_order' && <ProductionSupplementaryAssignment busy={locked} error={actionError} onAssign={(handlerId) => runAction({ action: 'confirm_order', handlerId })} />}</> : null} onActionHostReady={setActionHost} error={actionError} details={<>{action !== 'submit_cad' && cadUpload}<ProductionStateChangeHistory changes={detail.stateChanges} orderType={detail.orderType} />{(detail.hasLinkedContract || Boolean(detail.contractExportedAt)) && <SrmDeliveryProgressCard key={`srm-${detail.id}`} endpoint={`/api/production-orders/${encodeURIComponent(detail.id)}/srm-delivery-progress`} />}{productInfo}</>} />
       </ProductionWorkflowPreviewProvider>}
       {!detailQuery.isPending && detail && (
         <QuoteCommentPanel

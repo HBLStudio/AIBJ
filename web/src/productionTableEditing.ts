@@ -30,7 +30,8 @@ export function productionCellEditor(field: string, record: ProductionListRecord
     return { key: 'handlerId', kind: 'select', endpoint: 'handler', allowEmpty: true, options: people.map((person) => person.unionId), optionLabels: Object.fromEntries(people.map((person) => [person.unionId, person.name])) }
   }
   if (target === 'supplier' || target === 'quoter') {
-    if (record.relatedQuoteAmbiguous || record.orderStatus || !follow || !workspaceEditor && ((!sameOwnerFollower && record.status !== '待确认供应商') || !ability.actions.includes('confirm_supplier'))) return null
+    const returnedSupplierEditable = target === 'supplier' && record.contractReturnPending === true && record.status === '待确认供应商'
+    if (record.relatedQuoteAmbiguous || (record.orderStatus && !returnedSupplierEditable) || !follow || (!workspaceEditor && ((!sameOwnerFollower && record.status !== '待确认供应商') || !ability.actions.includes('confirm_supplier')))) return null
     const people = access.choices?.quoters ?? []
     return target === 'supplier'
       ? { key: 'supplier', kind: 'select', endpoint: 'supplier', options: access.choices?.suppliers.map((item) => item.name) ?? [] }

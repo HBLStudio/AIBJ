@@ -510,13 +510,32 @@ test('HTTP routes enqueue purchaser Feishu notifications on withdraw_approval an
     const pool = { query, connect: async () => ({ query, release() {} }) } as unknown as Pool
     const app = Fastify()
     await app.register(cookie)
-    await registerProductionWorkspaceRoutes(app, loadConfig({ NODE_ENV: 'test', AUTH_SESSION_COOKIE: 'test_session', PUBLIC_BASE_URL: 'https://aibj.example' }), pool)
+    const multipart = (await import('@fastify/multipart')).default
+    await app.register(multipart)
+    const fs = await import('node:fs/promises')
+    const os = await import('node:os')
+    const path = await import('node:path')
+    const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'aibj-void-http-'))
+    t.after(() => fs.rm(tmpDir, { recursive: true, force: true }))
+    await registerProductionWorkspaceRoutes(app, loadConfig({ NODE_ENV: 'test', AUTH_SESSION_COOKIE: 'test_session', PUBLIC_BASE_URL: 'https://aibj.example', BUSINESS_DATA_DIR: tmpDir }), pool)
     t.after(() => app.close())
-    const response = await app.inject({
+    const boundary = '----aibjTestBoundary'
+    const multipartBody = Buffer.concat([
+      Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="payload"\r\n\r\n${JSON.stringify({ action: 'confirm_void' })}\r\n`),
+      Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="confirmationImages"; filename="confirm.png"\r\nContent-Type: image/png\r\n\r\n`),
+      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+      Buffer.from(`\r\n--${boundary}--\r\n`),
+    ])
+    const response = await app.inject(isConfirm ? {
+      method: 'POST',
+      url: '/api/production-workspace/po-1/actions',
+      headers: { cookie: 'test_session=test', 'content-type': `multipart/form-data; boundary=${boundary}` },
+      payload: multipartBody,
+    } : {
       method: 'POST',
       url: '/api/production-workspace/po-1/actions',
       headers: { cookie: 'test_session=test' },
-      payload: isConfirm ? { action: 'confirm_void' } : { action: 'void', reason: '客户停单' },
+      payload: { action: 'void', reason: '客户停单' },
     })
     assert.equal(response.statusCode, 200, response.body)
     const voidNotice = calls.find((item) => item.sql.includes('INSERT INTO notifications') && item.values?.[1] === 'contract.voided')
