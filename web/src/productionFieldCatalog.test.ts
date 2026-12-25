@@ -8,8 +8,8 @@ test('production list and custom export expose the same complete business field 
   assert.deepEqual(PRODUCTION_CUSTOM_EXPORT_FIELDS, productionFields.map(({ id, label }) => ({ id, label })))
 })
 
-test('media search finds both workflow columns with explicit photo and video help for samples and bulk', () => {
-  assert.deepEqual(productionFields.filter(({ label }) => label.includes('影像')).map(({ label }) => label), ['需产品影像', '产品影像', '版种影像'])
+test('media search includes the submission timestamp and keeps photo and video help for samples and bulk', () => {
+  assert.deepEqual(productionFields.filter(({ label }) => label.includes('影像')).map(({ label }) => label), ['需产品影像', '产品影像', '版种影像', '跟单提交产品影像'])
   assert.match(productionColumnHelp.sampleImages!.meaning, /产品影像/)
   assert.match(productionColumnHelp.sampleImages!.meaning, /样品.*大货/)
   assert.match(productionColumnHelp.sampleImages!.values!, /图片或视频/)
