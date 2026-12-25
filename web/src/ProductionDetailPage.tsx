@@ -378,6 +378,7 @@ export function ProductionDetailPage({
     setImageTab(tab)
   }
   const action = task.primaryAction && allowed.has(task.primaryAction) ? task.primaryAction : null
+  const canRestoreRemake = detail?.voided && allowed.has('confirm_remake')
   const cadUpload = detail && !detail.workspaceEditor && canEditFollowerFields && (detail.canEditAcrossWorkflow || (!detail.voided && !detail.complete && productionFollowerFieldsEditableBeforeLabor(detail.status)))
     ? <ProductionDetailCadUpload files={cadFiles} disabled={busy || (detail.voided && !detail.canEditAcrossWorkflow)} hasSavedFiles={Boolean(detail.cadImages?.length)} onAdd={addCad} onRemove={(index) => setCadFiles((current) => current.filter((_, item) => item !== index))} /> : null
   const closeReviewNotice = detail?.canReviewCloseInFeishu ? (
@@ -387,8 +388,8 @@ export function ProductionDetailPage({
   ) : null
   const mobileOnlyAction = action === 'submit_mold_photos' || (action === 'submit_sample_photos' && needsProductImages)
   const hasStateChangeAction = allowed.has('void') || allowed.has('confirm_void') || allowed.has('request_pause') || allowed.has('confirm_pause') || allowed.has('request_resume') || allowed.has('confirm_resume')
-  const workflowActions = detail && (hasStateChangeAction || allowed.has('withdraw_submission') || allowed.has('request_close') || (action && !(mobileOnlyAction && !mobileClient))) ? (
-    <ProductionDetailActions key={orderId} detail={detail} action={action} locked={locked} error={actionError} mobileClient={mobileClient} hasUnsavedChanges={dirty}
+  const workflowActions = detail && (canRestoreRemake || hasStateChangeAction || allowed.has('withdraw_submission') || allowed.has('request_close') || (action && !(mobileOnlyAction && !mobileClient))) ? (
+    <ProductionDetailActions key={orderId} detail={detail} action={canRestoreRemake ? 'confirm_remake' : action} locked={canRestoreRemake ? busy : locked} error={actionError} mobileClient={mobileClient} hasUnsavedChanges={dirty}
       ready={{ cad: cadReady, samplePhoto: samplePhotoReady, sampleVideo: sampleVideoReady, moldPhoto: moldPhotoReady, moldVideo: moldVideoReady }}
       onAction={runAction} onOpen={() => setActionError(null)} />
   ) : null

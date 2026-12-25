@@ -101,7 +101,9 @@ test('cleanup failure changes success into failure and retains the owned path fo
     assert.equal(report.ok, false)
     assert.equal(report.cleanup.ok, false)
     assert.equal(report.cleanup.retainedPath, path.dirname(clusterDir))
-    assert.equal(report.steps.length, 14)
+    assert.equal(report.steps.length, 16)
+    assert.equal(report.steps.at(-3)?.name, 'production-sample-rework')
+    assert.equal(report.steps.at(-2)?.name, 'production-overview-kpi')
     assert.equal(report.steps.at(-1)?.name, 'production-void-view')
     assert.equal(report.steps.every((step) => step.ok), true)
   } finally {

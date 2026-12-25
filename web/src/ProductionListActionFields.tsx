@@ -6,7 +6,7 @@ import { ProductionSampleCapture } from './ProductionSampleCapture'
 import { assignmentWorkflowValues } from './productionAssignmentValues'
 import { productionDetailWorkflowReturnTargets } from './productionWorkflowPreview'
 import { productionPayloadText, type ProductionDetail } from './productionWorkspaceTypes'
-import type { ProductionListActionInput } from './productionListAction'
+import { productionRemakeResultLabel, type ProductionListActionInput } from './productionListAction'
 import { UiButton } from './UiButton'
 import { ProductionDirectVoidNotice } from './ProductionDirectVoidNotice'
 import { ProductionListAttachments } from './ProductionListAttachments'
@@ -23,9 +23,8 @@ const optionDisplayLabels: Record<string, string> = {
   确认做大货: '转做大货',
   重新做: '退回重做',
   退回重交影像: '退回重交影像',
-  可以重新提供样品: '同意重做',
 }
-const optionLabel = (option: string) => optionDisplayLabels[option] ?? option
+const optionLabel = (option: string) => optionDisplayLabels[option] ?? productionRemakeResultLabel(option)
 
 const resultTone = (result: string) => result === '确认退货' ? 'danger' : result === '重画' || result === '重新做' || result === '退回重交影像' ? 'warning' : 'primary'
 const selectedResultClass = {
@@ -129,6 +128,13 @@ export function ProductionListActionFields({ detail, action, busy, files, onFile
     </>}
     {media && <ProductionSampleCapture productLabel={action === 'submit_mold_photos' ? '版种' : detail.orderType === '大货' ? '大货' : '样品'} attachments={attachments} files={files} disabled={busy} onAdd={(added) => onFiles([...files, ...added])} onRemove={(index) => onFiles(files.filter((_, i) => i !== index))} />}
     {options.length > 0 && <div className="space-y-2 text-sm"><div className="font-medium">处理结果 <span className="text-danger">*</span></div>{options.length === 2 ? <div role="group" aria-label="处理结果" className="grid grid-cols-2 gap-2">{options.map((option) => <button key={option} type="button" aria-pressed={result === option} disabled={busy} onClick={() => setResult(option)} className={`min-h-11 rounded-control border px-3 text-left font-medium transition ${result === option ? selectedResultClass[resultTone(option)] : 'border-border bg-surface text-text hover:border-border-strong'} disabled:cursor-not-allowed disabled:opacity-60`}>{optionLabel(option)}</button>)}</div> : <select aria-label="处理结果" value={result} onChange={(event) => { setResult(event.target.value); setNeedsMold(null); setNeedsProductImages(null) }} disabled={busy} className={`block h-11 w-full rounded-control border px-3 ${result ? selectedResultClass[resultTone(result)] : 'border-border'}`}><option value="">请选择处理结果</option>{options.map((option) => <option key={option} value={option}>{optionLabel(option)}</option>)}</select>}</div>}
+    {action === 'confirm_remake' && (
+      result === '确认退货'
+        ? <p className="rounded-control border border-danger-border bg-danger-surface p-3 text-sm leading-6 text-danger">本单转入「已退货」并结束流程。供应商还可以返工时，请选择「退回返工」。</p>
+        : result === '可以重新提供样品'
+          ? <p className="rounded-control border border-warning-border bg-warning-surface p-3 text-sm leading-6 text-warning">原单进入「{requiresProductImages ? '跟单提交产品影像' : '跟单直接入库'}」，返工完成后可继续办理。</p>
+          : null
+    )}
     {(result === '重画' || result === '确认退货' || result === '退回重交影像') && <label className="block space-y-2 text-sm">{result === '退回重交影像' ? '退回原因' : '原因'} <span className="text-danger">*</span><textarea aria-label={result === '退回重交影像' ? '退回原因' : '原因'} maxLength={4000} value={reason} onChange={(event) => setReason(event.target.value)} className="block min-h-24 w-full rounded-control border border-border p-3" /></label>}
     {result === '确认做大货' && <label className="block space-y-2 text-sm">大货数量 <span className="text-danger">*</span><input aria-label="大货数量" type="number" min="1" step="1" value={quantity} onChange={(event) => setQuantity(event.target.value)} className="block h-11 w-full rounded-control border border-border px-3" /></label>}
     {result === '确认做大货' && <><ProductionBulkMoldChoice value={needsMold} busy={busy} onChange={setNeedsMold} /><ProductionProductImagesChoice value={needsProductImages} busy={busy} onChange={setNeedsProductImages} /></>}

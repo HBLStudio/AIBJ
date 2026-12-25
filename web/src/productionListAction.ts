@@ -9,6 +9,12 @@ import { productionPayloadBoolean } from '../../shared/production-payload-values
 
 export type ProductionListActionInput = Record<string, unknown> & { action: string }
 
+export function productionRemakeResultLabel(result: string) {
+  if (result === '可以重新提供样品') return '退回返工'
+  if (result === '确认退货') return '退货并终止'
+  return result
+}
+
 export function productionFollowerValue(detail: ProductionDetail, field: 'followerSku' | 'followerRequirements') {
   if (detail.designSourceSync) return productionPayloadText(detail.payload, field)
   if (typeof detail[field] === 'string' && detail[field]?.trim()) return detail[field]!
@@ -115,12 +121,12 @@ export function productionListActionSummary(input: ProductionListActionInput, de
   if (input.action === 'confirm_supplier') return `供应商：${input.supplier}；是否需要工费审核：${input.needLaborConfirmation ? '是' : '否'}。提交后进入${input.needLaborConfirmation ? '工费审核' : '合同下单'}环节。`
   if (input.action === 'confirm_order') return `订单类型：${input.orderType}；数量：${input.orderQuantity}；${input.needsCadConfirmation ? '需要确认CAD图' : '无需确认CAD图'}；${input.needsProductImages ? '需要提供产品影像' : '无需提供产品影像'}；${input.needsMold ? '需要确认版种' : '无需确认版种'}。确认后指派跟单并进入下一环节。`
   if (input.action === 'confirm_void') return '确认后原单转入「已作废」，已产生的工费和合同记录保留。'
-  if (input.remakeResult === '确认退货') return '确认后原单转入「已退货」，已产生的工费和合同记录保留。'
+  if (input.remakeResult === '确认退货') return '原单转入「已退货」并终止流程。已产生的工费和合同记录保留。'
   if (input.cadResult === '重画') return `确认退回重画。原因：${input.reason}`
   if (input.sampleResult === '确认做大货') return `确认样品并创建大货单，大货数量：${input.orderQuantity}；${input.needsMold ? '需要确认版种' : '无需确认版种'}；${input.needsProductImages ? '需要提供产品影像' : '无需提供产品影像'}。`
-  if (input.sampleResult === '重新做') return skipProductImages ? '确认后由跟单员判断是否可以重做；同意重做后由跟单员无需提交产品影像，直接确认入库发货。' : '确认后将退回跟单，需要重新提交产品照片，视频可选。'
+  if (input.sampleResult === '重新做') return skipProductImages ? '交由本单跟单员判断是否可返工。选择「退回返工」后，返工完成可在原单直接入库。' : '交由本单跟单员判断是否可返工。选择「退回返工」后，返工完成可在原单重新提交产品照片。'
   if (input.sampleResult === '退回重交影像') return `退回跟单重新提交产品影像，本轮影像清空，原提交保留在历史记录中。原因：${String(input.reason ?? '')}。`
-  if (input.remakeResult === '可以重新提供样品') return skipProductImages ? '确认可以重做后，由跟单员无需提交产品影像，直接确认入库发货。' : '确认后由跟单员重新提交产品照片，视频可选。'
+  if (input.remakeResult === '可以重新提供样品') return skipProductImages ? '原单进入「跟单直接入库」，返工完成后由本单跟单员办理入库发货。' : '原单进入「跟单提交产品影像」，返工完成后由本单跟单员重新提交产品照片，视频可选。'
   if (input.sampleResult === '入库发货') return '确认入库发货并完成当前生产单。'
   return '确认提交当前资料并推进生产流程。'
 }

@@ -40,6 +40,7 @@ const PRODUCTION_ACTION_LABELS: Record<string, string> = {
   'production_order.submit_sample_photos': '提交样品图',
   'production_order.confirm_sample': '业务确认样品',
   'production_order.confirm_remake': '确认重做',
+  'production_order.confirm_remake:恢复返工': '恢复返工',
   'production_order.confirm_shipment': '确认发货',
   'production_order.confirm_return': '确认退货',
   'production_order.request_void': '发起作废',

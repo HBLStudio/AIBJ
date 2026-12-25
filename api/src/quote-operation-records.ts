@@ -220,6 +220,7 @@ const actionLabels: Record<string, string> = {
   'production_order.submit_sample_photos': '跟单提交样品/大货影像',
   'production_order.confirm_sample': '业务确认样品/大货',
   'production_order.confirm_remake': '跟单确认是否重做',
+  'production_order.confirm_remake:恢复返工': '恢复返工',
   'production_order.void': '申请作废',
   'production_order.confirm_void': '确认作废',
   'production_order.resubmit': '作废单再次提交',

@@ -523,3 +523,27 @@ test('business overview reports a database failure without partial numbers', asy
   assert.match(response.json().requestId, /^[0-9a-f-]{36}$/)
   await app.close()
 })
+
+test('production KPI enforces overview access and validates the month before counting', async () => {
+  const path = '/api/overview/production-kpi'
+  const forbiddenPool = overviewPool({ acting: 'sales', roles: ['super_admin'] })
+  const forbidden = await overviewApp(forbiddenPool)
+  assert.equal((await forbidden.inject({ url: path })).statusCode, 401)
+  assert.equal((await forbidden.inject({ url: path, cookies: { aibj_session: 'session-1' } })).statusCode, 403)
+  assert.ok(!forbiddenPool.sqls.some((sql) => sql.includes('candidate_orders')))
+  await forbidden.close()
+
+  const allowedPool = overviewPool({ roles: ['boss'] })
+  const allowed = await overviewApp(allowedPool)
+  const cookies = { aibj_session: 'session-1' }
+  for (const month of ['', '0000-01', '2026-13', '2026-2', '9999-12']) {
+    const invalid = await allowed.inject({ url: path + '?month=' + month, cookies })
+    assert.equal(invalid.statusCode, 400)
+  }
+  assert.ok(!allowedPool.sqls.some((sql) => sql.includes('candidate_orders')))
+  const report = await allowed.inject({ url: path + '?month=2026-01', cookies })
+  assert.equal(report.statusCode, 200)
+  assert.deepEqual(report.json().totals, { cad: 0, bulk: 0, sample: 0 })
+  assert.equal(report.json().month, '2026-01')
+  await allowed.close()
+})

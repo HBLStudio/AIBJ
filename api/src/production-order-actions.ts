@@ -1,6 +1,6 @@
 import { hasProductionFollowerRole } from '../../shared/production-following.js'
 import { productionSameOwnerSupplierStep } from '../../shared/production-field-editing.js'
-import { FOLLOWER_PRODUCTION_ACTIONS, SALES_PRODUCTION_ACTIONS } from '../../shared/production-actions.js'
+import { FOLLOWER_PRODUCTION_ACTIONS, productionCanRestoreRemake, SALES_PRODUCTION_ACTIONS } from '../../shared/production-actions.js'
 import type { AppConfig } from '../../shared/config.js'
 import { enqueueProductionWithdrawalNotifications } from './production-order-notifications.js'
 import { productionContractPreviouslyIssuedSql, productionCurrentQuoteLateralSql, productionLaborReviewSubmittedSql } from './production-order-list-query.js'
@@ -113,7 +113,7 @@ export async function applyProductionAction(
     await client.query('BEGIN')
     await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))', [orderId])
     const locked = await client.query<OrderRow & { contract_previously_issued?: boolean; design_salesperson?: boolean }>(
-      `SELECT po.id, po.feishu_record_id, po.quote_id, po.quote_version, po.created_by, po.create_method, po.order_type, po.void_status, po.cad_result,
+      `SELECT po.id, po.feishu_record_id, po.quote_id, po.quote_version, po.created_by, po.create_method, po.order_type, po.void_status, po.void_confirmed_at, po.cad_result,
               po.sample_result, po.remake_result, po.shipped, po.handler_union_id, po.salesperson_union_id, po.payload,
               po.workflow_status, po.close_status, po.close_requested_by_union_id, po.close_requested_at,
               po.close_request_note, po.close_reviewed_by_union_id, po.close_reviewed_at, po.close_review_note,
@@ -204,6 +204,7 @@ export async function applyProductionAction(
       createMethod: row.create_method,
       orderType: row.order_type,
       voidStatus: row.void_status,
+      voidConfirmedAt: row.void_confirmed_at,
       cadResult: row.cad_result,
       sampleResult: row.sample_result,
       remakeResult: row.remake_result,
@@ -264,6 +265,14 @@ export async function applyProductionAction(
       throw Object.assign(new Error('production_order_mobile_required'), { statusCode: 403 })
     }
     if (!productionActionAllowed(state, action)) throw Object.assign(new Error(action === 'withdraw_submission' ? 'production_order_withdrawal_not_allowed' : 'production_order_action_forbidden'), { statusCode: 409 })
+    const restoringRemake = action === 'confirm_remake' && input.remakeResult === '恢复返工'
+    if (action === 'confirm_remake' && restoringRemake !== productionCanRestoreRemake(state)) {
+      throw Object.assign(new Error('production_order_action_forbidden'), { statusCode: 409 })
+    }
+    if (restoringRemake && !roles.has('super_admin')
+      && (!hasProductionFollowerRole(roles) || state.handlerUnionId !== session.unionId)) {
+      throw Object.assign(new Error('production_order_action_forbidden'), { statusCode: 403 })
+    }
     if (action === 'return_to_step') assertProductionReturnTarget(row, input.returnToStatus)
     assertProductionVoidMode(state, action, input, typeof payload.handlerId === 'string' ? payload.handlerId : undefined)
     if (action === 'void' && productionCanDirectVoid(state)) {
@@ -440,16 +449,22 @@ export async function applyProductionAction(
         now,
       })
     } else if (action === 'confirm_remake') {
-      if (!input.remakeResult || !isProductionRemakeResult(input.remakeResult)) throw Object.assign(new Error('production_order_sample_result_invalid'), { statusCode: 400 })
-      column.remake_result = input.remakeResult
-      if (input.remakeResult === '确认退货') {
+      const remakeResult = restoringRemake ? '可以重新提供样品' : input.remakeResult
+      if (!remakeResult || !isProductionRemakeResult(remakeResult)) throw Object.assign(new Error('production_order_sample_result_invalid'), { statusCode: 400 })
+      column.remake_result = remakeResult
+      if (remakeResult === '确认退货') {
         column.void_status = '作废'
         Object.assign(patch, productionUpdateFields({ voidStatus: '作废' }))
       } else {
         clearProductionSampleMedia(payload, patch)
         column.sample_result = null
+        column.sample_confirmed_at = null
         column.sample_returned_at = null
         Object.assign(patch, productionUpdateFields({ sampleResult: null }))
+        if (restoringRemake) {
+          column.void_status = null
+          Object.assign(patch, productionUpdateFields({ voidStatus: null }))
+        }
       }
     } else if (action === 'submit_cad') {
       if (!productionHasAttachment(payload, 'cadImages', 'CAD图')) {
@@ -560,13 +575,14 @@ export async function applyProductionAction(
         [orderId, session.unionId, session.name?.trim() || session.unionId, reason, productionCommentApprovalAction(action, extra)],
       )
     }
+    const auditAction = restoringRemake ? 'production_order.confirm_remake:恢复返工' : 'production_order.' + action
     const audit = await client.query<{ id: string }>(
       `INSERT INTO audit_logs (actor_id, acting_as_role, action, entity_type, entity_id, before_value, after_value, source)
        VALUES ($1, $2, $3, 'production_order', $4, $5, $6, 'web') RETURNING id::text AS id`,
       [
         session.userId,
         session.actingAsRole ?? null,
-        `production_order.${action}`,
+        auditAction,
         orderId,
         historyBefore,
         { ...payload, ...column, reason, skipLaborConfirmation: !productionNeedsLaborConfirmation(payload),

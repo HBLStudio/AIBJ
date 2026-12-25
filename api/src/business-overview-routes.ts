@@ -1,9 +1,11 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import type { Pool } from 'pg'
 import type { AppConfig } from '../../shared/config.js'
+import { isProductionKpiMonth, productionKpiMonth } from '../../shared/production-kpi.js'
 import { getSessionUser } from './feishu-auth.js'
 import { isOverviewRange } from './business-overview.js'
 import { loadOverviewMonthlySku } from './business-overview-monthly-query.js'
+import { loadProductionKpi } from './business-overview-production-kpi.js'
 import { loadBusinessOverview } from './business-overview-query.js'
 import { hasPolicyAction } from './permission-policies.js'
 
@@ -25,6 +27,21 @@ function sendOverviewError(request: FastifyRequest, reply: FastifyReply, status:
 }
 
 export async function registerBusinessOverviewRoutes(app: FastifyInstance, config: AppConfig, pool: Pool | null) {
+  app.get<{ Querystring: { month?: string } }>('/api/overview/production-kpi', async (request, reply) => {
+    const access = await requireOverviewReader(request, config, pool)
+    if (access.status !== 200 || !pool) return sendOverviewError(request, reply, access.status === 200 ? 503 : access.status)
+    const now = new Date()
+    const currentMonth = productionKpiMonth(now)
+    const month = request.query.month ?? currentMonth
+    if (!isProductionKpiMonth(month) || month > currentMonth) return reply.code(400).send({ error: 'invalid_overview_month', requestId: request.id })
+    try {
+      return await loadProductionKpi(pool, month, now)
+    } catch (error) {
+      request.log.error({ err: error }, 'Production KPI query failed')
+      return reply.code(503).send({ error: 'overview_production_kpi_unavailable', requestId: request.id })
+    }
+  })
+
   app.get<{ Querystring: { range?: string } }>('/api/overview', async (request, reply) => {
     const access = await requireOverviewReader(request, config, pool)
     if (access.status !== 200 || !pool) return sendOverviewError(request, reply, access.status === 200 ? 503 : access.status)

@@ -293,6 +293,17 @@ export function productionWorkflowSteps(status: string, orderType: string | null
   })
   if (voided) {
     const events = options.workflowEvents ?? []
+    const lastTerminalEvent = events.filter((event) => {
+      if (event.phase === 'sample') return false
+      const action = productionEventAction(event)
+      return (action === 'void' && event.afterStatus === '已作废')
+        || action === 'confirm_void'
+        || (action === 'confirm_remake' && (event.remakeResult === '确认退货' || event.afterStatus === '已作废' || event.action.endsWith(':确认退货')))
+    }).at(-1)
+    const returned = status === '已作废' && (
+      options.remakeResult === '确认退货'
+      || (options.remakeResult === undefined && lastTerminalEvent != null && productionEventAction(lastTerminalEvent) === 'confirm_remake')
+    )
     const lastCompletedIndex = steps.reduce((last, step, index) => {
       return productionWorkflowStepReached(step, events) ? index : last
     }, sampleToBulk ? samplePhaseLength - 1 : -1)
@@ -310,7 +321,7 @@ export function productionWorkflowSteps(status: string, orderType: string | null
         : []),
       {
         key: 'void',
-        label: status === '待确认作废' ? '跟单确认是否作废' : '已作废',
+        label: status === '待确认作废' ? '跟单确认是否作废' : returned ? '已退货' : '已作废',
         state: status === '已作废' ? 'done' as const : 'current' as const,
         tone: status === '待确认作废' ? 'warning' as const : 'danger' as const,
         marker: 'x' as const,
@@ -332,8 +343,9 @@ export function productionWorkflowReturnTargets(status: string, orderType: strin
   return assignment ? [{ key: assignment.key, label: assignment.label, status: '待指派跟单员' }] : []
 }
 
-export function productionStepDescription(status: string, orderType?: string | null, options: { skipLaborConfirmation?: boolean; needsProductImages?: boolean } = {}): string {
+export function productionStepDescription(status: string, orderType?: string | null, options: { skipLaborConfirmation?: boolean; needsProductImages?: boolean; remakeResult?: string | null } = {}): string {
   status = normalizeProductionStatus(status)
+  if (status === '已作废' && options.remakeResult === '确认退货') return '此生产单已确认退货，流程已终止。'
   if (status === '待合同下单' && options.skipLaborConfirmation) return '已跳过工费审核，请在合同下单工作台完成下单。'
   if (options.needsProductImages === false && status === '待提交样品图') {
     const product = orderType === '大货' ? '大货' : orderType === '样品' ? '样品' : '产品'

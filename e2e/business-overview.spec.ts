@@ -184,6 +184,15 @@ function overviewBody(range: string | null) {
 const avatarPng = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64')
 
 async function mockShell(page: Page) {
+  await page.route('**/api/overview/production-kpi?*', async (route) => route.fulfill({ json: {
+    month: new URL(route.request().url()).searchParams.get('month'),
+    generatedAt: '2026-09-22T01:00:00Z',
+    totals: { cad: 5, bulk: 7, sample: 9 },
+    groups: [{ id: 'follow-1', name: '跟单甲', counts: { cad: 5, bulk: 7, sample: 9 }, sales: [
+      { id: 'sale-1', name: '业务甲', counts: { cad: 2, bulk: 6, sample: 2 } },
+      { id: 'sale-2', name: '业务乙', counts: { cad: 3, bulk: 1, sample: 7 } },
+    ] }],
+  } }))
   await page.route('**/api/users/*/avatar', async (route) => route.fulfill({ status: 200, contentType: 'image/png', body: avatarPng }))
   await page.route('**/api/notifications**', async (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ notifications: [], unreadCount: 0 }) }))
   await page.route('**/api/quotes/events', async (route) => route.fulfill({ status: 200, contentType: 'text/event-stream', body: '' }))
@@ -219,7 +228,7 @@ test('opens the business overview from the workspace menu and switches the range
 
   await expect(page).toHaveURL(/\/overview$/)
   await expect(page).toHaveTitle('尚达 PCM | 经营概览')
-  await expect(page.getByRole('tab', { name: '近 7 天' })).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByRole('button', { name: '近 7 天' })).toHaveAttribute('aria-pressed', 'true')
 
   const quotes = page.getByRole('region', { name: '珠宝报价', exact: true })
   const labor = page.getByRole('region', { name: '工费审核', exact: true })
@@ -254,6 +263,9 @@ test('opens the business overview from the workspace menu and switches the range
 
   const mix = page.getByRole('region', { name: '报价结构', exact: true })
   const sales = page.getByRole('region', { name: '业务员新建' })
+  await expect(mix).toHaveCount(0)
+  await page.getByRole('tab', { name: '报价分析' }).click()
+  await expect(mix).toBeVisible()
   const quotesBox = await quotes.boundingBox()
   const mixBox = await mix.boundingBox()
   const salesBox = await sales.boundingBox()
@@ -262,9 +274,10 @@ test('opens the business overview from the workspace menu and switches the range
   expect(mixBox!.y).toBeLessThan(salesBox!.y)
 
   await expect(page.getByRole('region', { name: '当前积压' })).toHaveCount(0)
-  await expect(page.getByRole('tab', { name: '全部' })).toBeVisible()
+  await expect(page.getByRole('button', { name: '全部', exact: true })).toBeVisible()
 
-  await expect(page.getByRole('region', { name: '人员表', exact: true })).toHaveCount(0)
+  await page.getByRole('tab', { name: '人员明细' }).click()
+  await expect(page.getByRole('group', { name: '统计范围' })).toHaveCount(0)
   const quoterSku = page.getByRole('region', { name: '报价员', exact: true })
   const salesSku = page.getByRole('region', { name: '业务员', exact: true })
   await expect(quoterSku).toBeVisible()
@@ -290,7 +303,6 @@ test('opens the business overview from the workspace menu and switches the range
   const quoterSkuBox = await quoterSku.boundingBox()
   const salesSkuBox = await salesSku.boundingBox()
   expect(salesBox && quoterSkuBox && salesSkuBox).toBeTruthy()
-  expect(salesBox!.y).toBeLessThan(quoterSkuBox!.y)
   expect(quoterSkuBox!.y + quoterSkuBox!.height).toBeLessThanOrEqual(salesSkuBox!.y + 1)
   await expect(quoterSku.locator('[data-sku-h-scroll]')).toHaveCount(1)
   await expect(salesSku.locator('[data-sku-h-scroll]')).toHaveCount(1)
@@ -360,6 +372,7 @@ test('opens the business overview from the workspace menu and switches the range
     await expect(current.drawer).toHaveCount(0)
   }
 
+  await page.getByRole('tab', { name: '报价分析' }).click()
   const returnedDelta = quotes.getByRole('group', { name: '退回' }).getByText('↑1')
   await expect(returnedDelta).toHaveCSS('color', 'rgb(130, 94, 45)')
   await expect(quotes.locator('[data-series="created"]')).toHaveAttribute('stroke', '#0d9f75')
@@ -487,17 +500,17 @@ test('opens the business overview from the workspace menu and switches the range
   await page.keyboard.press('Escape')
   await expect(salesDialog).toHaveCount(0)
 
-  await page.getByRole('tab', { name: '近 30 天' }).click()
+  await page.getByRole('button', { name: '近 30 天' }).click()
   await expect(page.getByRole('img', { name: '珠宝报价每天数量' })).toBeVisible()
 
-  await page.getByRole('tab', { name: '全部' }).click()
+  await page.getByRole('button', { name: '全部', exact: true }).click()
   await expect(mix.getByRole('img', { name: '材质每月数量' })).toBeVisible()
   await expect(quotes.getByRole('group', { name: '新增' })).toContainText('12')
   await expect(quotes.getByRole('group', { name: '新增' })).not.toContainText('较')
   await expect(quotes.getByRole('group', { name: '新增' })).not.toContainText('↑')
   await expect(quotes.getByText('2026/9 · 新增 50 · 通过 40 · 退回 3')).toBeVisible()
 
-  await page.getByRole('tab', { name: '今天' }).click()
+  await page.getByRole('button', { name: '今天' }).click()
   await expect(quotes.getByRole('group', { name: '新增' })).toContainText('较昨日')
   await expect(sales.getByText('12', { exact: true })).toHaveCount(0)
   await expect(sales.getByText('3', { exact: true })).toBeVisible()
@@ -514,6 +527,7 @@ test('shows the business overview to the boss and keeps it off the sales menu', 
   await page.goto('/overview')
   await expect(page.getByRole('img', { name: '珠宝报价每天数量' })).toBeVisible({ timeout: 15_000 })
   await expect(page.getByRole('region', { name: '当前积压' })).toHaveCount(0)
+  await page.getByRole('tab', { name: '报价分析' }).click()
   await expect(page.getByRole('region', { name: '业务员新建' })).toBeVisible()
   await expect(page.getByRole('navigation', { name: '业务工作台' }).getByRole('link', { name: '工费管理' })).toBeVisible()
   await expect(page.getByRole('navigation', { name: '管理工作台' }).getByRole('link', { name: '经营概览' })).toHaveAttribute('aria-current', 'page')
@@ -526,7 +540,7 @@ test('shows the business overview to the boss and keeps it off the sales menu', 
   await expect(page).toHaveURL(/\/quotes$/)
   await expect(page).toHaveTitle('尚达 PCM | 报价管理')
   await expect(page.getByRole('link', { name: '经营概览', exact: true })).toHaveCount(0)
-  await expect(page.getByRole('tab', { name: '近 7 天' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '近 7 天' })).toHaveCount(0)
 })
 
 test('shows a retry when the business overview cannot be loaded', async ({ page }) => {
@@ -547,7 +561,7 @@ test('shows a retry when the business overview cannot be loaded', async ({ page 
   await expect(page.getByRole('region', { name: '业务员新建' })).toHaveCount(0)
   failed = false
   await page.getByRole('button', { name: '重试加载' }).click()
-  await expect(page.getByRole('region', { name: '业务员新建' }).getByText('陈灿雪')).toBeVisible()
+  await expect(page.getByRole('img', { name: '珠宝报价每天数量' })).toBeVisible()
 })
 
 test('refetches when the overview tab becomes visible again and keeps the last success', async ({ page }) => {
@@ -565,7 +579,7 @@ test('refetches when the overview tab becomes visible again and keeps the last s
   })
 
   await page.goto('/overview')
-  await expect(page.getByRole('region', { name: '业务员新建' }).getByText('陈灿雪')).toBeVisible()
+  await expect(page.getByRole('img', { name: '珠宝报价每天数量' })).toBeVisible()
   const afterLoad = requests
   await page.evaluate(() => {
     document.dispatchEvent(new Event('visibilitychange'))
@@ -577,6 +591,81 @@ test('refetches when the overview tab becomes visible again and keeps the last s
   })
   await expect(page.getByRole('alert')).toContainText('经营概览暂时不可用，请稍后重试。')
   await expect(page.getByRole('alert')).toContainText('req-overview-refetch')
-  await expect(page.getByRole('region', { name: '业务员新建' }).getByText('陈灿雪')).toBeVisible()
+  await expect(page.getByRole('img', { name: '珠宝报价每天数量' })).toBeVisible()
   await expect(page.getByText('更新于')).toBeVisible()
+})
+
+test('opens monthly production KPI, filters personnel and keeps quote ranges independent', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-25T05:30:00Z'))
+  await mockShell(page)
+  await page.route('**/api/auth/me', (route) => route.fulfill({ json: user({ code: 'boss', name: '老板' }) }))
+  await page.route('**/api/overview?*', (route) => route.fulfill({ json: overviewBody(new URL(route.request().url()).searchParams.get('range')) }))
+  let octoberFailed = true
+  await page.route('**/api/overview/production-kpi?*', async (route) => {
+    const month = new URL(route.request().url()).searchParams.get('month')
+    if (month === '2026-10' && octoberFailed) {
+      await route.fulfill({ status: 503, json: { error: 'overview_production_kpi_unavailable' } })
+    } else if (month === '2026-12') {
+      await route.fallback()
+    } else {
+      await route.fulfill({ json: { month, generatedAt: '2026-12-25T05:00:00Z', totals: { cad: 0, bulk: 0, sample: 0 }, groups: [] } })
+    }
+  })
+
+  await page.goto('/overview')
+  const summary = page.getByRole('region', { name: '生产 KPI 汇总' })
+  await expect(summary.locator('dd').last()).toHaveText('16')
+  await expect(summary.getByText('2026年12月')).toBeVisible()
+  await page.getByRole('button', { name: '今天', exact: true }).click()
+  await expect(summary.locator('dd').last()).toHaveText('16')
+
+  await page.getByRole('button', { name: '查看 KPI 明细' }).click()
+  const tab = page.getByRole('tab', { name: '生产 KPI' })
+  await expect(tab).toHaveAttribute('aria-selected', 'true')
+  await expect(tab).toBeFocused()
+  const table = page.getByRole('table', { name: '2026年12月生产 KPI' })
+  await expect(table.getByRole('row', { name: '跟单甲 小计 5 7 9 16' })).toBeVisible()
+  await expect(table.getByRole('row', { name: '全部合计 5 7 9 16' })).toBeVisible()
+  const filter = page.getByRole('searchbox', { name: '筛选跟单员或业务员' })
+  await filter.fill('业务乙')
+  await expect(table.getByRole('row', { name: '筛选合计 3 1 7 8' })).toBeVisible()
+  await expect(table.getByRole('row', { name: /业务甲/ })).toHaveCount(0)
+  await expect(summary.locator('dd').last()).toHaveText('16')
+  await filter.clear()
+  await page.getByText('统计口径', { exact: true }).click()
+  await expect(page.getByText(/业务确认CAD时间.*跟单确认供应商时间/)).toBeVisible()
+  await expect(page.getByText('人员及大货、样品分类', { exact: false })).toBeVisible()
+
+  const monthInput = page.getByLabel('KPI 统计月份')
+  await page.getByRole('button', { name: '上个月' }).click()
+  await expect(monthInput).toHaveValue('2026-11')
+  await expect(page.getByText('本月暂无符合统计口径的记录。')).toBeVisible()
+  await expect(summary.locator('dd').last()).toHaveText('0')
+  await monthInput.fill('2026-10')
+  await expect(page.getByRole('alert')).toContainText('生产 KPI 暂时不可用')
+  await expect(summary.locator('dd').last()).toHaveText('—')
+  octoberFailed = false
+  await page.getByRole('button', { name: '重试加载' }).click()
+  await expect(summary.locator('dd').last()).toHaveText('0')
+  await page.getByRole('tab', { name: '总览' }).click()
+  await expect(summary.getByText('2026年12月')).toBeVisible()
+  await expect(summary.locator('dd').last()).toHaveText('16')
+  await tab.click()
+  await expect(monthInput).toHaveValue('2026-10')
+  await page.getByRole('button', { name: '本月', exact: true }).click()
+  await expect(table.getByRole('row', { name: '全部合计 5 7 9 16' })).toBeVisible()
+
+  await tab.press('ArrowRight')
+  await expect(page.getByRole('tab', { name: '报价分析' })).toBeFocused()
+  await expect(page.getByRole('button', { name: '今天', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await tab.click()
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(summary).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(391)
+  const scroll = page.getByRole('region', { name: '生产 KPI 明细表' })
+  await scroll.focus()
+  await page.keyboard.press('ArrowRight')
+  await expect.poll(() => scroll.evaluate((element) => element.scrollLeft)).toBeGreaterThan(0)
+  await page.setViewportSize({ width: 320, height: 720 })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(321)
 })

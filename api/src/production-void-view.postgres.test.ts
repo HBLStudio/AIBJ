@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
+import { readFile } from 'node:fs/promises'
+import path from 'node:path'
 import test from 'node:test'
 import cookie from '@fastify/cookie'
+import multipart from '@fastify/multipart'
 import Fastify from 'fastify'
 import { Pool } from 'pg'
 import { loadConfig } from '../../shared/config.js'
@@ -13,11 +16,14 @@ test('production workspace keeps only completed voids in the void view, includin
   const url = new URL(isolatedUrl!)
   assert.equal(url.hostname, '127.0.0.1')
   assert.match(url.pathname, /^\/aibj_ci_[0-9a-f]{16}$/)
+  const dataDir = process.env.BUSINESS_DATA_DIR
+  assert.ok(dataDir)
   const pool = new Pool({ connectionString: isolatedUrl, statement_timeout: 7_000 })
   const app = Fastify()
   context.after(async () => { await app.close(); await pool.end() })
-  const config = loadConfig({ NODE_ENV: 'test', FEISHU_APP_ID: 'production-void-view-test', FEISHU_APP_SECRET: 'test', PRODUCTION_WORKSPACE_TEST_ONLY: 'false' })
+  const config = loadConfig({ NODE_ENV: 'test', FEISHU_APP_ID: 'production-void-view-test', FEISHU_APP_SECRET: 'test', PRODUCTION_WORKSPACE_TEST_ONLY: 'false', BUSINESS_DATA_DIR: dataDir })
   await app.register(cookie)
+  await app.register(multipart)
   await registerProductionWorkspaceRoutes(app, config, pool)
 
   async function person(unionId: string, role: string) {
@@ -42,7 +48,7 @@ test('production workspace keeps only completed voids in the void view, includin
     return id
   }
   const direct = await order('DIRECT', '待指派跟单员', { draft: follower.unionId })
-  const requested = await order('REQUESTED', '待确认供应商', { follower: follower.unionId })
+  const requested = await order('REQUESTED', '工费确认中', { follower: follower.unionId })
   const designed = await order('DESIGN', '待确认供应商', { owner: design.unionId, follower: design.unionId })
   const legacy = await order('LEGACY', '待确认供应商', { voidStatus: '作废' })
   const returned = await order('RETURNED', '已作废', { voidStatus: '作废', remake: '确认退货' })
@@ -76,7 +82,23 @@ test('production workspace keeps only completed voids in the void view, includin
   assert.deepEqual(ids(await list('&view=void')), [legacy])
 
   await post('/' + direct + '/actions', { action: 'void' })
-  await post('/' + requested + '/actions', { action: 'confirm_void' }, follower.session)
+  const confirmationUrl = root + '/' + requested + '/actions'
+  const confirmationHeaders = headers(follower.session)
+  const withoutScreenshot = await app.inject({ method: 'POST', url: confirmationUrl, headers: confirmationHeaders, payload: { action: 'confirm_void' } })
+  assert.equal(withoutScreenshot.statusCode, 400, withoutScreenshot.body)
+  assert.equal(withoutScreenshot.json().error, 'production_order_supplier_screenshot_required')
+  const screenshot = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jryIAAAAASUVORK5CYII=', 'base64')
+  const form = new FormData()
+  form.set('payload', JSON.stringify({ action: 'confirm_void' }))
+  form.set('confirmationImages', new Blob([Uint8Array.from(screenshot)], { type: 'image/png' }), tag + '.png')
+  const encoded = new Response(form)
+  const confirmed = await app.inject({ method: 'POST', url: confirmationUrl,
+    headers: { ...confirmationHeaders, 'content-type': encoded.headers.get('content-type')! }, payload: Buffer.from(await encoded.arrayBuffer()),
+  })
+  assert.equal(confirmed.statusCode, 200, confirmed.body)
+  const screenshotAsset = await pool.query<{ storage_path: string }>('SELECT storage_path FROM file_assets WHERE original_name = $1', [tag + '.png'])
+  assert.equal(screenshotAsset.rows.length, 1)
+  assert.deepEqual(await readFile(path.join(dataDir, screenshotAsset.rows[0]!.storage_path)), screenshot)
   await post('/' + designed + '/actions', { action: 'void', reason: '设计取消' }, design.session)
   const regular = await list('&category=sample_order')
   assert.deepEqual(ids(regular), [returned, open].sort())

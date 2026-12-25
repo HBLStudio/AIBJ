@@ -9,6 +9,7 @@ export type OrderRow = {
   create_method: string
   order_type: string | null
   void_status: string | null
+  void_confirmed_at?: Date | string | null
   cad_result: string | null
   sample_result: string | null
   remake_result: string | null

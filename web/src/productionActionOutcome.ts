@@ -16,12 +16,13 @@ export function productionActionOutcome(detail: ProductionDetail, action: string
   if (action === 'confirm_order') return '指派后由所选跟单员接手：需要确认CAD图时先提交CAD图，否则进入确认供应商。'
   if (action === 'confirm_supplier') return '需要工费审核：进入工费确认，由所选报价员处理；无需审核：进入合同下单，由采购员接手。'
   if (action === 'confirm_sample' && result === '确认做大货') return '当前样品单完成，另建大货单进入跟单确认供应商，由本单跟单员接手。'
+  if (action === 'confirm_remake' && result === '确认退货') return '本单转入「已退货」并终止流程，已产生的工费和合同记录保留。'
   if (['confirm_cad', 'confirm_sample', 'confirm_remake'].includes(action) && !result) return '选择处理结果后显示具体流转目标与接手角色。'
   const needsProductImages = detail.needsProductImages !== false && productionPayloadBoolean(detail.payload, 'needsProductImages') !== false
   if (action === 'submit_sample_photos' && !needsProductImages) {
     return '无需提交产品影像，将直接入库。确认提交后直接入库发货，流程结束，无需再经业务确认。'
   }
-  if (action === 'confirm_mold' && !needsProductImages) {
+  if (!needsProductImages && (action === 'confirm_mold' || action === 'confirm_remake' && (result === '可以重新提供样品' || result === '恢复返工'))) {
     return '本单进入「跟单直接入库」，由本单跟单员接手，无需上传产品影像。'
   }
   const next = isProductionAction(action) ? productionNextStatus(action, result, detail.orderType, undefined, true, needsProductImages) : null

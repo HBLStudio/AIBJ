@@ -1,34 +1,39 @@
 import { expect, test, type Page } from '@playwright/test'
+import { mockUiWorkspaces } from './ui-workspace-fixtures'
 
 const timestamp = '2026-10-24T08:00:00Z'
 const workflowEvent = (action: string, actorName: string, extra: Record<string, unknown> = {}) => ({
   action, actorName, actorUnionId: null, actorAvatarUrl: null, createdAt: timestamp, ...extra,
 })
 
-async function openDetail(page: Page, status: string, extra: Record<string, unknown> = {}) {
+async function openDetail(page: Page, status: string, extra: Record<string, unknown> = {}, onRestore?: () => void) {
+  const endpoint = '/api/production-workspace'
+  await mockUiWorkspaces(page, endpoint)
   const detail = {
-    id: 'po-timeline', feishuRecordId: null, sku: 'TIMELINE-REGRESSION', image: null,
+    id: 'po-timeline', businessId: 'SC202610240001', feishuRecordId: null, sku: 'TIMELINE-REGRESSION', image: null,
     createMethod: 'manual', createMethodLabel: '人工创建', orderType: '样品', status,
     cadResult: '可生产', sampleResult: null, remakeResult: null, shipped: null, voidStatus: null,
     cadConfirmedAt: null, sampleConfirmedAt: null, sampleReturnedAt: null,
     voided: status === '已作废', complete: status === '已完成',
     handler: null, salesperson: null, urgency: null, remark: null,
     productionRequirements: null, quoteDetails: null, createdAt: timestamp, syncStatus: 'local_only',
-    actions: [], canSeeSupplier: true, canEditSalesFields: false, canEditFollowerFields: false,
-    payload: {}, productImages: [], cadImages: [], sampleImages: [], moldImages: [], workflowEvents: [],
+    actions: [] as string[], canSeeSupplier: true, canEditSalesFields: false, canEditFollowerFields: false,
+    payload: {}, productImages: [], cadImages: [], sampleImages: [], moldImages: [], workflowEvents: [] as ReturnType<typeof workflowEvent>[],
     ...extra,
   }
-  await page.route('**/api/**', async (route) => {
-    const path = new URL(route.request().url()).pathname
-    if (path === '/api/auth/me') return route.fulfill({ json: { user: {
-      unionId: 'timeline-admin', name: '时间线测试', enName: null, email: null, avatarUrl: null,
-      roles: [{ code: 'super_admin', name: '超级管理员' }],
-    } } })
-    if (path === '/api/production-workspace/po-timeline') return route.fulfill({ json: detail })
-    if (path === '/api/production-workspace/po-timeline/comments') return route.fulfill({ json: { comments: [] } })
-    return route.fulfill({ json: { users: [], records: [], fields: [], policies: [], comments: [] } })
+  await page.route('**' + endpoint + '?*', route => route.fulfill({ json: {
+    records: [detail], total: 1, page: 1, pageSize: 10, summary: { all: 1 },
+    permissions: { createManual: false, editSalesFields: false, editFollowerFields: false, canSeeSupplier: true, actions: [] },
+  } }))
+  await page.route('**' + endpoint + '/' + detail.id, route => route.fulfill({ json: detail }))
+  if (onRestore) await page.route('**' + endpoint + '/' + detail.id + '/actions', async (route) => {
+    onRestore()
+    Object.assign(detail, { status: '待提交样品图', voided: false, outcome: null, remakeResult: '可以重新提供样品', actions: ['submit_sample_photos'] })
+    detail.workflowEvents.push(workflowEvent('production_order.confirm_remake:恢复返工', '本单跟单员', { remakeResult: '可以重新提供样品', afterStatus: '待提交样品图' }))
+    return route.fulfill({ json: { ok: true } })
   })
-  await page.goto('/production-orders/po-timeline')
+  await page.goto('/production-orders')
+  await page.getByRole('button', { name: '查看生产单详情 ' + detail.businessId, exact: true }).click()
   await expect(page.getByLabel('生产流程进度')).toBeVisible()
   return page.getByLabel('生产流程进度').locator('ol > li')
 }
@@ -85,9 +90,35 @@ test('a follower return appears under the terminal node instead of business revi
   ] })
   await expect(items.filter({ hasText: '业务确认样品' })).toContainText('原业务确认人')
   await expect(items.filter({ hasText: '业务确认样品' })).not.toContainText('跟单退货人')
-  await expect(items.last()).toContainText('已作废')
+  await expect(items.last()).toContainText('已退货')
   await expect(items.last()).toContainText('跟单退货人')
   await expect(items.last().locator('time')).toHaveAttribute('datetime', timestamp)
+})
+
+test('restores a returned sample from its original detail after confirmation', async ({ page }) => {
+  let restores = 0
+  await openDetail(page, '已作废', { outcome: '退货', remakeResult: '确认退货', actions: ['confirm_remake'], workflowEvents: [
+    workflowEvent('production_order.submit_sample_photos', '本单跟单员'),
+    workflowEvent('production_order.confirm_sample', '本单业务员', { sampleResult: '重新做', afterStatus: '待重新做判断' }),
+    workflowEvent('production_order.confirm_remake', '本单跟单员', { remakeResult: '确认退货', afterStatus: '已作废' }),
+  ] }, () => { restores++ })
+  const restore = page.getByRole('button', { name: '恢复返工', exact: true })
+  await restore.click()
+  const dialog = page.getByRole('dialog', { name: '恢复返工', exact: true })
+  await expect(dialog).toContainText('用手机重新提交照片')
+  await expect(dialog.getByRole('button', { name: '恢复返工', exact: true })).toBeDisabled()
+  await dialog.getByRole('button', { name: '取消', exact: true }).click()
+  await expect(dialog).toHaveCount(0)
+  expect(restores).toBe(0)
+  await restore.click()
+  await dialog.getByRole('textbox', { name: '恢复原因' }).fill('样品已重新电镀并加LOGO')
+  const request = page.waitForRequest('**/api/production-workspace/po-timeline/actions')
+  await dialog.getByRole('button', { name: '恢复返工', exact: true }).click()
+  expect((await request).postDataJSON()).toEqual({ action: 'confirm_remake', remakeResult: '恢复返工', reason: '样品已重新电镀并加LOGO' })
+  await expect(dialog).toHaveCount(0)
+  await expect(restore).toHaveCount(0)
+  await expect(page.getByLabel('生产流程进度').locator('li[aria-current=step]')).toContainText('跟单提交产品影像（第2轮）')
+  expect(restores).toBe(1)
 })
 
 test('sample remake loops appear as separate rounds in the workflow status', async ({ page }) => {

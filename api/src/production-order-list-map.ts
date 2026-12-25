@@ -38,6 +38,7 @@ export type ProductionListRow = {
   sample_result: string | null
   shipped: string | null
   void_status: string | null
+  void_confirmed_at?: Date | string | null
   remake_result: string | null
   workflow_status: string | null
   close_status: string | null
@@ -70,8 +71,8 @@ export type ProductionListRow = {
   created_at: string
   updated_at: string | null
   pushed_at?: string | Date | null
-  contract_status: string | null
   timeliness_events?: ProductionTimelinessEvent[]
+  contract_status: string | null
   labor_status: string | null
   labor_review_submitted: boolean
   contract_previously_issued: boolean
@@ -88,8 +89,8 @@ export type ProductionListRow = {
 
 export function mapProductionListRow(row: ProductionListRow, input: { roles: Set<string>; actionKeys: Set<string>; unionId: string; canSeeSupplier: boolean; canSeeConfirmedLaborFee: boolean; sameOwnerPolicy?: ProductionSameOwnerPolicy }) {
   const { unionId, canSeeConfirmedLaborFee } = input
-  const access = productionRecordAccess(input.roles, input.actionKeys, unionId, row.salesperson_union_id, row.handler_union_id, input.sameOwnerPolicy ?? null)
   const pushedAt = row.pushed_at instanceof Date ? row.pushed_at.toISOString() : row.pushed_at ?? null
+  const access = productionRecordAccess(input.roles, input.actionKeys, unionId, row.salesperson_union_id, row.handler_union_id, input.sameOwnerPolicy ?? null)
   const { roles, actionKeys } = access
   const canSeeSupplier = input.canSeeSupplier || Boolean(access.sameOwnerAccess)
   const canSeeFollowerSku = canSeeSupplier || row.contract_status === '已下发' || row.contract_status === '已变更'
@@ -102,6 +103,7 @@ export function mapProductionListRow(row: ProductionListRow, input: { roles: Set
     createMethod: row.create_method,
     orderType,
     voidStatus: row.void_status,
+    voidConfirmedAt: row.void_confirmed_at,
     cadResult: row.cad_result,
     sampleResult: row.sample_result,
     remakeResult: row.remake_result,

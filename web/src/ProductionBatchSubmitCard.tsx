@@ -1,6 +1,6 @@
 import { AlertCircle, CheckCircle2, ChevronRight, CircleDashed } from 'lucide-react'
 import { productionBatchSubmitInput, validateProductionBatchSubmit, type ProductionBatchSubmitItem } from './productionBatchSubmit'
-import { productionListActionSummary } from './productionListAction'
+import { productionListActionSummary, productionRemakeResultLabel } from './productionListAction'
 import { ProductionListAttachments } from './ProductionListAttachments'
 import { UiButton } from './UiButton'
 import { ProductionBulkMoldChoice } from './ProductionBulkMoldChoice'
@@ -43,7 +43,7 @@ export function ProductionBatchSubmitCard({ item, busy, onChange, onOpen }: {
         </div>
       </div>
       {plan && !success && <fieldset disabled={busy} className="space-y-3">
-        {plan.options.length > 0 && <label className="flex flex-wrap items-center gap-3 text-sm font-medium text-ink">确认结果<select aria-label={'确认结果 ' + (plan.detail.businessId || item.id)} value={item.result} onChange={event => onChange({ result: event.target.value, needsMold: null, needsProductImages: null, error: undefined })} className="h-10 min-w-40 rounded-control border border-border bg-surface px-3 font-normal"><option value="">请选择</option>{plan.options.map(option => <option key={option}>{option}</option>)}</select></label>}
+        {plan.options.length > 0 && <label className="flex flex-wrap items-center gap-3 text-sm font-medium text-ink">确认结果<select aria-label={'确认结果 ' + (plan.detail.businessId || item.id)} value={item.result} onChange={event => onChange({ result: event.target.value, needsMold: null, needsProductImages: null, error: undefined })} className="h-10 min-w-40 rounded-control border border-border bg-surface px-3 font-normal"><option value="">请选择</option>{plan.options.map(option => <option key={option} value={option}>{productionRemakeResultLabel(option)}</option>)}</select></label>}
         {['重画', '确认退货', '退回重交影像'].includes(item.result) && <label className="block text-sm">{item.result === '退回重交影像' ? '退回原因' : '原因'}<textarea aria-label={(item.result === '退回重交影像' ? '退回原因 ' : '原因 ') + (plan.detail.businessId || item.id)} maxLength={4000} value={item.reason} onChange={event => onChange({ reason: event.target.value })} className="mt-1.5 block w-full rounded-control border border-border p-2" /></label>}
         {item.result === '确认做大货' && <label className="flex flex-wrap items-center gap-3 text-sm">大货数量<input aria-label={'大货数量 ' + (plan.detail.businessId || item.id)} type="number" min="1" step="1" value={item.quantity} onChange={event => onChange({ quantity: event.target.value })} className="h-10 w-40 rounded-control border border-border px-3" /></label>}
         {item.result === '确认做大货' && <ProductionBulkMoldChoice value={item.needsMold ?? null} busy={busy} onChange={value => onChange({ needsMold: value, error: undefined })} />}

@@ -12,7 +12,8 @@ test('decision outcomes use the shared flow and identify who handles the next st
   assert.match(productionActionOutcome(detail, 'confirm_sample', '重新做'), /重做.*跟单员.*影像清空.*视频可选/)
   assert.match(productionActionOutcome(detail, 'confirm_sample', '确认做大货'), /样品单完成.*另建大货单.*跟单员/)
   assert.match(productionActionOutcome(detail, 'confirm_sample', '退回重交影像'), /跟单提交产品影像.*跟单员.*影像清空.*历史记录/)
-  assert.match(productionActionOutcome(detail, 'confirm_remake', '确认退货'), /作废.*工费和合同记录保留/)
+  assert.match(productionActionOutcome(detail, 'confirm_remake', '确认退货'), /已退货.*终止.*工费和合同记录保留/)
+  assert.doesNotMatch(productionActionOutcome(detail, 'confirm_remake', '确认退货'), /作废/)
   assert.match(productionActionOutcome(detail, 'submit_mold_photos'), /确认.*业务员/)
 })
 
@@ -27,7 +28,7 @@ test('skipping product images is reflected in mold, follower submission and samp
   assert.equal(productionActionOutcome({ ...withoutImages, orderType: '大货' }, 'confirm_mold'), '本单进入「跟单直接入库」，由本单跟单员接手，无需上传产品影像。')
   assert.equal(productionActionOutcome({ ...withoutImages, orderType: '大货' }, 'submit_sample_photos'), '无需提交产品影像，将直接入库。确认提交后直接入库发货，流程结束，无需再经业务确认。')
   assert.equal(productionActionOutcome(withoutImages, 'submit_sample_photos'), '无需提交产品影像，将直接入库。确认提交后直接入库发货，流程结束，无需再经业务确认。')
-  assert.equal(productionActionOutcome(withoutImages, 'confirm_remake', '可以重新提供样品'), '本单进入「跟单提交产品影像」，由本单跟单员接手。')
+  assert.equal(productionActionOutcome(withoutImages, 'confirm_remake', '可以重新提供样品'), '本单进入「跟单直接入库」，由本单跟单员接手，无需上传产品影像。')
   assert.match(productionActionOutcome(withoutImages, 'confirm_sample', '重新做'), /无需提交产品影像.*直接确认入库发货/)
 })
 

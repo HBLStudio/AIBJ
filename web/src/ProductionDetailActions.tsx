@@ -19,7 +19,7 @@ export function ProductionDetailActions({ detail, action, locked, error, mobileC
   onAction: (body: Record<string, unknown>, headers?: HeadersInit, files?: File[]) => Promise<boolean>
   onOpen: () => void
 }) {
-  const [dialog, setDialog] = useState<'remake' | 'return' | 'return-media' | 'void' | 'confirm-void' | 'request-pause' | 'confirm-pause' | 'request-resume' | 'confirm-resume' | 'withdraw-submission' | 'bulk' | 'close-request' | 'direct-inbound' | null>(null)
+  const [dialog, setDialog] = useState<'remake' | 'return' | 'restore-remake' | 'return-media' | 'void' | 'confirm-void' | 'request-pause' | 'confirm-pause' | 'request-resume' | 'confirm-resume' | 'withdraw-submission' | 'bulk' | 'close-request' | 'direct-inbound' | null>(null)
   const [bulkQuantity, setBulkQuantity] = useState('')
   const [bulkNeedsMold, setBulkNeedsMold] = useState<boolean | null>(null)
   const [bulkNeedsProductImages, setBulkNeedsProductImages] = useState<boolean | null>(null)
@@ -65,9 +65,10 @@ export function ProductionDetailActions({ detail, action, locked, error, mobileC
     {action === 'submit_sample_photos' && !needsProductImages && <UiButton variant="primary" disabled={locked} onClick={() => open('direct-inbound')}>直接入库</UiButton>}
     {action === 'submit_sample_photos' && needsProductImages && mobileClient && <UiButton variant="primary" title={ready.samplePhoto ? '提交产品影像，视频可选' : '还需上传照片'} disabled={locked || !ready.samplePhoto} onClick={() => { void onAction({ action: 'submit_sample_photos' }, { 'x-aibj-mobile-production': '1' }) }}>提交</UiButton>}
     {action === 'submit_mold_photos' && mobileClient && <UiButton variant="primary" title={ready.moldPhoto ? '提交版种影像，视频可选' : '还需上传照片'} disabled={locked || !ready.moldPhoto} onClick={() => { void onAction({ action: 'submit_mold_photos' }, { 'x-aibj-mobile-production': '1' }) }}>提交</UiButton>}
-    {action === 'confirm_remake' && <>
-      <UiButton variant="warning" disabled={locked} onClick={() => { void onAction({ action: 'confirm_remake', remakeResult: '可以重新提供样品' }) }}>同意重做</UiButton>
-      <UiButton variant="danger" disabled={locked} onClick={() => open('return')}>确认退货</UiButton>
+    {action === 'confirm_remake' && detail.voided && <UiButton variant="warning" disabled={locked} onClick={() => open('restore-remake')}>恢复返工</UiButton>}
+    {action === 'confirm_remake' && !detail.voided && <>
+      <UiButton variant="warning" disabled={locked} title={needsProductImages ? '返工后可重新提交产品影像' : '返工后可由跟单直接入库'} onClick={() => { void onAction({ action: 'confirm_remake', remakeResult: '可以重新提供样品' }) }}>退回返工</UiButton>
+      <UiButton variant="danger" disabled={locked} onClick={() => open('return')}>退货并终止</UiButton>
     </>}
     {canConfirmPause && <UiButton variant="warning" disabled={locked} onClick={() => open('confirm-pause')}>确认暂停生产</UiButton>}
     {canConfirmResume && <UiButton variant="primary" disabled={locked} onClick={() => open('confirm-resume')}>确认启用生产</UiButton>}
@@ -133,9 +134,14 @@ export function ProductionDetailActions({ detail, action, locked, error, mobileC
       onConfirm={(reason) => { void confirm({ action: 'confirm_cad', cadResult: '重画', reason }) }}
     />}
     {dialog === 'return' && <ConfirmDialog
-      title="确认退货" message="确认后该生产单将作废并结束流程，请填写退货原因。" confirmLabel="确认退货"
+      title="退货并终止" message="确认后本单转入「已退货」，原工费和合同记录保留。供应商还可以返工时，请选择「退回返工」。" confirmLabel="退货并终止"
       reasonRequired reasonLabel="退货原因" busy={locked} error={error} variant="danger" onCancel={close}
       onConfirm={(reason) => { void confirm({ action: 'confirm_remake', remakeResult: '确认退货', reason }) }}
+    />}
+    {dialog === 'restore-remake' && detail.voided && action === 'confirm_remake' && <ConfirmDialog
+      title="恢复返工" confirmLabel="恢复返工" reasonRequired reasonLabel="恢复原因" busy={locked} error={error} variant="warning" onCancel={close}
+      message={needsProductImages ? '原单回到「跟单提交产品影像」，返工完成后请用手机重新提交照片。原退货记录和已生成的工费、合同保留。' : '原单回到「跟单直接入库」，返工完成后由本单跟单员办理。原退货记录和已生成的工费、合同保留。'}
+      onConfirm={(reason) => { void confirm({ action: 'confirm_remake', remakeResult: '恢复返工', reason }) }}
     />}
     {dialog === 'return-media' && <ConfirmDialog
       title="退回重交影像" message="退回后由本单跟单员重新上传产品影像，本轮影像清空，原提交保留在历史记录中。请填写退回原因。"

@@ -23,9 +23,9 @@ const waitingSteps: Record<string, { role: string; assignee: ProductionWorkflowA
   待确认作废: { role: '跟单员', assignee: 'handler' },
 }
 
-export function productionWorkflowSummaryState(status: string, options: { skipLaborConfirmation?: boolean } = {}): ProductionWorkflowSummaryState {
+export function productionWorkflowSummaryState(status: string, options: { skipLaborConfirmation?: boolean; remakeResult?: string | null } = {}): ProductionWorkflowSummaryState {
   if (status === '已完成') return { message: '生产流程已完成，无需继续处理。', role: null, assignee: null }
-  if (status === '已作废') return { message: '该生产单已作废，流程不再继续。', role: null, assignee: null }
+  if (status === '已作废') return { message: options.remakeResult === '确认退货' ? '该生产单已确认退货，流程不再继续。' : '该生产单已作废，流程不再继续。', role: null, assignee: null }
   if (status === '待确认暂停') return { message: '原流程推进已锁定，等待跟单联系供应商并上传确认截图。', role: '跟单员', assignee: 'handler' }
   if (status === '已暂停') return { message: '生产已暂停，原流程推进已锁定，等待业务发起启用或作废。', role: '业务员', assignee: 'salesperson' }
   if (status === '待确认启用') return { message: '等待跟单联系供应商并上传确认截图后恢复原生产环节。', role: '跟单员', assignee: 'handler' }

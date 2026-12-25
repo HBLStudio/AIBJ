@@ -223,13 +223,14 @@ for (const [action, result, field, color] of [
 ] as const) {
   test(`${result} selection and submission have the same explicit tone and keep the action payload`, async ({ page }, testInfo) => {
     await openFixture(page, `view=actions&action=${action}`)
-    const choice = action === 'confirm_sample' ? page.getByRole('combobox', { name: '处理结果' }) : page.getByRole('button', { name: result, exact: true })
+    const label = result === '确认退货' ? '退货并终止' : result === '重新做' ? '退回重做' : result
+    const choice = action === 'confirm_sample' ? page.getByRole('combobox', { name: '处理结果' }) : page.getByRole('button', { name: label, exact: true })
     if (action === 'confirm_sample') await choice.selectOption(result)
     else await choice.click()
     await expect(choice).toHaveCSS('color', color)
     const reason = page.getByRole('textbox', { name: '原因', exact: true })
     if (action !== 'confirm_sample') await reason.fill('示例原因')
-    const submit = page.getByRole('button', { name: `提交：${result}`, exact: true })
+    const submit = page.getByRole('button', { name: `提交：${label}`, exact: true })
     await expect(submit).toHaveCSS('color', color)
     await page.screenshot({ path: testInfo.outputPath(`${action}-tone.png`), animations: 'disabled' })
     await submit.click()

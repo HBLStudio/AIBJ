@@ -29,7 +29,7 @@ export function productionRequiresSupplierScreenshot(action: ProductionAction) {
 export function productionActionReasonRequired(action: ProductionAction, extra?: string) {
   if (action === 'confirm_cad') return extra === '重画' || extra === '作废'
   if (action === 'confirm_sample') return extra === '退回重交影像'
-  if (action === 'confirm_remake') return extra === '确认退货'
+  if (action === 'confirm_remake') return extra === '确认退货' || extra === '恢复返工'
   if (action === 'void') return true
   if (action === 'request_pause') return true
   if (action === 'return_to_step') return true
@@ -144,6 +144,14 @@ export function productionCanConfirmRemake(state: ProductionWorkflowState) {
   return resolvedStatus(state) === '待重新做判断'
 }
 
+export function productionCanRestoreRemake(state: ProductionWorkflowState) {
+  return state.orderType === '样品' && state.workflowStatus === '已作废'
+    && state.remakeResult === '确认退货' && state.sampleResult === '重新做'
+    && !state.voidConfirmedAt
+    && state.shipped !== '已发货' && Boolean(state.handlerUnionId?.trim())
+    && state.closeStatus !== '待审核' && state.closeStatus !== '已通过' && !productionIsPausedOrPending(state)
+}
+
 export function productionCanAssignHandler(state: ProductionWorkflowState) {
   const status = resolvedStatus(state)
   return !['已完成', '已作废', '待确认作废'].includes(status) && (status === '待指派跟单员' || !state.handlerUnionId?.trim())
@@ -171,7 +179,7 @@ export function productionNextStatus(action: ProductionAction, extra?: string, o
     if (extra === '退回重交影像') return needsProductImages ? '待提交样品图' : null
   }
   if (action === 'confirm_remake') {
-    if (extra === '可以重新提供样品') return '待提交样品图'
+    if (extra === '可以重新提供样品' || extra === '恢复返工') return '待提交样品图'
     if (extra === '确认退货') return '已作废'
   }
   if (action === 'mark_shipped') return '已完成'
@@ -188,6 +196,7 @@ export function productionActionAllowed(state: ProductionWorkflowState, action: 
   if (action === 'request_close') return !productionIsClosed(state) && !productionIsVoid(state) && !productionIsPausedOrPending(state) && state.closeStatus !== '待审核' && resolvedStatus(state) !== '待确认作废'
   if (action === 'approve_close' || action === 'reject_close') return state.closeStatus === '待审核' && !productionIsClosed(state) && !productionIsVoid(state)
   if (state.closeStatus === '待审核') return false
+  if (action === 'confirm_remake' && productionCanRestoreRemake(state)) return true
   if (productionIsVoid(state) || productionIsComplete(state)) return false
   if (resolvedStatus(state) === '待确认作废') return action === 'confirm_void'
   if (state.pauseStatus === '待确认暂停') return action === 'confirm_pause'

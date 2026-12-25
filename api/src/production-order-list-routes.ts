@@ -281,7 +281,7 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
               ${productionSalePriceRmbSql} AS sale_price_rmb,
               ${productionDesignSalespersonSql()} AS design_salesperson,
               po.create_method, po.order_type, po.cad_result, po.sample_result,
-              po.shipped, po.void_status, po.remake_result, po.workflow_status,
+              po.shipped, po.void_status, po.void_confirmed_at, po.remake_result, po.workflow_status,
               po.close_status, po.close_requested_by_union_id, po.close_requested_at::text, po.close_request_note,
               po.close_reviewed_by_union_id, po.close_reviewed_at::text, po.close_review_note,
               (SELECT close_requester.name FROM users close_requester WHERE close_requester.feishu_union_id = po.close_requested_by_union_id LIMIT 1) AS close_requested_by_name,

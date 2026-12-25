@@ -6,7 +6,7 @@ import { productionPayloadBoolean } from '../../shared/production-payload-values
 
 export function ProductionWorkflowSummary({ detail }: { detail: ProductionDetail }) {
   const payload = detail.payload && typeof detail.payload === 'object' && !Array.isArray(detail.payload) ? detail.payload as Record<string, unknown> : {}
-  const options = { skipLaborConfirmation: !productionNeedsLaborConfirmation(payload), needsProductImages: productionPayloadBoolean(payload, 'needsProductImages') !== false }
+  const options = { skipLaborConfirmation: !productionNeedsLaborConfirmation(payload), needsProductImages: productionPayloadBoolean(payload, 'needsProductImages') !== false, remakeResult: detail.remakeResult }
   const summary = productionWorkflowSummaryState(detail.status, options)
   const waitingTitle = summary.role ? `等待${summary.role}处理` : summary.message
   const nextStep = productionStepDescription(detail.status, detail.orderType, options)

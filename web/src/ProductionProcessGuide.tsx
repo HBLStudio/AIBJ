@@ -73,7 +73,7 @@ function ProcessGuideDialog({ onClose }: { onClose: () => void }) {
           <p>设计开发或报价员从「工费审核 → 新建工费单」建立的资料，从工费环节进入；提交审核前补齐跟单员、供应商和采购员。后续按工费审核、合同下单与影像步骤办理。</p>
         </div></details>
         <details className="mt-3 rounded-xl border border-border bg-surface p-4 text-sm leading-6 text-text"><summary className="cursor-pointer font-semibold text-ink">重做、退回、撤回和作废</summary><ul className="mt-3 space-y-3">
-          <li>样品选择「重新做」 → 跟单选择<span className="font-medium">处理结果 <span className="text-danger">*</span></span>：可以重新提供样品 → 需要影像的单据由跟单重新提交产品影像，不需要的直接回到「业务确认样品」；确认退货 → 填写<span className="font-medium">原因 <span className="text-danger">*</span></span>后结束。</li>
+          <li>业务要求样品重做后，跟单选择「退回返工」。样品返好后，在原单用手机重新提交照片。免产品影像的样品由跟单办理「跟单直接入库」。需要结束流程时选择「退货并终止」并填写原因。供应商后来可以返工时，跟单可从「已退货」打开原单，填写原因并「恢复返工」。</li>
           <li>跟单退回重新指派 → 填写<span className="font-medium">退回原因 <span className="text-danger">*</span></span>；仅适用仍在提交CAD图且允许重新指派的单据。</li>
           <li>跟单撤回供应商提交 → 填写<span className="font-medium">撤回理由 <span className="text-danger">*</span></span>；仅适用本地工费仍为报价处理、合同未下发的单据。</li>
           <li>设计开发填写作废原因后确认即作废。普通业务员在「业务指派跟单」时可直接作废，后续环节须填写原因并由跟单员确认。作废完成后，原单在「已作废」视图保留，本单业务员可从该视图「再次提交」以新建生产单。</li>

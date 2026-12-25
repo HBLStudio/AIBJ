@@ -263,6 +263,20 @@ test('voided orders hide later workflow steps and mark the void step with an x',
   assert.deepEqual(voided.at(-1), { key: 'void', label: '已作废', state: 'done', tone: 'danger', marker: 'x' })
 })
 
+test('returned orders display 已退货 instead of 已作废 in the terminal workflow step and description', () => {
+  const returned = productionWorkflowSteps('已作废', '样品', {
+    remakeResult: '确认退货',
+    workflowEvents: [
+      { action: 'production_order.submit_sample_photos' },
+      { action: 'production_order.confirm_sample', sampleResult: '重新做' },
+      { action: 'production_order.confirm_remake', remakeResult: '确认退货', afterStatus: '已作废' },
+    ],
+  })
+  assert.deepEqual(returned.at(-1), { key: 'void', label: '已退货', state: 'done', tone: 'danger', marker: 'x' })
+  assert.match(productionStepDescription('已作废', '样品', { remakeResult: '确认退货' }), /已确认退货/)
+  assert.equal(productionStepDescription('已作废', '样品'), '此生产单已作废。')
+})
+
 test('skipping labor removes the labor step from the completed sample flow', () => {
   const steps = productionWorkflowSteps('已完成', '样品', { skipLaborConfirmation: true })
   assert.equal(steps.some((step) => step.key === 'labor'), false)

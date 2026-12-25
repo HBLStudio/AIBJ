@@ -23,6 +23,8 @@ const checks = [
   ['quote-comment-withdrawal', '../api/src/quote-comment-withdrawal.postgres.test.ts'],
   ['project-owner-quote-cad', '../api/src/public-project-owner.postgres.test.ts'],
   ['document-relationships', '../api/src/document-relationship.postgres.test.ts'],
+  ['production-sample-rework', '../api/src/production-order-bulk-mold.postgres.test.ts'],
+  ['production-overview-kpi', '../api/src/business-overview-production-kpi.postgres.test.ts'],
   ['production-void-view', '../api/src/production-void-view.postgres.test.ts'],
 ]
 

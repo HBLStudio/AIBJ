@@ -68,6 +68,7 @@ export type ProductionWorkflowState = {
   createMethod: string | null
   orderType: string | null
   voidStatus: string | null
+  voidConfirmedAt?: Date | string | null
   cadResult: string | null
   sampleResult: string | null
   remakeResult: string | null

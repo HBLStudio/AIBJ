@@ -124,7 +124,7 @@ export async function registerProductionWorkspaceRoutes(app: FastifyInstance, co
                    ORDER BY pq.updated_at DESC, pq.id DESC LIMIT 1
                 )) AS material,
               po.sample_result, po.sample_confirmed_at::text, po.sample_returned_at::text, po.remake_result, po.shipped,
-              po.void_status, po.workflow_status,
+              po.void_status, po.void_confirmed_at, po.workflow_status,
               po.close_status, po.close_requested_by_union_id, po.close_requested_at::text, po.close_request_note,
               po.close_reviewed_by_union_id, po.close_reviewed_at::text, po.close_review_note,
               (SELECT close_requester.name FROM users close_requester WHERE close_requester.feishu_union_id = po.close_requested_by_union_id LIMIT 1) AS close_requested_by_name,
@@ -201,6 +201,7 @@ export async function registerProductionWorkspaceRoutes(app: FastifyInstance, co
       createMethod: row.create_method,
       orderType: row.order_type,
       voidStatus: row.void_status,
+      voidConfirmedAt: row.void_confirmed_at,
       cadResult: row.cad_result,
       sampleResult: row.sample_result,
       remakeResult: row.remake_result,
@@ -471,7 +472,7 @@ export async function registerProductionWorkspaceRoutes(app: FastifyInstance, co
     if (parsed.data.action === 'withdraw_submission') {
       return reply.code(403).send({ error: 'production_order_batch_action_forbidden' })
     }
-    if (parsed.data.action === 'return_to_step') {
+    if (parsed.data.action === 'return_to_step' || (parsed.data.action === 'confirm_remake' && parsed.data.remakeResult === '恢复返工')) {
       return reply.code(403).send({ error: 'production_order_batch_action_forbidden' })
     }
     if (parsed.data.action === 'request_close' || parsed.data.action === 'approve_close' || parsed.data.action === 'reject_close'

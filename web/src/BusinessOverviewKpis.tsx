@@ -72,9 +72,9 @@ function DomainCard({
   }>
   children: ReactNode
 }) {
-  return <section aria-label={title} className="rounded-card border border-border bg-surface p-4 shadow-card" style={{ borderTopColor: accent, borderTopWidth: 3 }}>
-    <h2 className="text-sm font-semibold text-ink">{title}</h2>
-    <div className={`mt-4 grid gap-x-4 gap-y-4 ${cells.length >= 5 ? 'grid-cols-2 sm:grid-cols-5' : 'grid-cols-2 sm:grid-cols-4'}`}>
+  return <section aria-label={title} className="min-w-0 rounded-card border border-border bg-surface p-4 shadow-card sm:p-5">
+    <h2 className="flex items-center gap-2 text-base font-semibold text-ink"><span aria-hidden="true" className="h-4 w-1 rounded-full" style={{ backgroundColor: accent }} />{title}</h2>
+    <div className={`mt-3 grid gap-x-3 gap-y-4 rounded-lg bg-surface-muted p-3 ${cells.length >= 5 ? 'grid-cols-2 sm:grid-cols-5' : 'grid-cols-2 sm:grid-cols-4'}`}>
       {cells.map((cell) => <KpiCell key={cell.label} {...cell} range={range} />)}
     </div>
     <div className="mt-3">{children}</div>
@@ -88,6 +88,7 @@ export function BusinessOverviewKpis({
   toDate,
   range,
   grain = 'day',
+  showLabor = true,
 }: {
   summary: OverviewSummary
   previous: OverviewSummary
@@ -95,8 +96,9 @@ export function BusinessOverviewKpis({
   toDate: string
   range: OverviewRange
   grain?: OverviewDailyGrain
+  showLabor?: boolean
 }) {
-  return <div className="grid gap-3 xl:grid-cols-2">
+  return <div className={showLabor ? 'grid gap-3 xl:grid-cols-2' : 'grid gap-3'}>
     <DomainCard
       title="珠宝报价"
       accent="#0d9f75"
@@ -119,7 +121,7 @@ export function BusinessOverviewKpis({
     >
       <DailyTrend key={`${grain}:${daily[0]?.date}:${daily.at(-1)?.date}`} title="珠宝报价每天数量" points={daily} toDate={toDate} series={QUOTE_TREND_SERIES} grain={grain} />
     </DomainCard>
-    <DomainCard
+    {showLabor && <DomainCard
       title="工费审核"
       accent="#2563eb"
       range={range}
@@ -139,6 +141,6 @@ export function BusinessOverviewKpis({
       ]}
     >
       <DailyTrend key={`${grain}:${daily[0]?.date}:${daily.at(-1)?.date}:labor`} title="工费审核每天数量" points={daily} toDate={toDate} series={LABOR_TREND_SERIES} grain={grain} />
-    </DomainCard>
+    </DomainCard>}
   </div>
 }

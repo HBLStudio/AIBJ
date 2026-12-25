@@ -37,4 +37,5 @@ test('production workflow summary names the responsible role for each active sta
 test('completed and voided production orders have no waiting assignee', () => {
   assert.deepEqual(productionWorkflowSummaryState('已完成'), { message: '生产流程已完成，无需继续处理。', role: null, assignee: null })
   assert.deepEqual(productionWorkflowSummaryState('已作废'), { message: '该生产单已作废，流程不再继续。', role: null, assignee: null })
+  assert.deepEqual(productionWorkflowSummaryState('已作废', { remakeResult: '确认退货' }), { message: '该生产单已确认退货，流程不再继续。', role: null, assignee: null })
 })
