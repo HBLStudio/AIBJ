@@ -1,5 +1,5 @@
 import { productionFieldById, productionFieldValue, type ProductionListRecord, type ProductionListResponse } from './productionWorkspaceTypes'
-import { productionFollowerFieldsEditableBeforeLabor } from '../../shared/production-field-editing'
+import { productionFollowerFieldsEditableBeforeLabor, productionReturnedSupplierDraftEditable } from '../../shared/production-field-editing'
 import { productionSalesEditableFields, productionAssignmentEditableFields } from './productionColumnOwnership'
 import { productionRecordAccess } from './productionRecordAccess'
 import { productionDesignSyncedFields } from '../../shared/production-design-sync'
@@ -30,15 +30,18 @@ export function productionCellEditor(field: string, record: ProductionListRecord
     return { key: 'handlerId', kind: 'select', endpoint: 'handler', allowEmpty: true, options: people.map((person) => person.unionId), optionLabels: Object.fromEntries(people.map((person) => [person.unionId, person.name])) }
   }
   if (target === 'supplier' || target === 'quoter') {
-    const returnedSupplierEditable = target === 'supplier' && record.contractReturnPending === true && record.status === '待确认供应商'
-    if (record.relatedQuoteAmbiguous || (record.orderStatus && !returnedSupplierEditable) || !follow || (!workspaceEditor && ((!sameOwnerFollower && record.status !== '待确认供应商') || !ability.actions.includes('confirm_supplier')))) return null
+    const returnedSupplierEditable = target === 'supplier' && record.status === '待确认供应商' && productionReturnedSupplierDraftEditable({
+      ...record, workflowStatus: record.underlyingWorkflowStatus ?? record.status, contractStatus: record.orderStatus,
+    })
+    const linked = Boolean(record.hasLinkedQuote || record.orderStatus || record.contractReturnPending)
+    if (record.relatedQuoteAmbiguous || record.supplierDraftLinkConflict || (linked && !returnedSupplierEditable) || !follow || (!workspaceEditor && ((!sameOwnerFollower && record.status !== '待确认供应商') || !ability.actions.includes('confirm_supplier')))) return null
     const people = access.choices?.quoters ?? []
     return target === 'supplier'
       ? { key: 'supplier', kind: 'select', endpoint: 'supplier', options: access.choices?.suppliers.map((item) => item.name) ?? [] }
       : { key: 'quoterUnionId', kind: 'select', endpoint: 'supplier', allowEmpty: true, options: people.map((person) => person.unionId), optionLabels: Object.fromEntries(people.map((person) => [person.unionId, person.name])) }
   }
   if (target === 'laborFlow') {
-    if (record.relatedQuoteAmbiguous || record.orderStatus || !follow || !workspaceEditor && ((!sameOwnerFollower && record.status !== '待确认供应商') || !ability.actions.includes('confirm_supplier'))) return null
+    if (record.relatedQuoteAmbiguous || record.hasLinkedQuote || record.orderStatus || record.contractReturnPending || !follow || !workspaceEditor && ((!sameOwnerFollower && record.status !== '待确认供应商') || !ability.actions.includes('confirm_supplier'))) return null
     return { key: 'needLaborConfirmation', kind: 'select', endpoint: 'supplier', options: ['是', '否'] }
   }
   if (target === 'followerRequirements' || target === 'aiGeneratedSku') return follow ? { key: target, kind: 'textarea', endpoint: 'details', maxLength: 8000 } : null

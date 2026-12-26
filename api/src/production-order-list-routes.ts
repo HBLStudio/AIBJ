@@ -38,6 +38,7 @@ productionListFromSql,
   productionListJoinsSql,
   productionViewCountsSql,
   productionLaborReviewSubmittedSql,
+  productionSupplierDraftLinkConflictSql,
   productionListFromSqlFor,
   productionBusinessSkuSql,
   productionFollowerSkuPresentSql,
@@ -302,6 +303,8 @@ export async function registerProductionListRoutes(app: FastifyInstance, config:
               current_pq.labor_status,
               COALESCE(current_pq.contract_previously_issued, false) AS contract_previously_issued,
               ${productionLaborReviewSubmittedSql} AS labor_review_submitted,
+              (current_pq.id IS NOT NULL) AS has_linked_quote,
+              ${productionSupplierDraftLinkConflictSql} AS supplier_draft_link_conflict,
               COALESCE(current_pq.ambiguous, false) AS related_quote_ambiguous,
               ${productionSyncStatusSql} AS sync_status
          FROM production_orders po

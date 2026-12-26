@@ -52,6 +52,14 @@ export function productionCurrentQuoteLateralSql(orderAlias = 'po') {
          ) current_pq ON true`
 }
 
+// Draft edits keep the existing single-link guard even when the list prefers a direct link.
+export const productionSupplierDraftLinkConflictSql = `CASE
+  WHEN current_pq.id IS NOT NULL AND po.feishu_record_id IS NOT NULL THEN EXISTS (
+    SELECT 1 FROM production_quotes legacy_pq
+    WHERE legacy_pq.production_record_id = po.feishu_record_id
+      AND legacy_pq.deleted_at IS NULL AND legacy_pq.id <> current_pq.id
+  ) ELSE false END`
+
 export const productionLaborReviewSubmittedSql = `EXISTS (
   SELECT 1 FROM labor_fee_confirmations l
    JOIN audit_logs a ON a.entity_type = 'labor_fee_confirmation' AND a.entity_id = l.id

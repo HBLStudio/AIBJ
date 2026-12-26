@@ -45,7 +45,7 @@ async function fixture(t: test.TestContext, status: string, options: { handler?:
     if (sql.includes('FOR UPDATE OF po')) return { rows: [row] }
     if (sql.includes('SELECT u.name FROM users')) return { rows: [{ name: '新跟单员' }] }
     if (sql.includes('FROM reference_records r')) return { rows: [{ payload: { fields: { 供应商名称: '新供应商', 采购员: 'new-purchaser' } }, purchaser_union_id: 'new-purchaser', purchaser_name: '新采购员' }] }
-    if (sql.includes('SELECT pq.labor_status, pq.contract_status')) return { rows: options.linked ? [{ labor_status: options.contractReturned ? '退回跟单' : '报价处理', contract_status: options.contractReturned ? '已撤回' : '未下发' }] : [] }
+    if (sql.startsWith('SELECT current_pq.*')) return { rows: options.linked ? [{ id: 'linked', labor_status: options.contractReturned ? '退回跟单' : '报价处理', contract_status: options.contractReturned ? '已撤回' : '未下发' }] : [] }
     if (sql.includes('SELECT 1 FROM production_quotes')) return { rows: options.linked ? [{}] : [] }
     if (sql.startsWith('UPDATE production_orders') && options.fail) throw new Error('database unavailable')
     return { rows: [] }

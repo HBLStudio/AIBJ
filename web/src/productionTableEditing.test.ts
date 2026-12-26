@@ -71,14 +71,20 @@ test('person selectors save union IDs, supplier drafts respect follower and link
   for (const field of ['supplier', 'quoter', 'followerRequirements']) assert.ok(productionCellEditor(field, current, follower), field)
   const quoter = productionCellEditor('quoter', current, follower)!
   assert.deepEqual(productionCellPatch(quoter, 'quoter-new'), { quoterUnionId: 'quoter-new' })
-  // Supplier and quoter both stay locked once a linked order exists.
+  // A linked order still undergoing labor processing locks both choices.
   assert.equal(productionCellEditor('supplier', { ...current, orderStatus: '未下发' }, follower), null)
   assert.equal(productionCellEditor('quoter', { ...current, orderStatus: '未下发' }, follower), null)
-  const returned = { ...current, orderStatus: '已撤回', contractReturnPending: true }
+  const returned = { ...current, laborStatus: '退回跟单', orderStatus: '已撤回', contractReturnPending: true }
   assert.equal(productionCellEditor('supplier', returned, follower)?.endpoint, 'supplier')
   assert.equal(productionCellEditor('quoter', returned, follower), null)
   assert.equal(productionCellEditor('supplier', { ...returned, status: '工费确认中' }, follower), null)
   assert.equal(productionCellEditor('supplier', { ...returned, relatedQuoteAmbiguous: true }, follower), null)
+  const laborReturned = { ...current, hasLinkedQuote: true, laborStatus: '退回跟单', orderStatus: '未下发' }
+  assert.deepEqual(productionCellPatch(productionCellEditor('supplier', laborReturned, follower)!, '供应商'), { supplier: '供应商' })
+  for (const field of ['quoter', 'laborFlow']) assert.equal(productionCellEditor(field, laborReturned, follower), null)
+  for (const locked of [{ contractPreviouslyIssued: true }, { orderStatus: '已下发' }, { relatedQuoteAmbiguous: true }, { supplierDraftLinkConflict: true }, { status: '工费确认中' }, { handler: null }, { orderStatus: null }]) {
+    assert.equal(productionCellEditor('supplier', { ...laborReturned, ...locked }, follower), null)
+  }
   for (const field of ['supplier', 'quoter']) {
     assert.equal(productionCellEditor(field, { ...current, handler: null }, follower), null)
     assert.equal(productionCellEditor(field, record, follower), null)

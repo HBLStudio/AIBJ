@@ -70,6 +70,33 @@ for (const preview of [true, false]) {
   })
 }
 
+test('assigned follower can change the supplier in the list after labor is returned', async ({ page }) => {
+  const f = await fixture(page, 'order_follower', false, false, ['sku', 'supplier', 'quoter', 'laborFlow', 'status'])
+  const returned = {
+    status: '待确认供应商', underlyingWorkflowStatus: '待确认供应商', laborStatus: '退回跟单', orderStatus: '未下发',
+    supplier: '原供应商', hasLinkedQuote: true, actions: ['confirm_supplier'],
+  }
+  Object.assign(f.records[0], returned)
+  Object.assign(f.records[1], returned, { laborStatus: '报价处理' })
+  await page.reload()
+  await expect(page.locator('.production-workspace-table tbody tr')).toHaveCount(6)
+  await expect(cell(page, 'supplier', 1)).toContainText('原供应商')
+  await expect(cell(page, 'supplier', 1).locator('[data-production-edit-trigger]')).toHaveCount(0)
+  await expect(cell(page, 'quoter')).toBeAttached()
+  await expect(cell(page, 'quoter').locator('[data-production-edit-trigger]')).toHaveCount(0)
+  await expect(cell(page, 'laborFlow')).toBeAttached()
+  await expect(cell(page, 'laborFlow').locator('[data-production-edit-trigger]')).toHaveCount(0)
+
+  await edit(page, 'supplier')
+  await page.getByRole('option', { name: '测试供应商', exact: true }).click()
+  await saveChanges(page)
+  expect(f.writes).toEqual([{ url: '/api/production-workspace/' + f.records[0].id + '/supplier-draft', body: { supplier: '测试供应商' } }])
+  await page.reload()
+  await expect(cell(page, 'supplier')).toContainText('测试供应商')
+  await expect(cell(page, 'status')).toContainText('跟单确认供应商')
+  await expect(cell(page, 'status')).toContainText('待下发')
+})
+
 test('option failure retries and losing editable records stops showing cached options and errors', async ({ page }) => {
   const f = await setup(page, true)
   f.failOptions(true)

@@ -21,3 +21,16 @@ export function productionMabangNumberEditable(input: { salesPolicy: boolean; is
 export function productionFollowerFieldsEditableBeforeLabor(status: string | null | undefined) {
   return typeof status === 'string' && beforeLaborSubmission.has(status)
 }
+
+export function productionReturnedSupplierDraftEditable(input: {
+  workflowStatus?: string | null
+  laborStatus?: string | null
+  contractStatus?: string | null
+  contractReturnPending?: boolean
+  contractPreviouslyIssued?: boolean
+}) {
+  if (input.workflowStatus !== '待确认供应商' || input.laborStatus !== '退回跟单') return false
+  return input.contractReturnPending
+    ? input.contractStatus === '已撤回'
+    : input.contractStatus === '未下发' && !input.contractPreviouslyIssued
+}

@@ -48,7 +48,7 @@ export const productionColumnHelp: Record<string, FieldHelp> = {
   salesperson: { meaning: '生产单归属的业务负责人，沿用创建人归属规则。', values: '人员姓名。', edit: sourceOnly },
   quoter: { meaning: '确认供应商时指定的报价员，负责后续工费处理。', values: '系统提供的在职报价员候选。', edit: supplierEdit },
   purchaser: { meaning: '供应商名录中关联的采购员。', values: '人员姓名；随供应商匹配。', edit: '列表只读，修改供应商后自动匹配。' },
-  supplier: { meaning: '当前跟单确认的供货方。', values: '供应商名录中的有效供应商，须关联采购员。', edit: supplierEdit },
+  supplier: { meaning: '当前跟单选择的供货方。', values: '供应商名录中的有效供应商，须关联采购员。', edit: '在待确认供应商时，当前跟单员或具备办理权限的超级管理员可在首次确认前编辑。工费退回跟单且合同从未下发，或已办理合同退回修改时，也可在此列保存供应商。重新确认供应商后带入原工费和合同。' },
   laborFlow: { meaning: '跟单确认供应商时选择是否需要工费审核。', values: '是、否；选择否沿用易发配件或 K 金的现有校验，历史未选择时默认按是处理。', edit: '当前跟单员或具备对应权限的管理员可在待确认供应商阶段用复选框预选并保存；确认供应商时会自动带入，仍可核对后提交。' },
   supplierUnitPrice: { meaning: '关联报价或创建资料中的供应商单价。', values: '来源金额，可为空。', edit: sourceOnly },
   gramWeight: { meaning: '产品资料中的克重。', values: '不小于 0 的数字，单位为克，可为空。', edit: salesEdit },

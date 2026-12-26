@@ -31,6 +31,8 @@ export type ProductionListRecord = ProductionListExtraValues & Partial<Record<(t
   followerSku?: string | null
   followerSkuHidden?: boolean
   skuSource?: string
+  hasLinkedQuote?: boolean
+  supplierDraftLinkConflict?: boolean
   relatedQuoteAmbiguous?: boolean
   syncStatus?: string | null
   image: string | null

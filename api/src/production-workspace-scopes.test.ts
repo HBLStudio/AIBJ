@@ -45,7 +45,11 @@ async function fixture(t: test.TestContext, options: Options = {}) {
     if (sql.includes('FOR UPDATE OF po')) { locked = true; return { rows: [row] } }
     if (sql.includes('SELECT u.name FROM users')) return { rows: [{ name: '有效跟单员' }] }
     if (sql.includes('SELECT 1 FROM users')) return { rows: [{}] }
-    if (sql.includes('FROM production_quotes pq')) return { rows: options.linked ? [{ labor_status: '报价处理', contract_status: '未下发' }] : [] }
+    if (sql.startsWith('SELECT current_pq.*')) return { rows: [{
+      id: options.linked ? 'linked-quote' : null, ambiguous: false, link_conflict: false,
+      labor_status: options.linked ? '报价处理' : null, contract_status: options.linked ? '未下发' : null,
+      contract_previously_issued: false,
+    }] }
     return { rows: [] }
   }
   const pool = { query, connect: async () => ({ query, release() {} }) } as unknown as Pool

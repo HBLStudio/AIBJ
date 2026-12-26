@@ -13,11 +13,12 @@ import { findSupplierRoster } from './purchaser-users.js'
 import { enqueueProductionUpdate } from './production-order-updates.js'
 import { assertSkipLaborConfirmationAllowed } from './production-order-skip-labor.js'
 import { productionDetailFieldPermissions, assertProductionFieldsEditable } from './production-order-detail.js'
-import { productionActorOwnsBothFields, productionSameOwnerSupplierStep } from '../../shared/production-field-editing.js'
-import { productionIsComplete, productionIsVoid } from '../../shared/production-order-workflow.js'
+import { productionActorOwnsBothFields, productionReturnedSupplierDraftEditable, productionSameOwnerSupplierStep } from '../../shared/production-field-editing.js'
+import { productionIsComplete, productionIsPausedOrPending, productionIsVoid } from '../../shared/production-order-workflow.js'
 import { canAccessTestRecord } from './test-record-scope.js'
 import { diffProductionContractChanges, enqueueProductionContractChangeNotifications } from './contract-change-list.js'
 import { syncProductionContractChangesToLinkedChain } from './production-contract-sync.js'
+import { productionCurrentQuoteLateralSql, productionSupplierDraftLinkConflictSql } from './production-order-list-query.js'
 
 export const productionSupplierDraftSchema = z.object({
   supplier: z.string().trim().min(1).max(200).optional(),
@@ -37,8 +38,8 @@ export async function registerProductionSupplierDraftRoute(app: FastifyInstance,
     const client = await pool.connect()
     try {
       await client.query('BEGIN')
-      const result = await client.query<{ payload: Record<string, unknown>; order_type?: string | null; sample_result?: string | null; material: string | null; cad_result: string | null; create_method: string; salesperson_union_id: string | null; handler_union_id: string | null; workflow_status: string | null; feishu_record_id: string | null; void_status: string | null; shipped: string | null; remake_result: string | null }>(
-        "SELECT po.payload, po.order_type, po.sample_result, COALESCE(NULLIF(BTRIM(po.payload->>'material'), ''), NULLIF(BTRIM(po.payload #>> '{fields,材质}'), ''), NULLIF(BTRIM(q.payload #>> '{fields,材质}'), '')) AS material, po.cad_result, po.create_method, po.salesperson_union_id, po.handler_union_id, po.workflow_status, po.feishu_record_id, po.void_status, po.shipped, po.remake_result FROM production_orders po LEFT JOIN quotes q ON q.id = po.quote_id WHERE po.id = $1 AND po.deleted_at IS NULL AND " + productionWorkspaceVisibleSql('po', config.PRODUCTION_WORKSPACE_TEST_ONLY) + ' FOR UPDATE OF po', [request.params.orderId])
+      const result = await client.query<{ payload: Record<string, unknown>; order_type?: string | null; sample_result?: string | null; material: string | null; cad_result: string | null; create_method: string; salesperson_union_id: string | null; handler_union_id: string | null; workflow_status: string | null; feishu_record_id: string | null; void_status: string | null; shipped: string | null; remake_result: string | null; close_status: string | null; pause_status: string | null }>(
+        "SELECT po.payload, po.order_type, po.sample_result, COALESCE(NULLIF(BTRIM(po.payload->>'material'), ''), NULLIF(BTRIM(po.payload #>> '{fields,材质}'), ''), NULLIF(BTRIM(q.payload #>> '{fields,材质}'), '')) AS material, po.cad_result, po.create_method, po.salesperson_union_id, po.handler_union_id, po.workflow_status, po.feishu_record_id, po.void_status, po.shipped, po.remake_result, po.close_status, po.pause_status FROM production_orders po LEFT JOIN quotes q ON q.id = po.quote_id WHERE po.id = $1 AND po.deleted_at IS NULL AND " + productionWorkspaceVisibleSql('po', config.PRODUCTION_WORKSPACE_TEST_ONLY) + ' FOR UPDATE OF po', [request.params.orderId])
       const row = result.rows[0]
       if (!row || !canAccessTestRecord(row, session.unionId)) throw Object.assign(new Error('production_order_not_found'), { statusCode: 404 })
       roles = await getProductionWorkspaceRoles(productionPolicyReader(client.query.bind(client)), session)
@@ -78,19 +79,23 @@ export async function registerProductionSupplierDraftRoute(app: FastifyInstance,
       if (!workspaceEditor && !sameOwnerFollower && workflowStatus !== '待确认供应商') {
         throw Object.assign(new Error('production_order_follower_fields_locked'), { statusCode: 409 })
       }
-      const linkedQuote = await client.query<{ labor_status: string | null; contract_status: string | null }>(
-        'SELECT pq.labor_status, pq.contract_status FROM production_quotes pq WHERE pq.deleted_at IS NULL AND (pq.production_order_id = $1 OR ($2::text IS NOT NULL AND pq.production_record_id = $2)) ORDER BY pq.updated_at DESC, pq.id DESC',
-        [request.params.orderId, row.feishu_record_id],
+      const { rows: [linkedQuote] } = await client.query<{ id: string | null; ambiguous: boolean; link_conflict: boolean; labor_status: string | null; contract_status: string | null; contract_previously_issued: boolean }>(
+        `SELECT current_pq.*, ${productionSupplierDraftLinkConflictSql} AS link_conflict
+         FROM production_orders po ${productionCurrentQuoteLateralSql()} WHERE po.id = $1`,
+        [request.params.orderId],
       )
-      const returnedSupplierEdit = payload.contractReturnPending === true
-        && row.workflow_status === '待确认供应商'
+      const contractReturnPending = payload.contractReturnPending === true
+      const returnedSupplierEdit = Boolean(linkedQuote?.id)
+        && workflowStatus === '待确认供应商' && !voided && !complete
+        && row.close_status !== '待审核' && !productionIsPausedOrPending({ pauseStatus: row.pause_status })
         && parsed.data.supplier !== undefined
         && parsed.data.quoterUnionId === undefined
         && parsed.data.needLaborConfirmation === undefined
-        && linkedQuote.rows.length === 1
-        && linkedQuote.rows[0]?.labor_status === '退回跟单'
-        && linkedQuote.rows[0]?.contract_status === '已撤回'
-      if ((payload.contractReturnPending === true && !returnedSupplierEdit) || (linkedQuote.rows.length > 0 && !returnedSupplierEdit)) {
+        && productionReturnedSupplierDraftEditable({
+          workflowStatus: row.workflow_status, laborStatus: linkedQuote?.labor_status, contractStatus: linkedQuote?.contract_status,
+          contractReturnPending, contractPreviouslyIssued: linkedQuote?.contract_previously_issued,
+        })
+      if (linkedQuote?.ambiguous || linkedQuote?.link_conflict || ((contractReturnPending || linkedQuote?.id) && !returnedSupplierEdit)) {
         throw Object.assign(new Error('production_order_follower_fields_locked'), { statusCode: 409 })
       }
       const fields: Record<string, unknown> = {}

@@ -9,7 +9,7 @@ import { registerProductionSupplierDraftRoute } from './production-supplier-draf
 
 const id = '8dbd52ce-798c-4a92-9cf8-44a57bdf11e1'
 const config = loadConfig({ NODE_ENV: 'test', AUTH_SESSION_COOKIE: 'test_session', PRODUCTION_WORKSPACE_TEST_ONLY: 'true' })
-async function fixture(t: test.TestContext, options: { role?: string; owner?: string; status?: string; authenticated?: boolean; denied?: boolean; invalidQuoter?: boolean; invalidSupplier?: boolean; failWrite?: boolean; needsCad?: boolean; complete?: boolean; linked?: boolean; recordId?: string; quoterId?: string; material?: string; omitPayloadMaterial?: boolean; supplier?: string } = {}) {
+async function fixture(t: test.TestContext, options: { role?: string; owner?: string; status?: string; authenticated?: boolean; denied?: boolean; invalidQuoter?: boolean; invalidSupplier?: boolean; failWrite?: boolean; needsCad?: boolean; complete?: boolean; linked?: boolean; recordId?: string; quoterId?: string; material?: string; omitPayloadMaterial?: boolean; supplier?: string; laborReturned?: boolean; contractStatus?: string | null; previouslyIssued?: boolean; ambiguous?: boolean; paused?: boolean; closing?: boolean } = {}) {
   const queries: Array<{ sql: string; values?: unknown[] }> = []
   const row = { handler_union_id: options.owner ?? 'follower', workflow_status: options.status ?? '待确认供应商', material: options.material ?? 'S925', cad_result: null, create_method: 'manual', feishu_record_id: options.recordId ?? null, void_status: null, shipped: options.complete ? '已发货' : null, remake_result: null, payload: { needsCadConfirmation: options.needsCad ?? false, ...(options.omitPayloadMaterial ? {} : { material: options.material ?? 'S925' }), supplier: options.supplier ?? '测试供应商', followerSku: 'FOLLOW', remark: '保留', ...(options.quoterId ? { quoterUnionId: options.quoterId } : {}) } }
   const query = async (sql: string, values?: unknown[]) => {
@@ -17,8 +17,14 @@ async function fixture(t: test.TestContext, options: { role?: string; owner?: st
     if (sql.includes('FROM auth_sessions')) return { rows: options.authenticated === false ? [] : [{ union_id: 'follower', user_id: 'user', name: '跟单员', acting_as_role: null, gray_enabled: true }] }
     if (sql.includes('SELECT 1 FROM users')) return { rows: options.invalidQuoter ? [] : [{}] }
     if (sql.includes('SELECT DISTINCT r.code')) return { rows: options.denied ? [] : [{ code: options.role ?? 'order_follower' }] }
-    if (sql.includes('FOR UPDATE OF po')) return { rows: [row] }
-    if (sql.includes('FROM production_quotes pq')) return { rows: options.linked ? [{ labor_status: '报价处理', contract_status: '未下发' }] : [] }
+    if (sql.includes('FOR UPDATE OF po')) return { rows: [{ ...row, pause_status: options.paused ? '已暂停' : null, close_status: options.closing ? '待审核' : null }] }
+    if (sql.startsWith('SELECT current_pq.*')) return { rows: [{
+      id: options.linked && !options.ambiguous ? 'linked' : null, ambiguous: options.ambiguous ?? false,
+      link_conflict: options.recordId === 'conflicting-legacy-link',
+      labor_status: options.laborReturned ? '退回跟单' : '报价处理',
+      contract_status: options.contractStatus === undefined ? '未下发' : options.contractStatus,
+      contract_previously_issued: options.previouslyIssued ?? false,
+    }] }
     if (sql.includes('FROM reference_records r')) return { rows: options.invalidSupplier ? [] : [{ payload: { fields: { [SUPPLIER_ROSTER_NAME_FIELD]: '测试供应商' } }, purchaser_union_id: 'purchaser', purchaser_name: '采购员' }] }
     if (sql.startsWith('UPDATE production_orders') && options.failWrite) throw new Error('database unavailable')
     if (sql.includes('INSERT INTO notifications')) return { rows: [{ id: 'notification' }] }
@@ -79,6 +85,29 @@ test('supplier-only draft follows the 待确认供应商 stage instead of bypass
   assert.equal(rejected.json().error, 'production_order_follower_fields_locked')
   assert.ok(!locked.queries.some((entry) => entry.sql.startsWith('UPDATE production_orders')))
   assert.ok(locked.queries.some((entry) => entry.sql === 'ROLLBACK'))
+})
+
+test('returned labor with an unissued contract allows a supplier-only production draft', async (t) => {
+  const returned = { linked: true, laborReturned: true, supplier: '原供应商' }
+  const f = await fixture(t, returned)
+  const response = await f.save({ supplier: '测试供应商' })
+  assert.equal(response.statusCode, 200, response.body)
+  const update = f.queries.find(({ sql }) => sql.startsWith('UPDATE production_orders'))!
+  assert.deepEqual(update.values?.[1], { ...f.row.payload, supplier: '测试供应商', purchaserUnionId: 'purchaser', purchaserName: '采购员' })
+  assert.doesNotMatch(update.sql, /workflow_status/)
+  assert.ok(f.queries.some(({ sql }) => sql.includes('production_order.save_supplier_draft')))
+  assert.ok(f.queries.some(({ sql }) => sql === 'COMMIT'))
+  assert.ok(!f.queries.some(({ sql }) => /UPDATE (production_quotes|labor_fee_confirmations|supplier_contracts)|INSERT INTO (notifications|jobs)/.test(sql)))
+
+  for (const options of [{ previouslyIssued: true }, { contractStatus: '已下发' }, { contractStatus: null }, { ambiguous: true }, { recordId: 'conflicting-legacy-link' }, { status: '工费确认中' }, { owner: 'other' }, { paused: true }, { closing: true }]) {
+    const locked = await fixture(t, { ...returned, ...options })
+    assert.equal((await locked.save({ supplier: '测试供应商' })).statusCode, 409, JSON.stringify(options))
+    assert.ok(!locked.queries.some(({ sql }) => sql.startsWith('UPDATE production_orders') || sql === 'COMMIT'))
+  }
+  for (const body of [{ supplier: '测试供应商', quoterUnionId: null }, { needLaborConfirmation: true }]) {
+    const locked = await fixture(t, returned)
+    assert.equal((await locked.save(body)).statusCode, 409)
+  }
 })
 
 test('design developer saves supplier draft only on their own assigned production', async (t) => {

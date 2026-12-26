@@ -76,6 +76,8 @@ export type ProductionListRow = {
   labor_status: string | null
   labor_review_submitted: boolean
   contract_previously_issued: boolean
+  has_linked_quote?: boolean
+  supplier_draft_link_conflict?: boolean
   related_quote_ambiguous: boolean
   sync_status: string | null
   sku_source: string
@@ -200,6 +202,8 @@ export function mapProductionListRow(row: ProductionListRow, input: { roles: Set
     pushedAt,
     timeliness: productionTimelinessColumnValues(row.timeliness_events ?? [], pushedAt),
     orderStatus: row.contract_status?.trim() || null,
+    hasLinkedQuote: row.has_linked_quote === true,
+    supplierDraftLinkConflict: row.supplier_draft_link_conflict === true,
     relatedQuoteAmbiguous: row.related_quote_ambiguous,
     syncStatus: row.sync_status,
     saleCurrency: row.sale_currency || null,
