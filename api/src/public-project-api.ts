@@ -14,8 +14,18 @@ function failure(error: unknown, request: FastifyRequest, reply: FastifyReply) {
   const code = error instanceof Error ? error.message : 'public_creation_failed'
   const status = (error as { statusCode?: number })?.statusCode
     ?? (/idempotency_(key_reused|in_progress)/.test(code) ? 409 : /^(product_|image_)/.test(code) ? 400 : 500)
-  if (status >= 500) request.log.error({ errorCode: code, requestId: request.id }, 'Public project creation unavailable')
+  const logFields = { errorCode: code, statusCode: status, requestId: request.id }
+  if (status >= 500) request.log.error(logFields, 'Public project creation unavailable')
+  else request.log.warn(logFields, 'Public project creation rejected')
   return reply.code(status).send({ error: status === 500 ? 'public_creation_result_unconfirmed' : code, requestId: request.id })
+}
+
+function logIdentityFailure(request: FastifyRequest, errorCode: string) {
+  const statusCode = errorCode === 'invalid_bearer_token' ? 401 : 503
+  const logFields = { errorCode, statusCode, requestId: request.id }
+  if (statusCode >= 500) request.log.error(logFields, 'Public project identity unavailable')
+  else request.log.warn(logFields, 'Public project identity rejected')
+  return statusCode
 }
 
 export async function registerPublicProjectApi(app: FastifyInstance, config: AppConfig, pool: Pool | null) {
@@ -24,7 +34,8 @@ export async function registerPublicProjectApi(app: FastifyInstance, config: App
     app.post(url, async (request, reply) => {
       if (!pool) return reply.code(503).send({ error: 'database_not_configured', requestId: request.id })
       const identity = await resolveExternalApiIdentity(request, config, pool)
-      if ('error' in identity) return reply.code(identity.error === 'invalid_bearer_token' ? 401 : 503).send({ error: identity.error, requestId: request.id })
+      if ('error' in identity) return reply.code(logIdentityFailure(request, identity.error))
+        .send({ error: identity.error, requestId: request.id })
       let saved = false
       try {
         const key = requiredProjectKey(request.headers['idempotency-key'])
@@ -51,7 +62,8 @@ export async function registerPublicProjectApi(app: FastifyInstance, config: App
   app.get<{ Params: { kind: string } }>('/api/public/v2/creation-receipts/:kind', async (request, reply) => {
     if (!pool) return reply.code(503).send({ error: 'database_not_configured', requestId: request.id })
     const identity = await resolveExternalApiIdentity(request, config, pool)
-    if ('error' in identity) return reply.code(identity.error === 'invalid_bearer_token' ? 401 : 503).send({ error: identity.error, requestId: request.id })
+    if ('error' in identity) return reply.code(logIdentityFailure(request, identity.error))
+      .send({ error: identity.error, requestId: request.id })
     try {
       const kind = request.params.kind
       if (kind !== 'quote' && kind !== 'labor') throw publicCreationError('invalid_creation_kind')
