@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { MonthField } from './MonthField'
 import { ArrowRight, ChevronLeft, ChevronRight, Search } from 'lucide-react'
 import {
   isProductionKpiMonth, productionKpiSkuTotal, shiftProductionKpiMonth,
@@ -53,7 +54,7 @@ export function ProductionKpiMonthPicker({ month, currentMonth, onChange }: { mo
   }
   return <div className="inline-flex flex-wrap items-center gap-1.5">
     <button type="button" aria-label="上个月" disabled={month === '0001-01'} className={buttonClass} onClick={() => updateMonth(shiftProductionKpiMonth(month, -1))}><ChevronLeft size={17} aria-hidden="true" /></button>
-    <input type="month" aria-label="KPI 统计月份" value={month} min="0001-01" max={currentMonth} onChange={(event) => updateMonth(event.target.value)} className="h-10 w-38 rounded-md border border-border bg-surface px-2.5 text-sm text-ink" />
+    <div className="w-40"><MonthField label="KPI 统计月份" value={month} maxMonth={currentMonth} showClear={false} showToday={false} onChange={updateMonth} /></div>
     <button type="button" aria-label="下个月" disabled={month >= currentMonth} className={buttonClass} onClick={() => updateMonth(shiftProductionKpiMonth(month, 1))}><ChevronRight size={17} aria-hidden="true" /></button>
     {month !== currentMonth && <button type="button" className="min-h-10 rounded-md px-2.5 text-sm font-medium text-brand hover:bg-brand-surface" onClick={() => updateMonth(currentMonth)}>本月</button>}
   </div>

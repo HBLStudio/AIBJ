@@ -4,12 +4,15 @@ import { Calendar, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react'
 import { popupMenuPosition } from './popupMenuPosition'
 import { currentShanghaiMonth, parseMonthValue, shiftMonthValue, toMonthValue } from './monthFieldModel'
 
-export function MonthField({ label, value, onChange, disabled = false, autoFocus = false }: {
+export function MonthField({ label, value, onChange, disabled = false, autoFocus = false, maxMonth, showClear = true, showToday = true }: {
   label: string
   value: string
   onChange: (value: string) => void
   disabled?: boolean
   autoFocus?: boolean
+  maxMonth?: string
+  showClear?: boolean
+  showToday?: boolean
 }) {
   const popupId = useId()
   const today = currentShanghaiMonth()
@@ -26,7 +29,7 @@ export function MonthField({ label, value, onChange, disabled = false, autoFocus
     setOpen(false)
     triggerRef.current?.focus()
   }, [])
-  const choose = (next: string) => { onChange(next); close() }
+  const choose = (next: string) => { if (next && maxMonth && next > maxMonth) return; onChange(next); close() }
 
   useLayoutEffect(() => {
     if (!open || disabled) return
@@ -97,21 +100,21 @@ export function MonthField({ label, value, onChange, disabled = false, autoFocus
       <div className="mb-3 flex items-center justify-between">
         <button type="button" aria-label="上一年" title="上一年" disabled={viewYear === 1} onClick={() => setFocusedMonth(shiftMonthValue(focusedMonth, -12))} className="grid size-8 place-items-center rounded-md text-muted outline-none hover:bg-brand-surface hover:text-brand focus-visible:ring-2 focus-visible:ring-brand-soft disabled:opacity-30"><ChevronLeft size={17} /></button>
         <strong aria-live="polite" className="text-sm font-semibold tabular-nums text-ink">{viewYear}年</strong>
-        <button type="button" aria-label="下一年" title="下一年" disabled={viewYear === 9999} onClick={() => setFocusedMonth(shiftMonthValue(focusedMonth, 12))} className="grid size-8 place-items-center rounded-md text-muted outline-none hover:bg-brand-surface hover:text-brand focus-visible:ring-2 focus-visible:ring-brand-soft disabled:opacity-30"><ChevronRight size={17} /></button>
+        <button type="button" aria-label="下一年" title="下一年" disabled={viewYear === 9999 || Boolean(maxMonth && viewYear >= Number(maxMonth.slice(0, 4)))} onClick={() => setFocusedMonth(shiftMonthValue(focusedMonth, 12))} className="grid size-8 place-items-center rounded-md text-muted outline-none hover:bg-brand-surface hover:text-brand focus-visible:ring-2 focus-visible:ring-brand-soft disabled:opacity-30"><ChevronRight size={17} /></button>
       </div>
       <div role="grid" aria-label={`${viewYear}年月份`} className="space-y-2">
         {[0, 4, 8].map((start) => <div role="row" key={start} className="grid grid-cols-4 gap-2">{Array.from({ length: 4 }, (_, index) => start + index + 1).map((month) => {
           const monthValue = toMonthValue(viewYear, month)
           const active = monthValue === value
-          return <button key={month} ref={(node) => { if (node) monthRefs.current.set(monthValue, node); else monthRefs.current.delete(monthValue) }} type="button" role="gridcell" aria-label={`${viewYear}年${month}月`} aria-selected={active} aria-current={monthValue === today ? 'date' : undefined} tabIndex={monthValue === focusedMonth ? 0 : -1}
+          return <button key={month} ref={(node) => { if (node) monthRefs.current.set(monthValue, node); else monthRefs.current.delete(monthValue) }} type="button" role="gridcell" aria-label={`${viewYear}年${month}月`} aria-selected={active} aria-current={monthValue === today ? 'date' : undefined} disabled={Boolean(maxMonth && monthValue > maxMonth)} tabIndex={monthValue === focusedMonth ? 0 : -1}
             onClick={() => choose(monthValue)} onKeyDown={(event) => navigate(event, month)}
             className={`h-10 rounded-lg text-sm outline-none transition focus-visible:ring-2 focus-visible:ring-brand-soft focus-visible:ring-offset-2 ${active ? 'bg-brand font-semibold text-white hover:bg-brand-hover' : 'text-text hover:bg-brand-surface hover:text-brand'} ${monthValue === today && !active ? 'ring-1 ring-inset ring-focus' : ''}`}>{month}月</button>
         })}</div>)}
       </div>
-      <footer className="mt-3 flex items-center justify-between border-t border-border-subtle pt-2 text-xs">
-        <button type="button" disabled={!value} onClick={() => choose('')} className="rounded-md px-2 py-1.5 text-muted outline-none hover:bg-surface-muted hover:text-danger focus-visible:ring-2 focus-visible:ring-brand-soft disabled:opacity-40">清除</button>
-        <button type="button" onClick={() => choose(today)} className="rounded-md px-2 py-1.5 font-medium text-brand outline-none hover:bg-brand-surface focus-visible:ring-2 focus-visible:ring-brand-soft">本月</button>
-      </footer>
+      {(showClear || showToday) && <footer className="mt-3 flex items-center justify-between border-t border-border-subtle pt-2 text-xs">
+        {showClear ? <button type="button" disabled={!value} onClick={() => choose('')} className="rounded-md px-2 py-1.5 text-muted outline-none hover:bg-surface-muted hover:text-danger focus-visible:ring-2 focus-visible:ring-brand-soft disabled:opacity-40">清除</button> : <span />}
+        {showToday && <button type="button" onClick={() => choose(maxMonth && today > maxMonth ? maxMonth : today)} className="rounded-md px-2 py-1.5 font-medium text-brand outline-none hover:bg-brand-surface focus-visible:ring-2 focus-visible:ring-brand-soft">本月</button>}
+      </footer>}
     </div>, document.body)}
   </div>
 }

@@ -636,12 +636,16 @@ test('opens monthly production KPI, filters personnel and keeps quote ranges ind
   await expect(page.getByText(/业务确认CAD时间.*跟单确认供应商时间/)).toBeVisible()
   await expect(page.getByText('人员及大货、样品分类', { exact: false })).toBeVisible()
 
-  const monthInput = page.getByLabel('KPI 统计月份')
+  const monthPicker = page.getByRole('button', { name: 'KPI 统计月份', exact: true })
   await page.getByRole('button', { name: '上个月' }).click()
-  await expect(monthInput).toHaveValue('2026-11')
+  await expect(monthPicker).toHaveText('2026年11月')
   await expect(page.getByText('本月暂无符合统计口径的记录。')).toBeVisible()
   await expect(summary.locator('dd').last()).toHaveText('0')
-  await monthInput.fill('2026-10')
+  await monthPicker.click()
+  const monthPanel = page.getByRole('dialog', { name: 'KPI 统计月份选择' })
+  await expect(monthPanel.getByRole('button', { name: '下一年' })).toBeDisabled()
+  await monthPanel.getByRole('gridcell', { name: '2026年10月', exact: true }).click()
+  await expect(monthPanel).toHaveCount(0)
   await expect(page.getByRole('alert')).toContainText('生产 KPI 暂时不可用')
   await expect(summary.locator('dd').last()).toHaveText('—')
   octoberFailed = false
@@ -651,7 +655,7 @@ test('opens monthly production KPI, filters personnel and keeps quote ranges ind
   await expect(summary.getByText('2026年12月')).toBeVisible()
   await expect(summary.locator('dd').last()).toHaveText('16')
   await tab.click()
-  await expect(monthInput).toHaveValue('2026-10')
+  await expect(monthPicker).toHaveText('2026年10月')
   await page.getByRole('button', { name: '本月', exact: true }).click()
   await expect(table.getByRole('row', { name: '全部合计 5 7 9 16' })).toBeVisible()
 
