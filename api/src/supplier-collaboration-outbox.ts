@@ -247,7 +247,7 @@ export const collaborationScopeSql = `CASE WHEN ${purchaserTrainingBatchSql('pq'
   AND collaboration_source.id = pq.production_order_id
   AND collaboration_source.supplier_code = pq.supplier_code
   AND c.supplier_code = pq.supplier_code
-  AND pq.supplier_code IN ('SUP-02989','SUP-02990','SUP-02991','SUP-02992','SUP-02993','SUP-02994','SUP-02995','SUP-02996')
+  AND pq.supplier_code IN ('SUP-02989','SUP-02990','SUP-02991','SUP-02992','SUP-02993','SUP-02994','SUP-02995','SUP-02996','SUP-02997')
   AND EXISTS (
     SELECT 1 FROM reference_records training_supplier
      WHERE training_supplier.category = '供应商花名册' AND training_supplier.deleted_at IS NULL

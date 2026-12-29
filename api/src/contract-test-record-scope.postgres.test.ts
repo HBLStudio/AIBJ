@@ -305,12 +305,12 @@ test('buyers issue their own training contract with an SRM matching workbook and
   await registerBatchPreflightRoutes(app, collaborationConfig, pool)
   const roles = new Set<WorkspaceRole>(['purchaser'])
   const mark = { testRecordOwnerUnionId: owner, srmPurchaserTrainingBatch: PURCHASER_TRAINING_BATCH }
-  await db.query(`INSERT INTO production_orders (id, supplier_code, payload) VALUES ($1,'SUP-02989',$2)`, [uuid(800), mark])
+  await db.query(`INSERT INTO production_orders (id, supplier_code, payload) VALUES ($1,'SUP-02997',$2)`, [uuid(800), mark])
   await db.query(`UPDATE production_quotes SET payload=payload || $1::jsonb, production_order_id=$2, feishu_record_id=NULL,
-    supplier_code='SUP-02989', supplier_name='专属测试供应商' WHERE id=$3`, [mark, uuid(800), uuid(101)])
-  await db.query(`UPDATE supplier_contracts SET supplier_code='SUP-02989', supplier_name='专属测试供应商' WHERE id=$1`, [uuid(301)])
+    supplier_code='SUP-02997', supplier_name='专属测试供应商' WHERE id=$3`, [mark, uuid(800), uuid(101)])
+  await db.query(`UPDATE supplier_contracts SET supplier_code='SUP-02997', supplier_name='专属测试供应商' WHERE id=$1`, [uuid(301)])
   await db.query(`INSERT INTO reference_records(category, feishu_record_id, supplier_code, payload)
-    VALUES ('供应商花名册','test-training-supplier','SUP-02989',$1)`, [{ fields: { 供应商名称: '专属测试供应商', 采购员: 'buyer' } }])
+    VALUES ('供应商花名册','test-training-supplier','SUP-02997',$1)`, [{ fields: { 供应商名称: '专属测试供应商', 采购员: 'buyer' } }])
   const own = await get('/api/supplier-contracts?scope=test&idsOnly=true', 'buyer')
   assert.equal(own.statusCode, 200, own.body)
   assert.deepEqual(own.json().ids, [uuid(301)])
@@ -328,7 +328,16 @@ test('buyers issue their own training contract with an SRM matching workbook and
   assert.equal(await scope(303), '隔离测试')
   await db.query(`UPDATE supplier_contracts SET supplier_code='SUP-02990' WHERE id=$1`, [uuid(301)])
   assert.equal(await scope(301), '隔离测试')
-  await db.query(`UPDATE supplier_contracts SET supplier_code='SUP-02989' WHERE id=$1`, [uuid(301)])
+  await db.query(`UPDATE supplier_contracts SET supplier_code='SUP-02997' WHERE id=$1`, [uuid(301)])
+  await db.query(`UPDATE reference_records SET supplier_code='SUP-02998' WHERE supplier_code='SUP-02997'`)
+  await db.query(`UPDATE production_orders SET supplier_code='SUP-02998' WHERE id=$1`, [uuid(800)])
+  await db.query(`UPDATE production_quotes SET supplier_code='SUP-02998' WHERE id=$1`, [uuid(101)])
+  await db.query(`UPDATE supplier_contracts SET supplier_code='SUP-02998' WHERE id=$1`, [uuid(301)])
+  assert.equal(await scope(301), '隔离测试', 'matching supplier ownership does not authorize an out-of-batch supplier')
+  await db.query(`UPDATE reference_records SET supplier_code='SUP-02997' WHERE supplier_code='SUP-02998'`)
+  await db.query(`UPDATE production_orders SET supplier_code='SUP-02997' WHERE id=$1`, [uuid(800)])
+  await db.query(`UPDATE production_quotes SET supplier_code='SUP-02997' WHERE id=$1`, [uuid(101)])
+  await db.query(`UPDATE supplier_contracts SET supplier_code='SUP-02997' WHERE id=$1`, [uuid(301)])
 
   const post = (url: string, unionId: string, payload: object) => app.inject({ method: 'POST', url,
     headers: { cookie: `test_session=${unionId}` }, payload })
@@ -364,6 +373,7 @@ test('buyers issue their own training contract with an SRM matching workbook and
   assert.equal(events[0].data_scope, '正式业务')
   assert.equal(events[0].status, 'pending')
   assert.equal(events[0].payload.合同永久编号, uuid(301))
+  assert.equal(events[0].payload.合同快照.供应商永久编号, 'SUP-02997')
   assert.equal(events[0].payload.合同快照.采购员飞书统一身份, 'buyer')
   assert.equal((await db.query('SELECT status FROM supplier_contracts WHERE id=$1', [uuid(301)])).rows[0].status, '已下发')
   const archive = (await db.query('SELECT id FROM contract_export_records')).rows[0].id
