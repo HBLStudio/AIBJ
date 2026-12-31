@@ -1,7 +1,7 @@
 export const CONTRACT_APPROVAL_HISTORY_ACTIONS = ['labor.approve', 'labor.withdraw_approval'] as const
 
-// Shared by the history dialog and category filter so their amount-change
-// definitions stay aligned, including missing values and explicit zeroes.
+// The history dialog shows all amount edits. List classification adds a
+// separate check that the contract had already been issued when saved.
 export function contractFinalAmountChangedSql(alias: string) {
   return `(
     COALESCE(${alias}.before_value #>> '{confirmation,最终价格}', '') IS DISTINCT FROM COALESCE(${alias}.after_value #>> '{confirmation,最终价格}', '')

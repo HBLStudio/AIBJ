@@ -144,8 +144,8 @@ test('合同右键菜单分别导出合同和下发供应商，只有下发更�
   await page.goto('/supplier-contracts')
   const row = page.locator('tr[data-production-record="pending"]')
   const selected = row.getByRole('checkbox', { name: '选择合同记录 pending', exact: true })
-  const issueLabel = '下发供应商（导出文件）'
-  const exportLabel = '导出合同（不变更状态）'
+  const issueLabel = '下发所选合同给供应商（导出文件）'
+  const exportLabel = '导出所选合同（不变更状态）'
   await selected.check()
   await expect(row.locator('[data-status="变更待下发"]')).toBeVisible()
 

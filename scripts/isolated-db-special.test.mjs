@@ -101,11 +101,10 @@ test('cleanup failure changes success into failure and retains the owned path fo
     assert.equal(report.ok, false)
     assert.equal(report.cleanup.ok, false)
     assert.equal(report.cleanup.retainedPath, path.dirname(clusterDir))
-    assert.equal(report.steps.length, 17)
-    assert.equal(report.steps.at(-4)?.name, 'production-sample-rework')
-    assert.equal(report.steps.at(-3)?.name, 'production-overview-kpi')
-    assert.equal(report.steps.at(-2)?.name, 'production-void-view')
-    assert.equal(report.steps.at(-1)?.name, 'production-supplier-draft')
+    assert.deepEqual(report.steps.slice(-5).map(step => step.name), [
+      'production-sample-rework', 'production-overview-kpi', 'production-void-view',
+      'labor-void-and-export', 'production-supplier-draft',
+    ])
     assert.equal(report.steps.every((step) => step.ok), true)
   } finally {
     if (clusterDir) await rm(path.dirname(clusterDir), { recursive: true, force: true })

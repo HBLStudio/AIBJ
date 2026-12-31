@@ -41,11 +41,31 @@ const contractReissuedSql = `EXISTS (
      AND change_export.next_status = '已下发'
 )`
 
+// Older amount saves can lack a status snapshot. In that case use an actual
+// earlier issue of the same contract to establish that it was already issued.
+const contractAmountSaveStatusSql = `COALESCE(
+  NULLIF(BTRIM(change_save.before_value->>'contractStatus'), ''),
+  NULLIF(BTRIM(change_save.before_value #>> '{fields,合同状态}'), '')
+)`
+
+const contractIssuedBeforeAmountSaveSql = `CASE
+  WHEN ${contractAmountSaveStatusSql} IN ('未下发', '未下发供应商') THEN false
+  WHEN ${contractAmountSaveStatusSql} IN ('已下发', '已下发供应商', '已变更', '合同已变更', '已变更已下发') THEN true
+  ELSE EXISTS (
+    SELECT 1 FROM contract_export_items prior_issue
+      JOIN contract_export_records prior_archive ON prior_archive.id = prior_issue.export_id
+     WHERE prior_issue.contract_id = c.id
+       AND prior_issue.previous_status IN ('未下发', '已变更')
+       AND prior_issue.next_status = '已下发'
+       AND prior_archive.exported_at < change_save.created_at
+  ) END`
+
 const contractChangeHistorySql = `(${contractReissuedSql}
   OR EXISTS (
     SELECT 1 FROM labor_save_records change_save
      WHERE change_save.labor_fee_confirmation_id = l.id
        AND ${contractFinalAmountChangedSql('change_save')}
+       AND (${contractIssuedBeforeAmountSaveSql})
   )
   OR EXISTS (
     SELECT 1 FROM audit_logs change_audit

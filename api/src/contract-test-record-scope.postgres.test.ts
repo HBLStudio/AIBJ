@@ -101,7 +101,7 @@ async function fixture(t: test.TestContext, logger = false) {
 test('real contract list reclassifies issued contracts with change evidence and keeps pending changes separate', isolated, async t => {
   const { db, assign, get } = await fixture(t)
   await assign('buyer', 'purchaser')
-  const statuses = ['已变更', '已下发', '已下发', '已下发', '已下发', '已撤回', '已作废', '未下发', '已下发', '已下发']
+  const statuses = ['已变更', '已下发', '已下发', '已下发', '已下发', '已撤回', '已作废', '未下发', '已下发', '已下发', '已下发', '已下发', '已下发']
   for (const [index, status] of statuses.entries()) {
     await db.query(`INSERT INTO production_quotes (id, feishu_record_id, payload, labor_status, contract_status,
         source_base_token, source_table_id, purchaser_union_id, sync_status, source_revision)
@@ -112,13 +112,27 @@ test('real contract list reclassifies issued contracts with change evidence and 
     await db.query(`INSERT INTO supplier_contracts (id, production_quote_id, payload, status, supplier_name)
       VALUES ($1, $2, '{}', $3, '测试供应商')`, [uuid(600 + index), uuid(400 + index), status])
   }
-  for (const index of [1, 4, 6]) {
+  await db.query(`INSERT INTO contract_export_records (id, file_name, record_count, exported_at)
+    VALUES ($1, '测试合同.xlsx', 5, '2026-12-31T07:58:51Z')`, [uuid(700)])
+  for (const [index, previousStatus] of [[1, '已变更'], [2, '未下发'], [4, '未下发'], [6, '已变更'], [12, '未下发']] as const) {
     await db.query(`INSERT INTO contract_export_items (export_id, contract_id, production_quote_id, previous_status, next_status)
-      VALUES ($1, $2, $3, $4, '已下发')`, [uuid(700), uuid(600 + index), uuid(400 + index), index === 4 ? '未下发' : '已变更'])
+      VALUES ($1, $2, $3, $4, '已下发')`, [uuid(700), uuid(600 + index), uuid(400 + index), previousStatus])
   }
-  for (const index of [2, 5, 7, 8, 9]) {
-    await db.query(`INSERT INTO labor_save_records (labor_fee_confirmation_id, action, version, before_value, after_value)
-      VALUES ($1, 'labor.fields.save', 1, $2, $3)`, [uuid(500 + index), { confirmation: { 最终版费: '10' } }, { confirmation: { 最终版费: index === 9 ? '10' : '0' } }])
+  const amountSaves = [
+    // First issue after initial pricing and plate fee entry as in GZON0020-18K.
+    [4, 1, '07:49:32', { fields: { 合同状态: '未下发' }, confirmation: {} }, { confirmation: { 最终价格: '12' } }],
+    [4, 2, '07:51:37', { fields: { 合同状态: '未下发' }, confirmation: { 最终价格: '12' } }, { confirmation: { 最终价格: '12', 最终版费: '150' } }],
+    // Historical saves carry no status. The issue can only explain later saves.
+    [12, 1, '07:50:19', { confirmation: {} }, { confirmation: { 最终价格: '12', 样品费: '0' } }],
+    [2, 1, '08:00:00', { confirmation: { 最终版费: '10' } }, { confirmation: { 最终版费: '0' } }],
+    [11, 1, '08:00:00', { confirmation: {} }, { confirmation: { 样品费: '20' } }],
+    // A retained issued status is sufficient even without the historical file.
+    [10, 1, '08:00:00', { fields: { 合同状态: '已下发供应商' }, confirmation: { 样品费: '20' } }, { confirmation: { 样品费: null } }],
+    ...[5, 7, 8, 9].map(index => [index, 1, '08:00:00', { fields: { 合同状态: '已下发' }, confirmation: { 最终版费: '10' } }, { confirmation: { 最终版费: index === 9 ? '10' : '0' } }] as const),
+  ] as const
+  for (const [index, version, time, before, after] of amountSaves) {
+    await db.query(`INSERT INTO labor_save_records (labor_fee_confirmation_id, action, version, before_value, after_value, created_at)
+      VALUES ($1, 'labor.fields.save', $2, $3, $4, $5)`, [uuid(500 + index), version, before, after, `2026-12-31T${time}Z`])
   }
   await db.query(`INSERT INTO audit_logs (entity_type, entity_id, action, before_value, after_value, source)
     VALUES ('labor_fee_confirmation', $1, 'labor.approve', '{}', '{"contractStatus":"已变更"}', 'local')`, [uuid(503)])
@@ -129,20 +143,22 @@ test('real contract list reclassifies issued contracts with change evidence and 
     assert.equal(response.statusCode, 200, response.body)
     return response.json()
   }
-  const all = await read({ sortField: 'contractStatus', sortDirection: 'asc' })
-  assert.deepEqual(all.summary.byStatus, { 已变更: 1, 已变更已下发: 3, 已下发: 2, 已撤回: 1, 已作废: 1, 未下发: 1 })
+  const all = await read({ sortField: 'contractStatus', sortDirection: 'asc', pageSize: '20' })
+  assert.deepEqual(all.summary.byStatus, { 已变更: 1, 已变更已下发: 4, 已下发: 4, 已撤回: 1, 已作废: 1, 未下发: 1 })
   assert.equal(all.summary.byCategory.changed, all.summary.byStatus.已变更 + all.summary.byStatus.已变更已下发)
   const rows = new Map<string, string>(all.records.map((record: { id: string; contractStatus: string }) => [record.id, record.contractStatus]))
-  assert.deepEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(index => rows.get(uuid(600 + index))),
-    ['已变更', '已变更已下发', '已变更已下发', '已变更已下发', '已下发', '已撤回', '已作废', '未下发', undefined, '已下发'])
+  assert.deepEqual(statuses.map((_, index) => rows.get(uuid(600 + index))),
+    ['已变更', '已变更已下发', '已变更已下发', '已变更已下发', '已下发', '已撤回', '已作废', '未下发', undefined, '已下发', '已变更已下发', '已下发', '已下发'])
   const changed = await read({ category: 'changed' })
-  assert.equal(changed.total, 4)
-  assert.deepEqual(changed.summary.byStatus, { 已变更: 1, 已变更已下发: 3 })
+  assert.equal(changed.total, 5)
+  assert.deepEqual(changed.summary.byStatus, { 已变更: 1, 已变更已下发: 4 })
   const selection = await read({ category: 'changed', idsOnly: '1' })
-  assert.deepEqual([...selection.ids].sort(), [600, 601, 602, 603].map(uuid))
+  assert.deepEqual([...selection.ids].sort(), [600, 601, 602, 603, 610].map(uuid))
+  const issuedSelection = await read({ status: '已下发', idsOnly: '1' })
+  assert.deepEqual([...issuedSelection.ids].sort(), [604, 609, 611, 612].map(uuid))
   for (const value of ['待提交变更', '已撤回', '撤回工费审核', '已变更已下发', '已下发供应商', '合同已变更']) {
     const result = await read({ columnFilters: JSON.stringify([{ field: 'contractStatus', values: [value] }]) })
-    const expected = value === '已变更已下发' ? [601, 602, 603] : value === '已下发供应商' ? [604, 609] : value === '合同已变更' ? [600] : [605]
+    const expected = value === '已变更已下发' ? [601, 602, 603, 610] : value === '已下发供应商' ? [604, 609, 611, 612] : value === '合同已变更' ? [600] : [605]
     assert.deepEqual(result.records.map((record: { id: string }) => record.id).sort(), expected.map(uuid), value)
   }
   const oldLink = await read({ status: '已撤回' })
