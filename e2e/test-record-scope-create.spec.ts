@@ -1,4 +1,5 @@
 import { expect as baseExpect, test } from '@playwright/test'
+import { clickWorkspaceOperation } from './workspace-operation-menu'
 import { makePng } from '../shared/test-image-bytes'
 import { selectFieldValue } from './fieldSelect'
 import { mockTestScopes, scopeWorkspaces } from './test-record-scope-fixture'
@@ -20,7 +21,7 @@ test('a newly created test quote is not inserted into the formal list from the c
   await page.goto('/quotes')
   await expect(page.locator('tbody')).toContainText('formal-SKU-1')
   const before = state.requests.length
-  await page.getByRole('button', { name: '新建报价', exact: true }).click()
+  await clickWorkspaceOperation(page, '其他', '新建报价')
   const dialog = page.getByRole('dialog', { name: '新建报价', exact: true })
   await dialog.locator('input[type=file]').first().setInputFiles({
     name: 'scope-create.png', mimeType: 'image/png', buffer: makePng(64, 64),

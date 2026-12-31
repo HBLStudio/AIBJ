@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
-import { collapseComments, fixture } from './production-table-fixture'
+import { collapseComments, fixture, productionRowButton } from './production-table-fixture'
+import { clickWorkspaceOperation } from './workspace-operation-menu'
 
 async function setup(page: Page) {
   const f = await fixture(page)
@@ -27,8 +28,8 @@ async function setup(page: Page) {
 for (const needsMold of [true, false]) test(`list conversion requires a fresh mold choice and preserves it after failure: ${needsMold}`, async ({ page }, info) => {
   const f = await setup(page)
   const open = async () => {
-    await page.getByRole('button', { name: '提交 ' + f.records[0].businessId, exact: true }).click()
-    const dialog = page.getByRole('dialog', { name: '列表办理：业务确认样品', exact: true })
+    await productionRowButton(page, f.records[0], '办理样品确认').click()
+    const dialog = page.getByRole('dialog', { name: '列表办理：办理样品确认', exact: true })
     await dialog.getByLabel('处理结果', { exact: true }).selectOption('确认做大货')
     await dialog.getByLabel('大货数量', { exact: true }).fill('20')
     return dialog
@@ -75,10 +76,8 @@ for (const needsMold of [true, false]) test(`list conversion requires a fresh mo
 test('batch keeps the fresh mold choice separate for each sample and retries only the failed item', async ({ page }) => {
   const f = await setup(page)
   for (const record of f.records) await page.getByRole('checkbox', { name: '选择生产单 ' + record.businessId, exact: true }).check()
-  const trigger = page.getByRole('button', { name: '批量提交', exact: true })
-  if (!await trigger.isVisible()) await page.getByRole('button', { name: '导出与批量', exact: true }).click()
-  await trigger.click()
-  const dialog = page.getByRole('dialog', { name: '批量提交生产单', exact: true })
+  await clickWorkspaceOperation(page, '提交', '按当前环节提交生产单')
+  const dialog = page.getByRole('dialog', { name: '按当前环节提交生产单', exact: true })
   await expect(dialog.getByText('正在逐单核对资料…')).toHaveCount(0)
   for (const [index, record] of f.records.entries()) {
     const row = dialog.getByRole('region', { name: '生产单 ' + record.businessId, exact: true })
@@ -90,7 +89,7 @@ test('batch keeps the fresh mold choice separate for each sample and retries onl
     await row.getByRole('radiogroup', { name: '是否需要提供产品影像', exact: true }).getByRole('radio', { name: index ? '需要' : '不需要', exact: true }).click()
   }
   f.fail()
-  await dialog.getByRole('button', { name: '确认批量提交', exact: true }).click()
+  await dialog.getByRole('button', { name: '确认按当前环节提交生产单', exact: true }).click()
   await expect(dialog).toContainText('已成功 1 条')
   await dialog.getByRole('button', { name: '重试未成功项', exact: true }).click()
   await expect(dialog).toContainText('已成功 2 条')

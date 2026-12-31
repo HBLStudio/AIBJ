@@ -34,7 +34,7 @@ test('mobile quoter and actual admin do not gain sales quote creation', async ({
     await page.unrouteAll({ behavior: 'wait' })
     await mockWorkspace(page, role)
     await page.goto('/quotes')
-    await expect(page.getByRole('heading', { name: '报价工作台' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: '报价管理', exact: true })).toBeVisible()
     await expect(page.getByRole('button', { name: '新建报价', exact: true })).toHaveCount(0)
   }
 })

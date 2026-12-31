@@ -101,7 +101,7 @@ export function validateProductionListAction(detail: ProductionDetail, input: Pr
     if (input.sampleResult === '确认做大货' && typeof input.needsProductImages !== 'boolean') return '请选择是否需要提供产品影像。'
   }
   if (action === 'confirm_remake' && !['可以重新提供样品', '确认退货'].includes(String(input.remakeResult))) return '请选择处理结果。'
-  if (action === 'withdraw_submission' && !String(input.reason ?? '').trim()) return '请填写撤回理由。'
+  if (action === 'withdraw_submission' && !String(input.reason ?? '').trim()) return '请填写退回原因。'
   if ((input.cadResult === '重画' || input.remakeResult === '确认退货' || input.sampleResult === '退回重交影像') && !String(input.reason ?? '').trim()) return '请填写原因。'
   return null
 }
@@ -117,7 +117,7 @@ export function productionListActionSummary(input: ProductionListActionInput, de
   if (input.action === 'submit_sample_photos' && skipProductImages) return '无需提交产品影像，将直接入库。确认提交后直接入库发货并完成当前生产单，无需再经业务确认。'
   if (input.action === 'return_to_step') return '退回至「业务指派跟单」，原因：' + String(input.reason ?? '') + '。原CAD图及本轮提交、确认信息将清空，重新指派后由新跟单员重新提交CAD图。'
   if (input.action === 'void') return detail?.status === '待指派跟单员' ? '确认后直接作废，原单将在「已作废」视图保留。' : `提交作废申请，等待本单跟单员确认。原因：${input.reason}。已产生的工费和合同记录保留。`
-  if (input.action === 'withdraw_submission') return `跟单员撤回到「跟单确认供应商」。理由：${String(input.reason ?? '')}。仅工费仍为「报价处理」时可撤回；报价员提交老板后不能撤回，原工费审核记录保留。`
+  if (input.action === 'withdraw_submission') return `跟单员撤回本轮供应商确认，生产流程回到「跟单确认供应商」。理由：${String(input.reason ?? '')}。仅本地生产单、唯一关联工费、合同从未下发且工费仍由报价员处理时可撤回。关联工费退回跟单，原工费审核记录保留。`
   if (input.action === 'confirm_supplier') return `供应商：${input.supplier}；是否需要工费审核：${input.needLaborConfirmation ? '是' : '否'}。提交后进入${input.needLaborConfirmation ? '工费审核' : '合同下单'}环节。`
   if (input.action === 'confirm_order') return `订单类型：${input.orderType}；数量：${input.orderQuantity}；${input.needsCadConfirmation ? '需要确认CAD图' : '无需确认CAD图'}；${input.needsProductImages ? '需要提供产品影像' : '无需提供产品影像'}；${input.needsMold ? '需要确认版种' : '无需确认版种'}。确认后指派跟单并进入下一环节。`
   if (input.action === 'confirm_void') return '确认后原单转入「已作废」，已产生的工费和合同记录保留。'

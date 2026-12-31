@@ -1,5 +1,5 @@
 import type { Pool } from 'pg'
-import { quoteCanCopy, quoteCanDelete, quoteBelongsToScope, type QuoteScope } from './quote-access.js'
+import { quoteCanCopy, quoteCanDelete, quoteCanEditForListReview, quoteBelongsToScope, type QuoteScope } from './quote-access.js'
 import { getQuoteByIdOrFeishu, quoteRowFromDb } from './quote-store.js'
 import type { QuoteEvent } from './quote-events.js'
 import { quoteHasProductionOrderSql, quoteOrderStatusSql } from './related-order-status.js'
@@ -42,6 +42,7 @@ type QuoteSseExtras = {
   recognition_viewed_at?: Date | string | number | null
   order_status?: string | null
   has_production_order?: boolean
+  can_edit_for_workflow?: boolean
 }
 
 export type QuoteSsePayload = {
@@ -49,7 +50,7 @@ export type QuoteSsePayload = {
   localId: string
   tableId: string
   action: string
-  quote?: ReturnType<typeof quoteRowFromDb> & { canCopy: boolean; canDelete: boolean }
+  quote?: ReturnType<typeof quoteRowFromDb> & { canCopy: boolean; canDelete: boolean; canEditForWorkflow: boolean }
 }
 
 export function quoteScopeChanged(previous: QuoteScope, current: QuoteScope) {
@@ -80,6 +81,7 @@ export function toQuoteSsePayload(event: QuoteEvent, quote: QuoteSseDbRow, extra
       ...mapped,
       canCopy: quoteCanCopy(scope, quote),
       canDelete: quoteCanDelete(scope, quote),
+      canEditForWorkflow: extras.can_edit_for_workflow === true,
     },
   }
 }
@@ -158,6 +160,7 @@ export async function loadQuoteSsePayload(pool: Pool, scope: QuoteScope, event: 
     } catch {
       extras = {}
     }
+    extras.can_edit_for_workflow = await quoteCanEditForListReview(pool, scope, quote)
   }
   return toQuoteSsePayload(event, quote, extras, scope)
 }

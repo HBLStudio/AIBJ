@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { AlertCircle, CheckCircle2, Send, X } from 'lucide-react'
 import { requestJson } from './apiClient'
 import { readableProductionOrderError } from './productionOrderErrors'
-import { assertProductionBatchSubmitLatest, productionBatchSubmitInput, productionBatchSubmitPlan, validateProductionBatchSubmit, type ProductionBatchSubmitItem as Item, type ProductionBatchSubmitMode } from './productionBatchSubmit'
+import { assertProductionBatchSubmitLatest, productionBatchSubmitInput, productionBatchSubmitLabel, productionBatchSubmitPlan, validateProductionBatchSubmit, type ProductionBatchSubmitItem as Item, type ProductionBatchSubmitMode } from './productionBatchSubmit'
 import { assertProductionListAction } from './productionListAction'
 import type { ProductionDetail } from './productionWorkspaceTypes'
 import { UiButton } from './UiButton'
@@ -12,7 +12,7 @@ import { ImagePreviewProvider } from './ImagePreview'
 
 const ProductionListActionDialog = lazy(() => import('./ProductionListActionDialog'))
 
-export default function ProductionBatchSubmitDialog({ ids, mode, resubmissionAttempts, onClose, onSaved }: { ids: string[]; mode: ProductionBatchSubmitMode; resubmissionAttempts: Map<string, string>; onClose: () => void; onSaved: () => Promise<unknown> }) {
+export default function ProductionBatchSubmitDialog({ ids, mode, singleRecord = false, resubmissionAttempts, onClose, onSaved }: { ids: string[]; mode: ProductionBatchSubmitMode; singleRecord?: boolean; resubmissionAttempts: Map<string, string>; onClose: () => void; onSaved: () => Promise<unknown> }) {
   const title = useId()
   const dialog = useRef<HTMLElement>(null)
   const lock = useRef(false)
@@ -152,7 +152,16 @@ export default function ProductionBatchSubmitDialog({ ids, mode, resubmissionAtt
   if (editingItem?.plan) return <Suspense fallback={<div role="status" className="ui-overlay fixed inset-0 z-[100] grid place-items-center bg-surface/80">正在打开本单办理…</div>}><ProductionListActionDialog record={editingItem.plan.detail} task={editingItem.plan.task} resubmission={mode === 'resubmit' ? { key: editingItem.resubmissionKey, assertLatest: latest => assertProductionBatchSubmitLatest(editingItem.plan!, latest), onAttempt: () => { resubmissionAttempts.set(editingItem.id, editingItem.resubmissionKey); update(editingItem.id, { resubmissionPending: true }) } } : undefined} onClose={closeItem} onSaved={onSaved} onSubmitted={() => { inlineSubmitted.current = true; resubmissionAttempts.delete(editingItem.id); setAttempted(true); update(editingItem.id, { state: 'success', error: undefined }) }} /></Suspense>
   return <ImagePreviewProvider hoverZIndex={110} viewerZIndex={120}>{createPortal(<div className="ui-overlay fixed inset-0 z-[100] grid place-items-center p-3 sm:p-5" onClick={event => { event.stopPropagation(); if (event.target === event.currentTarget) close() }}>
     <section ref={dialog} role="dialog" aria-modal="true" aria-labelledby={title} tabIndex={-1} onKeyDown={trap} className="flex max-h-[90dvh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-border bg-surface shadow-panel outline-none">
-      <header className="flex shrink-0 items-center justify-between gap-4 border-b border-border px-5 py-4"><div className="flex items-center gap-3"><span className="grid size-10 place-items-center rounded-xl bg-brand-surface text-brand"><Send size={20} /></span><div><h2 id={title} className="text-base font-semibold text-ink">{mode === 'resubmit' ? '批量重新提交生产单' : '批量提交生产单'}</h2><p className="mt-1 text-sm text-muted">已勾选 {ids.length} 条 · 包含其他页的勾选</p></div></div><UiButton aria-label={mode === 'resubmit' ? '关闭批量重新提交' : '关闭批量提交'} disabled={busy} onClick={close}><X size={16} /></UiButton></header>
+      <header className="flex shrink-0 items-center justify-between gap-4 border-b border-border px-5 py-4">
+        <div className="flex items-center gap-3">
+          <span className="grid size-10 place-items-center rounded-xl bg-brand-surface text-brand"><Send size={20} /></span>
+          <div>
+            <h2 id={title} className="text-base font-semibold text-ink">{productionBatchSubmitLabel(mode, singleRecord)}</h2>
+            <p className="mt-1 text-sm text-muted">{singleRecord ? '仅处理当前单据，将核对单据状态和所需资料。' : '已勾选 ' + ids.length + ' 条生产单，包含其他页的勾选。'}</p>
+          </div>
+        </div>
+        <UiButton aria-label={mode === 'resubmit' ? '关闭重新提交已作废生产单' : '关闭按当前环节提交生产单'} disabled={busy} onClick={close}><X size={16} /></UiButton>
+      </header>
       <div className="shrink-0 border-b border-border bg-surface-muted/60 px-5 py-3"><div aria-label="批量提交统计" className="flex flex-wrap gap-x-6 gap-y-2 text-sm"><span className="inline-flex items-center gap-1.5 text-brand"><Send size={15} />可提交 <strong>{ready}</strong></span><span className="inline-flex items-center gap-1.5 text-warning"><AlertCircle size={15} />待处理 <strong>{ids.length - succeeded - ready}</strong></span><span className="inline-flex items-center gap-1.5 text-muted"><CheckCircle2 size={15} />已成功 <strong>{succeeded}</strong></span></div><p className="mt-2 text-sm leading-6 text-muted">{mode === 'resubmit' ? '仅处理已作废且有再次提交权限的生产单。保留原作废单及历史记录，创建新生产单并重新办理流程。' : '缺资料可点「补充并提交」，完成后回到本清单继续。'}</p></div>
       <div className="min-h-0 space-y-3 overflow-y-auto bg-surface-muted/40 p-4 sm:p-5">
         {loading && <p role="status" className="text-sm text-muted">正在逐单核对资料…</p>}
@@ -164,7 +173,7 @@ export default function ProductionBatchSubmitDialog({ ids, mode, resubmissionAtt
         <p className="mr-auto text-sm text-muted">{busy ? '正在逐单提交，请稍候' : ready ? `${ready} 条资料已齐，可直接提交` : remaining ? '先补充资料，再完成提交' : '请核对各单处理结果'}</p>
         <UiButton disabled={busy} onClick={close}>{succeeded === ids.length ? '完成' : '关闭'}</UiButton>
         {items.some(item => !item.plan) && <UiButton disabled={busy || loading} onClick={() => setReadAttempt(value => value + 1)}>重试读取</UiButton>}
-        <UiButton variant="primary" disabled={busy || loading || !remaining} onClick={() => void run()}>{busy ? '正在提交…' : !ready && remaining ? '补充并提交' : attempted ? '重试未成功项' : mode === 'resubmit' ? '确认批量重新提交' : '确认批量提交'}</UiButton>
+        <UiButton variant="primary" disabled={busy || loading || !remaining} onClick={() => void run()}>{busy ? '正在提交…' : !ready && remaining ? '补充并提交' : attempted ? '重试未成功项' : mode === 'resubmit' ? '确认重新提交已作废生产单' : '确认按当前环节提交生产单'}</UiButton>
       </footer>
     </section>
   </div>, document.body)}</ImagePreviewProvider>

@@ -57,6 +57,15 @@ test('supplier confirmation explains every deferred order choice that must be sa
   )
 })
 
+test('production return errors use the same next-step wording as the menu', () => {
+  assert.equal(
+    readableApiError(new ApiError('batch action', 400, 'production_order_batch_action_forbidden', null), '退回失败'),
+    '请逐单退回给跟单员重新确认供应商。',
+  )
+  const message = readableApiError(new ApiError('forbidden', 403, 'contract_update_labor_forbidden', null), '退回失败')
+  assert.match(message, /退回给报价员重新核算/)
+})
+
 test('maps browser transport failures to a readable message', () => {
   assert.equal(readableApiError(new TypeError('Failed to fetch'), '创建失败，请稍后重试。'), '网络连接中断，请检查网络后重试。')
   assert.equal(readableApiError(new TypeError('NetworkError when attempting to fetch resource.'), '创建失败，请稍后重试。'), '网络连接中断，请检查网络后重试。')
@@ -720,6 +729,9 @@ test('maps common quote and workflow validation errors consistently', () => {
     ['quote_product_update_failed', '产品信息保存失败，请稍后重试。'],
     ['quote_images_required', '请至少保留一张产品图片。'],
     ['quote_images_not_editable', '仅业务确认和退回业务状态可以修改产品图片。'],
+    ['quote_cad_images_not_editable', 'CAD图仅限设计开发在提交审核前替换。'],
+    ['quote_cad_images_replace_invalid', 'CAD图替换无效，请刷新后重试。'],
+    ['quote_cad_images_update_failed', 'CAD图保存失败，请稍后重试。'],
     ['quote_delete_forbidden', '只能删除自己处于业务确认或退回业务状态的报价。'],
     ['quote_images_update_failed', '产品图片保存失败，请稍后重试。'],
     ['target_quoter_must_differ', '请选择与当前不同的报价员。'],

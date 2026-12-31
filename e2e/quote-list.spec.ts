@@ -1,8 +1,9 @@
 import { expectWorkspaceCondition } from './workspace-condition-assertions'
-import { expect, test } from '@playwright/test'
+import { expect, test, type Locator } from '@playwright/test'
 import { clickOpensNewTab, pressOpensNewTab } from './newTab'
 import { expectMaterialStyleCell, expectQuoteListShortCellsCentered, expectWorkspaceIdentityColumnsFrozen } from './workspaceFreeze'
 import { openWorkspaceFieldFilter, openWorkspaceFilterSortPanel } from './workspace-condition-assertions'
+import { openWorkspaceOperationMenu } from './workspace-operation-menu'
 
 const userPayload = {
   user: {
@@ -26,6 +27,43 @@ const quoterPayload = {
 }
 
 const quoteSearchPlaceholder = '搜索 SKU 或单号'
+
+async function expectQuoteRowActionOnOneLine(primary: Locator) {
+  const cell = primary.locator('xpath=ancestor::td')
+  const history = cell.getByRole('button', { name: /^单据关系与历史/ })
+  await expect(primary).toBeInViewport({ ratio: 1 })
+  await expect(history).toBeInViewport({ ratio: 1 })
+  const layout = await primary.evaluate(button => {
+    const text = Array.from(button.childNodes).find(node => node.nodeType === Node.TEXT_NODE && node.textContent?.trim())!
+    const range = document.createRange()
+    range.selectNode(text)
+    const bounds = button.getBoundingClientRect()
+    const cell = button.closest('td')!.getBoundingClientRect()
+    return { lineCount: range.getClientRects().length, withinColumn: bounds.left >= cell.left && bounds.right <= cell.right }
+  })
+  expect(layout).toEqual({ lineCount: 1, withinColumn: true })
+  const [primaryBox, historyBox] = await Promise.all([primary.boundingBox(), history.boundingBox()])
+  expect(primaryBox!.x + primaryBox!.width).toBeLessThan(historyBox!.x)
+  await primary.focus()
+  await primary.press('Tab')
+  await expect(history).toBeFocused()
+}
+
+test('keeps the quote review action on one line beside its history entry', async ({ page }, testInfo) => {
+  const quote = { ...quotePayload.quotes[0], status: '报价审核', canEditForWorkflow: true }
+  await mockAuthenticatedList(page, async route => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ ...quotePayload, quotes: [quote], summary: { all: 1, businessConfirmation: 0, quoteReview: 1, approved: 0, returned: 0 } }),
+  }), quoterPayload)
+  await page.goto('/quotes')
+  await expect(page.getByRole('checkbox', { name: '选择报价 e2e-quote-001', exact: true })).toBeVisible({ timeout: 25_000 })
+  const row = page.getByRole('row').filter({ hasText: 'GZR-E2E-1' })
+  const action = row.getByRole('button', { name: '审核通过报价', exact: true })
+  await expectQuoteRowActionOnOneLine(action)
+  await page.mouse.move(0, 0)
+  await page.screenshot({ path: testInfo.outputPath('quote-review-action.png'), animations: 'disabled' })
+})
 const quotePayload = {
   quotes: [{
     feishuRecordId: 'e2e-quote-001',
@@ -47,6 +85,8 @@ const quotePayload = {
     recognitionStatus: '识别成功',
     recognitionStartedAt: '2026-09-01T08:59:00.000Z',
     recognitionCompletedAt: '2026-09-01T09:00:00.000Z',
+    canCopy: true,
+    canEditForWorkflow: true,
   }],
   total: 1,
   summary: { all: 1, businessConfirmation: 1, quoteReview: 0, approved: 0, returned: 0 },
@@ -126,23 +166,25 @@ test('hides batch submit review from quoters', async ({ page }) => {
 
   await page.goto('/quotes')
 
-  await expect(page.getByRole('button', { name: '提交审核' })).toHaveCount(0)
-  await expect(page.getByRole('button', { name: '加急提交' })).toHaveCount(0)
-  await expect(page.getByRole('button', { name: '加急', exact: true })).toHaveCount(0)
-  await expect(page.getByRole('button', { name: '批量转生产单' })).toHaveCount(0)
-  await expect(page.getByRole('button', { name: '导出Excel' })).toBeVisible()
-  await expect(page.getByRole('button', { name: '导出Excel' })).toBeDisabled()
-  await expect(page.getByRole('button', { name: '批量审核', exact: true })).toBeDisabled()
-  await expect(page.getByRole('button', { name: '复用报价明细', exact: true })).toBeDisabled()
-  await expect(page.getByLabel('批量报价操作').getByRole('button')).toHaveText(['导出Excel', '批量审核', '复用报价明细'])
-  await expect(page.getByLabel('批量报价操作').getByRole('button').first()).toHaveClass(/border-border-strong/)
-  await expect(page.getByRole('button', { name: '新建报价' })).toHaveCount(0)
+  const operationBar = page.getByLabel('批量报价操作')
+  await expect(operationBar.getByRole('button')).toHaveText(['提交', '导出', '修改', '退回', '其他'])
+  await expect(operationBar.getByRole('button', { name: '提交', exact: true })).toHaveClass(/bg-brand/)
+  const submit = await openWorkspaceOperationMenu(page, '提交')
+  await expect(submit.getByRole('menuitem')).toHaveText(['审核通过所选报价'])
+  await expect(submit.getByRole('menuitem', { name: '审核通过所选报价', exact: true })).toBeDisabled()
+  const exportMenu = await openWorkspaceOperationMenu(page, '导出')
+  await expect(exportMenu.getByRole('menuitem', { name: '导出所选报价 Excel', exact: true })).toBeDisabled()
+  const edit = await openWorkspaceOperationMenu(page, '修改')
+  await expect(edit.getByRole('menuitem', { name: '从其他报价同步明细', exact: true })).toBeDisabled()
+  const sendBack = await openWorkspaceOperationMenu(page, '退回')
+  await expect(sendBack.getByRole('menuitem')).toHaveText(['退回所选报价给业务员'])
+  const other = await openWorkspaceOperationMenu(page, '其他')
+  await expect(other.getByRole('menuitem')).toHaveText(['转交所选报价给报价员'])
+  await expect(page.getByRole('button', { name: '新建报价', exact: true })).toHaveCount(0)
   await expect(page.getByRole('columnheader', { name: '操作', exact: true })).toBeVisible()
   const rowActions = page.getByRole('row').filter({ hasText: 'GZR-E2E-1' }).getByRole('cell').last()
   await expect(rowActions.getByRole('button')).toHaveCount(1)
   await expect(rowActions.getByRole('button', { name: '单据关系与历史', exact: true })).toBeVisible()
-  await expect(page.getByRole('button', { name: /复制 e2e-quote-001/ })).toHaveCount(0)
-  await expect(page.getByRole('button', { name: /删除 e2e-quote-001/ })).toHaveCount(0)
 })
 
 test('marks urgent quote rows with coral fill and 加急 overlay on the product image', async ({ page }) => {
@@ -232,17 +274,96 @@ test('hides batch review from sales', async ({ page }) => {
 
   await page.goto('/quotes')
 
-  await expect(page.getByRole('button', { name: '批量审核', exact: true })).toHaveCount(0)
-  await expect(page.getByRole('button', { name: '批量转生产单' })).toBeVisible()
-  await expect(page.getByRole('button', { name: '导出Excel' })).toBeVisible()
-  await expect(page.getByRole('button', { name: '导出Excel' })).toBeDisabled()
-  await expect(page.getByRole('button', { name: '提交审核' })).toBeVisible()
-  await expect(page.getByRole('button', { name: '复用报价明细', exact: true })).toHaveCount(0)
-  await expect(page.getByRole('button', { name: '复制报价' })).toBeVisible()
-  await expect(page.getByRole('button', { name: '删除报价' })).toBeVisible()
-  await expect(page.getByLabel('批量报价操作').getByRole('button')).toHaveText(['导出Excel', '批量转生产单', '提交审核', '加急提交', '加急', '复制报价', '删除报价'])
-  await expect(page.getByLabel('批量报价操作').getByRole('button', { name: '删除报价' })).toHaveCSS('color', 'rgb(100, 106, 115)')
-  await expect(page.getByRole('button', { name: '新建报价' })).toHaveCSS('background-color', 'rgb(18, 122, 95)')
+  const operationBar = page.getByLabel('批量报价操作')
+  await expect(operationBar.getByRole('button')).toHaveText(['提交', '导出', '复制', '删除'])
+  const submit = await openWorkspaceOperationMenu(page, '提交')
+  await expect(submit.getByRole('menuitem')).toHaveText([
+    '按已选报价创建生产单', '提交所选报价审核', '加急提交所选报价审核', '加急处理所选报价',
+  ])
+  const rowActions = page.getByRole('row').filter({ hasText: 'GZR-E2E-1' }).getByRole('cell').last()
+  await expect(rowActions.getByRole('button').first()).toHaveText('提交报价审核')
+  await expect(rowActions.getByRole('button').last()).toHaveAccessibleName('单据关系与历史')
+  await expect(rowActions.getByRole('button')).toHaveCount(2)
+  await expectQuoteRowActionOnOneLine(rowActions.getByRole('button', { name: '提交报价审核', exact: true }))
+  const exportMenu = await openWorkspaceOperationMenu(page, '导出')
+  await expect(exportMenu.getByRole('menuitem', { name: '导出所选报价 Excel', exact: true })).toBeDisabled()
+  const copy = await openWorkspaceOperationMenu(page, '复制')
+  await expect(copy.getByRole('menuitem', { name: '复制所选报价', exact: true })).toBeDisabled()
+  await expect(operationBar.getByRole('button', { name: '删除', exact: true })).toHaveClass(/text-danger/)
+  const remove = await openWorkspaceOperationMenu(page, '删除')
+  await expect(remove.getByRole('menuitem', { name: '删除所选报价', exact: true })).toBeDisabled()
+  await page.keyboard.press('Escape')
+
+  const toolbar = page.locator('[data-workspace-batch-bar]').filter({ has: operationBar })
+  const create = toolbar.locator('[data-workspace-action-end]').getByRole('button', { name: '新建报价', exact: true })
+  await expect(create).toBeEnabled()
+  await expect(page.getByRole('button', { name: '新建报价', exact: true })).toHaveCount(1)
+  const [toolbarBox, controlsBox, createBox] = await Promise.all([
+    toolbar.boundingBox(), operationBar.boundingBox(), create.boundingBox(),
+  ])
+  expect(createBox!.x).toBeGreaterThan(controlsBox!.x + controlsBox!.width)
+  expect(Math.abs(createBox!.x + createBox!.width - toolbarBox!.x - toolbarBox!.width)).toBeLessThanOrEqual(1)
+  await create.click()
+  const dialog = page.getByRole('dialog', { name: '新建报价', exact: true })
+  await expect(dialog).toBeVisible()
+  await dialog.getByRole('button', { name: '关闭弹窗', exact: true }).click()
+  await expect(create).toBeFocused()
+})
+
+test('keeps quote actions in ordered categories and a row primary review targets only its quote', async ({ page }, testInfo) => {
+  const reviewQuotes = {
+    ...quotePayload,
+    quotes: [
+      { ...quotePayload.quotes[0], status: '报价审核' },
+      { ...quotePayload.quotes[0], feishuRecordId: 'e2e-quote-row-review', localId: 'e2e-local-row-review', item: '行内审核报价', sku: 'GZR-ROW-REVIEW', status: '报价审核' },
+      { ...quotePayload.quotes[0], feishuRecordId: 'e2e-quote-read-only', localId: 'e2e-local-read-only', item: '只读报价', sku: 'GZR-READ-ONLY', status: '报价审核', canCopy: false, canEditForWorkflow: false },
+    ],
+    total: 3,
+    summary: { all: 3, businessConfirmation: 0, quoteReview: 3, approved: 0, returned: 0 },
+  }
+  const previewIds: string[][] = []
+  const actionIds: string[] = []
+  await mockAuthenticatedList(page, async (route) => route.fulfill({ json: reviewQuotes }), quoterPayload)
+  await page.route('**/api/quotes/batch-review/preview', async (route) => {
+    const { recordIds } = route.request().postDataJSON() as { recordIds: string[] }
+    previewIds.push(recordIds)
+    await route.fulfill({ json: { eligible: recordIds.map((recordId) => ({ recordId, item: '行内审核报价', customer: '测试客户', style: '戒指', material: 'S925', status: '报价审核' })), excludedCount: 0 } })
+  })
+  await page.route('**/api/quote-assignees', async (route) => route.fulfill({ json: { users: [{ unionId: 'e2e-quoter-union', name: '测试报价员' }] } }))
+  await page.route('**/api/quotes/e2e-quote-row-review/actions', async (route) => {
+    actionIds.push(route.request().url())
+    await route.fulfill({ json: { ok: true } })
+  })
+  await page.route('**/api/quotes/e2e-quote-row-review', async (route) => route.fulfill({ json: { status: '审核通过' } }))
+
+  await page.goto('/quotes')
+  const operationBar = page.getByLabel('批量报价操作')
+  await expect(operationBar.getByRole('button', { name: '提交' })).toBeVisible()
+  await expect(operationBar.getByRole('button', { name: '导出' })).toBeVisible()
+  await expect(operationBar.getByRole('button', { name: '修改' })).toBeVisible()
+  await expect(operationBar.getByRole('button', { name: '退回' })).toBeVisible()
+  await expect(operationBar.getByRole('button', { name: '其他' })).toBeVisible()
+  await operationBar.getByRole('button', { name: '提交' }).click()
+  await expect(page.getByRole('menuitem', { name: '审核通过所选报价', exact: true })).toBeDisabled()
+  await page.keyboard.press('Escape')
+
+  const firstRow = page.getByRole('row').filter({ hasText: 'GZR-E2E-1' })
+  const targetRow = page.getByRole('row').filter({ hasText: 'GZR-ROW-REVIEW' })
+  const readOnlyActions = page.getByRole('row').filter({ hasText: 'GZR-READ-ONLY' }).getByRole('cell').last().getByRole('button')
+  await expect(readOnlyActions).toHaveCount(1)
+  await expect(readOnlyActions.first()).toHaveAccessibleName('单据关系与历史')
+  await firstRow.getByRole('checkbox').check()
+  const primaryReview = targetRow.getByRole('button', { name: '审核通过报价', exact: true })
+  await expectQuoteRowActionOnOneLine(primaryReview)
+  await page.mouse.move(0, 0)
+  await page.screenshot({ path: testInfo.outputPath('quote-review-action.png'), animations: 'disabled' })
+  await primaryReview.click()
+  const dialog = page.getByRole('dialog', { name: '确认审核通过本单报价', exact: true })
+  await expect(dialog).toContainText('行内审核报价')
+  await dialog.getByRole('button', { name: '确认通过 1 条' }).click()
+  await expect.poll(() => previewIds).toEqual([['e2e-quote-row-review']])
+  await expect.poll(() => actionIds.length).toBe(1)
+  await expect(firstRow.getByRole('checkbox')).toBeChecked()
 })
 
 test('lets a salesperson export selected quotes as excel', async ({ page }) => {
@@ -262,10 +383,13 @@ test('lets a salesperson export selected quotes as excel', async ({ page }) => {
   })
 
   await page.goto('/quotes')
-  const exportButton = page.getByRole('button', { name: '导出Excel' })
+  const exportMenu = await openWorkspaceOperationMenu(page, '导出')
+  const exportButton = exportMenu.getByRole('menuitem', { name: '导出所选报价 Excel', exact: true })
   await expect(exportButton).toBeDisabled()
+  await page.keyboard.press('Escape')
   await page.getByRole('checkbox', { name: '选择报价 e2e-quote-001' }).check()
   await expect(page.getByText('已选择 1 条')).toBeVisible()
+  await openWorkspaceOperationMenu(page, '导出')
   await expect(exportButton).toBeEnabled()
   const downloadPromise = page.waitForEvent('download')
   await exportButton.click()
@@ -295,7 +419,8 @@ test('lets a quoter export selected quotes with the same excel entry', async ({ 
   await page.goto('/quotes')
   await page.getByRole('checkbox', { name: '选择报价 e2e-quote-001' }).check()
   const downloadPromise = page.waitForEvent('download')
-  await page.getByRole('button', { name: '导出Excel' }).click()
+  const exportMenu = await openWorkspaceOperationMenu(page, '导出')
+  await exportMenu.getByRole('menuitem', { name: '导出所选报价 Excel', exact: true }).click()
   const download = await downloadPromise
   expect(download.suggestedFilename()).toBe('报价导出_20260914.xlsx')
   await expect.poll(() => exportBodies.length).toBe(1)
@@ -303,6 +428,8 @@ test('lets a quoter export selected quotes with the same excel entry', async ({ 
 })
 
 test('lets a salesperson delete a returned quote from the list', async ({ page }) => {
+  const previews: unknown[] = []
+  let deleted = false
   const returnedPayload = {
     ...quotePayload,
     quotes: [{
@@ -313,17 +440,33 @@ test('lets a salesperson delete a returned quote from the list', async ({ page }
     }],
     summary: { all: 1, businessConfirmation: 0, quoteReview: 0, approved: 0, returned: 1 },
   }
-  await mockAuthenticatedList(page, async (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(returnedPayload) }))
+  await mockAuthenticatedList(page, async (route) => route.fulfill({
+    json: deleted ? { ...returnedPayload, quotes: [], total: 0, summary: { ...returnedPayload.summary, all: 0, returned: 0 } } : returnedPayload,
+  }))
   await page.route('**/api/quotes/batch-delete/preview', async (route) => {
+    previews.push(route.request().postDataJSON())
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ eligible: ['e2e-quote-001'], excludedCount: 0 }) })
+  })
+  await page.route('**/api/quotes/e2e-quote-001', async (route) => {
+    if (route.request().method() !== 'DELETE') return route.fallback()
+    deleted = true
+    await route.fulfill({ json: { ok: true } })
   })
 
   await page.goto('/quotes')
-  await expect(page.getByRole('table').locator('[data-workspace-workflow-status][data-status="退回提交"]')).toBeVisible()
-  await expect(page.getByRole('button', { name: /删除 e2e-quote-001/ })).toBeVisible()
+  await expect(page.getByRole('table').locator('[data-workspace-workflow-status][data-status="退回提交"]')).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByRole('row').filter({ hasText: 'GZR-E2E-1' }).getByRole('cell').last().getByRole('button')).toHaveCount(2)
   await page.getByRole('checkbox', { name: '选择报价 e2e-quote-001' }).check()
-  await page.getByRole('button', { name: '删除报价' }).click()
-  await expect(page.getByRole('dialog', { name: '请确认操作' })).toContainText('确认删除 1 条报价吗？')
+  const remove = await openWorkspaceOperationMenu(page, '删除')
+  await remove.getByRole('menuitem', { name: '删除所选报价', exact: true }).click()
+  const confirmation = page.getByRole('dialog', { name: '请确认操作' })
+  await expect(confirmation).toContainText('确认删除 1 条报价吗？')
+  await expect(confirmation).toContainText('GZR-E2E-1')
+  expect(previews).toEqual([{ recordIds: ['e2e-quote-001'] }])
+  expect(deleted).toBe(false)
+  await confirmation.getByRole('button', { name: '删除', exact: true }).click()
+  await expect.poll(() => deleted).toBe(true)
+  await expect(page.getByRole('checkbox', { name: '选择报价 e2e-quote-001' })).toHaveCount(0)
   await expect(page.getByText('已选记录中没有可删除的报价。')).toHaveCount(0)
 })
 
@@ -1131,7 +1274,9 @@ test('copies jewelry quote SKU into the production order form', async ({ page })
 
   await page.goto('/quotes')
   await expect(page.getByText('GZR-E2E-1', { exact: true })).toBeVisible()
-  await page.getByRole('button', { name: '转生产单', exact: true }).click()
+  const createProduction = page.locator('tbody').getByRole('button', { name: '按此报价创建生产单', exact: true })
+  await expectQuoteRowActionOnOneLine(createProduction)
+  await createProduction.click()
   await expect(page.getByRole('heading', { name: '创建生产单' })).toBeVisible()
   await expect(page.getByLabel('报价明细')).toHaveValue('银价：16')
   await expect(page.getByLabel('业务 SKU')).toHaveValue('GZR-E2E-1')
@@ -1153,7 +1298,7 @@ test('gray-enabled quote production order uses the production grid fields and re
   })
 
   await page.goto('/quotes')
-  await page.getByRole('button', { name: '转生产单', exact: true }).click()
+  await page.locator('tbody').getByRole('button', { name: '按此报价创建生产单', exact: true }).click()
   const form = page.getByRole('dialog', { name: '创建生产单' })
   for (const [name, value] of [['款式', '戒指'], ['材质', 'S925']]) {
     const sourceField = form.getByRole('textbox', { name, exact: true })
@@ -1198,7 +1343,7 @@ test('removes selected original quote images from the production order', async (
   })
 
   await page.goto('/quotes')
-  await page.getByRole('button', { name: '转生产单', exact: true }).click()
+  await page.locator('tbody').getByRole('button', { name: '按此报价创建生产单', exact: true }).click()
   const form = page.locator('form.ui-dialog')
   await expect(form.getByRole('button', { name: '删除one.png' })).toBeVisible()
   await form.getByRole('button', { name: '删除one.png' }).click()
@@ -1239,7 +1384,7 @@ test('does not submit the production order form with Enter', async ({ page }) =>
   })
 
   await page.goto('/quotes')
-  await page.getByRole('button', { name: '转生产单', exact: true }).click()
+  await page.locator('tbody').getByRole('button', { name: '按此报价创建生产单', exact: true }).click()
   const form = page.locator('form.ui-dialog')
   await expect(form.getByRole('heading', { name: '创建生产单' })).toBeVisible()
   await expect(form.getByLabel('报价明细')).toHaveValue('银价：16')
@@ -1304,7 +1449,7 @@ test('sample hides mold confirmation while bulk requires an explicit choice', as
   })
 
   await page.goto('/quotes')
-  await page.getByRole('button', { name: '转生产单', exact: true }).click()
+  await page.locator('tbody').getByRole('button', { name: '按此报价创建生产单', exact: true }).click()
   const form = page.locator('form.ui-dialog')
   const sample = form.getByRole('radio', { name: '样品' })
   const bulk = form.getByRole('radio', { name: '大货' })
@@ -1393,11 +1538,19 @@ test('batch submit previews only eligible quotes and confirms each original acti
   }
   const actionRequests: string[] = []
   await mockAuthenticatedList(page, async (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(batchPayload) }))
+  await page.route('**/api/batch-preflight', async (route) => {
+    expect(route.request().postDataJSON()).toEqual({ action: 'quote.submit', ids: ['e2e-quote-001', 'e2e-quote-002'] })
+    await route.fulfill({ json: {
+      action: 'quote.submit', total: 2,
+      eligible: [{ id: 'e2e-quote-001', businessNo: 'BJ001', sku: 'READY-SKU' }],
+      ineligible: [{ id: 'e2e-quote-002', businessNo: 'BJ002', sku: 'REVIEWED-SKU', reason: '所选报价已进入报价核算中' }],
+    } })
+  })
   await page.route('**/api/quotes/batch-submit-review/preview', async (route) => {
-    expect(route.request().postDataJSON()).toEqual({ recordIds: ['e2e-quote-001', 'e2e-quote-002'] })
+    expect(route.request().postDataJSON()).toEqual({ recordIds: ['e2e-quote-001'] })
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({
       eligible: [{ recordId: 'e2e-quote-001', item: 'E2E 测试戒指', customer: '测试客户', style: '戒指', material: 'S925', status: '业务确认', targetUnionId: 'e2e-quoter', targetName: '测试报价员' }],
-      excludedCount: 1,
+      excludedCount: 0,
     }) })
   })
   await page.route('**/api/quote-assignees*', async (route) => {
@@ -1411,13 +1564,18 @@ test('batch submit previews only eligible quotes and confirms each original acti
 
   await page.goto('/quotes')
   await page.getByRole('checkbox', { name: '选择当前页报价' }).check()
-  await page.getByRole('button', { name: '提交审核' }).click()
+  const submitMenu = await openWorkspaceOperationMenu(page, '提交')
+  await submitMenu.getByRole('menuitem', { name: '提交所选报价审核', exact: true }).click()
+  const preflight = page.getByRole('dialog', { name: '批量提交审核 · 批量预检结果' })
+  await expect(preflight).toContainText('REVIEWED-SKU')
+  await expect(preflight).toContainText('所选报价已进入报价核算中')
+  expect(actionRequests).toHaveLength(0)
+  await preflight.getByRole('button', { name: '跳过异常项，仅提交合格的 1 条' }).click()
 
   const dialog = page.getByRole('dialog', { name: '确认批量提交审核' })
   await expect(dialog).toBeVisible()
   await expect(dialog.getByText('E2E 测试戒指')).toBeVisible()
   await expect(dialog.getByText('E2E 已审核手链')).toHaveCount(0)
-  await expect(dialog.getByText('已排除 1 条：识别未完成、状态不符、当前无权操作，或没有可用报价员。')).toBeVisible()
   await expect(dialog.getByText('测试报价员', { exact: true })).toHaveCount(2)
   await expect(dialog.getByRole('button', { name: '统一接收报价员' }).getByText('审核中 2')).toBeVisible()
   await dialog.getByRole('button', { name: '统一接收报价员' }).click()
@@ -1432,6 +1590,7 @@ test('batch submit previews only eligible quotes and confirms each original acti
 
 for (const count of [30, 100]) {
   test(`batch submit queues ${count} quotes and retries only the ones not submitted`, async ({ page }) => {
+    if (count === 100) test.setTimeout(60_000)
     const quotes = Array.from({ length: count }, (_, i) => ({
       ...quotePayload.quotes[0], feishuRecordId: `e2e-batch-${i + 1}`, localId: `e2e-batch-local-${i + 1}`,
     }))
@@ -1454,6 +1613,14 @@ for (const count of [30, 100]) {
       } })
     })
     await page.route('**/api/quote-assignees*', (route) => route.fulfill({ json: { users: [{ unionId: 'e2e-quoter-union', name: '测试报价员' }] } }))
+    await page.route('**/api/batch-preflight', async (route) => {
+      const ids = saved.size ? failures : allIds
+      expect(route.request().postDataJSON()).toEqual({ action: 'quote.submit', ids })
+      await route.fulfill({ json: {
+        action: 'quote.submit', total: ids.length,
+        eligible: ids.map(id => ({ id, businessNo: id, sku: '' })), ineligible: [],
+      } })
+    })
     await page.route('**/api/quotes/batch-submit-review/preview', async (route) => {
       const { recordIds } = route.request().postDataJSON()
       expect(recordIds).toEqual(saved.size ? failures : allIds)
@@ -1504,7 +1671,10 @@ for (const count of [30, 100]) {
     await expect(page.getByText(new RegExp(`^已选择 ${count} 条`))).toBeVisible()
     const confirm = page.getByRole('dialog', { name: '确认批量提交审核' })
     const result = page.getByRole('dialog', { name: '批量提交结果' })
-    await page.getByRole('button', { name: '提交审核', exact: true }).click()
+    const submitMenu = await openWorkspaceOperationMenu(page, '提交')
+    await expect(submitMenu).toBeVisible()
+    const submit = submitMenu.getByRole('menuitem', { name: '提交所选报价审核', exact: true })
+    await submit.click()
     await confirm.getByRole('button', { name: `确认提交 ${count} 条` }).click()
     await expect(confirm.getByRole('button', { name: '提交中...' })).toBeDisabled()
     await expect(result).toBeVisible({ timeout: 15_000 })
@@ -1517,7 +1687,8 @@ for (const count of [30, 100]) {
       await page.screenshot({ path: `.tmp/batch-submit-${count}-${test.info().project.name}.png` })
       await result.getByRole('button', { name: '完成' }).click()
       await expect(page.getByText(/^已选择 2 条/)).toBeVisible()
-      await page.getByRole('button', { name: '提交审核', exact: true }).click()
+      await openWorkspaceOperationMenu(page, '提交')
+      await submit.click()
       await confirm.getByRole('button', { name: '确认提交 2 条' }).click()
       await expect(result).toContainText('已成功提交 2 条。')
     } else {
@@ -1572,7 +1743,8 @@ test(`batch sync selects one matching ${sourceType} source and applies the exist
 
   await page.goto('/quotes')
   await page.getByRole('checkbox', { name: '选择当前页报价' }).check()
-  await page.getByRole('button', { name: '复用报价明细', exact: true }).click()
+  const edit = await openWorkspaceOperationMenu(page, '修改')
+  await edit.getByRole('menuitem', { name: '从其他报价同步明细', exact: true }).click()
 
   const sourceDialog = page.getByRole('dialog', { name: '选择批量同步来源' })
   await expect(sourceDialog).toBeVisible()
@@ -1719,9 +1891,15 @@ function recognizingListPayload() {
   }
 }
 
-test('blocks opening a recognizing quote and shows duration on the thumbnail', async ({ page }) => {
+test('blocks opening or submitting a recognizing quote and allows copying it through selection', async ({ page }) => {
+  const copied: string[][] = []
   await mockAuthenticatedList(page, async (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(recognizingListPayload()) }))
   await page.context().route('**/api/quotes/e2e-quote-001', async (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ...quotePayload.quotes[0], feishuRecordId: 'e2e-quote-001' }) }))
+  await page.route('**/api/quotes/batch-copy', async (route) => {
+    const { recordIds } = route.request().postDataJSON() as { recordIds: string[] }
+    copied.push(recordIds)
+    await route.fulfill({ json: { copied: ['copy-result'] } })
+  })
 
   await page.goto('/quotes')
   await expect(page.locator('[data-quote-recognition-banner]')).toHaveText('本页 1 条正在识别')
@@ -1731,7 +1909,8 @@ test('blocks opening a recognizing quote and shows duration on the thumbnail', a
   await row.click()
   await expect(page).toHaveURL(/\/quotes$/)
   await expect(row).toHaveAttribute('title', '正在识别，完成后可打开')
-  await expect(row.getByRole('checkbox')).toBeDisabled()
+  const checkbox = row.getByRole('checkbox')
+  await expect(checkbox).toBeEnabled()
 
   await row.focus()
   await row.press('Enter')
@@ -1741,8 +1920,17 @@ test('blocks opening a recognizing quote and shows duration on the thumbnail', a
   await expect(quoteImageDialog(page)).toBeVisible()
   await page.keyboard.press('Escape')
 
-  await page.getByRole('button', { name: /复制 e2e-quote-001/ }).click()
-  await expect(page.getByRole('dialog', { name: '请确认操作' })).toContainText('确认复制这条报价吗？')
+  await expect(row.getByRole('cell').last().getByRole('button')).toHaveCount(1)
+  await checkbox.check()
+  const submit = await openWorkspaceOperationMenu(page, '提交')
+  await expect(submit.getByRole('menuitem', { name: '提交所选报价审核', exact: true })).toBeDisabled()
+  const copy = await openWorkspaceOperationMenu(page, '复制')
+  await copy.getByRole('menuitem', { name: '复制所选报价', exact: true }).click()
+  const confirmation = page.getByRole('dialog', { name: '请确认操作' })
+  await expect(confirmation).toContainText('确认复制已选 1 条报价吗？')
+  expect(copied).toEqual([])
+  await confirmation.getByRole('button', { name: '确定', exact: true }).click()
+  await expect.poll(() => copied).toEqual([['e2e-quote-001']])
   await expect(page).toHaveURL(/\/quotes$/)
 })
 
@@ -1800,8 +1988,8 @@ test('restores list slice, page, filters and sort when returning home from a quo
   await page.getByRole('button', { name: /报价审核/ }).click()
   await expect.poll(() => quoteRequests.at(-1) ?? '').toContain('status=%E6%8A%A5%E4%BB%B7%E5%AE%A1%E6%A0%B8')
 
-  let opened = await openWorkspaceFieldFilter(page, '材质·款式')
-  let filter = opened.row
+  const opened = await openWorkspaceFieldFilter(page, '材质·款式')
+  const filter = opened.row
   await filter.getByRole('button', { name: '材质', exact: true }).click()
   await filter.getByRole('checkbox', { name: 'S925', exact: true }).check()
   await filter.getByRole('button', { name: '应用' }).click()
@@ -1884,7 +2072,7 @@ test('header checkbox only toggles the current page and keeps off-page ids separ
   await header.click()
   await expect(header).toHaveAttribute('data-select-state', 'page')
   await expect(header).toHaveCSS('background-color', 'rgb(255, 255, 255)')
-  await expect(page.getByText('已选择 10 条（当前页）')).toBeVisible()
+  await expect(page.getByText('已选择 10 条')).toBeVisible()
   await expect(page.getByRole('button', { name: '取消选择' })).toBeVisible()
   await header.click()
   await expect(header).toHaveAttribute('data-select-state', 'none')
@@ -1900,9 +2088,10 @@ test('header checkbox only toggles the current page and keeps off-page ids separ
   await expect(page.getByText('GZR-E2E-11')).toBeVisible()
   await expect(header).toHaveAttribute('data-select-state', 'none')
   await expect(header).toHaveAttribute('aria-label', '选择当前页报价，已选其他页')
-  await expect(page.getByText('已选择 1 条（含其他页）')).toBeVisible()
+  await expect(page.getByText('已选择 1 条')).toBeVisible()
   await expect(page.getByRole('checkbox', { name: '选择报价 e2e-quote-011' })).not.toBeChecked()
-  await page.getByRole('button', { name: '复制报价' }).click()
+  const copy = await openWorkspaceOperationMenu(page, '复制')
+  await copy.getByRole('menuitem', { name: '复制所选报价', exact: true }).click()
   await expect(page.getByRole('dialog', { name: '请确认操作' })).toContainText('其中 1 条在其他页。')
   await page.getByRole('button', { name: '取消', exact: true }).click()
   await page.getByRole('button', { name: '取消选择' }).click()

@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { Client } from 'pg'
+import { Client, Pool } from 'pg'
+import ExcelJS from 'exceljs'
+import { TEST_RECORD_OWNER_FIELD, TEST_RECORD_OWNER_UNION_ID } from '../../shared/test-records.js'
 import { laborCategorySql, laborColumnFilterExpressions, laborFromSql } from './labor-list-query.js'
+import { loadLaborListExportRows } from './labor-list-export-query.js'
+import { buildLaborReaderExportRows } from './labor-reader-export.js'
+import { createLaborReaderExportWorkbook } from './labor-reader-export-workbook.js'
 import { laborBusinessIdJoinSql, laborSelect, relatedQuoteBusinessJoinSql } from './labor-workspace-access.js'
 import { laborListStatusSql, laborVoidedSql } from './contract-void-status.js'
 import { loadListFacetCounts } from './list-facet-counts.js'
@@ -9,16 +14,22 @@ import { mapLaborList } from './labor-workspace-map.js'
 
 const connectionString = process.env.TEST_DATABASE_URL || (process.env.AIBJ_TEST_MODE === '1' && process.env.NODE_ENV === 'test' ? process.env.DATABASE_URL : undefined)
 const id = (value: number) => `00000000-0000-4000-8100-${String(value).padStart(12, '0')}`
+const laborTables = ['quotes', 'quote_calculations', 'users', 'roles', 'role_assignments', 'business_record_ids',
+  'production_orders', 'production_quotes', 'labor_fee_confirmations', 'supplier_contracts']
 
-test('isolated PostgreSQL projects voided production orders onto labor records without mutating saved workflow states', { skip: !connectionString }, async () => {
+function isolatedConnectionString() {
   assert.equal(process.env.AIBJ_TEST_MODE, '1')
   const target = new URL(connectionString!)
   assert.ok(['127.0.0.1', 'localhost', '[::1]'].includes(target.hostname) && (/test/i.test(target.pathname) || /^\/aibj_ci_[0-9a-f]{16}$/.test(target.pathname)))
-  const client = new Client({ connectionString, statement_timeout: 10000 })
+  return connectionString!
+}
+
+test('isolated PostgreSQL projects voided production orders onto labor records without mutating saved workflow states', { skip: !connectionString }, async () => {
+  const client = new Client({ connectionString: isolatedConnectionString(), statement_timeout: 10000 })
   await client.connect()
   try {
     await client.query('BEGIN; SET LOCAL search_path TO pg_temp, public')
-    for (const table of ['quotes', 'quote_calculations', 'users', 'roles', 'role_assignments', 'business_record_ids', 'production_orders', 'production_quotes', 'labor_fee_confirmations', 'supplier_contracts']) {
+    for (const table of laborTables) {
       await client.query(`CREATE TEMP TABLE ${table} (LIKE public.${table} INCLUDING DEFAULTS)`)
     }
     const fixtures = [
@@ -99,5 +110,56 @@ test('isolated PostgreSQL projects voided production orders onto labor records w
   } finally {
     await client.query('ROLLBACK').catch(() => undefined)
     await client.end()
+  }
+})
+
+test('approved labor export matches the list and writes a workbook even when production void status is absent', { skip: !connectionString }, async () => {
+  const pool = new Pool({ connectionString: isolatedConnectionString(), max: 1, statement_timeout: 10000 })
+  try {
+    for (const table of [...laborTables, 'labor_detail_sets']) {
+      await pool.query(`CREATE TEMP TABLE ${table} (LIKE public.${table} INCLUDING DEFAULTS)`)
+    }
+    await pool.query(`INSERT INTO production_orders (id, workflow_status, void_status) VALUES
+      ($1, '工费确认中', NULL), ($2, '已作废', '作废')`, [id(2), id(3)])
+    const fixtures = [
+      { sku: '无关联生产单', orderId: null, approval: '审核通过', price: 0 },
+      { sku: '作废状态为空', orderId: id(2), approval: '审核通过', price: 25 },
+      { sku: '生产单已作废', orderId: id(3), approval: '审核通过', price: 30 },
+      { sku: '退回跟单', orderId: null, approval: '退回跟单', price: null },
+      { sku: '仅测试范围', orderId: null, approval: '审核通过', price: 50, test: true },
+      { sku: '工费已作废', orderId: null, approval: '审核通过', price: 60, laborStatus: '已作废' },
+    ]
+    for (const [index, row] of fixtures.entries()) {
+      const key = id(index + 1)
+      const payload = { fields: { SKU: row.sku }, ...(row.test && { [TEST_RECORD_OWNER_FIELD]: TEST_RECORD_OWNER_UNION_ID }) }
+      await pool.query(`INSERT INTO production_quotes (id, production_order_id, labor_status, source_base_token,
+        source_table_id, payload) VALUES ($1, $2, $3, 'export-test-base', 'export-test-table', $4)`,
+      [key, row.orderId, row.approval, payload])
+      await pool.query(`INSERT INTO labor_fee_confirmations (id, production_quote_id, status, final_price)
+        VALUES ($1, $1, $2, $3)`, [key, row.laborStatus ?? row.approval, row.price])
+    }
+
+    const snapshot = await loadLaborListExportRows(pool, { roles: new Set(['workspace_reader']), unionId: 'export-test-reader' })
+    assert.deepEqual(snapshot.records.map(record => record.id).sort(), [id(1), id(2)])
+    assert.ok(snapshot.records.every(record => record.laborStatus === '审核通过'))
+
+    const rows = await buildLaborReaderExportRows(pool, snapshot.sourceRows)
+    const exported = await createLaborReaderExportWorkbook(rows, { exportedAt: snapshot.exportedAt })
+    const workbook = new ExcelJS.Workbook()
+    await workbook.xlsx.load(exported.buffer as never)
+    const sheet = workbook.worksheets[0]!
+    const pricesBySku = new Map()
+    sheet.eachRow((row, index) => {
+      if (index > 1 && typeof row.getCell(1).value === 'number') pricesBySku.set(row.getCell(4).value, row.getCell(8).value)
+    })
+    assert.deepEqual(pricesBySku, new Map([['无关联生产单', 0], ['作废状态为空', 25]]))
+    assert.equal(sheet.getImages().length, 0)
+
+    const testScope = await loadLaborListExportRows(pool, {
+      roles: new Set(['workspace_reader']), unionId: TEST_RECORD_OWNER_UNION_ID, scope: 'test',
+    })
+    assert.deepEqual(testScope.records.map(record => record.id), [id(5)])
+  } finally {
+    await pool.end()
   }
 })

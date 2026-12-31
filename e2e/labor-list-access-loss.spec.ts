@@ -23,8 +23,8 @@ async function fixture(page: Page) {
   await page.route('**/api/labor-fee-confirmations/*/actions', (route) => route.fulfill({ json: { ok: true } }))
   await page.route('**' + workspace.api + '?**', async route => {
     if (reply.status === 200) return route.fulfill({ json: {
-      records: [{ id: 'formal-1', businessId: 'formal-1', sku: '原列表', material: 'S925', laborStatus: '审核通过', contractStatus: '未下发' }],
-      total: 12, testTotal: 8, summary: { total: 12, byStatus: { 审核通过: 12 } },
+      records: [{ id: 'formal-1', businessId: 'formal-1', sku: '原列表', material: 'S925', laborStatus: '报价处理', contractStatus: '未下发' }],
+      total: 12, testTotal: 8, summary: { total: 12, byStatus: { 报价处理: 12 } },
     } })
     return route.fulfill({
       status: reply.status, headers: { 'x-request-id': `labor-access-${reply.status}` },
@@ -43,7 +43,7 @@ for (const status of [401, 403]) {
     await page.route('**' + workspace.api + '?**', async route => {
       if (reply.status !== 200) return route.fallback()
       return route.fulfill({ json: {
-        records: [{ id: 'formal-1', businessId: 'formal-1', sku: '原资料', material: 'S925', laborStatus: '审核通过', contractStatus: '未下发' }],
+        records: [{ id: 'formal-1', businessId: 'formal-1', sku: '原资料', material: 'S925', laborStatus: '报价处理', contractStatus: '未下发' }],
         total: 12, testTotal: 8, summary: { total: 12, byStatus: { 报价处理: 12 } },
         columnFilterFields: [{ field: 'supplier', type: 'select', options: ['仅旧候选'] }],
       } })

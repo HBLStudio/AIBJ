@@ -100,7 +100,7 @@ test('batch accepts an eligible voided order for resubmission without requiring 
     orderQuantity: '0', handler: null, payload: { orderQuantity: 0, remark: '', finalConfirmationImages: [] } }
   const plan = productionBatchSubmitPlan(source, 'resubmit')
   assert.equal(plan.task.action, 'resubmit')
-  assert.equal(plan.task.label, '再次提交')
+  assert.equal(plan.task.label, '重新提交已作废生产单（生成新单）')
   assert.deepEqual(productionBatchSubmitInput(plan), { action: 'resubmit' })
   assert.equal(validateProductionBatchSubmit(plan, productionBatchSubmitInput(plan)), null)
   assert.deepEqual(source.payload, { orderQuantity: 0, remark: '', finalConfirmationImages: [] })

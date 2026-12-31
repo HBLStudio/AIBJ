@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { clickWorkspaceOperation } from './workspace-operation-menu'
 
 async function fixture(page: Page, losePriceResponse = false) {
   let price = 10
@@ -43,7 +44,7 @@ for (const lost of [false, true]) test(`batch retry preserves keys and refreshes
   const f = await fixture(page, lost)
   await page.goto('/labor-fee')
   await page.getByRole('checkbox', { name: '选择当前工费记录' }).check()
-  await page.getByRole('button', { name: '批量改终价/版费', exact: true }).click()
+  await clickWorkspaceOperation(page, '修改', '批量修改核定工费、供应商版费与样品费')
   const dialog = page.getByRole('dialog', { name: '批量改终价/版费', exact: true })
   await dialog.getByLabel('核定工费', { exact: true }).fill('0.5')
   await dialog.getByRole('button', { name: '核定工费增加' }).click()

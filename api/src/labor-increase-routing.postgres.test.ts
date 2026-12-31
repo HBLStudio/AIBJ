@@ -20,6 +20,7 @@ test('real local and external increases retain their routes, full records, updat
   const db = new Pool({ connectionString: url.href, max: 3 })
   t.after(() => db.end())
   for (const table of [
+    'quotes', 'users',
     'production_orders', 'production_quotes', 'labor_fee_confirmations', 'labor_detail_sets', 'supplier_contracts',
     'audit_logs', 'labor_save_records', 'outbox_messages', 'jobs', 'roles', 'role_assignments', 'permission_policies',
   ]) await db.query(`CREATE TABLE ${table} (LIKE public.${table} INCLUDING DEFAULTS INCLUDING INDEXES)`)

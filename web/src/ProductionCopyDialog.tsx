@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { X } from 'lucide-react'
 import { requestJson } from './apiClient'
 import { canCopyProduction, productionCopyRow } from './productionCopy'
@@ -8,8 +8,10 @@ import { ProductionOrderGridDialog } from './ProductionOrderGridDialog'
 import { LoadingStatus } from './LoadingStatus'
 import { UiButton } from './UiButton'
 import { useNewQuoteDialogFocus } from './useNewQuoteDialogFocus'
+import { GRID_MAX_ROWS } from './productionOrderGridModel'
 
-export function ProductionCopyDialog({ id, roles, unionId, onClose, onCreated }: { id: string; roles: string[]; unionId?: string | null; onClose: () => void; onCreated: (id: string) => void }) {
+export function ProductionCopyDialog({ id, ids, roles, unionId, onClose, onCreated }: ({ id: string; ids?: never } | { id?: never; ids: string[] }) & { roles: string[]; unionId?: string | null; onClose: () => void; onCreated: (id: string) => void }) {
+  const recordIds = useMemo(() => ids ?? (id ? [id] : []), [id, ids])
   const [rows, setRows] = useState<GridRow[]>()
   const [error, setError] = useState('')
   const [attempt, setAttempt] = useState(0)
@@ -17,13 +19,19 @@ export function ProductionCopyDialog({ id, roles, unionId, onClose, onCreated }:
     let active = true
     const controller = new AbortController()
     setError('')
-    void requestJson<ProductionDetail>('/api/production-workspace/' + encodeURIComponent(id), { signal: controller.signal }).then(async (detail) => {
-      if (!canCopyProduction(detail, roles, unionId)) throw new Error('生产单权限已变化，请刷新列表。')
-      const row = await productionCopyRow(detail)
-      if (active) setRows([row])
-    }).catch(() => { if (active) setError('无法复制生产单，请检查权限及附件后重试。') })
+    void (async () => {
+      if (recordIds.length > GRID_MAX_ROWS) throw new Error('超过一次可复制的生产单数量。')
+      const copiedRows: GridRow[] = []
+      for (const id of recordIds) {
+        if (!active) return
+        const detail = await requestJson<ProductionDetail>('/api/production-workspace/' + encodeURIComponent(id), { signal: controller.signal })
+        if (!canCopyProduction(detail, roles, unionId)) throw new Error('生产单权限已变化，请核对每条记录的归属。')
+        copiedRows.push(await productionCopyRow(detail, controller.signal))
+      }
+      if (active) setRows(copiedRows)
+    })().catch(() => { if (active) setError('无法复制已勾选生产单，请检查每条记录的权限及附件后重试。') })
     return () => { active = false; controller.abort() }
-  }, [id, roles, unionId, attempt])
+  }, [recordIds, roles, unionId, attempt])
   if (rows) return <ProductionOrderGridDialog initialRows={rows} onClose={onClose} onCreated={onCreated} />
   return <ProductionCopyPreparation error={error} onRetry={() => setAttempt((value) => value + 1)} onClose={onClose} />
 }

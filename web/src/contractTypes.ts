@@ -9,6 +9,9 @@ export { formatLaborAmount, laborRecordKey, laborTypeOptions }
 export type { LaborPerson }
 
 export const MAX_CONTRACT_EXPORT_RECORDS = 100
+export const CONTRACT_ISSUE_ACTION = '下发供应商'
+export const CONTRACT_ISSUE_RESULT = '（导出文件）'
+export const CONTRACT_ISSUE_LABEL = CONTRACT_ISSUE_ACTION + CONTRACT_ISSUE_RESULT
 export const WITHDRAWN_CONTRACT_STATUS = '已撤回'
 export const withdrawnContractRowClass = 'bg-[#fffaf3] hover:bg-[#fff4e3]'
 export const withdrawnContractAccentClass = 'border-l-[3px] border-l-[#c9a84c]'

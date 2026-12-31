@@ -44,7 +44,8 @@ export default function ProductionListActionDialog({ record, task, onClose, onSa
     const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null
     dialog.current?.focus()
     const key = (event: globalThis.KeyboardEvent) => {
-      if (event.key === 'Escape' && Array.from(document.querySelectorAll('[role="dialog"]')).at(-1) === dialog.current && !document.querySelector('[role="listbox"], [role="menu"]')) closeRef.current()
+      const popupOpen = Array.from(document.querySelectorAll('[role="listbox"], [role="menu"]')).some(element => element.getClientRects().length > 0)
+      if (event.key === 'Escape' && Array.from(document.querySelectorAll('[role="dialog"]')).at(-1) === dialog.current && !popupOpen) closeRef.current()
     }
     document.addEventListener('keydown', key)
     return () => { document.removeEventListener('keydown', key); if (previous?.isConnected) previous.focus() }

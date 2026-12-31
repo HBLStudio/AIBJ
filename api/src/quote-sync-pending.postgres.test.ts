@@ -102,6 +102,48 @@ test('a real one-connection pool can deliver a local image and release its advis
     WHERE locktype='advisory' AND pid=pg_backend_pid()`)).rows[0].count, 0)
 })
 
+test('a real quote sync uploads a replaced CAD image and writes only the CAD attachment field', {
+  skip: !connectionString, timeout: 15000,
+}, async t => {
+  const pool = await fixture(t, 1)
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'aibj-sync-p2-cad-'))
+  t.after(() => rm(directory, { recursive: true, force: true }))
+  const config = { ...syntheticConfig(), BUSINESS_DATA_DIR: directory }
+  const quote = await insertQuote(pool)
+  const assetId = randomUUID()
+  const bytes = Buffer.from('cad-image-bytes')
+  await writeFile(path.join(directory, 'replacement-cad.png'), bytes)
+  await pool.query("INSERT INTO file_assets(id,storage_path,original_name,content_type,byte_size,sha256,access_scope) VALUES($1,'replacement-cad.png','替换CAD图.png','image/png',$2,'synthetic','quote')", [assetId, bytes.length])
+  await pool.query("UPDATE quotes SET payload=jsonb_set(payload,'{fields,CAD图}',$2) WHERE id=$1", [quote.id, JSON.stringify([{ asset_id: assetId, name: '替换CAD图.png' }])])
+  const outboxId = await pendingWrite(pool, quote.id, 'product', 'outbox', 'running')
+  let uploads = 0, writes = 0
+  t.mock.method(globalThis, 'fetch', async (input: unknown, init?: RequestInit) => {
+    if (String(input).includes('/auth/')) return Response.json({ tenant_access_token: 'synthetic' })
+    if (String(input).includes('/medias/upload_all')) {
+      assert.ok(init?.body instanceof FormData)
+      const file = init.body.get('file')
+      assert.ok(file instanceof Blob)
+      assert.deepEqual(Buffer.from(await file.arrayBuffer()), bytes)
+      uploads++
+      return Response.json({ code: 0, data: { file_token: 'synthetic-cad-token' } })
+    }
+    assert.equal(init?.method, 'PUT')
+    const fields = JSON.parse(String(init.body)).fields
+    assert.deepEqual(fields.CAD图, [{ file_token: 'synthetic-cad-token' }])
+    assert.equal(fields.产品图片, undefined)
+    writes++
+    return Response.json({ code: 0, data: {} })
+  })
+  await updateLocalQuoteFieldsInFeishu(pool, config, quote.id, { outboxId, syncCadImages: true })
+  assert.equal(uploads, 1)
+  assert.equal(writes, 1)
+  const saved = (await pool.query('SELECT payload,sync_status FROM quotes WHERE id=$1', [quote.id])).rows[0]
+  assert.equal(saved.payload.fields.CAD图[0].asset_id, assetId)
+  assert.equal(saved.payload.fields.CAD图[0].file_token, 'synthetic-cad-token')
+  assert.deepEqual(saved.payload.fields.产品图片, [])
+  assert.equal(saved.sync_status, 'synced')
+})
+
 test('inbound keeps unresolved status and description work separate, including dead letters and standalone jobs', {
   skip: !connectionString, timeout: 30000,
 }, async t => {

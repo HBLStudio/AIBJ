@@ -112,7 +112,7 @@ export async function quoteBelongsToScope(pool: Pick<PoolClient, 'query'>, scope
   return Boolean(result.rows[0])
 }
 
-export async function quoteCanWrite(pool: Pick<PoolClient, 'query'>, scope: QuoteScope, quote: { id: string; status?: string; owner_id?: string | null; payload?: unknown }) {
+export async function quoteCanWrite(pool: Pick<PoolClient, 'query'>, scope: QuoteScope, quote: { id: string; status?: string; owner_id?: string | null; payload?: unknown }, quoterWriteGrant?: boolean) {
   if (!canAccessTestRecord(quote, scope.unionId)) return false
   if (scope.hasWorkspaceEditor) return true
   if (quote.status === 'approved') {
@@ -123,6 +123,7 @@ export async function quoteCanWrite(pool: Pick<PoolClient, 'query'>, scope: Quot
   if (quoteBelongsToSalesScope(scope, quote)) return ['business_confirmation', 'returned'].includes(quote.status ?? '')
   if (quote.status === 'quote_review' && quoteAssignedToQuoter(scope, quote)) return true
   if (!scope.hasQuoterRole || quote.status === 'business_confirmation') return false
+  if (quoterWriteGrant !== undefined) return quoterWriteGrant
   const result = await pool.query(
     'SELECT 1 FROM quote_quoter_access WHERE quote_id = $1 AND quoter_union_id = $2 AND can_write = true',
     [quote.id, scope.unionId],
@@ -130,6 +131,29 @@ export async function quoteCanWrite(pool: Pick<PoolClient, 'query'>, scope: Quot
   return Boolean(result.rows[0])
 }
 
+export async function quoteCanEditForListReview(pool: Pick<PoolClient, 'query'>, scope: QuoteScope, quote: Parameters<typeof quoteCanWrite>[2], quoterWriteGrant?: boolean) {
+  if (quote.status !== 'business_confirmation' && quote.status !== 'returned' && quote.status !== 'quote_review') return false
+  return quoteCanWrite(pool, quoteWorkflowScope(scope), quote, quoterWriteGrant)
+}
+
 export function quoteCanEditImages(quote: { status?: string }, scope?: Pick<QuoteScope, 'hasWorkspaceEditor'>) {
   return Boolean(scope?.hasWorkspaceEditor) || quote.status === 'business_confirmation' || quote.status === 'returned'
+}
+
+export async function quoteCanReplaceCadImages(
+  pool: Pick<PoolClient, 'query'>,
+  session: QuoteSession,
+  quote: { status?: string },
+) {
+  if (!['business_confirmation', 'returned'].includes(quote.status ?? '') || !session.userId || !session.unionId) return false
+  const result = await pool.query(
+    `SELECT u.id
+       FROM users u
+       JOIN role_assignments ra ON ra.user_id = u.id AND ra.is_active = true
+       JOIN roles r ON r.id = ra.role_id AND r.code = 'design_dev'
+      WHERE u.id = $1 AND u.feishu_union_id = $2 AND u.is_active = true
+      FOR SHARE OF u, ra`,
+    [session.userId, session.unionId],
+  )
+  return Boolean(result.rows[0])
 }

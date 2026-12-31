@@ -8,16 +8,17 @@ export function ProductionBatchVoidButton({ selectedIds, disabled, onRequestOpen
   selectedIds: Set<string>; disabled: boolean; onRequestOpen: (run: () => void) => void; onSaved: (archivedIds: string[]) => Promise<unknown>
 }) {
   const [ids, setIds] = useState<string[] | null>(null)
-  const root = useRef<HTMLDivElement>(null)
+  const trigger = useRef<HTMLButtonElement>(null)
   const close = () => {
     setIds(null)
-    requestAnimationFrame(() => (root.current?.querySelector<HTMLButtonElement>('button:not(:disabled)') ?? root.current)?.focus())
+    requestAnimationFrame(() => trigger.current?.focus({ preventScroll: true }))
   }
-  return <div ref={root} data-production-batch-void tabIndex={-1} className="outline-none">
-    <UiButton icon={Ban} variant="danger" disabled={disabled || !selectedIds.size || selectedIds.size > 100} title={selectedIds.size > 100 ? '一次最多作废100条生产单' : '核对全部已勾选生产单的作废方式'} onClick={() => {
+  return <>
+    <UiButton icon={Ban} variant="danger" disabled={disabled || !selectedIds.size || selectedIds.size > 100} title={selectedIds.size > 100 ? '一次最多作废100条生产单' : '核对全部已勾选生产单的作废方式'} onClick={(event) => {
+      trigger.current = document.activeElement instanceof HTMLButtonElement ? document.activeElement : event.currentTarget
       const snapshot = [...selectedIds]
       onRequestOpen(() => setIds(snapshot))
-    }}>批量作废</UiButton>
+    }}>批量作废生产单</UiButton>
     {ids && <Suspense fallback={<div role="status" className="fixed bottom-5 right-5 z-50 rounded-control border bg-surface p-4 shadow-panel">正在加载批量作废…</div>}><ProductionBatchVoidDialog ids={ids} onClose={close} onSaved={onSaved} /></Suspense>}
-  </div>
+  </>
 }

@@ -1,6 +1,9 @@
 import { expect, test, type Page } from '@playwright/test'
 import { WPS_HELPER_VERSION } from '../shared/wps-image-helper-version'
 import { fixture } from './production-table-fixture'
+import { openWorkspaceOperationMenu } from './workspace-operation-menu'
+
+const updateLaborLabel = '退回给报价员重新核算'
 
 const approvedContract = {
   id: 'e2e-update-labor-contract',
@@ -99,7 +102,7 @@ test('purchaser cannot update labor from contract list, row menu or detail even 
   await mockPurchaserContractWorkspace(page)
   await page.goto('/supplier-contracts')
   await page.getByRole('checkbox', { name: `选择合同记录 ${approvedContract.businessId}`, exact: true }).check()
-  await expect(page.getByRole('button', { name: /更新工费/ })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '退回', exact: true })).toHaveCount(0)
   await page.evaluate(() => {
     window.localStorage.setItem('aibj.operation-settings.v1', JSON.stringify({ workspaceActionMode: 'context-menu' }))
   })
@@ -108,14 +111,15 @@ test('purchaser cannot update labor from contract list, row menu or detail even 
   await page.locator(`tr[data-production-record="${approvedContract.id}"]`).click({ button: 'right' })
   const menu = page.getByRole('menu')
   await expect(menu).toBeVisible()
-  await expect(menu.getByRole('menuitem', { name: /更新工费/ })).toHaveCount(0)
+  await expect(menu.getByRole('menuitem', { name: '退回', exact: true })).toHaveCount(0)
+  await expect(menu.getByRole('menuitem', { name: updateLaborLabel, exact: true })).toHaveCount(0)
   await page.goto(`/supplier-contracts/${approvedContract.businessId}`)
   await expect(page.locator('[data-detail-page] fieldset').first()).toBeVisible()
-  await expect(page.getByRole('button', { name: /更新工费/ })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: updateLaborLabel, exact: true })).toHaveCount(0)
 })
 
 async function productionFixture(page: Page, menu = false) {
-  const production = await fixture(page, 'order_follower', true)
+  const production = await fixture(page, 'order_follower', false, false, ['status', 'sku'])
   const [first, second, invalid] = production.records
   const requests: unknown[] = []
   production.permissions.actions.push('update_labor')
@@ -138,22 +142,21 @@ async function productionFixture(page: Page, menu = false) {
   if (menu) await page.evaluate(() => localStorage.setItem('aibj.operation-settings.v1', JSON.stringify({ workspaceActionMode: 'context-menu' })))
   await page.reload()
   const checkbox = (record: typeof first) => page.getByRole('checkbox', { name: `选择生产单 ${record.businessId}`, exact: true })
-  await expect(checkbox(first)).toBeVisible()
-  return { first, second, invalid, checkbox, requests, dialog: page.getByRole('dialog', { name: '更新工费' }) }
+  await expect(checkbox(first)).toBeVisible({ timeout: 10_000 })
+  return { first, second, invalid, checkbox, requests, dialog: page.getByRole('dialog', { name: updateLaborLabel, exact: true }) }
 }
 
 test('follower submits selected production orders only after the whole batch passes', async ({ page }) => {
   const { first, second, invalid, checkbox, requests, dialog } = await productionFixture(page)
-  const batch = page.getByRole('button', { name: '更新工费', exact: true })
   const openBatch = async () => {
-    if (!await batch.isVisible()) await page.getByRole('button', { name: '导出与批量' }).click()
-    await batch.click()
+    const menu = await openWorkspaceOperationMenu(page, '退回')
+    await menu.getByRole('menuitem', { name: updateLaborLabel, exact: true }).click()
   }
   await checkbox(first).check()
   await checkbox(invalid).check()
   await openBatch()
   await expect(dialog).toContainText('不是本人跟单的生产单')
-  await expect(dialog.getByRole('button', { name: '确认更新工费' })).toBeDisabled()
+  await expect(dialog.getByRole('button', { name: '确认退回', exact: true })).toBeDisabled()
   await page.keyboard.press('Escape')
   await expect(checkbox(first)).toBeChecked()
   await checkbox(invalid).uncheck()
@@ -162,8 +165,8 @@ test('follower submits selected production orders only after the whole batch pas
   await expect(dialog).toContainText(first.businessId)
   await expect(dialog).toContainText(second.businessId)
   await expect(dialog).toContainText('待提交变更')
-  await dialog.getByRole('textbox', { name: '更新说明（选填）' }).fill('  工艺调整  ')
-  await dialog.getByRole('button', { name: '确认更新工费' }).click()
+  await dialog.getByRole('textbox', { name: '重新核算说明（选填）' }).fill('  工艺调整  ')
+  await dialog.getByRole('button', { name: '确认退回', exact: true }).click()
   await expect(dialog).toHaveCount(0)
   expect(requests).toEqual([{ recordIds: [first.id, second.id], reason: '工艺调整' }])
   await expect(checkbox(first)).not.toBeChecked()
@@ -171,28 +174,52 @@ test('follower submits selected production orders only after the whole batch pas
 })
 
 for (const menu of [false, true]) {
-  test(`follower updates current production order without changing other selections (${menu ? 'row menu' : 'button'})`, async ({ page }) => {
+  test(`follower submits only the selected production order for recalculation (${menu ? 'list menu' : 'toolbar'})`, async ({ page }) => {
     const { first, second, checkbox, requests, dialog } = await productionFixture(page, menu)
     await checkbox(second).check()
     if (menu) {
-      await page.locator(`tr[data-production-record="${first.id}"]`).click({ button: 'right' })
-      await page.getByRole('menuitem', { name: '更新工费', exact: true }).click()
+      await page.getByRole('button', { name: '菜单', exact: true }).click()
     } else {
-      await page.getByRole('button', { name: `更新工费 ${first.businessId}`, exact: true }).click()
+      const firstRow = page.locator(`tr[data-production-record="${first.id}"]`)
+      await expect(firstRow.getByRole('button', { name: updateLaborLabel, exact: true })).toHaveCount(0)
     }
-    await expect(dialog).toContainText(first.businessId)
-    await expect(dialog).not.toContainText(second.businessId)
-    await dialog.getByRole('button', { name: '确认更新工费' }).click()
+    const actions = await openWorkspaceOperationMenu(page, '退回', menu ? 'context' : 'toolbar')
+    await actions.getByRole('menuitem', { name: updateLaborLabel, exact: true }).click()
+    await expect(dialog).toContainText(second.businessId)
+    await expect(dialog).not.toContainText(first.businessId)
+    await dialog.getByRole('button', { name: '确认退回', exact: true }).click()
     await expect(dialog).toHaveCount(0)
-    expect(requests).toEqual([{ recordIds: [first.id] }])
-    await expect(checkbox(second)).toBeChecked()
+    expect(requests).toEqual([{ recordIds: [second.id] }])
+    await expect(checkbox(second)).not.toBeChecked()
   })
 }
+
+test('right-click update labor uses the unchecked current production order and preserves other selection', async ({ page }) => {
+  const { first, second, checkbox, requests, dialog } = await productionFixture(page, true)
+  await checkbox(second).check()
+  await expect(checkbox(first)).not.toBeChecked()
+  const currentStatus = page.locator(`tr[data-production-record="${first.id}"] [data-production-field="status"]`)
+  await currentStatus.click({ button: 'right' })
+  const rowMenu = page.getByRole('menu', { name: '单据操作', exact: true })
+  await expect(rowMenu.getByRole('group', { name: '当前单据', exact: true })).toContainText(first.businessId)
+  const actions = await openWorkspaceOperationMenu(page, '退回', 'context')
+  await actions.getByRole('menuitem', { name: updateLaborLabel, exact: true }).click()
+
+  const targets = dialog.getByRole('list', { name: '本次生产单', exact: true }).getByRole('listitem')
+  await expect(targets).toHaveText([`${first.businessId} · SKU：${first.sku}`])
+  await expect(checkbox(second)).toBeChecked()
+  expect(requests).toEqual([])
+  await dialog.getByRole('button', { name: '确认退回', exact: true }).click()
+  await expect(dialog).toHaveCount(0)
+  expect(requests).toEqual([{ recordIds: [first.id] }])
+  await expect(checkbox(first)).not.toBeChecked()
+  await expect(checkbox(second)).toBeChecked()
+})
 
 test('quoter cannot submit an update from production', async ({ page }) => {
   const production = await fixture(page, 'quoter', true)
   production.permissions.actions.push('update_labor')
   await page.reload()
   await page.getByRole('checkbox', { name: `选择生产单 ${production.records[0].businessId}`, exact: true }).check()
-  await expect(page.getByRole('button', { name: /更新工费/, includeHidden: true })).toHaveCount(0)
+  await expect(page.getByRole('menuitem', { name: updateLaborLabel, exact: true, includeHidden: true })).toHaveCount(0)
 })

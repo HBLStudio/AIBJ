@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { contractColumnStorageKey, defaultContractColumnOrder, defaultContractVisibleFields } from '../web/src/contractTypes'
 import { OPERATION_SETTINGS_STORAGE_KEY } from '../web/src/operationSettings'
+import { openWorkspaceOperationMenu } from './workspace-operation-menu'
 
 const cell = (page: Page, field: string, row = 0) => page.locator('.contract-workspace-table tbody tr').nth(row).locator(`[data-production-field="${field}"]`)
 const header = (page: Page, field: string) => page.locator(`th[data-workspace-column="${field}"]`)
@@ -41,7 +42,7 @@ async function fixture(page: Page, count = 3) {
     return route.fulfill({ json: { users: [], records: [], notifications: [], unreadCount: 0 } })
   })
   await page.goto('/supplier-contracts')
-  await expect(page.locator('.contract-workspace-table tbody tr')).toHaveCount(count)
+  await expect(page.locator('.contract-workspace-table tbody tr')).toHaveCount(count, { timeout: 10_000 })
   return { records, writes, fail: () => { failing = true }, recover: () => { failing = false } }
 }
 
@@ -88,8 +89,11 @@ test('drag, whole column selection, row checkboxes and history are independent',
   expect((await copy(cell(page, 'sku'))).text).toBe('00123\nSKU-1\nSKU-2')
   await page.getByRole('checkbox', { name: '选择合同记录 HT202611030001', exact: true }).check()
   await expect(page.locator('[data-range-selected="true"]')).toHaveCount(0)
-  await expect(page.getByRole('button', { name: '下发供应商（导出文件）', exact: true })).toBeEnabled()
-  await expect(page.getByRole('button', { name: '导出合同（不变更状态）', exact: true })).toBeEnabled()
+  await page.getByRole('button', { name: '提交', exact: true }).click()
+  await expect(page.getByRole('menuitem', { name: '下发供应商（导出文件）', exact: true })).toBeEnabled()
+  await page.getByRole('button', { name: '导出', exact: true }).click()
+  await expect(page.getByRole('menuitem', { name: '导出合同（不变更状态）', exact: true })).toBeEnabled()
+  await page.keyboard.press('Escape')
   await cell(page, 'sku').click()
   await expect(page.getByRole('checkbox', { name: '选择合同记录 HT202611030001', exact: true })).not.toBeChecked()
   await page.getByRole('button', { name: '单据关系与历史 00123', exact: true }).click()
@@ -97,6 +101,33 @@ test('drag, whole column selection, row checkboxes and history are independent',
   await expect(page.getByRole('dialog', { name: '合同历史', exact: true })).toContainText('暂无导出记录')
   await page.getByRole('button', { name: '关闭合同历史', exact: true }).click()
   expect(f.writes).toEqual([])
+})
+
+test('custom contract export returns focus to the export category or the list menu', async ({ page }) => {
+  await fixture(page)
+  const row = page.getByRole('checkbox', { name: '选择合同记录 HT202611030001', exact: true })
+  await row.check()
+  const dialog = page.getByRole('dialog', { name: '自定义导出' })
+  let menu = await openWorkspaceOperationMenu(page, '导出')
+  await menu.getByRole('menuitem', { name: '自定义导出', exact: true }).press('Enter')
+  await expect(dialog).toContainText('本次导出已勾选的 1 条记录')
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeHidden()
+  await expect(page.getByRole('button', { name: '导出', exact: true })).toBeFocused()
+  await expect(row).toBeChecked()
+
+  await page.evaluate((key) => localStorage.setItem(key, JSON.stringify({ workspaceActionMode: 'context-menu' })), OPERATION_SETTINGS_STORAGE_KEY)
+  await page.reload()
+  await row.check()
+  const trigger = page.getByRole('button', { name: '菜单', exact: true })
+  await trigger.click()
+  menu = await openWorkspaceOperationMenu(page, '导出', 'context')
+  await menu.getByRole('menuitem', { name: '自定义导出', exact: true }).press('Enter')
+  await expect(dialog).toBeVisible()
+  await dialog.getByRole('button', { name: '取消', exact: true }).click()
+  await expect(dialog).toBeHidden()
+  await expect(trigger).toBeFocused()
+  await expect(row).toBeChecked()
 })
 
 test('contract list scrolling stays within the viewport without a blank outer page', async ({ page }) => {
@@ -161,15 +192,21 @@ test('column resize updates frozen offsets, supports cancel/reset and persists l
   await expect(grip).toHaveAttribute('aria-valuenow', String(original))
   const actions = handle(page, '操作')
   const actionsWidth = Number(await actions.getAttribute('aria-valuenow'))
-  const minActionsWidth = await actions.getAttribute('aria-valuemin')
-  await actions.focus(); await actions.press('Shift+ArrowLeft')
-  await expect(actions).toHaveAttribute('aria-valuenow', minActionsWidth!)
+  const minActionsWidth = Number(await actions.getAttribute('aria-valuemin'))
+  for (let width = actionsWidth; width > minActionsWidth; width -= 50) await actions.press('Shift+ArrowLeft')
+  await expect(actions).toHaveAttribute('aria-valuenow', String(minActionsWidth))
   await actions.press('ArrowRight')
-  await expect(actions).toHaveAttribute('aria-valuenow', String(actionsWidth + 10))
+  await expect(actions).toHaveAttribute('aria-valuenow', String(minActionsWidth + 10))
+  await actions.press('ArrowRight')
+  await expect(actions).toHaveAttribute('aria-valuenow', String(minActionsWidth + 20))
+  const actionsHeader = page.getByRole('columnheader', { name: '操作', exact: true })
+  expect((await actionsHeader.boundingBox())!.width).toBeCloseTo(minActionsWidth + 20, 0)
+  await actions.dblclick()
+  await expect(actions).toHaveAttribute('aria-valuenow', String(actionsWidth))
   expect(f.writes).toEqual([])
 })
 
-test('field configuration hides, locates, reorders and freezes columns without writes', async ({ page }) => {
+test('field configuration hides, locates, reorders and freezes columns without writes', async ({ page }, testInfo) => {
   const f = await fixture(page)
   let dialog = await configure(page)
   await dialog.getByRole('button', { name: '隐藏SKU', exact: true }).click()
@@ -186,15 +223,31 @@ test('field configuration hides, locates, reorders and freezes columns without w
   const before = (await cell(page, 'sku').boundingBox())!.x
   await viewport.evaluate((element) => { element.scrollLeft = 900 })
   expect((await cell(page, 'sku').boundingBox())!.x).toBeCloseTo(before, 0)
+  const finalFrozenColumn = (await cell(page, 'materialStyle').boundingBox())!
+  const actionColumn = (await page.locator('tbody [data-production-actions]').first().boundingBox())!
+  const frozenRight = finalFrozenColumn.x + finalFrozenColumn.width
+  expect(frozenRight).toBeLessThanOrEqual(actionColumn.x + 1)
   await locate(page, '生产要求')
   const requirements = cell(page, 'productionRequirements')
   await expect(requirements).toContainText('第五行')
   expect(await requirements.locator('.contract-row-cell-scroll').evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true)
   const content = requirements.locator('.contract-row-cell-scroll')
+  const actions = page.locator('tbody [data-production-actions]').first()
+  const issue = actions.getByRole('button', { name: '下发供应商（导出文件） 00123', exact: true })
+  await expect(issue).toHaveText('下发供应商（导出文件）')
+  await issue.hover()
+  await actions.getByRole('button', { name: '单据关系与历史 00123', exact: true }).hover()
   expect(await content.evaluate((element) => getComputedStyle(element, '::-webkit-scrollbar').display)).toBe('none')
   await content.hover({ position: { x: 10, y: 10 } })
   await page.mouse.wheel(0, 50)
   await expect.poll(() => content.evaluate((element) => element.scrollTop)).toBeGreaterThan(0)
+  await testInfo.attach('列定位及滚动位置', { contentType: 'application/json', body: JSON.stringify({
+    viewportWidth: page.viewportSize()?.width,
+    frozenRight,
+    actionLeft: actionColumn.x,
+    actionsWidth: actionColumn.width,
+    contentScrollTop: await content.evaluate((element) => element.scrollTop),
+  }) })
   await page.screenshot({ path: test.info().outputPath('contract-readonly-table.png'), fullPage: true })
   dialog = await configure(page)
   await dialog.getByRole('button', { name: '恢复默认', exact: true }).click()

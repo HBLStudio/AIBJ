@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { mockQuoteListStream } from './quoteListStreamFixture'
+import { openWorkspaceOperationMenu } from './workspace-operation-menu'
 
 const quote = {
   recordScope: 'regular', feishuRecordId: 'rec-background', localId: 'local-background',
@@ -76,11 +77,11 @@ test('ordinary updates retain valid selections accumulated across pages', async 
     hold = true
     await page.evaluate(row => window.__quoteStream.emit({ action: 'updated', quote: row }), second)
     await expect.poll(() => requests).toBe(baseline + 1)
-    await expect(page.getByText('已选择 2 条（含其他页）', { exact: true })).toBeVisible()
+    await expect(page.getByText('已选择 2 条', { exact: true })).toBeVisible()
     release()
     await page.getByRole('button', { name: '下一页', exact: true }).click()
     await expect(page.getByRole('checkbox', { name: '选择报价 rec-second', exact: true })).toBeChecked()
-    await expect(page.getByText('已选择 2 条（含其他页）', { exact: true })).toBeVisible()
+    await expect(page.getByText('已选择 2 条', { exact: true })).toBeVisible()
   } finally { release() }
 })
 
@@ -153,7 +154,15 @@ for (const status of [401, 403]) {
     await page.evaluate(() => window.__quoteStream.emit({ recordId: 'new-record', action: 'created' }))
     await expect(page.getByText('原客户', { exact: true })).toHaveCount(0)
     await expect(page.getByText(/已选择 \d+ 条/)).toHaveCount(0)
-    await expect(page.getByRole('button', { name: '导出Excel', exact: true })).toBeDisabled()
+    if (status === 401) {
+      await expect(page.getByRole('dialog', { name: '登录已失效', exact: true })).toContainText('background-denied')
+      await expect(page.getByRole('menuitem', { name: '导出所选报价 Excel', exact: true, includeHidden: true })).toBeDisabled()
+      await expect(page.getByRole('menuitem', { name: '自定义导出', exact: true, includeHidden: true })).toBeDisabled()
+      return
+    }
+    const menu = await openWorkspaceOperationMenu(page, '导出')
+    await expect(menu.getByRole('menuitem', { name: '导出所选报价 Excel', exact: true })).toBeDisabled()
+    await expect(menu.getByRole('menuitem', { name: '自定义导出', exact: true })).toBeDisabled()
   })
 }
 

@@ -1,13 +1,11 @@
 import { isProductionTimelinessColumn } from '../../shared/production-custom-export'
 import { ProductionTableBody } from './ProductionTableBody'
-import { useProductionListDetail } from './useProductionListDetail'
-import { ProductionBatchSubmitButton } from './ProductionBatchSubmitButton'
+import { ProductionBatchSubmitButton, ProductionBatchSubmitFlow } from './ProductionBatchSubmitButton'
 import { ProductionBatchVoidButton } from './ProductionBatchVoidButton'
 import { ProductionCopyDialog } from './ProductionCopyDialog'
 import { useProductionNotificationNavigation } from './useProductionNotificationNavigation'
 import { ProductionNotificationNotice } from './ProductionNotificationNotice'
 import { ProductionDraftBar } from './ProductionDraftBar'
-import { ProductionToolbarActions } from './ProductionToolbarActions'
 import { ProductionContractReturn } from './ProductionContractReturn'
 import { ProductionUpdateLaborDialog } from './ProductionUpdateLaborDialog'
 import { useProductionDraftTransition } from './useProductionDraftTransition'
@@ -27,10 +25,11 @@ import { useOperationNotify } from './OperationCenter'
 import { useProductionScopedTableChoices } from './productionScopedTableChoices'
 import { LoadingStatus } from './LoadingStatus'
 import { PRODUCTION_ACTION_COLUMN_WIDTH } from './ProductionRowActions'
-import { ProductionActionColumnToggle, PRODUCTION_COMPACT_ACTION_WIDTH, useProductionActionColumn } from './ProductionActionColumnToggle'
-import type { ProductionRowTask } from './productionRowAction'
+import { findProductionRowTask, isProductionPreSupplierDirectVoid, productionReturnLabels, productionRowActions, type ProductionRowTask } from './productionRowAction'
 import { ProductionInventoryExportButton } from './ProductionInventoryExportButton'
 import { ProductionCustomExportButton } from './ProductionCustomExportButton'
+import { WorkspaceOperationDropdowns } from './WorkspaceOperationDropdowns'
+import { ProductionSelectedActionButton } from './ProductionSelectedActionQueue'
 import { ProductionTableSaveStatus } from './ProductionEditableCell'
 import { useProductionTableEditing } from './useProductionTableEditing'
 import { ProductionOnboarding } from './ProductionOnboarding'
@@ -41,7 +40,6 @@ import { useProductionTableFill } from './useProductionTableFill'
 import { useProductionCellSelection } from './productionCellSelection'
 import { useProductionSelectionDismissal } from './useProductionSelectionDismissal'
 import { canExportProductionInventory } from '../../shared/production-inventory-export'
-import { canUseProductionCustomExport } from '../../shared/production-custom-export'
 import { WorkspaceSelectAllCheckbox, WorkspaceSelectionStatus, useWorkspaceHeaderSelection } from './WorkspaceSelectAllCheckbox'
 import { useProductionComments } from './useProductionComments'
 import { canSeeProductionConfirmedLaborFee } from '../../shared/production-list-fields'
@@ -56,7 +54,8 @@ import { useProductionListQuery } from './useProductionListQuery'
 import { productionListConditions } from './productionListConditions'
 import { lazy, Suspense, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { useLocation } from 'react-router'
-import { MessageSquareText, Plus, RefreshCw } from 'lucide-react'
+import { Ban, CheckCircle2, Copy, MessageSquareText, PauseCircle, Plus, RefreshCw, RotateCw, Send } from 'lucide-react'
+import type { LucideIcon } from 'lucide-react'
 import { useListPageVerticalScroll, useOperationSettings, useSelectOnlyFromCheckboxColumn } from './operationSettings'
 import { WorkspaceActionMenu } from './WorkspaceActionMenu'
 import { WorkspaceActionButton } from './WorkspaceActionButton'
@@ -124,7 +123,6 @@ function DesktopProductionWorkspace({
   const location = useLocation()
   const [settingsReturn, settingsReturnRef] = useOperationSettingsReturnState<{ list: WorkspaceListViewState; personalViewId: string | null; columns: ProductionColumns }>()
   const notify = useOperationNotify()
-  const actionColumn = useProductionActionColumn(currentUnionId)
   const commentAnchorRef = useRef<HTMLDivElement>(null)
   const listPageVerticalScroll = useListPageVerticalScroll()
   const selectOnlyFromCheckboxColumn = useSelectOnlyFromCheckboxColumn()
@@ -149,7 +147,7 @@ function DesktopProductionWorkspace({
     void reload()
   })
   const [createOpen, setCreateOpen] = useState(false)
-  const [copyId, setCopyId] = useState<string | null>(null)
+  const [copyIds, setCopyIds] = useState<string[] | null>(null)
   const [updateLaborIds, setUpdateLaborIds] = useState<string[] | null>(null)
   const [commentsRefreshKey, setCommentsRefreshKey] = useState(0)
   const [generatingSkuIds, setGeneratingSkuIds] = useState<Set<string>>(() => new Set())
@@ -217,7 +215,6 @@ function DesktopProductionWorkspace({
   const { record: commentRecord, collapsed: commentsCollapsed, select: selectCommentRecord } = comments
   const editing = useProductionTableEditing(reload, records, JSON.stringify([currentUnionId, roleCodes, data?.permissions]))
   const transition = useProductionDraftTransition(editing)
-  const listDetail = useProductionListDetail(records, tableRef, () => { setCommentsRefreshKey(value => value + 1); void reload() })
   const canUpdateLabor = roleCodes.includes('order_follower') && data?.permissions?.actions?.includes('update_labor')
   const openUpdateLabor = (ids: string[]) => transition.request(() => setUpdateLaborIds(ids), 'action')
   useProductionNotificationNavigation(next => transition.request(() => {
@@ -226,6 +223,13 @@ function DesktopProductionWorkspace({
   }))
   const leaveWarning = useUnsavedChangesWarning(editing.hasUnsaved)
   const [actionRecord, setActionRecord] = useState<{ record: ProductionListRecord; task: ProductionRowTask } | null>(null)
+  const resubmissionAttempts = useRef(new Map<string, string>())
+  const openRowAction = (record: ProductionListRecord, task: ProductionRowTask) => transition.request(() => setActionRecord({ record, task }), 'action')
+  const removeSelection = (ids: string[]) => setSelectedIds(current => {
+    const remaining = new Set(current)
+    for (const id of ids) remaining.delete(id)
+    return remaining.size === current.size ? current : remaining
+  })
   const lockedSkuCells = useMemo(() => new Set([...generatingSkuIds].map((id) => id + ':aiGeneratedSku')), [generatingSkuIds])
   const baseEditAccess = useMemo(() => ({ permissions: data?.permissions, roleCodes, unionId: currentUnionId, lockedCells: lockedSkuCells }), [data?.permissions, roleCodes, currentUnionId, lockedSkuCells])
   const tableChoices = useProductionScopedTableChoices(baseEditAccess, records)
@@ -274,8 +278,7 @@ function DesktopProductionWorkspace({
   const focusedCell = activeDraft && records.some((record) => record.id === activeDraft.record.id) && visibleColumnIds.includes(activeDraft.field) ? activeDraft : undefined
   const frozenColumns = workspaceFrozenColumnLefts(visibleColumns.map((field) => field.id), (id) => columnWidths.widthOf(id, productionFieldById.get(id)?.width ?? 128), orderedFrozenFieldIds)
   const contextMenu = useOperationSettings().workspaceActionMode === 'context-menu'
-  const defaultActionWidth = PRODUCTION_ACTION_COLUMN_WIDTH + (canUpdateLabor ? 36 : 0)
-  const actionColumnWidth = contextMenu ? 0 : actionColumn.expanded ? Math.max(defaultActionWidth, columnWidths.widthOf('__actions', defaultActionWidth)) : PRODUCTION_COMPACT_ACTION_WIDTH
+  const actionColumnWidth = contextMenu ? 0 : PRODUCTION_ACTION_COLUMN_WIDTH
   const tableMinWidth = 96 + actionColumnWidth + visibleColumns.reduce((sum, field) => sum + columnWidths.widthOf(field.id, field.width ?? 128), 0)
   const queryFields = useMemo(() => [...availableFields.filter(({ id }) => !isProductionTimelinessColumn(id)), productionOrderStatusFilterField], [availableFields])
   const filterMetaById = useMemo(
@@ -364,20 +367,73 @@ function DesktopProductionWorkspace({
             help={<><ProductionProcessGuide /><ProductionOnboarding unionId={currentUnionId} ready={Boolean(data) && !loading} /></>}
           />
           {(() => {
-            const customExportControl = canUseProductionCustomExport(roleCodes) ? <div data-production-onboarding="custom-export"><ProductionCustomExportButton ready={Boolean(data)} selectedIds={selectedIds} visibleFieldIds={visibleColumns.map((field) => field.id)} canSeeSupplier={canSeeSupplier} canSeeConfirmedLaborFee={canSeeConfirmedLaborFee} listOrder={{ sorts, personalView: activePersonalViewId !== null }} /></div> : null
-            return <WorkspaceBatchBar label="批量生产单操作" keepBatchMounted selectedCount={selectedIds.size} listActions={contextMenu && selectedIds.size === 0 ? customExportControl : undefined} persistent={<ProductionDraftBar editing={editing} />} selection={<WorkspaceSelectionStatus snapshot={headerSelection.snapshot} onClear={headerSelection.clear} />} end={showManualCreate && (contextMenu ? <WorkspaceActionButton variant="primary" icon={Plus} className="shrink-0" onClick={() => setCreateOpen(true)}>新建生产单</WorkspaceActionButton> : <div className="flex shrink-0 items-center gap-2 self-end md:self-auto"><WorkspaceActionButton variant="primary" icon={Plus} className="shrink-0" onClick={() => setCreateOpen(true)}>新建生产单</WorkspaceActionButton></div>)}>
-            <ProductionToolbarActions selectedCount={selectedIds.size}>
-            {canUpdateLabor && <WorkspaceActionButton data-production-preserve-rows icon={RefreshCw} title="一次最多选择 100 条本人跟单的生产单"
-              disabled={loading || editing.batchSaving || editing.saving > 0 || !selectedIds.size || selectedIds.size > 100}
-              onClick={() => openUpdateLabor([...selectedIds])}>{contextMenu ? '批量更新工费' : '更新工费'}</WorkspaceActionButton>}
-            {roleCodes.some(role => role === 'order_follower' || role === 'super_admin') && <ProductionContractReturn selectedIds={selectedIds} disabled={loading || editing.batchSaving || editing.saving > 0} onRequestOpen={run => transition.request(run, 'action')} onSaved={async () => { headerSelection.clear(); setCommentsRefreshKey(value => value + 1); await reload() }} />}
-            {(!contextMenu || selectedIds.size > 0) && customExportControl}
-            {canSeeSupplier && canExportProductionInventory(roleCodes) && <ProductionInventoryExportButton selectedIds={selectedIds} listOrder={{ sorts, personalView: activePersonalViewId !== null }} />}
-            <ProductionBatchSubmitButton selectedIds={selectedIds} disabled={loading || editing.batchSaving || editing.saving > 0} supplierPreflightDefault={view === 'supplier'} onUnselectIds={(ids) => setSelectedIds((current) => new Set([...current].filter((id) => !ids.includes(id))))} onRequestOpen={run => transition.request(run, 'action')} onSaved={async () => { setCommentsRefreshKey(value => value + 1); await reload() }} />
-            <ProductionBatchVoidButton selectedIds={selectedIds} disabled={loading || editing.batchSaving || editing.saving > 0} onRequestOpen={run => transition.request(run, 'action')} onSaved={async (ids) => { setSelectedIds(current => new Set([...current].filter(id => !ids.includes(id)))); setCommentsRefreshKey(value => value + 1); await reload() }} />
+            const actionBlocked = loading || editing.batchSaving || editing.saving > 0
+            const canReturnContract = roleCodes.some(role => role === 'order_follower' || role === 'super_admin')
+            const onWorkflowSaved = async () => { setCommentsRefreshKey(value => value + 1); await reload() }
+            const onRequestOpen = (run: () => void) => transition.request(run, 'action')
+            const listOrder = { sorts, personalView: activePersonalViewId !== null }
+            return <ProductionBatchSubmitFlow supplierPreflightDefault={view === 'supplier'} onUnselectIds={removeSelection}
+              resubmissionAttempts={resubmissionAttempts.current} onRequestOpen={onRequestOpen} onSaved={onWorkflowSaved}>
+              {submission => <WorkspaceBatchBar label="生产单操作" selectedIds={selectedIds}
+              end={showManualCreate ? <WorkspaceActionButton variant="primary" icon={Plus} disabled={loading} onClick={() => setCreateOpen(true)}>新建生产单</WorkspaceActionButton> : undefined}
+              persistent={<ProductionDraftBar editing={editing} />} selection={<WorkspaceSelectionStatus snapshot={headerSelection.snapshot} onClear={headerSelection.clear} />}>
+              {({ ids, rowId, singleRowTarget }) => {
+                const row = rowId ? records.find(record => record.id === rowId) : undefined
+                const singleRecord = singleRowTarget
+                const canRunBatchWorkflow = (action: string) => data?.permissions?.actions.includes(action) || records.some(record => record.actions?.includes(action))
+                const rowAction = (task: ProductionRowTask, label: string, icon: LucideIcon, danger = false) => row && <WorkspaceActionButton
+                  icon={icon} variant={danger ? 'danger' : undefined} disabled={actionBlocked} onClick={() => openRowAction(row, task)}>{label}</WorkspaceActionButton>
+                const workflowAction = (action: string, label: string, rowLabel: string, icon: LucideIcon, onSubmitted?: (id: string) => void) => {
+                  if (singleRecord) {
+                    const task = row && findProductionRowTask(row, action)
+                    return task ? rowAction(task, rowLabel, icon, action === 'confirm_void') : null
+                  }
+                  return canRunBatchWorkflow(action) ? <ProductionSelectedActionButton action={action} label={label} icon={icon} selectedIds={ids} disabled={actionBlocked}
+                    onRequestOpen={onRequestOpen} onSaved={onWorkflowSaved} onSubmitted={onSubmitted} /> : null
+                }
+                const submitTask = row && productionRowActions(row).submit
+                const resubmitTask = row && findProductionRowTask(row, 'resubmit')
+                const submitBatch = (mode: 'submit' | 'resubmit') => <ProductionBatchSubmitButton mode={mode} selectedIds={ids} singleRecord={singleRecord}
+                  disabled={actionBlocked || submission.busy} checking={mode === 'submit' && submission.preflightBusy} onOpen={submission.open} />
+                const submitCurrentStep = singleRecord ? submitTask ? submitBatch('submit') : null : submitBatch('submit')
+                const resubmit = singleRecord ? resubmitTask ? submitBatch('resubmit') : null : submitBatch('resubmit')
+                const requestClose = workflowAction('request_close', '申请生产单结单', '申请本单结单', CheckCircle2)
+                const returnToSales = workflowAction('return_to_step', productionReturnLabels.reassignFollower, productionReturnLabels.reassignFollower, RotateCw)
+                const withdrawSupplier = workflowAction('withdraw_submission', productionReturnLabels.reconfirmSupplier, productionReturnLabels.reconfirmSupplier, RotateCw)
+                const voidTask = row && findProductionRowTask(row, 'void')
+                const voidOrder = singleRecord
+                  ? row && voidTask && rowAction(voidTask, isProductionPreSupplierDirectVoid(row) ? '直接作废本单' : '作废本单', Ban, true)
+                  : canRunBatchWorkflow('void') && <ProductionBatchVoidButton selectedIds={ids} disabled={actionBlocked} onRequestOpen={onRequestOpen}
+                    onSaved={async (archivedIds) => { removeSelection(archivedIds); await onWorkflowSaved() }} />
+                const confirmVoid = workflowAction('confirm_void', '确认作废生产单', '确认作废本单', CheckCircle2, id => removeSelection([id]))
+                const requestPause = workflowAction('request_pause', '申请暂停生产', '申请暂停本单生产', PauseCircle)
+                const requestResume = workflowAction('request_resume', '申请启用生产', '申请启用本单生产', Send)
+                const blockedTargets = actionBlocked || !ids.size || ids.size > 100
 
-            </ProductionToolbarActions>
-          </WorkspaceBatchBar>
+                return <WorkspaceOperationDropdowns groups={{
+                  submit: submitCurrentStep || resubmit || requestClose ? <>{submitCurrentStep}{resubmit}{requestClose}</> : null,
+                  export: <>
+                    <ProductionCustomExportButton ready={Boolean(data)} selectedIds={ids} singleRecord={singleRecord} visibleFieldIds={visibleColumnIds}
+                      canSeeSupplier={canSeeSupplier} canSeeConfirmedLaborFee={canSeeConfirmedLaborFee} listOrder={listOrder} />
+                    {canSeeSupplier && canExportProductionInventory(roleCodes) && <ProductionInventoryExportButton selectedIds={ids} singleRecord={singleRecord} listOrder={listOrder} />}
+                  </>,
+                  copy: showManualCreate && roleCodes.includes('sales') && currentUnionId ? <WorkspaceActionButton icon={Copy} disabled={blockedTargets}
+                    title={singleRecord ? '沿用本单资料新建生产单' : '复制全部已勾选且归属本人的生产单，最多 100 条'}
+                    onClick={() => { const targets = [...ids]; onRequestOpen(() => setCopyIds(targets)) }}>{singleRecord ? '复制本生产单' : '复制已选生产单'}</WorkspaceActionButton> : null,
+                  sendBack: canUpdateLabor || canReturnContract || returnToSales || withdrawSupplier ? <>
+                    {canUpdateLabor && <WorkspaceActionButton data-production-preserve-rows icon={RefreshCw} disabled={blockedTargets}
+                      title={singleRecord ? '由本单报价员重新核算工费' : '一次最多选择 100 条本人跟单的生产单，由各单的报价员重新核算工费'}
+                      onClick={() => openUpdateLabor([...ids])}>{productionReturnLabels.recalculateLabor}</WorkspaceActionButton>}
+                    {canReturnContract && <ProductionContractReturn selectedIds={ids} currentRecord={singleRowTarget ? row : undefined} disabled={actionBlocked || (singleRowTarget && !row)}
+                      onRequestOpen={onRequestOpen} onSaved={async targets => { removeSelection(targets); await onWorkflowSaved() }} />}
+                    {returnToSales}{withdrawSupplier}
+                  </> : null,
+                  void: voidOrder || confirmVoid ? <>{voidOrder}{confirmVoid}</> : null,
+                  other: requestPause || requestResume ? <>{requestPause}{requestResume}</> : null,
+                }} />
+              }}
+              </WorkspaceBatchBar>}
+            </ProductionBatchSubmitFlow>
           })()}
           <ProductionTableSaveStatus editing={editing} fill={fill} onLocate={issueNavigation.locate} />
           {issueNavigation.message && <p role="status" className="mt-2 text-xs text-brand">{issueNavigation.message}</p>}
@@ -398,13 +454,11 @@ function DesktopProductionWorkspace({
                 {visibleColumns.map((field) => <col key={field.id} style={{ width: columnWidths.widthOf(field.id, field.width ?? 128) }} />)}
                 {!contextMenu && <col style={{ width: actionColumnWidth }} />}
               </colgroup>
-              <WorkspaceRecordTableHead fieldHeaderClassName={productionColumnHeaderClassName} columnAlignment={() => 'center'} wrapFieldLabels renderFieldLabel={(field) => <ProductionColumnHelpTooltip field={field} records={records} access={editAccess} wrap />} fields={visibleColumns} renderHeaderFilter={renderProductionHeaderFilter} onSelectColumn={selectColumn} focusedField={focusedCell?.field} checkbox={<WorkspaceSelectAllCheckbox snapshot={headerSelection.snapshot} noun="生产单" disabled={loading || !records.length} workspace="production" checkboxName="选择当前生产单" onToggle={selectAllRows} />} frozenColumns={frozenColumns} renderColumnResize={(field) => <ProductionColumnResizeHandle field={field.id} label={field.label} width={columnWidths.widthOf(field.id, field.width ?? 128)} onChange={columnWidths.change} onReset={columnWidths.reset} />} actionsLabel={<ProductionActionColumnToggle expanded={actionColumn.expanded} onToggle={actionColumn.toggle} />} actionsResizeHandle={actionColumn.expanded ? <ProductionColumnResizeHandle field="__actions" label="操作" width={actionColumnWidth} minWidth={defaultActionWidth} onChange={(field, width) => columnWidths.change(field, Math.max(defaultActionWidth, width))} onReset={columnWidths.reset} /> : undefined} showActions />
+              <WorkspaceRecordTableHead fieldHeaderClassName={productionColumnHeaderClassName} columnAlignment={() => 'center'} wrapFieldLabels renderFieldLabel={(field) => <ProductionColumnHelpTooltip field={field} records={records} access={editAccess} wrap />} fields={visibleColumns} renderHeaderFilter={renderProductionHeaderFilter} onSelectColumn={selectColumn} focusedField={focusedCell?.field} checkbox={<WorkspaceSelectAllCheckbox snapshot={headerSelection.snapshot} noun="生产单" disabled={loading || !records.length} workspace="production" checkboxName="选择当前生产单" onToggle={selectAllRows} />} frozenColumns={frozenColumns} renderColumnResize={(field) => <ProductionColumnResizeHandle field={field.id} label={field.label} width={columnWidths.widthOf(field.id, field.width ?? 128)} onChange={columnWidths.change} onReset={columnWidths.reset} />} showActions />
               <SearchHighlightProvider query={query} scope={effectiveSearchScope} module="production">
-              <ProductionTableBody drag={headerSelection.drag} records={records} visibleColumns={visibleColumns} editAccess={editAccess} rowHeights={rowHeights} cellSelection={cellSelection} editing={editing} fill={fill} frozenColumns={frozenColumns} selectedIds={selectedIds} focusedRow={focusedCell?.record.id} focusedField={focusedCell?.field} page={page} pageSize={pageSize} selectOnlyFromCheckboxColumn={selectOnlyFromCheckboxColumn} selectCommentRecord={selectCommentRecord} toggleOne={toggleOne} showManualCreate={showManualCreate} roleCodes={roleCodes} currentUnionId={currentUnionId} actionsExpanded={actionColumn.expanded}
+              <ProductionTableBody drag={headerSelection.drag} records={records} visibleColumns={visibleColumns} editAccess={editAccess} rowHeights={rowHeights} cellSelection={cellSelection} editing={editing} fill={fill} frozenColumns={frozenColumns} selectedIds={selectedIds} focusedRow={focusedCell?.record.id} focusedField={focusedCell?.field} page={page} pageSize={pageSize} selectOnlyFromCheckboxColumn={selectOnlyFromCheckboxColumn} selectCommentRecord={selectCommentRecord} toggleOne={toggleOne}
                 generatingSkuIds={generatingSkuIds} onGenerateSku={generateSku}
-                onUpdateLabor={canUpdateLabor ? id => openUpdateLabor([id]) : undefined}
-                onDetail={record => transition.request(() => listDetail.open(record), 'action')} returningRow={listDetail.returningRow}
-                onCopy={(id) => transition.request(() => setCopyId(id), 'action')} onAction={(record, task) => transition.request(() => setActionRecord({ record, task }), 'action')} />
+                onAction={openRowAction} />
               </SearchHighlightProvider>
             </table>
             {!records.length && !error && <p className="px-4 py-14 text-center text-sm text-muted">{loading ? <LoadingStatus>正在加载生产单...</LoadingStatus> : '当前没有符合条件的生产单。'}</p>}
@@ -413,22 +467,21 @@ function DesktopProductionWorkspace({
         </div>
       </section>
       {transition.dialog}
-      {listDetail.dialog}
       {leaveWarning && <UnsavedChangesDialog warning={leaveWarning} busy={editing.batchSaving || editing.saving > 0} />}
       {actionRecord && <Suspense fallback={<div role="status" className="fixed bottom-5 right-5 z-50 rounded-lg border bg-white p-4 shadow-lg">正在加载办理弹窗…</div>}><ProductionListActionDialog record={actionRecord.record} task={actionRecord.task} onClose={() => setActionRecord(null)} onSubmitted={() => {
         const { record, task } = actionRecord
-        if (task.action === 'confirm_void' || (task.action === 'void' && ['待指派跟单员', '待提交CAD', '待确认CAD', '待确认供应商', '待跟单填写SKU'].includes(record.underlyingWorkflowStatus || record.status) && !record.contractPreviouslyIssued)) {
-          setSelectedIds(current => new Set([...current].filter(id => id !== record.id)))
+        if (task.action === 'confirm_void' || (task.action === 'void' && isProductionPreSupplierDirectVoid(record))) {
+          removeSelection([record.id])
         }
       }} onSaved={async () => { setCommentsRefreshKey((value) => value + 1); await reload() }} /></Suspense>}
       {updateLaborIds && canUpdateLabor && <ProductionUpdateLaborDialog ids={updateLaborIds} onCancel={() => setUpdateLaborIds(null)} onSaved={() => {
         setUpdateLaborIds(null)
         setSelectedIds(current => new Set([...current].filter(id => !updateLaborIds.includes(id))))
         setCommentsRefreshKey(value => value + 1)
-        notify('success', `已提交 ${updateLaborIds.length} 条生产单的工费更新。`)
+        notify('success', `已退回 ${updateLaborIds.length} 条，等待报价员重新核算。`)
         void reload()
       }} />}
-      {copyId && <ProductionCopyDialog id={copyId} roles={roleCodes} unionId={currentUnionId} onClose={() => setCopyId(null)} onCreated={() => { setCopyId(null); void reload() }} />}
+      {copyIds && <ProductionCopyDialog ids={copyIds} roles={roleCodes} unionId={currentUnionId} onClose={() => setCopyIds(null)} onCreated={() => { setCopyIds(null); setSelectedIds(current => new Set([...current].filter(id => !copyIds.includes(id)))); void reload() }} />}
       {createOpen && <ProductionManualDialog roleCodes={roleCodes} currentUnionId={currentUnionId} authorizedRoles={data?.permissions?.creationRoles} onClose={() => setCreateOpen(false)} onCreated={() => { setCreateOpen(false); void reload() }} />}
       {!commentsCollapsed && <ProductionListCommentDrawer anchorRef={commentAnchorRef} record={commentRecord} canEdit={roleCodes.some((role) => ['sales', 'super_admin', 'order_follower', 'design_dev', 'quoter'].includes(role))} refreshKey={commentsRefreshKey} onToggleCollapsed={comments.toggle} />}
     </div>

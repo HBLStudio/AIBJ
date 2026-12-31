@@ -98,7 +98,7 @@ test('copies below a source across a page boundary, puts new quotes first and re
   await expectPage(page, 11, [copy.businessId!, historicalIds[10]!])
   const secondPageRequest = requests.find((params) => params.get('page') === '2')!
   expect([...secondPageRequest.keys()].filter((key) => key.startsWith('after'))).toEqual([])
-  await expect(page.getByText('已选择 1 条（含其他页）')).toBeVisible()
+  await expect(page.getByText('已选择 1 条')).toBeVisible()
 
   records.unshift(appended)
   await emit(page, 'created', appended)

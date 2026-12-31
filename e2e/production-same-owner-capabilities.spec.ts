@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { cell, edit, fixture, saveChanges } from './production-table-fixture'
+import { cell, edit, fixture, productionRowButton, saveChanges } from './production-table-fixture'
 
 test.setTimeout(60_000)
 test.use({ actionTimeout: 15_000 })
@@ -40,7 +40,7 @@ for (const role of ['sales', 'order_follower']) {
     await saveChanges(page)
     await expect(cell(page, 'supplier')).toContainText('测试供应商')
     expect(f.writes.some(({ url, body }) => url.endsWith('/supplier-draft') && body.supplier === '测试供应商')).toBe(true)
-    await expect(page.getByRole('button', { name: '提交 ' + f.records[0].businessId, exact: true })).toBeEnabled()
+    await expect(productionRowButton(page, f.records[0], '确认供应商')).toBeEnabled()
     await expect(cell(page, 'sku').locator('[data-production-edit-trigger]')).toHaveCount(0)
     await expect(cell(page, field, 1).locator('[data-production-edit-trigger]')).toHaveCount(0)
     await expect(cell(page, 'businessSku', 2).locator('[data-production-edit-trigger]')).toHaveCount(0)

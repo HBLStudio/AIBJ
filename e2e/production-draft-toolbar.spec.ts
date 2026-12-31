@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { cell, edit, fixture } from './production-table-fixture'
+import { openWorkspaceOperationMenu } from './workspace-operation-menu'
 
 test('inline edit actions keep the table at the same height without covering cells', async ({ page }, testInfo) => {
   const state = await fixture(page, 'design_dev', false, true)
@@ -20,7 +21,7 @@ test('inline edit actions keep the table at the same height without covering cel
   for (const name of ['查看修改', '撤销', '重做', '保存修改', '更多编辑操作']) {
     await expect(bar.getByRole('button', { name, exact: true })).toBeInViewport()
   }
-  await expect(page.getByRole('button', { name: '新建生产单', exact: true })).toBeInViewport()
+  await expect(page.locator('[data-workspace-action-end]').getByRole('button', { name: '新建生产单', exact: true })).toBeInViewport()
   expect((await bar.boundingBox())!.height).toBeLessThanOrEqual(36)
   await bar.getByRole('button', { name: '更多编辑操作' }).click()
   await expect(bar.getByRole('button', { name: '放弃修改' })).toBeVisible()
@@ -37,11 +38,11 @@ test('inline edit actions keep the table at the same height without covering cel
   expect(state.writes).toEqual([])
 })
 
-test('all export and create actions remain on the same row when editing', async ({ page }) => {
+test('categorized actions stay available alongside draft controls without moving the table', async ({ page }) => {
   await fixture(page, 'design_dev', false, true)
   await page.route('**/api/auth/me', route => route.fulfill({ json: { user: { unionId: 'sales', name: '多身份验收用户', roles: [{ code: 'sales', name: '业务员' }, { code: 'super_admin', name: '超级管理员' }, { code: 'design_dev', name: '设计开发' }] } } }))
   await page.reload()
-  await expect(page.locator('tbody tr')).toHaveCount(6)
+  await expect(page.locator('tbody tr')).toHaveCount(6, { timeout: 25_000 })
   const header = page.locator('.production-workspace-table thead')
   const before = (await header.boundingBox())!.y
   const input = await edit(page, 'businessSku')
@@ -52,16 +53,23 @@ test('all export and create actions remain on the same row when editing', async 
   const selected = page.getByRole('checkbox', { name: '选择生产单 SC202610280001', exact: true })
   await selected.check()
   expect(Math.abs((await header.boundingBox())!.y - before)).toBeLessThan(1)
-  const secondary = page.getByRole('button', { name: '导出与批量', exact: true })
-  if (await secondary.isVisible()) await secondary.click()
-  await expect(selected).toBeChecked()
-  for (const name of ['自定义导出', '模板导出', '批量提交', '操作引导', '新建生产单', '保存修改']) {
+  for (const name of ['提交', '导出', '其他', '操作引导', '保存修改']) {
     await expect(page.getByRole('button', { name, exact: true })).toBeInViewport()
   }
-  await expect(page.getByRole('button', { name: '批量提交', exact: true })).toBeEnabled()
-  await page.getByRole('button', { name: '批量提交', exact: true }).click()
+  const exportMenu = await openWorkspaceOperationMenu(page, '导出')
+  for (const name of ['自定义导出生产单', '按库存 SKU 模板导出']) {
+    await expect(exportMenu.getByRole('menuitem', { name, exact: true })).toBeInViewport()
+  }
+  await expect(page.locator('[data-workspace-action-end]').getByRole('button', { name: '新建生产单', exact: true })).toBeInViewport()
+  await expect(selected).toBeChecked()
+  const submit = await openWorkspaceOperationMenu(page, '提交')
+  const batchSubmit = submit.getByRole('menuitem', { name: '按当前环节提交生产单', exact: true })
+  await expect(batchSubmit).toBeEnabled()
+  await batchSubmit.click()
   await expect(page.getByRole('dialog', { name: '办理前保存业务数据' })).toBeVisible()
   await page.getByRole('dialog', { name: '办理前保存业务数据' }).getByRole('button', { name: '返回编辑' }).click()
+  await expect(cell(page, 'businessSku')).toContainText('ALL-ACTIONS')
+  await expect(selected).toBeChecked()
 })
 
 test('undo and redo live in the existing action row and redo remains available after undoing the last change', async ({ page }) => {

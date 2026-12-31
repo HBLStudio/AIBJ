@@ -5,6 +5,7 @@ import { ProductionListAttachments } from './ProductionListAttachments'
 import { UiButton } from './UiButton'
 import { ProductionBulkMoldChoice } from './ProductionBulkMoldChoice'
 import { ProductionProductImagesChoice } from './ProductionProductImagesChoice'
+import { productionRowActionLabel } from './productionRowAction'
 
 export function ProductionBatchSubmitCard({ item, busy, onChange, onOpen }: {
   item: ProductionBatchSubmitItem; busy: boolean; onChange: (patch: Partial<ProductionBatchSubmitItem>) => void; onOpen: () => void
@@ -32,7 +33,7 @@ export function ProductionBatchSubmitCard({ item, busy, onChange, onOpen }: {
       <div className="flex items-start gap-3">
         {Boolean(attachments?.length) && <div aria-label="本环节附件" className="h-20 w-28 shrink-0 overflow-hidden rounded-lg border border-border bg-surface-muted"><ProductionListAttachments files={attachments!} download={false} /></div>}
         <div className="min-w-0 flex-1 space-y-1.5 text-sm leading-6 [overflow-wrap:anywhere]">
-          <p className="font-medium text-ink">{plan?.task.label || '无法提交'}</p>
+          <p className="font-medium text-ink">{plan?.task ? productionRowActionLabel(plan.task) : '无法按当前环节提交生产单'}</p>
           {plan?.task.action === 'confirm_order' && <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-muted"><div>订单类型 <span className="text-ink">{String(input!.orderType || '未填写')}</span></div><div>下单数量 <span className="text-ink">{Number.isFinite(input!.orderQuantity) ? String(input!.orderQuantity) : '未填写'}</span></div><div className="col-span-2">跟单员 <span className="text-ink">{plan.detail.handler?.name || '未填写'}</span></div></dl>}
           {plan?.task.action === 'confirm_order' && <p className="text-muted">{input!.needsCadConfirmation === undefined ? '需要确认CAD图未填写' : input!.needsCadConfirmation ? '需要确认CAD图' : '无需确认CAD图'} · {input!.needsProductImages === undefined ? '是否需要提供产品影像未填写' : input!.needsProductImages ? '需要提供产品影像' : '无需提供产品影像'} · {input!.needsMold === undefined ? '是否确认版种未填写' : input!.needsMold ? '需要确认版种' : '无需确认版种'}</p>}
           {plan?.task.action === 'confirm_supplier' && <p className="text-muted">供应商：{String(input!.supplier || '未填写')} · 报价员：{plan.detail.quoter?.name || '未填写'}</p>}

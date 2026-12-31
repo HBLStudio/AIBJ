@@ -32,6 +32,7 @@ import { registerQuoteOperationRecordRoutes } from './quote-operation-records.js
 import { registerProductionOrderRoutes } from './production-orders.js'
 import { registerProductionInventoryExportRoute } from './production-inventory-export.js'
 import { registerProductionCustomExportRoutes } from './production-custom-export.js'
+import { registerWorkspaceCustomExportRoutes } from './workspace-custom-export.js'
 import { registerProductionWorkspaceRoutes } from './production-order-workspace.js'
 import { registerProductionManualCreateRoute } from './production-order-manual.js'
 import { registerProductionOrderSaveRoute } from './production-order-save.js'
@@ -265,6 +266,7 @@ export async function buildApp(config: AppConfig, pool: Pool | null, lifecycle: 
   await registerProductionWorkspaceRoutes(app, config, pool)
   await registerProductionInventoryExportRoute(app, config, pool)
   await registerProductionCustomExportRoutes(app, config, pool)
+  await registerWorkspaceCustomExportRoutes(app, config, pool)
   await registerProductionManualCreateRoute(app, config, pool)
   await registerProductionOrderSaveRoute(app, config, pool)
   await registerProductionOrderCommentRoutes(app, config, pool)

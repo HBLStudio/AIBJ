@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import type { DocumentNode } from '../shared/document-relationships'
 import { mockUiWorkspaces } from './ui-workspace-fixtures'
 
 const timestamp = '2026-10-24T08:00:00Z'
@@ -26,6 +27,11 @@ async function openDetail(page: Page, status: string, extra: Record<string, unkn
     permissions: { createManual: false, editSalesFields: false, editFollowerFields: false, canSeeSupplier: true, actions: [] },
   } }))
   await page.route('**' + endpoint + '/' + detail.id, route => route.fulfill({ json: detail }))
+  await page.route('**' + endpoint + '/' + detail.id + '/history?*', route => route.fulfill({ json: { entries: [], page: 1, hasMore: false } }))
+  const node: DocumentNode = { kind: 'production', id: detail.id, businessId: detail.businessId, sku: detail.sku }
+  await page.route('**/api/document-relationships/production/' + detail.id + '/graph', route => route.fulfill({ json: {
+    root: node, nodes: [node], edges: [],
+  } }))
   if (onRestore) await page.route('**' + endpoint + '/' + detail.id + '/actions', async (route) => {
     onRestore()
     Object.assign(detail, { status: '待提交样品图', voided: false, outcome: null, remakeResult: '可以重新提供样品', actions: ['submit_sample_photos'] })
@@ -33,7 +39,10 @@ async function openDetail(page: Page, status: string, extra: Record<string, unkn
     return route.fulfill({ json: { ok: true } })
   })
   await page.goto('/production-orders')
-  await page.getByRole('button', { name: '查看生产单详情 ' + detail.businessId, exact: true }).click()
+  await page.getByRole('button', { name: '单据关系与历史 ' + detail.businessId, exact: true }).click()
+  const history = page.getByRole('dialog', { name: '历史', exact: true })
+  await history.getByRole('button', { name: '单据关系', exact: true }).click()
+  await history.locator('[data-relationship-node="production/' + detail.id + '"]').getByRole('button', { name: '详情', exact: true }).click()
   await expect(page.getByLabel('生产流程进度')).toBeVisible()
   return page.getByLabel('生产流程进度').locator('ol > li')
 }
@@ -147,12 +156,11 @@ test('approved sample remake appends the next media and business review round', 
   await expect(current).toHaveCount(1)
 })
 
-test('skipped labor is described as skipped while waiting for the contract', async ({ page }) => {
+test('the workflow skips labor review and waits for the contract when labor review is disabled', async ({ page }) => {
   const items = await openDetail(page, '待合同下单', { payload: { skipLaborConfirmation: true } })
   await expect(items.filter({ hasText: '等待工费审核' })).toHaveCount(0)
-  const summary = page.getByLabel('生产流程摘要')
-  await expect(summary).toBeVisible()
-  await expect(summary).toContainText('已跳过工费审核')
-  await expect(summary).not.toContainText('审核已通过')
-  await expect(summary).not.toContainText('审核已完成')
+  await expect(items.filter({ hasText: '等待合同下单' })).toHaveAttribute('aria-current', 'step')
+  const workflow = page.getByRole('region', { name: '生产流程工作区', exact: true })
+  await expect(workflow.getByText('待下发合同', { exact: true })).toBeVisible()
+  await expect(workflow).not.toContainText(/审核已通过|审核已完成/)
 })

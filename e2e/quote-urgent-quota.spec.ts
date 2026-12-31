@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { mockEmptyQuoteComments } from './mockComments'
+import { clickWorkspaceOperation, openWorkspaceOperationMenu } from './workspace-operation-menu'
 
 const recordId = 'urgent-test'
 const user = { user: {
@@ -12,7 +13,7 @@ const quote = {
   status: '报价审核', image: null, images: [], description: '加急验证',
   salesperson: '测试业务员', salespersonUnionId: 'e2e-sales-union',
   submittedAt: '2026-11-11T01:00:00Z', urgentAt: '2026-11-11T01:00:00Z',
-  recognitionStatus: '识别成功', canEdit: false,
+  recognitionStatus: '识别成功', canEdit: false, canCopy: true, canEditForWorkflow: false,
 }
 const calculation = {
   ruleVersion: 'metal-value-v2', breakdown: {}, subtotal: 0, multiplier: 1, result: 0,
@@ -127,15 +128,17 @@ test('mixed batch urgent reads quota instead of charging every successful row ag
   await expect.poll(() => quotaReads).toBeGreaterThan(0)
   await page.getByRole('table').locator('tbody input[type="checkbox"]').first().check()
   await page.getByRole('table').locator('tbody input[type="checkbox"]').nth(1).check()
-  const urgent = page.getByLabel('批量报价操作').getByRole('button', { name: '加急', exact: true })
   const initialReads = quotaReads
-  await urgent.click()
+  await clickWorkspaceOperation(page, '提交', '加急处理所选报价')
   await expect.poll(() => actions).toBe(2)
   await expect.poll(() => quotaReads).toBeGreaterThan(initialReads)
+  const menu = await openWorkspaceOperationMenu(page, '提交')
+  const urgent = menu.getByRole('menuitem', { name: '加急处理所选报价', exact: true })
   await expect(urgent).toBeEnabled()
   const nextReads = quotaReads
   await urgent.click()
   await expect.poll(() => actions).toBe(4)
   await expect.poll(() => quotaReads).toBeGreaterThan(nextReads)
+  await openWorkspaceOperationMenu(page, '提交')
   await expect(urgent).toBeEnabled()
 })

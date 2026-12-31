@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import test from 'node:test'
+import { laborListStatusSql } from './contract-void-status.js'
 
 async function moduleUnderTest() {
   assert.ok(fs.existsSync(new URL('./labor-list-export-query.ts', import.meta.url)), '全量导出应有独立、无分页的列表读取')
@@ -58,7 +59,9 @@ test('full list export reads every approved record with list values in one read-
   assert.match(sql, /pq\.deleted_at IS NULL AND l\.deleted_at IS NULL/)
   assert.match(sql, /ORDER BY \(l\.urgent_at IS NULL\) ASC, l\.urgent_at DESC, l\.updated_at DESC NULLS LAST, l\.id DESC/)
   const outerScope = sql.slice(sql.lastIndexOf('\n        WHERE'))
-  assert.match(outerScope, /pq\.labor_status = '审核通过'/)
+  const statusCondition = `(${laborListStatusSql}) = '审核通过'`
+  assert.ok(outerScope.includes(statusCondition))
+  assert.ok(f.calls.find(sql => sql.includes('COUNT(*)'))?.includes(statusCondition))
   assert.doesNotMatch(outerScope, /LIMIT|OFFSET|ANY\(\$1::text\[\]\)/)
   assert.ok(f.isReleased())
 })

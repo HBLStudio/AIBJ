@@ -7,6 +7,14 @@ import type { ProductionListRecord } from './productionWorkspaceTypes'
 type ProductionActionRecord = Pick<ProductionListRecord, 'status' | 'orderType' | 'complete' | 'voided' | 'actions' | 'designSalesperson' | 'canResubmit' | 'closeStatus' | 'pauseStatus' | 'underlyingWorkflowStatus' | 'contractPreviouslyIssued'> & { needsProductImages?: boolean | null; payload?: unknown; contractExportedAt?: string | null }
 export type ProductionRowTask = { action: string; label: string }
 
+export const productionReturnLabels = {
+  recalculateLabor: '退回给报价员重新核算',
+  reviseDetails: '退回给跟单员修改资料',
+  reassignFollower: '退回给业务员重新指派跟单',
+  reconfirmSupplier: '退回给跟单员重新确认供应商',
+}
+export const productionWithdrawSupplierMessage = '生产流程将回到「跟单确认供应商」，由本单跟单员重新核对供应商和报价员。关联工费退回跟单，原工费审核记录保留，继续使用原合同。仅适用于本地生产单，且只有一张关联工费单、工费仍由报价员处理、合同从未下发。'
+
 const PRE_SUPPLIER_DIRECT_VOID_STATUSES = new Set(['待指派跟单员', '待提交CAD', '待确认CAD', '待确认供应商', '待跟单填写SKU'])
 
 export function isProductionPreSupplierDirectVoid(record: Pick<ProductionActionRecord, 'status' | 'underlyingWorkflowStatus' | 'contractPreviouslyIssued' | 'contractExportedAt'>) {
@@ -27,8 +35,27 @@ export function productionRowAction(record: Pick<ProductionListRecord, 'status' 
   return task.primaryAction && record.actions?.includes(task.primaryAction) && task.primaryLabel ? { action: task.primaryAction, label: task.primaryLabel } : null
 }
 
-export function productionRowActionLabel(record: Pick<ProductionListRecord, 'status' | 'orderType' | 'complete' | 'voided' | 'actions'> & { needsProductImages?: boolean | null; payload?: unknown }) {
-  return productionRowAction(record)?.label ?? '查看详情'
+export function productionRowActionLabel(task: ProductionRowTask) {
+  switch (task.action) {
+    case 'resubmit': return '重新提交已作废生产单（生成新单）'
+    case 'confirm_order': return '指派跟单'
+    case 'return_to_step': return productionReturnLabels.reassignFollower
+    case 'submit_cad': return '提交CAD图'
+    case 'confirm_cad': return '确认CAD图'
+    case 'confirm_supplier': return '确认供应商'
+    case 'submit_mold_photos': return '提交版种影像'
+    case 'confirm_mold': return '确认版种影像'
+    case 'submit_sample_photos': return task.label === '跟单直接入库' ? '直接入库发货（免产品影像）' : '提交产品影像'
+    case 'confirm_sample': return task.label === '业务确认大货' ? '办理大货确认' : '办理样品确认'
+    case 'confirm_remake': return '确认返工或退货'
+    case 'confirm_pause': return '确认暂停生产'
+    case 'confirm_resume': return '确认启用生产'
+    case 'request_resume': return '申请启用生产'
+    case 'confirm_void': return '确认作废生产单'
+    case 'void': return task.label === '直接作废' ? '直接作废生产单' : '作废生产单'
+    case 'request_pause': return '申请暂停生产'
+    default: return task.label.replace(/^(业务|跟单)/, '')
+  }
 }
 
 export function productionRowActions(record: ProductionActionRecord): { submit: ProductionRowTask | null; return: ProductionRowTask | null; withdraw: ProductionRowTask | null; pause: ProductionRowTask | null; void: ProductionRowTask | null; close: ProductionRowTask | null } {
@@ -63,8 +90,8 @@ export function productionRowActions(record: ProductionActionRecord): { submit: 
   const directVoid = isProductionPreSupplierDirectVoid(record)
   return {
     submit: current,
-    return: status === '待提交CAD' && record.actions?.includes('return_to_step') ? { action: 'return_to_step', label: '退回重新指派跟单' } : null,
-    withdraw: withdrawal ? { action: 'withdraw_submission', label: '撤回提交' } : null,
+    return: status === '待提交CAD' && record.actions?.includes('return_to_step') ? { action: 'return_to_step', label: productionReturnLabels.reassignFollower } : null,
+    withdraw: withdrawal ? { action: 'withdraw_submission', label: productionReturnLabels.reconfirmSupplier } : null,
     pause: record.actions?.includes('request_pause') ? { action: 'request_pause', label: '暂停生产' } : null,
     void: record.actions?.includes('void') ? { action: 'void', label: directVoid ? '直接作废' : '作废生产单' } : null,
     close,
@@ -72,7 +99,10 @@ export function productionRowActions(record: ProductionActionRecord): { submit: 
 }
 
 export function productionListActionAllowed(record: ProductionActionRecord, action: string) {
-  const tasks = productionRowActions(record)
-  return tasks.submit?.action === action || tasks.return?.action === action || tasks.withdraw?.action === action || tasks.pause?.action === action || tasks.void?.action === action
-    || tasks.close?.action === action
+  return Boolean(findProductionRowTask(record, action))
+}
+
+export function findProductionRowTask(record: ProductionActionRecord, action: string) {
+  const task = Object.values(productionRowActions(record)).find(task => task?.action === action) ?? null
+  return task ? { ...task, label: productionRowActionLabel(task) } : null
 }

@@ -6,6 +6,7 @@ export type LaborBatchResultItem = {
   recordId: string
   ok: boolean
   error?: string
+  errorMessage?: string
   sku?: string | null
   laborStatus?: string | null
   feishuRecordId?: string | null
@@ -18,6 +19,7 @@ export function laborBatchItemLabel(item: Pick<LaborBatchResultItem, 'sku' | 'fe
 }
 
 export function laborBatchItemReason(item: LaborBatchResultItem) {
+  if (item.errorMessage) return item.errorMessage
   if (!item.error) return ''
   if (item.error === 'labor_status_mismatch' && item.laborStatus) {
     return `当前状态为「${item.laborStatus}」，不允许执行此操作`

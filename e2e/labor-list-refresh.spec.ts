@@ -43,7 +43,7 @@ async function mockList(page: Page) {
         id: `refresh-${index}`, businessId: `GF20261112${String(index).padStart(4, '0')}`,
         feishuRecordId: null, sku: `${reply.sku ?? '原结果'}-${index}`,
         quantity: '5', material: 'S925', style: '戒指', supplierName: '示例供应商',
-        laborType: '原始工费', laborStatus: '审核通过', contractStatus: '未下发',
+        laborType: '原始工费', laborStatus: '报价处理', contractStatus: '未下发',
         quoter: null, image: null, finalAmount: 3.547, purchaseCost: 1,
         updatedAt: '2026-11-12T01:00:00.000Z',
       }

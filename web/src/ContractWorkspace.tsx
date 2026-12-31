@@ -8,16 +8,19 @@ import { useWorkspaceListRequest } from './useWorkspaceListRequest'
 import { CONTRACT_LIST_ENDPOINT, contractListErrorMessage, isContractListAccessDenied, requestContractList } from './contractListRequest'
 import { useMemo, useRef, useState } from 'react'
 import { useLocation } from 'react-router'
-import { useListPageVerticalScroll, useWorkspaceListDensity } from './operationSettings'
+import { useListPageVerticalScroll, useOperationSettings, useWorkspaceListDensity } from './operationSettings'
 import { workspaceListRowHeight } from './workspaceListDensity'
 import { Ban, CheckCircle2, CircleAlert, Clock3, FileOutput, FileText, History, PackageCheck, Send, Undo2, UserRoundX } from 'lucide-react'
 import { WorkspaceActionButton as UiButton } from './WorkspaceActionButton'
 import { WorkspaceActionMenu } from './WorkspaceActionMenu'
+import { WorkspaceOperationDropdowns } from './WorkspaceOperationDropdowns'
+import { WorkspaceCustomExportButton } from './WorkspaceCustomExportButton'
 import { workspaceRefreshMessage } from './workspaceRefreshMessage'
 import { CONTRACT_PENDING_CHANGE_LABEL, contractExportDenial, normalizeContractStatusFilterValue, type ContractFileOperation } from '../../shared/contract-export-access'
 import { ApiError, RequestConnectionError, RequestTimeoutError, requestBlob, requestJson } from './apiClient'
 import { downloadBlob } from './downloadFile'
 import {
+  CONTRACT_ISSUE_LABEL,
   MAX_CONTRACT_EXPORT_RECORDS,
   contractFieldById,
   contractFieldValue,
@@ -82,6 +85,7 @@ export function ContractWorkspace({ canViewUnassignedPurchaser: initialCanViewUn
   const [canViewUnassignedPurchaser, setCanViewUnassignedPurchaser] = useState(initialCanViewUnassigned)
   const location = useLocation()
   const listPageVerticalScroll = useListPageVerticalScroll()
+  const contextMenu = useOperationSettings().workspaceActionMode === 'context-menu'
   const rowHeight = workspaceListRowHeight(useWorkspaceListDensity())
   const listLayout = workspaceListFillClasses(listPageVerticalScroll)
   const startOperation = useOperationCenter()
@@ -209,26 +213,22 @@ export function ContractWorkspace({ canViewUnassignedPurchaser: initialCanViewUn
     onProceed: (eligibleIds: string[]) => void
   } | null>(null)
   const exportTooMany = selectedIds.size > MAX_CONTRACT_EXPORT_RECORDS
-  const selectedRecords = records.filter((record) => selectedIds.has(record.id))
-  const allSelectedOnPage = selectedIds.size > 0 && selectedRecords.length === selectedIds.size
-  const disabledReason = (operation: ContractFileOperation) => {
-    const denials = selectedRecords.map((record) => contractExportDenial(record.laborStatus, record.contractStatus, operation))
-    if (operation === 'issue') {
-      // Allow clicking when mixed statuses are selected so preflight can split eligible vs ineligible.
-      if (!allSelectedOnPage || denials.some((denial) => !denial)) return undefined
-    }
+  const fileOperationDenial = (operation: ContractFileOperation, ids: ReadonlySet<string>) => {
+    const recordsOnPage = records.filter((record) => ids.has(record.id))
+    const denials = recordsOnPage.map((record) => contractExportDenial(record.laborStatus, record.contractStatus, operation))
+    // Issue preflight checks off-page records and reports mixed eligibility.
+    if (operation === 'issue' && (recordsOnPage.length < ids.size || denials.some((denial) => !denial))) return undefined
     const denial = denials.find(Boolean)
     return denial ? readableApiError(new ApiError(denial, 403, denial, null), '所选合同当前不能办理。') : undefined
   }
-  const exportDisabledReason = disabledReason('export')
-  const issueDisabledReason = disabledReason('issue')
   const previewPermissions: AdminPreviewPermission[] | undefined = previewUser && !previewUser.previewRoleCode
     ? previewUser.permissions
     : undefined
   const canIssueFromCurrentContext = previewPermissions
     ? previewHasPermission(previewPermissions, 'contract', 'contract.export')
     : canIssueContracts
-  const canGenerateFile = canIssueFromCurrentContext && selectedIds.size > 0 && !exportTooMany && !fileOperationBusy && !issueImageBusy && !preflightBusy
+  const fileOperationUnavailable = loading || Boolean(error) || fileOperationBusy || issueImageBusy || preflightBusy
+  const canIssueRow = (record: ContractListRecord) => canIssueFromCurrentContext && !contractExportDenial(record.laborStatus, record.contractStatus, 'issue')
   const toggleOne = (id: string) => setSelectedIds((current) => { const next = new Set(current); if (next.has(id)) next.delete(id); else next.add(id); return next })
   const executeFileOperation = (
     operation: ContractFileOperation,
@@ -301,9 +301,8 @@ export function ContractWorkspace({ canViewUnassignedPurchaser: initialCanViewUn
       .catch((reason) => setIssueImageError(readableApiError(reason, '下发准备失败，请稍后重试。')))
       .finally(() => setIssueImageBusy(false))
   }
-  const runFileOperation = (operation: ContractFileOperation) => {
-    if (!canGenerateFile || activeFileOperation.current || (operation === 'issue' ? issueDisabledReason : exportDisabledReason)) return
-    const ids = [...selectedIds]
+  const runFileOperation = (operation: ContractFileOperation, ids: string[]) => {
+    if (!canIssueFromCurrentContext || fileOperationUnavailable || activeFileOperation.current || !ids.length || ids.length > MAX_CONTRACT_EXPORT_RECORDS) return
     if (operation === 'export') {
       executeFileOperation('export', ids)
       return
@@ -317,7 +316,7 @@ export function ContractWorkspace({ canViewUnassignedPurchaser: initialCanViewUn
           return
         }
         setPreflightState({
-          title: '下发供应商（导出文件）',
+          title: CONTRACT_ISSUE_LABEL,
           actionLabel: '下发',
           result,
           onProceed: (eligibleIds) => proceedContractIssue(eligibleIds),
@@ -373,17 +372,46 @@ export function ContractWorkspace({ canViewUnassignedPurchaser: initialCanViewUn
           onApply={(nextFilters, nextLogic, nextSorts) => { setFilters(nextFilters); setFilterLogic(nextLogic); setSorts(nextSorts) }}
         />}
       />
-      <WorkspaceBatchBar label="批量供应商合同操作" selectedCount={selectedIds.size} selection={<WorkspaceSelectionStatus snapshot={headerSelection.snapshot} extra={exportTooMany ? `，一次最多 ${MAX_CONTRACT_EXPORT_RECORDS} 条` : undefined} onClear={headerSelection.clear} />}>
-        {canIssueFromCurrentContext && <>
-          <UiButton variant="primary" disabled={!canGenerateFile || Boolean(issueDisabledReason)} title={issueDisabledReason} icon={Send} onClick={() => runFileOperation('issue')}>下发供应商（导出文件）</UiButton>
-          <UiButton disabled={!canGenerateFile || Boolean(exportDisabledReason)} title={exportDisabledReason} icon={FileOutput} onClick={() => runFileOperation('export')}>导出合同（不变更状态）</UiButton>
-        </>}
+      <WorkspaceBatchBar label="供应商合同操作" selectedIds={selectedIds} selection={<WorkspaceSelectionStatus snapshot={headerSelection.snapshot} extra={exportTooMany ? `一次最多 ${MAX_CONTRACT_EXPORT_RECORDS} 条` : undefined} onClear={headerSelection.clear} />}>
+        {({ ids, singleRowTarget }) => {
+          const canGenerateFile = ids.size > 0 && ids.size <= MAX_CONTRACT_EXPORT_RECORDS && !fileOperationUnavailable
+          const issueDisabledReason = fileOperationDenial('issue', ids)
+          const exportDisabledReason = fileOperationDenial('export', ids)
+          const checkedTarget = contextMenu && !singleRowTarget
+          return <WorkspaceOperationDropdowns groups={{
+            submit: canIssueFromCurrentContext && <UiButton variant="primary" icon={Send} onClick={() => runFileOperation('issue', [...ids])}
+              disabled={!canGenerateFile || Boolean(issueDisabledReason)} title={issueDisabledReason}>
+              {checkedTarget ? '下发所选合同给供应商（导出文件）' : CONTRACT_ISSUE_LABEL}
+            </UiButton>,
+            export: <>
+              {canIssueFromCurrentContext && <UiButton icon={FileOutput} onClick={() => runFileOperation('export', [...ids])}
+                disabled={!canGenerateFile || Boolean(exportDisabledReason)} title={exportDisabledReason}>
+                {checkedTarget ? '导出所选合同（不变更状态）' : '导出合同（不变更状态）'}
+              </UiButton>}
+              <WorkspaceCustomExportButton workspace="contract" selectedIds={ids} ready={!loading && !error} currentRecord={singleRowTarget} scope={scope === 'test' ? 'test' : 'regular'} visibleFieldIds={visibleColumns.map((field) => field.id)} />
+            </>,
+          }} />
+        }}
       </WorkspaceBatchBar>
       {(issueImageBusy || preflightBusy) && <p role="status" className="mt-3 rounded-md border border-[#cfe0dc] bg-[#f4faf8] px-3 py-2 text-sm text-[#3d5c54]">{preflightBusy ? '正在预检所选合同状态与权限…' : '正在准备本次下发…'}</p>}
       {issueImageError && <p role="alert" className="mt-3 rounded-md border border-[#f4c8be] bg-[#fff7f5] px-3 py-2 text-sm text-[#a94a36]">{issueImageError}</p>}
       {error && <div role="alert" className="mt-4 flex items-center justify-between gap-3 rounded-md border border-[#f4c8be] bg-[#fff7f5] px-3 py-2 text-sm text-[#a94a36]"><span className="inline-flex min-w-0 items-center gap-2"><CircleAlert size={15} />{workspaceRefreshMessage(error, records.length > 0)}</span><button type="button" onClick={() => { setError(null); setListReloadKey((value) => value + 1) }} className="shrink-0 rounded-md border border-[#e6aa9c] bg-white px-3 py-1 text-xs font-semibold hover:bg-[#fff7f5]">重试</button></div>}
       </div>
-      <div className={`${error ? 'mt-4 ' : ''}${listLayout.tableCard}`}><SearchHighlightProvider query={query} scope={searchScope} module="contract"><WorkspaceTableScroller scrollerRef={tableRef} pageVerticalScroll={listPageVerticalScroll} onScroll={onTableScroll}><ContractReadOnlyTable drag={headerSelection.drag} records={records} fields={visibleColumns} columns={columns} viewport={tableRef} frozenColumns={frozenColumns} renderHeaderFilter={renderContractHeaderFilter} selectedIds={selectedIds} page={page} pageSize={pageSize} rowHeight={rowHeight} checkbox={<WorkspaceSelectAllCheckbox snapshot={headerSelection.snapshot} noun="合同记录" disabled={loading || !records.length} workspace="contract" checkboxName="选择当前合同记录" onToggle={headerSelection.cycle} />} onToggle={toggleOne} onClearRows={headerSelection.clear} onHistory={(record, relationships) => setHistoryTarget({ record, relationships })} />{!records.length && !error && <p className="px-4 py-14 text-center text-sm text-muted">{loading ? <LoadingStatus>正在加载合同队列...</LoadingStatus> : '当前没有符合条件的合同记录。'}</p>}</WorkspaceTableScroller></SearchHighlightProvider><WorkspacePagination page={page} pageSize={pageSize} total={total} loading={loading} error={error} onPageChange={setPage} onPageSizeChange={setPageSize} /></div>
+      <div className={`${error ? 'mt-4 ' : ''}${listLayout.tableCard}`}>
+        <SearchHighlightProvider query={query} scope={searchScope} module="contract">
+          <WorkspaceTableScroller scrollerRef={tableRef} pageVerticalScroll={listPageVerticalScroll} onScroll={onTableScroll}>
+            <ContractReadOnlyTable
+              drag={headerSelection.drag} records={records} fields={visibleColumns} columns={columns} viewport={tableRef}
+              frozenColumns={frozenColumns} renderHeaderFilter={renderContractHeaderFilter} selectedIds={selectedIds} page={page} pageSize={pageSize} rowHeight={rowHeight}
+              checkbox={<WorkspaceSelectAllCheckbox snapshot={headerSelection.snapshot} noun="合同记录" disabled={loading || !records.length} workspace="contract" checkboxName="选择当前合同记录" onToggle={headerSelection.cycle} />}
+              onToggle={toggleOne} onClearRows={headerSelection.clear} onHistory={(record, relationships) => setHistoryTarget({ record, relationships })}
+              canIssue={canIssueRow} issueUnavailable={fileOperationUnavailable} onIssue={(record) => runFileOperation('issue', [record.id])}
+            />
+            {!records.length && !error && <p className="px-4 py-14 text-center text-sm text-muted">{loading ? <LoadingStatus>正在加载合同队列...</LoadingStatus> : '当前没有符合条件的合同记录。'}</p>}
+          </WorkspaceTableScroller>
+        </SearchHighlightProvider>
+        <WorkspacePagination page={page} pageSize={pageSize} total={total} loading={loading} error={error} onPageChange={setPage} onPageSizeChange={setPageSize} />
+      </div>
     </section>
     </div>
     {historyRecord && <ContractHistoryDialog recordId={laborRecordKey(historyRecord)} recordLabel={[historyRecord.sku, historyRecord.supplierName].filter(Boolean).join(' · ') || historyRecord.businessId || historyRecord.feishuRecordId || historyRecord.id} record={{ kind: 'contract', id: historyRecord.id, businessId: historyRecord.businessId ?? null }} initialRelationships={historyTarget.relationships} onClose={() => setHistoryTarget(null)} />}

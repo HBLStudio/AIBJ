@@ -98,6 +98,18 @@ test('enqueueQuoteProductUpdate can mark a product-image write for Feishu', asyn
   assert.equal((job?.params?.[0] as { syncProductImages?: boolean })?.syncProductImages, true)
 })
 
+test('enqueueQuoteProductUpdate can mark a CAD-image write for Feishu', async () => {
+  const { client, queries } = mockClient((sql) => {
+    if (sql.includes('SELECT feishu_record_id FROM quotes')) return { rows: [{ feishu_record_id: 'rec-quote' }], rowCount: 1 }
+    if (sql.includes('INSERT INTO outbox_messages')) return { rows: [{ id: 'outbox-cad-images' }], rowCount: 1 }
+  })
+  assert.equal(await enqueueQuoteProductUpdate(client as never, { quoteId: 'quote-1', version: 9, syncCadImages: true }), true)
+  const outbox = queries.find(({ sql }) => sql.includes("'feishu.quote.product.update'"))
+  assert.equal((outbox?.params?.[1] as { syncCadImages?: boolean })?.syncCadImages, true)
+  const job = queries.find(({ sql }) => sql.includes('INSERT INTO jobs'))
+  assert.equal((job?.params?.[0] as { syncCadImages?: boolean })?.syncCadImages, true)
+})
+
 test('enqueueQuoteProductUpdate and status update skip jobs until jewelry record_id exists', async () => {
   const { client, queries } = mockClient((sql) => {
     if (sql.includes('SELECT feishu_record_id FROM quotes')) return { rows: [{ feishu_record_id: null }], rowCount: 1 }

@@ -4,6 +4,7 @@ import { Ellipsis } from 'lucide-react'
 import { useOperationSettings } from './operationSettings'
 import { isWorkspaceRowElementSelected, WorkspaceActionMenuContext, useWorkspaceActionMenu, type WorkspaceActionMenuMode, type WorkspaceMenuAnchor } from './workspaceActionMenuContext'
 import { UiButton } from './UiButton'
+import { availableMenuItems, focusMenuItem, navigateMenuItems } from './workspaceMenuNavigation'
 
 export function WorkspaceActionMenu({ children }: { children: ReactNode }) {
   const enabled = useOperationSettings().workspaceActionMode === 'context-menu'
@@ -12,12 +13,19 @@ export function WorkspaceActionMenu({ children }: { children: ReactNode }) {
   const [expanded, setExpanded] = useState(false)
   const [rowSlot, setRowSlot] = useState<HTMLDivElement | null>(null)
   const [listSlot, setListSlot] = useState<HTMLDivElement | null>(null)
+  const [submenuSlot, setSubmenuSlot] = useState<HTMLDivElement | null>(null)
+  const [activeSubmenuId, setActiveSubmenu] = useState<string | null>(null)
+  const menuRoot = useRef<HTMLDivElement>(null)
   const panel = useRef<HTMLDivElement>(null)
   const close = (restoreFocus = false) => {
     if (restoreFocus) anchor?.element.focus({ preventScroll: true })
     setExpanded(false)
   }
-  const open = (next: WorkspaceMenuAnchor) => { setAnchor(next); setExpanded(true) }
+  const open = (next: WorkspaceMenuAnchor) => {
+    setActiveSubmenu(null)
+    setAnchor(next)
+    setExpanded(true)
+  }
 
   useLayoutEffect(() => {
     if (!enabled || !expanded || !anchor?.row) return
@@ -88,16 +96,30 @@ export function WorkspaceActionMenu({ children }: { children: ReactNode }) {
     }
     position()
     popup.scrollTop = 0
-    ;(popup.querySelector<HTMLElement>('[role="menuitem"]:not(:disabled)') ?? popup).focus({ preventScroll: true })
+    const items = availableMenuItems(popup)
+    const firstCategory = anchor.row ? undefined : items.find(item => item.hasAttribute('data-workspace-operation-category'))
+    const focusTarget = firstCategory ?? items[0] ?? popup
+    focusTarget.focus({ preventScroll: true })
     const resize = new ResizeObserver(position)
     resize.observe(popup)
     const outside = (event: PointerEvent) => {
-      if (event.target instanceof Element && !popup.contains(event.target) && !event.target.closest('[data-workspace-row-menu],[data-workspace-list-menu]')) setExpanded(false)
+      if (event.target instanceof Element && !menuRoot.current?.contains(event.target) && !event.target.closest('[data-workspace-row-menu],[data-workspace-list-menu]')) setExpanded(false)
     }
     const onScroll = (event: Event) => {
-      if (!(event.target instanceof Node && popup.contains(event.target))) setExpanded(false)
+      if (!(event.target instanceof Node && menuRoot.current?.contains(event.target))) setExpanded(false)
     }
     const navigate = (event: KeyboardEvent) => {
+      if (!(event.target instanceof Element) || event.target.closest('[role="dialog"]')) return
+      if (event.key === 'Escape' || event.key === 'ArrowLeft') {
+        const category = popup.querySelector<HTMLButtonElement>('[data-workspace-operation-category][aria-expanded="true"]')
+        if (category) {
+          event.preventDefault()
+          event.stopPropagation()
+          setActiveSubmenu(null)
+          focusMenuItem(category)
+          return
+        }
+      }
       if (event.key === 'Escape' || event.key === 'Tab') {
         if (event.key === 'Escape') event.preventDefault()
         event.stopPropagation()
@@ -105,15 +127,10 @@ export function WorkspaceActionMenu({ children }: { children: ReactNode }) {
         setExpanded(false)
         return
       }
-      if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return
-      if (event.target instanceof Element && event.target.closest('[role="dialog"]')) return
+      if (!navigateMenuItems(popup, event.key)) return
       event.preventDefault()
       event.stopPropagation()
-      const items = Array.from(popup.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)')).filter((item) => item.getClientRects().length)
-      const current = items.indexOf(document.activeElement as HTMLButtonElement)
-      const index = event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1 : (current + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length
-      items[index]?.focus({ preventScroll: true })
-      items[index]?.scrollIntoView({ block: 'nearest' })
+      setActiveSubmenu(null)
     }
     popup.addEventListener('keydown', navigate, true)
     document.addEventListener('pointerdown', outside, true)
@@ -130,17 +147,25 @@ export function WorkspaceActionMenu({ children }: { children: ReactNode }) {
 
   const mode: WorkspaceActionMenuMode = anchor?.row ? (anchor.rowSelected ? 'row-batch' : 'row-single') : 'list'
 
-  return <WorkspaceActionMenuContext.Provider value={enabled ? { anchor, expanded, mode, menuId, rowSlot, listSlot, open, close } : null}>
+  return <WorkspaceActionMenuContext.Provider value={enabled ? { anchor, expanded, mode, menuId, rowSlot, listSlot, submenuSlot, activeSubmenuId, setActiveSubmenu, open, close } : null}>
     {children}
-    {enabled && createPortal(<div ref={panel} id={menuId} hidden={!expanded} data-workspace-action-menu data-menu-mode={mode} role="menu" aria-label={anchor?.row ? '单据操作' : '列表操作'} tabIndex={-1}
-      className="ui-menu workspace-action-menu"
-      onMouseOver={(event) => {
-        const item = event.target instanceof Element ? event.target.closest<HTMLButtonElement>('[role="menuitem"]:not(:disabled)') : null
-        if (item && panel.current?.contains(item) && document.activeElement !== item) item.focus({ preventScroll: true })
-      }}
-      onContextMenu={(event) => { event.preventDefault(); event.stopPropagation() }}>
-      <div ref={setRowSlot} hidden={!anchor?.row} role="group" aria-label="当前单据" className="empty:hidden" />
-      <div ref={setListSlot} hidden={mode === 'row-single'} role="group" aria-label={mode === 'row-batch' ? '批量操作' : '列表操作'} className="empty:hidden" />
+    {enabled && createPortal(<div ref={menuRoot} data-workspace-menu-root>
+      <div ref={panel} id={menuId} hidden={!expanded} data-workspace-action-menu data-menu-mode={mode} role={expanded ? 'menu' : undefined} aria-label={expanded ? (anchor?.row ? '单据操作' : '列表操作') : undefined} tabIndex={-1}
+        className="ui-menu workspace-action-menu"
+        onPointerMove={(event) => {
+          if (event.pointerType !== 'mouse') return
+          const item = event.target instanceof Element ? event.target.closest<HTMLButtonElement>('[role="menuitem"]:not(:disabled)') : null
+          if (item && event.currentTarget.contains(item) && document.activeElement !== item) item.focus({ preventScroll: true })
+        }}
+        onContextMenu={(event) => {
+          if (!(event.target instanceof Node) || !event.currentTarget.contains(event.target)) return
+          event.preventDefault()
+          event.stopPropagation()
+        }}>
+        <div ref={setRowSlot} hidden={!anchor?.row} role="group" aria-label="当前单据" className="empty:hidden" />
+        <div ref={setListSlot} role="group" aria-label={mode === 'list' ? '列表操作' : mode === 'row-batch' ? '批量操作' : '本单操作'} className="workspace-menu-list-slot" />
+      </div>
+      <div ref={setSubmenuSlot} />
     </div>, document.body)}
   </WorkspaceActionMenuContext.Provider>
 }
@@ -148,7 +173,7 @@ export function WorkspaceActionMenu({ children }: { children: ReactNode }) {
 export function WorkspaceRowMenuTrigger({ id, label, children }: { id: string; label: string; children: ReactNode }) {
   const menu = useWorkspaceActionMenu()
   if (!menu) return children
-  const expanded = menu.expanded && menu.anchor?.row === id
+  const expanded = menu.expanded && menu.anchor?.element.dataset.workspaceRowMenu === id
   return <button type="button" className="min-h-8 min-w-8 rounded-control text-brand hover:bg-brand-surface focus-visible:outline-2 focus-visible:outline-brand"
       data-workspace-row-menu={id} aria-label={`单据操作 ${label}`} title="单据操作" aria-haspopup="menu" aria-expanded={expanded} aria-controls={expanded ? menu.menuId : undefined}
       onDoubleClick={(event) => event.stopPropagation()} onClick={(event) => {
@@ -164,15 +189,18 @@ export function WorkspaceRowActionMenu({ id, documentNo, sku, children, cell }: 
   if (!menu) return cell(children)
   if (menu.anchor?.row !== id || !menu.rowSlot) return null
   const heading = `${documentNo?.trim() || '单据号未填写'} · ${sku?.trim() || 'SKU 未填写'}`
-  return createPortal(<div className="workspace-menu-row-actions" data-compact-row={menu.mode === 'row-batch' || undefined} onClick={(event) => event.stopPropagation()}>
-    <div className="workspace-menu-heading" title={heading}><span>{heading}</span></div>{children}
+  return createPortal(<div className="workspace-menu-row-actions" onClick={(event) => event.stopPropagation()}>
+    <div className="workspace-menu-heading" title={heading}>
+      <span className="workspace-menu-heading-label">当前单据</span>
+      <span className="workspace-menu-heading-value">{heading}</span>
+    </div>{children}
   </div>, menu.rowSlot)
 }
 
 export function WorkspaceListMenuTrigger() {
   const menu = useWorkspaceActionMenu()
   if (!menu) return null
-  const expanded = menu.expanded && !menu.anchor?.row
+  const expanded = menu.expanded && menu.anchor?.element.hasAttribute('data-workspace-list-menu')
   return <UiButton icon={Ellipsis} className="shrink-0 whitespace-nowrap !text-[13px] font-medium border-border hover:border-[#c3e2d6] hover:bg-brand-surface hover:text-brand data-[active]:border-[#c3e2d6] data-[active]:bg-brand-surface data-[active]:text-brand" data-workspace-list-menu data-production-action-menu-toggle data-active={expanded || undefined} aria-haspopup="menu" aria-expanded={expanded} aria-controls={expanded ? menu.menuId : undefined}
     onClick={(event) => {
       const rect = event.currentTarget.getBoundingClientRect()
@@ -181,28 +209,21 @@ export function WorkspaceListMenuTrigger() {
     }} title="也可在列表中点击鼠标右键">菜单</UiButton>
 }
 
-export function WorkspaceListActionMenu({ label, listLabel = '列表操作', listActions, leading, selectedCount, keepBatchMounted, emptyMessage, children }: { label: string; listLabel?: string; listActions?: ReactNode; leading?: ReactNode; selectedCount?: number; keepBatchMounted?: boolean; emptyMessage?: string; children: ReactNode }) {
+export function WorkspaceListActionMenu({ label, listLabel = '列表操作', listActions, leading, children }: { label: string; listLabel?: string; listActions?: ReactNode; leading?: ReactNode; children: ReactNode }) {
   const menu = useWorkspaceActionMenu()
-  if (!menu?.listSlot || (menu.mode === 'row-single' && !keepBatchMounted)) return null
-  const hasListActions = Children.toArray(listActions).some(Boolean)
-  const hasBatchActions = Children.toArray(children).some(Boolean)
-  const showListSection = menu.mode === 'list' && hasListActions
-  const showBatchActions = hasBatchActions && (selectedCount === undefined || selectedCount > 0)
+  if (!menu?.listSlot) return null
+  const rowOnly = menu.mode === 'row-single'
+  const showListSection = menu.mode === 'list' && Children.count(listActions) > 0
   return createPortal(<div className="workspace-menu-section" data-workspace-action-section data-workspace-action-bar>
+    <div data-workspace-batch-section>
+      <p className="workspace-menu-section-label">{rowOnly ? '本单操作' : menu.mode === 'row-batch' ? '批量操作' : label}</p>
+      {!rowOnly && leading}
+      {children}
+    </div>
     {showListSection && <div data-workspace-list-section>
+      <div className="workspace-menu-separator" role="separator" />
       <p className="workspace-menu-section-label">{listLabel}</p>
       {listActions}
     </div>}
-    {showListSection && (showBatchActions || (menu.mode === 'list' && hasBatchActions)) && <div className="workspace-menu-separator" role="separator" />}
-    {(showBatchActions || keepBatchMounted) && <div data-workspace-batch-section hidden={!showBatchActions}>
-      <p className="workspace-menu-section-label">{label}</p>
-      {leading}
-      {children}
-    </div>}
-    {showBatchActions ? null : menu.mode === 'list' && hasBatchActions ? (
-      <p data-workspace-batch-hint className="px-2.5 py-1.5 text-xs text-subtle">勾选记录后可进行批量操作</p>
-    ) : !showListSection && emptyMessage ? (
-      <p data-workspace-action-empty className="px-2.5 py-2 text-xs text-muted">{emptyMessage}</p>
-    ) : null}
   </div>, menu.listSlot)
 }

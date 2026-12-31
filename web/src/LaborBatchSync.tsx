@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { createPortal } from 'react-dom'
 import { ArrowLeftRight } from 'lucide-react'
 import { WorkspaceActionButton as UiButton } from './WorkspaceActionButton'
 import { requestJson } from './apiClient'
@@ -81,7 +82,7 @@ export function LaborBatchSync({
   }
 
   return <>
-    <UiButton disabled={!selectedIds.size || previewing} title={selectedIds.size ? '批量复用工费明细' : '请先选择工费记录'} icon={ArrowLeftRight} onClick={() => void open()}>{previewing ? '正在检查...' : '复用工费明细'}</UiButton>
+    <UiButton disabled={!selectedIds.size || previewing} title={selectedIds.size ? '选择来源工费单并同步明细到所选工费' : '请先选择工费记录'} icon={ArrowLeftRight} onClick={() => void open()}>{previewing ? '正在检查...' : '从其他工费单同步明细'}</UiButton>
     {candidatesOpen && preview && <QuoteSyncCandidatesModal
       quoteId={preview.candidateRecordId}
       candidatesPath={`/api/labor-fee-confirmations/${encodeURIComponent(preview.candidateRecordId)}/sync-candidates`}
@@ -91,7 +92,7 @@ export function LaborBatchSync({
       onSelect={async (id) => { setSourceRecordId(id) }}
       onClose={() => setCandidatesOpen(false)}
     />}
-    {preview && sourceRecordId && !candidatesOpen && <QuoteBatchSyncConfirmDialog
+    {preview && sourceRecordId && !candidatesOpen && createPortal(<QuoteBatchSyncConfirmDialog
       sourceRecordId={sourceRecordId}
       targets={preview.targets}
       title="确认批量同步工费"
@@ -100,6 +101,6 @@ export function LaborBatchSync({
       description={`将来源倒模重量（如有）和全部报价明细（含倒模费）同步到以下 ${preview.targets.length} 条工费，并追加报价员备注和有权查看的私密备注，保留原有备注。客户、规格、银价金价不会覆盖。`}
       onClose={close}
       onSubmit={submit}
-    />}
+    />, document.body)}
   </>
 }

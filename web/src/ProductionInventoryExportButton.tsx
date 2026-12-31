@@ -7,7 +7,7 @@ import { useOperationCenter } from './OperationCenter'
 import { WorkspaceActionButton as UiButton } from './WorkspaceActionButton'
 import type { ProductionExportListOrder } from '../../shared/production-export-order'
 
-export function ProductionInventoryExportButton({ selectedIds, listOrder }: { selectedIds: Set<string>; listOrder: ProductionExportListOrder }) {
+export function ProductionInventoryExportButton({ selectedIds, singleRecord, listOrder }: { selectedIds: Set<string>; singleRecord: boolean; listOrder: ProductionExportListOrder }) {
   const startOperation = useOperationCenter()
   const [busy, setBusy] = useState(false)
   const busyRef = useRef(false)
@@ -37,5 +37,7 @@ export function ProductionInventoryExportButton({ selectedIds, listOrder }: { se
       },
     })
   }
-  return <UiButton icon={FileOutput} disabled={busy || !selectedIds.size || tooMany} title={tooMany ? `一次最多导出 ${MAX_PRODUCTION_INVENTORY_EXPORT_RECORDS} 条` : '按库存 SKU 模板导出所选生产单'} onClick={run}>{busy ? '正在导出…' : '模板导出'}</UiButton>
+  const title = tooMany ? `一次最多导出 ${MAX_PRODUCTION_INVENTORY_EXPORT_RECORDS} 条` : singleRecord ? '按库存 SKU 模板导出当前生产单' : '按库存 SKU 模板导出所选生产单'
+  const label = singleRecord ? '按库存 SKU 模板导出本单' : '按库存 SKU 模板导出'
+  return <UiButton icon={FileOutput} disabled={busy || !selectedIds.size || tooMany} title={title} onClick={run}>{busy ? '正在导出…' : label}</UiButton>
 }

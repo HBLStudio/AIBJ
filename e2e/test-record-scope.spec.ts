@@ -3,6 +3,7 @@ import { mockTestScopes, scopeWorkspaces } from './test-record-scope-fixture'
 import { owner } from './test-record-scope-fixture'
 import { edit, fixture } from './production-table-fixture'
 import { PRODUCTION_ONBOARDING_VERSION, productionOnboardingStorageKey } from '../web/src/productionOnboardingModel'
+import { clickWorkspaceOperation } from './workspace-operation-menu'
 
 test.setTimeout(60_000)
 test.use({ trace: 'off' })
@@ -40,7 +41,7 @@ for (const workspace of scopeWorkspaces) {
     const select = page.locator(`[data-workspace-select-all="${workspace.checkbox}"]`)
     await select.click()
     await expect(select).toHaveAttribute('data-select-state', 'page')
-    await expect(page.getByText('已选择 2 条（当前页）', { exact: true })).toBeVisible()
+    await expect(page.getByText('已选择 2 条', { exact: true })).toBeVisible()
     await expect.poll(() => state.requests.some(url => url.searchParams.get('idsOnly') === '1')).toBe(false)
     await expect(bar).toHaveCSS('font-size', '16px')
     expect((await bar.boundingBox())!.height).toBe(height)
@@ -132,19 +133,28 @@ test('contract: a purchaser can switch to their own training contracts and back'
 
 test('labor: category keeps current scope for full export and selected-page export', async ({ page }) => {
   const state = await mockTestScopes(page, scopeWorkspaces[2])
+  const customExports: unknown[] = []
+  await page.route('**/api/workspace-custom-export', route => {
+    customExports.push(route.request().postDataJSON())
+    return route.fulfill({ contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', body: 'scope workbook' })
+  })
   await page.goto('/labor-fee?scope=test&category=bulk')
   await expect(page.locator('tbody')).toContainText('test-SKU-1')
   const select = page.locator('[data-workspace-select-all=labor]')
   await select.click()
   await expect(select).toHaveAttribute('data-select-state', 'page')
   await expect.poll(() => state.requests.some(url => url.searchParams.get('idsOnly') === '1')).toBe(false)
-  for (const name of ['导出已通过（无图）', '批量导出']) {
-    const download = page.waitForEvent('download')
-    await page.getByRole('button', { name, exact: true }).click()
-    await download
-    expect(state.exports.at(-1)?.url.searchParams.get('scope')).toBe('test')
-  }
-  expect(state.exports.at(-1)?.body).toEqual({ recordIds: Array.from({ length: 10 }, (_, i) => `test-${i + 1}`) })
+  await Promise.all([page.waitForEvent('download'), clickWorkspaceOperation(page, '导出', '导出已通过（无图）')])
+  expect(state.exports).toHaveLength(1)
+  expect(state.exports[0].url.searchParams.get('scope')).toBe('test')
+  expect(state.exports[0].body).toEqual({})
+  await clickWorkspaceOperation(page, '导出', '自定义导出')
+  const dialog = page.getByRole('dialog', { name: '自定义导出', exact: true })
+  await Promise.all([page.waitForEvent('download'), dialog.getByRole('button', { name: '导出所选 10 条' }).click()])
+  expect(customExports).toEqual([{
+    workspace: 'labor', scope: 'test', fields: expect.arrayContaining(['sku']),
+    recordIds: Array.from({ length: 10 }, (_, i) => 'test-' + (i + 1)),
+  }])
 })
 
 for (const actualOwner of [false, true]) {

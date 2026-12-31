@@ -56,7 +56,7 @@ export async function enqueuePendingQuoteSaveRecords(_client: QueryClient, _quot
 
 export async function enqueueQuoteProductUpdate(
   client: QueryClient,
-  input: { quoteId: string; version: number; idempotencyKey?: string; syncProductImages?: boolean },
+  input: { quoteId: string; version: number; idempotencyKey?: string; syncProductImages?: boolean; syncCadImages?: boolean },
 ) {
   if (!(await quoteFeishuRecordId(client, input.quoteId))) return false
   const idempotencyKey = input.idempotencyKey ?? `feishu.quote.product.update:${input.quoteId}:${input.version}`
@@ -64,6 +64,7 @@ export async function enqueueQuoteProductUpdate(
     quoteId: input.quoteId,
     version: input.version,
     ...(input.syncProductImages ? { syncProductImages: true } : {}),
+    ...(input.syncCadImages ? { syncCadImages: true } : {}),
   }
   const outbox = await client.query<{ id: string }>(
     `INSERT INTO outbox_messages (topic, aggregate_type, aggregate_id, payload, idempotency_key)

@@ -212,7 +212,7 @@ for (const pageScroll of [true, false]) {
       await measuredStep('展开导出与批量核对跨页摘要', () => actionMenu.click())
       await expect(actionMenu).toHaveAttribute('aria-expanded', 'true')
     }
-    await expect(page.getByText('已选择 2 条（含其他页）', { exact: true })).toBeVisible()
+    await expect(page.getByText('已选择 2 条', { exact: true })).toBeVisible()
     await expect(selected).toBeChecked()
     if (usesActionMenu) {
       await measuredStep('关闭导出与批量返回草稿', () => actionMenu.click())

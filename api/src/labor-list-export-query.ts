@@ -16,8 +16,8 @@ import { resolveLaborListPeople } from './labor-list-people.js'
 import { mapLaborList } from './labor-workspace-map.js'
 import { payloadFields } from './new-quote-fields.js'
 import { laborImageAttachmentRefs, type LaborImageDownloadRef } from './labor-image-download-context.js'
-import { laborVoidedSql } from './contract-void-status.js'
-import { testRecordListSql, testRecordScopeError, testRecordScopedListSql } from './test-record-scope.js'
+import { laborListStatusSql } from './contract-void-status.js'
+import { testRecordScopeError, testRecordScopedListSql } from './test-record-scope.js'
 
 export type LaborListExportImageRef = LaborImageDownloadRef
 
@@ -54,8 +54,7 @@ export async function loadLaborListExportRows(pool: Pool, input: { roles: Set<Wo
     const conditions = [
       'pq.deleted_at IS NULL',
       'l.deleted_at IS NULL',
-      "pq.labor_status = '审核通过'",
-      `NOT (${laborVoidedSql})`,
+      `(${laborListStatusSql}) = '审核通过'`,
       testRecordScopedListSql('pq', input.scope, input.unionId),
     ]
     const values: Array<string | number | string[]> = []

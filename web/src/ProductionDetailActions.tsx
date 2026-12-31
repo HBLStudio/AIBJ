@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { ConfirmDialog } from './ConfirmDialog'
 import { ProductionBulkQuantityDialog } from './ProductionBulkQuantityDialog'
 import { ProductionSupplierConfirmDialog } from './ProductionSupplierConfirmDialog'
-import { isProductionPreSupplierDirectVoid } from './productionRowAction'
+import { isProductionPreSupplierDirectVoid, productionReturnLabels, productionWithdrawSupplierMessage } from './productionRowAction'
 import { UiButton } from './UiButton'
 import { UiSplitButton } from './UiSplitButton'
 import type { ProductionDetail } from './productionWorkspaceTypes'
@@ -61,10 +61,10 @@ export function ProductionDetailActions({ detail, action, locked, error, mobileC
           ]}
         />}
     </div>}
-    {action === 'submit_cad' && <UiButton variant="primary" title={ready.cad ? '提交已上传的CAD图' : '还需上传CAD图'} disabled={locked || !ready.cad} onClick={() => { void onAction({ action: 'submit_cad' }) }}>提交</UiButton>}
-    {action === 'submit_sample_photos' && !needsProductImages && <UiButton variant="primary" disabled={locked} onClick={() => open('direct-inbound')}>直接入库</UiButton>}
-    {action === 'submit_sample_photos' && needsProductImages && mobileClient && <UiButton variant="primary" title={ready.samplePhoto ? '提交产品影像，视频可选' : '还需上传照片'} disabled={locked || !ready.samplePhoto} onClick={() => { void onAction({ action: 'submit_sample_photos' }, { 'x-aibj-mobile-production': '1' }) }}>提交</UiButton>}
-    {action === 'submit_mold_photos' && mobileClient && <UiButton variant="primary" title={ready.moldPhoto ? '提交版种影像，视频可选' : '还需上传照片'} disabled={locked || !ready.moldPhoto} onClick={() => { void onAction({ action: 'submit_mold_photos' }, { 'x-aibj-mobile-production': '1' }) }}>提交</UiButton>}
+    {action === 'submit_cad' && <UiButton variant="primary" title={ready.cad ? '提交已上传的CAD图' : '还需上传CAD图'} disabled={locked || !ready.cad} onClick={() => { void onAction({ action: 'submit_cad' }) }}>提交CAD图</UiButton>}
+    {action === 'submit_sample_photos' && !needsProductImages && <UiButton variant="primary" disabled={locked} onClick={() => open('direct-inbound')}>直接入库发货（免产品影像）</UiButton>}
+    {action === 'submit_sample_photos' && needsProductImages && mobileClient && <UiButton variant="primary" title={ready.samplePhoto ? '提交产品影像，视频可选' : '还需上传照片'} disabled={locked || !ready.samplePhoto} onClick={() => { void onAction({ action: 'submit_sample_photos' }, { 'x-aibj-mobile-production': '1' }) }}>提交产品影像</UiButton>}
+    {action === 'submit_mold_photos' && mobileClient && <UiButton variant="primary" title={ready.moldPhoto ? '提交版种影像，视频可选' : '还需上传照片'} disabled={locked || !ready.moldPhoto} onClick={() => { void onAction({ action: 'submit_mold_photos' }, { 'x-aibj-mobile-production': '1' }) }}>提交版种影像</UiButton>}
     {action === 'confirm_remake' && detail.voided && <UiButton variant="warning" disabled={locked} onClick={() => open('restore-remake')}>恢复返工</UiButton>}
     {action === 'confirm_remake' && !detail.voided && <>
       <UiButton variant="warning" disabled={locked} title={needsProductImages ? '返工后可重新提交产品影像' : '返工后可由跟单直接入库'} onClick={() => { void onAction({ action: 'confirm_remake', remakeResult: '可以重新提供样品' }) }}>退回返工</UiButton>
@@ -73,11 +73,11 @@ export function ProductionDetailActions({ detail, action, locked, error, mobileC
     {canConfirmPause && <UiButton variant="warning" disabled={locked} onClick={() => open('confirm-pause')}>确认暂停生产</UiButton>}
     {canConfirmResume && <UiButton variant="primary" disabled={locked} onClick={() => open('confirm-resume')}>确认启用生产</UiButton>}
     {canConfirmVoid && <UiButton variant="danger" disabled={locked} onClick={() => open('confirm-void')}>确认作废</UiButton>}
-    {canWithdrawSubmission && <UiButton variant="warning" disabled={locked} onClick={() => open('withdraw-submission')}>撤回提交</UiButton>}
-    {canRequestPause && <UiButton variant="warning" disabled={locked} onClick={() => open('request-pause')}>暂停生产</UiButton>}
-    {canRequestResume && <UiButton variant="primary" disabled={locked} onClick={() => open('request-resume')}>启用生产</UiButton>}
+    {canWithdrawSubmission && <UiButton variant="warning" disabled={locked} onClick={() => open('withdraw-submission')}>{productionReturnLabels.reconfirmSupplier}</UiButton>}
+    {canRequestPause && <UiButton variant="warning" disabled={locked} onClick={() => open('request-pause')}>申请暂停生产</UiButton>}
+    {canRequestResume && <UiButton variant="primary" disabled={locked} onClick={() => open('request-resume')}>申请启用生产</UiButton>}
     {canVoid && <UiButton variant={directVoid ? 'danger' : 'warning'} disabled={locked} onClick={() => open('void')}>{directVoid ? '直接作废' : '作废生产单'}</UiButton>}
-    {canRequestClose && <UiButton variant="warning" disabled={locked} onClick={() => open('close-request')}>申请结单</UiButton>}
+    {canRequestClose && <UiButton variant="warning" disabled={locked} onClick={() => open('close-request')}>申请生产单结单</UiButton>}
     {dialog === 'request-pause' && canRequestPause && <ConfirmDialog
       title="暂停生产" confirmLabel="发起暂停生产"
       message={'提交后系统将自动通知跟单、报价、采购及老板，并立即锁定原生产流程推进。跟单人员线下联系供应商确认并上传确认截图后，生产单正式暂停。' + (hasUnsavedChanges ? '当前未保存的资料修改不会保存。' : '')}
@@ -123,9 +123,9 @@ export function ProductionDetailActions({ detail, action, locked, error, mobileC
       onConfirm={() => { void confirm({ action: 'request_close' }) }}
     />}
     {dialog === 'withdraw-submission' && canWithdrawSubmission && <ConfirmDialog
-      title="撤回提交" confirmLabel="撤回到跟单确认"
-      message={"仅工费尚未提交老板审核时可撤回，流程将回到「待确认供应商」。填写撤回理由后，跟单可重新确认供应商和报价员；原工费审核记录及数据保留。" + (hasUnsavedChanges ? '当前未保存的资料修改不会保存。' : '')}
-      reasonRequired reasonLabel="撤回理由" busy={locked} error={error} variant="warning" onCancel={close}
+      title={productionReturnLabels.reconfirmSupplier} confirmLabel="确认退回"
+      message={productionWithdrawSupplierMessage + (hasUnsavedChanges ? '当前未保存的资料修改不会保存。' : '')}
+      reasonRequired reasonLabel="退回原因" busy={locked} error={error} variant="warning" onCancel={close}
       onConfirm={(reason) => { void confirm({ action: 'withdraw_submission', reason }) }}
     />}
     {dialog === 'remake' && <ConfirmDialog
@@ -149,7 +149,7 @@ export function ProductionDetailActions({ detail, action, locked, error, mobileC
       onConfirm={(reason) => { void confirm({ action: 'confirm_sample', sampleResult: '退回重交影像', reason }) }}
     />}
     {dialog === 'direct-inbound' && action === 'submit_sample_photos' && !needsProductImages && <ConfirmDialog
-      title="确认直接入库" confirmLabel="确认直接入库"
+      title="确认直接入库发货（免产品影像）" confirmLabel="确认直接入库发货（免产品影像）"
       message="无需提交产品影像，将直接入库。确认提交后将直接入库发货并完成当前生产单，无需再经业务确认。"
       busy={locked} error={error} variant="primary" onCancel={close}
       onConfirm={() => { void confirm({ action: 'submit_sample_photos' }, mobileClient ? { 'x-aibj-mobile-production': '1' } : undefined) }}

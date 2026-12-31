@@ -1,10 +1,11 @@
 import { expect, test, type Page } from '@playwright/test'
 import { mockUiWorkspaces } from './ui-workspace-fixtures'
 import { fixture } from './production-table-fixture'
+import { clickWorkspaceOperation, openWorkspaceOperationMenu } from './workspace-operation-menu'
 
 const laborPath = '/api/labor-fee-confirmations'
 const contractPath = '/api/supplier-contracts'
-const editButton = (page: Page) => page.getByRole('button', { name: '批量改终价/版费', exact: true })
+const editLaborResultsLabel = '批量修改核定工费、供应商版费与样品费'
 const confirm = (page: Page) => page.getByRole('button', { name: '确认修改', exact: true })
 const retry = (page: Page) => page.getByRole('button', { name: '重试未完成修改' })
 const selectLabor = (page: Page, index: number) => page.getByRole('checkbox', { name: `选择工费记录 TEST-${index}`, exact: true })
@@ -38,7 +39,7 @@ test('工费金额拒绝改写，低高度窗口的标题和操作完整可见',
   await mockList(page, laborPath, 1)
   await page.goto('/labor-fee')
   await selectLabor(page, 1).check()
-  await editButton(page).click()
+  await clickWorkspaceOperation(page, '修改', editLaborResultsLabel)
   const dialog = page.getByRole('dialog', { name: '批量改终价/版费' })
   const price = dialog.getByLabel('核定工费', { exact: true })
   const plate = dialog.getByLabel('供应商版费', { exact: true })
@@ -87,15 +88,19 @@ test('工费超限先拦截，明确拒绝不生成重试任务', async ({ page 
   await page.goto('/labor-fee?pageSize=500')
   await expect(page.locator('[data-workspace-pagination]')).toContainText('共 101 条')
   await page.locator('[data-workspace-select-all=labor]').click()
-  await expect(editButton(page)).toBeDisabled()
-  await expect(editButton(page)).toHaveAttribute('title', /100/)
+  const edit = await openWorkspaceOperationMenu(page, '修改')
+  const finalResults = edit.getByRole('menuitem', { name: editLaborResultsLabel, exact: true })
+  await expect(finalResults).toBeDisabled()
+  await expect(finalResults).toHaveAttribute('title', /100/)
+  await page.keyboard.press('Escape')
   await selectLabor(page, 1).uncheck()
-  await editButton(page).click()
+  await clickWorkspaceOperation(page, '修改', editLaborResultsLabel)
   await page.getByLabel('核定工费', { exact: true }).fill('2')
   await confirm(page).click()
   await expect.poll(() => requests[0]?.length).toBe(100)
   await expect(page.getByText(/一次最多修改 100 条工费审核记录/).first()).toBeVisible()
-  await expect(editButton(page)).toBeEnabled()
+  await openWorkspaceOperationMenu(page, '修改')
+  await expect(finalResults).toBeEnabled()
   await expect(retry(page)).toHaveCount(0)
   await page.reload()
   await expect(selectLabor(page, 1)).toBeVisible()
@@ -114,7 +119,7 @@ test('旧工费批次只清理本批成功项，不改动等待期间的新勾�
   })
   await page.goto('/labor-fee')
   await selectLabor(page, 1).check()
-  await editButton(page).click()
+  await clickWorkspaceOperation(page, '修改', editLaborResultsLabel)
   await page.getByLabel('核定工费', { exact: true }).fill('1.234')
   const reads = state.reads.length
   await confirm(page).click()
@@ -143,7 +148,7 @@ for (const count of [1, 11, 21]) test(`合同待下发 ${count} 张，下发末�
   await page.goto('/supplier-contracts?status=未下发')
   for (let offset = 10; offset < count; offset += 10) await page.getByRole('button', { name: '下一页', exact: true }).click()
   await page.getByRole('checkbox', { name: `选择合同记录 TEST-${count}`, exact: true }).check()
-  await page.getByRole('button', { name: '下发供应商（导出文件）', exact: true }).click()
+  await clickWorkspaceOperation(page, '提交', '下发供应商（导出文件）')
   await expect.poll(() => issued).toEqual([[`TEST-${count}`]])
   if (count === 1) await expect(page.getByText('当前没有符合条件的合同记录。')).toBeVisible()
   else {
@@ -154,43 +159,59 @@ for (const count of [1, 11, 21]) test(`合同待下发 ${count} 张，下发末�
 })
 
 test('右键和列表菜单统一批量提交，仅在跟单确认供应商范围预检并保留结果', async ({ page }) => {
-  await mockUiWorkspaces(page, '/api/production-workspace')
   await page.addInitScript(() => localStorage.setItem('aibj.operation-settings.v1', JSON.stringify({ workspaceActionMode: 'context-menu', autoGuide: false })))
+  const { records, permissions } = await fixture(page, 'order_follower')
+  const target = records[5]!
+  Object.assign(target, { actions: ['confirm_supplier', 'void'] })
+  permissions.actions.push('void')
   let fail = false
-  const preflights: string[] = []
+  const preflights: Array<{ action: string; ids: string[] }> = []
   await page.route('**/batch-preflight', async route => {
     const { action, ids } = route.request().postDataJSON()
-    preflights.push(action)
-    await new Promise(resolve => setTimeout(resolve, 100))
+    preflights.push({ action, ids })
     if (fail) return route.fulfill({ status: 503, json: { error: 'service_unavailable' } })
-    await route.fulfill({ json: { action, total: 1, eligible: [], ineligible: [{ id: ids[0], businessNo: 'SC202611060001', reason: '测试预检异常' }] } })
+    await route.fulfill({ json: { action, total: 1, eligible: [], ineligible: [{ id: ids[0], businessNo: target.businessId, reason: '测试预检异常' }] } })
   })
-  await page.goto('/production-orders')
-  const select = page.locator('[data-workspace-select-all=production]')
-  const open = async (label: string, row: boolean) => {
-    await select.click()
-    if (row) await page.locator('tbody tr').filter({ hasText: 'UI-RING-001' }).first().click({ button: 'right' })
+  await page.reload()
+  const checkbox = page.getByRole('checkbox', { name: '选择生产单 ' + target.businessId, exact: true })
+  const statusCell = page.locator('[data-production-record="' + target.id + '"] [data-production-field="status"]')
+  const open = async (category: string, label: string, row: boolean, selected = true) => {
+    if (selected) await checkbox.check()
+    else await checkbox.uncheck()
+    if (row) await statusCell.click({ button: 'right' })
     else await page.locator('[data-workspace-list-menu]').click()
-    await expect(page.getByRole('menuitem', { name: '批量提交', exact: true })).toBeVisible()
-    await expect(page.getByRole('menuitem', { name: '批量确认供应商', exact: true })).toHaveCount(0)
-    await page.getByRole('menuitem', { name: label, exact: true }).click()
-    await expect(select).not.toBeChecked()
+    const surface = page.getByRole('menu', { name: row ? '单据操作' : '列表操作', exact: true })
+    await expect(surface).toBeVisible()
+    const menu = await openWorkspaceOperationMenu(page, category, 'context')
+    await menu.getByRole('menuitem', { name: label, exact: true }).click()
+    if (selected) await expect(checkbox).toBeChecked()
+    else await expect(checkbox).not.toBeChecked()
   }
-  for (const [label, title] of [['合同退回修改', '合同退回修改'], ['批量作废', '批量作废生产单'], ['批量提交', '批量提交生产单']]) {
-    await open(label, label === '批量作废')
-    await expect(page.getByRole('dialog')).toContainText(title)
+  for (const [category, label] of [['退回', '退回给跟单员修改资料'], ['作废', '批量作废生产单'], ['提交', '按当前环节提交生产单']]) {
+    await open(category, label, category === '作废')
+    await expect(page.getByRole('dialog')).toContainText(label)
+    if (category === '退回') {
+      const dialog = page.getByRole('dialog', { name: label, exact: true })
+      await expect(dialog).toContainText('所选 1 条生产单')
+      await expect(dialog.getByRole('button', { name: '确认退回', exact: true })).toBeDisabled()
+    }
     await page.keyboard.press('Escape')
     await expect(page.getByRole('dialog')).toHaveCount(0)
   }
-  expect(preflights).not.toContain('production.confirm_supplier')
+  expect(preflights).toEqual([])
   await page.getByRole('button', { name: /^跟单确认供应商/ }).click()
-  await open('批量提交', false)
+  await open('提交', '按当前环节提交生产单', false)
   await expect(page.getByRole('dialog')).toContainText('测试预检异常')
-  expect(preflights.at(-1)).toBe('production.confirm_supplier')
+  expect(preflights.at(-1)).toEqual({ action: 'production.confirm_supplier', ids: [target.id] })
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog')).toHaveCount(0)
+  await open('提交', '按当前环节提交本单', true, false)
+  const currentPreflight = page.getByRole('dialog', { name: '提交本单前核对供应商资料', exact: true })
+  await expect(currentPreflight).toContainText('测试预检异常')
+  expect(preflights.at(-1)).toEqual({ action: 'production.confirm_supplier', ids: [target.id] })
+  await currentPreflight.getByRole('button', { name: '关闭', exact: true }).click()
   fail = true
-  await open('批量提交', true)
+  await open('提交', '按当前环节提交生产单', true)
   await expect(page.getByText(/批量提交预检失败|服务暂时不可用/).first()).toBeVisible()
 })
 
@@ -224,22 +245,25 @@ test('跟单确认供应商范围从行号点批量提交，只按原批次合�
     await route.fulfill({ json: { ...record, actions: ['confirm_supplier'], status: '待确认供应商', payload: {}, productImages: [], finalConfirmationImages: [], sampleImages: [], moldImages: [] } })
   })
   const checkbox = (record: typeof eligible) => page.getByRole('checkbox', { name: `选择生产单 ${record.businessId}`, exact: true })
-  const open = async () => {
+  const open = async (selectedCount: number) => {
     await page.locator(`[data-workspace-row-menu="${eligible.id}"]`).click()
-    await expect(page.getByRole('menuitem', { name: '批量确认供应商', exact: true })).toHaveCount(0)
-    await page.getByRole('menuitem', { name: '批量提交', exact: true }).click()
-    await expect(checkbox(eligible)).not.toBeChecked()
+    const current = page.getByRole('menu', { name: '单据操作', exact: true })
+    await expect(current.getByRole('group', { name: '批量操作', exact: true })).toBeVisible()
+    await expect(current.locator('[data-workspace-selection-summary]')).toContainText(`已选择 ${selectedCount} 条`)
+    const submit = await openWorkspaceOperationMenu(page, '提交', 'context')
+    await submit.getByRole('menuitem', { name: '按当前环节提交生产单', exact: true }).click()
+    await expect(checkbox(eligible)).toBeChecked()
   }
   try {
     await checkbox(eligible).check()
     await checkbox(excluded).check()
-    await open()
+    await open(2)
     await expect.poll(() => batches).toEqual([[eligible.id, excluded.id]])
     await checkbox(later).check()
   } finally { gate.resolve() }
   const dialog = page.getByRole('dialog')
   await expect(dialog).toContainText('供应商资料未填写')
-  await dialog.getByRole('button', { name: /提交/ }).click()
+  await dialog.getByRole('button', { name: /继续办理/ }).click()
   await expect(dialog).toContainText('已勾选 1 条')
   await expect.poll(() => [...reads]).toEqual([eligible.id])
   await page.keyboard.press('Escape')
@@ -247,9 +271,10 @@ test('跟单确认供应商范围从行号点批量提交，只按原批次合�
   expect(writes).toEqual([])
   reads.clear()
   await expect(checkbox(later)).toBeChecked()
+  await expect(checkbox(excluded)).not.toBeChecked()
   await checkbox(later).uncheck()
   await checkbox(eligible).check()
-  await open()
+  await open(1)
   await expect(dialog).toContainText('已勾选 1 条')
   await expect.poll(() => [...reads]).toEqual([eligible.id])
   expect(batches[1]).toEqual([eligible.id])

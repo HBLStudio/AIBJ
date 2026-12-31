@@ -91,7 +91,7 @@ for (const record of [quote, production, labor, contract]) {
     await expect(menu.getByRole('menuitem', { name: '历史记录', exact: true })).toBeVisible()
     await expect(menu.getByRole('menuitem', { name: '单据关系', exact: true })).toBeVisible()
     await page.keyboard.press('End')
-    await expect(menu.locator('[role="menuitem"]:not(:disabled)').last()).toBeFocused()
+    await expect(menu.locator('[role="menuitem"]:visible:not(:disabled)').last()).toBeFocused()
     await page.keyboard.press('Escape')
     await expect(rowTrigger).toBeFocused()
     await page.keyboard.press('Shift+F10')
@@ -136,15 +136,17 @@ test('the empty table opens list operations with a right-click', async ({ page }
   await page.goto(workspace.path)
   await page.getByText(workspace.empty, { exact: true }).click({ button: 'right' })
   const menu = page.getByRole('menu', { name: '列表操作', exact: true })
-  await expect(menu.getByRole('menuitem', { name: '新建报价', exact: true })).toBeEnabled()
-  await expect(menu.getByText('勾选记录后可进行批量操作', { exact: true })).toBeVisible()
-  await expect(menu.getByRole('menuitem', { name: /导出/ })).toHaveCount(0)
+  await expect(menu.locator('[data-workspace-list-section]').getByRole('menuitem', { name: '新建报价', exact: true })).toBeEnabled()
+  await menu.getByRole('menuitem', { name: '导出', exact: true }).click()
+  const exportMenu = page.getByRole('menu', { name: '导出', exact: true })
+  await expect(exportMenu.getByRole('menuitem', { name: '自定义导出', exact: true })).toBeDisabled()
   await expect(menu.getByRole('menuitem', { name: '历史记录', exact: true })).toHaveCount(0)
   await page.getByRole('link', { name: '个人设置', exact: true }).click()
   await expect(menu).toHaveCount(0)
+  await expect(exportMenu).toHaveCount(0)
 })
 
-test('the contract list menu explains when no list operations are available', async ({ page }) => {
+test('the contract list menu offers custom export to a user without issue permission', async ({ page }) => {
   const workspace = uiWorkspaces.find((entry) => entry.id === contract.businessId)!
   await mockUiWorkspaces(page, workspace.api)
   await page.addInitScript(() => localStorage.setItem('aibj.operation-settings.v1', JSON.stringify({ workspaceActionMode: 'context-menu' })))
@@ -152,9 +154,11 @@ test('the contract list menu explains when no list operations are available', as
   await expect(page.locator('[data-workspace-row-menu]').first()).toBeVisible({ timeout: 25_000 })
   await page.getByRole('button', { name: '菜单', exact: true }).click()
   const menu = page.getByRole('menu', { name: '列表操作', exact: true })
-  await expect(menu.getByText('当前没有可用的列表操作', { exact: true })).toBeVisible()
-  await expect(menu.locator('[data-workspace-selection-summary]')).toHaveCount(0)
-  await expect(menu.getByRole('menuitem', { name: '下发供应商（导出文件）', exact: true })).toHaveCount(0)
+  await expect(menu.getByRole('menuitem', { name: '提交', exact: true })).toHaveCount(0)
+  await menu.getByRole('menuitem', { name: '导出', exact: true }).click()
+  const exportMenu = page.getByRole('menu', { name: '导出', exact: true })
+  await expect(exportMenu.getByRole('menuitem', { name: '自定义导出', exact: true })).toBeDisabled()
+  await expect(exportMenu.getByRole('menuitem', { name: '下发供应商（导出文件）', exact: true })).toHaveCount(0)
 })
 
 for (const record of [quote, production, labor, contract]) {

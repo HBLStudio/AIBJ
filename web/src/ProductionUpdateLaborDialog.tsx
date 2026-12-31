@@ -3,6 +3,7 @@ import { requestJson } from './apiClient'
 import { requestBatchPreflight, type BatchPreflightResult } from './batchPreflight'
 import { ConfirmDialog } from './ConfirmDialog'
 import { readableApiError } from './errorMessages'
+import { productionReturnLabels } from './productionRowAction'
 
 export function ProductionUpdateLaborDialog({ ids, onCancel, onSaved }: {
   ids: string[]
@@ -38,14 +39,14 @@ export function ProductionUpdateLaborDialog({ ids, onCancel, onSaved }: {
       })
       onSaved()
     } catch (failure) {
-      setError(readableApiError(failure, '更新工费提交失败，请核对生产单后重试。'))
+      setError(readableApiError(failure, '退回失败，请核对生产单后重试。'))
       setBusy(false)
     }
   }
 
-  return <ConfirmDialog title="更新工费" variant="warning" confirmLabel="确认更新工费"
+  return <ConfirmDialog title={productionReturnLabels.recalculateLabor} variant="warning" confirmLabel="确认退回"
     message={eligible
-      ? `确认提交 ${ids.length} 条生产单的工费更新？原工费将回到「工费核算中」，合同改为「待提交变更」。已结单的生产单保持结单。`
+      ? '所选 ' + ids.length + ' 条生产单分别由本单报价员重新核算工费。未结单的生产流程回到「工费核算中」，已结单的生产单继续归在「结单」。关联合同改为「待提交变更」，原工费和合同历史保留。系统会通知报价员。'
       : result ? '本次未提交。请核对以下生产单后重新选择。' : error ? '本次未提交。' : '正在核对生产单和关联合同…'}
     confirmDisabled={!eligible} busy={busy} error={error} onCancel={onCancel} onConfirm={submit}>
     {result && <ul className="max-h-[24dvh] space-y-1 overflow-y-auto break-words text-sm" aria-label="本次生产单">
@@ -53,9 +54,9 @@ export function ProductionUpdateLaborDialog({ ids, onCancel, onSaved }: {
         : result.ineligible.map(item => <li key={item.id}>{item.businessNo}{item.sku && ` · SKU：${item.sku}`}<p className="text-danger">{item.reason}</p></li>)}
     </ul>}
     {eligible && <label className="block">
-      <span className="mb-1.5 block text-sm font-medium text-text">更新说明（选填）</span>
+      <span className="mb-1.5 block text-sm font-medium text-text">重新核算说明（选填）</span>
       <textarea rows={3} maxLength={2000} disabled={busy} value={reason} onChange={event => setReason(event.target.value)}
-        placeholder="请填写需要重新核算的内容" className="w-full resize-y rounded-control border border-border bg-surface px-3 py-2 text-sm text-ink focus:border-brand focus:ring-2 focus:ring-brand-surface-hover" />
+        placeholder="填写需要重新核算的内容" className="w-full resize-y rounded-control border border-border bg-surface px-3 py-2 text-sm text-ink focus:border-brand focus:ring-2 focus:ring-brand-surface-hover" />
     </label>}
   </ConfirmDialog>
 }

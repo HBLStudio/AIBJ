@@ -139,6 +139,9 @@ export async function fixture(page: Page, role = 'sales', allColumns = false, cr
 }
 
 export const cell = (page: Page, field: string, row = 0) => page.locator('.production-workspace-table tbody tr').nth(row).locator('[data-production-field="' + field + '"]')
+export const productionRowButton = (page: Page, record: { id: string }, name: string) => page
+  .locator('[data-production-record="' + record.id + '"] [data-production-actions]')
+  .getByRole('button', { name, exact: true })
 export async function visibleCell(page: Page, field: string, row = 0) {
   const target = cell(page, field, row)
   await target.evaluate(revealProductionCell)

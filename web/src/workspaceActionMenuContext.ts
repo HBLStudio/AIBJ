@@ -12,6 +12,8 @@ export type WorkspaceMenuAnchor = {
 
 export type WorkspaceActionMenuMode = 'row-single' | 'row-batch' | 'list'
 
+export const WorkspaceDropdownItemContext = createContext<(() => void) | null>(null)
+
 export const WorkspaceActionMenuContext = createContext<{
   anchor: WorkspaceMenuAnchor | null
   expanded: boolean
@@ -19,6 +21,9 @@ export const WorkspaceActionMenuContext = createContext<{
   menuId: string
   rowSlot: HTMLElement | null
   listSlot: HTMLElement | null
+  submenuSlot: HTMLElement | null
+  activeSubmenuId: string | null
+  setActiveSubmenu: (id: string | null) => void
   open: (anchor: WorkspaceMenuAnchor) => void
   close: (restoreFocus?: boolean) => void
 } | null>(null)

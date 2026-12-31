@@ -69,6 +69,7 @@ export type QuoteRow = {
   canAccessForWorkflow?: boolean
   canEditForWorkflow?: boolean
   canEditImages?: boolean
+  canEditCadImages?: boolean
   canCopy?: boolean
   canDelete?: boolean
   calculation?: QuoteCalculation

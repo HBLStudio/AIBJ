@@ -1,5 +1,6 @@
 import { expect, test, type Page, type Route } from '@playwright/test'
 import { openWorkspaceFieldFilter, selectWorkspaceFilterOption } from './workspace-condition-assertions'
+import { openWorkspaceOperationMenu } from './workspace-operation-menu'
 
 const exportPath = '/api/labor-fee-confirmations/list-export-all'
 const fileName = '工费审核全部_20261111.xlsx'
@@ -55,7 +56,7 @@ function fulfillDownload(route: Route) {
 }
 
 function allButton(page: Page) {
-  return page.getByLabel('批量工费操作').getByRole('button', { name: '导出已通过（无图）', exact: true })
+  return page.getByRole('menu', { name: '导出', exact: true }).getByRole('menuitem', { name: '导出全部可查的审核通过工费（不含图片）', exact: true })
 }
 
 test('reader downloads approved labor with or without a selection', async ({ page }, info) => {
@@ -66,6 +67,7 @@ test('reader downloads approved labor with or without a selection', async ({ pag
     return fulfillDownload(route)
   })
   await setup(page)
+  await openWorkspaceOperationMenu(page, '导出')
   const button = allButton(page)
   await expect(button).toBeVisible()
   await expect(button).toBeEnabled()
@@ -85,6 +87,7 @@ test('reader downloads approved labor with or without a selection', async ({ pag
 
   const checkbox = page.getByRole('checkbox', { name: '选择工费记录 recvExportLabor1', exact: true })
   await checkbox.check()
+  await openWorkspaceOperationMenu(page, '导出')
   const allDownload = page.waitForEvent('download')
   await button.click()
   await allDownload
@@ -125,6 +128,7 @@ test('all export on another page ignores search, status, column filters and hidd
   expect(currentList.searchParams.get('query')).toBe('EXPORT')
   expect(currentList.searchParams.get('status')).toBe('审核通过')
   expect(currentList.searchParams.get('columnFilters')).toContain('laborType')
+  await openWorkspaceOperationMenu(page, '导出')
   const download = page.waitForEvent('download')
   await allButton(page).click()
   await download
@@ -141,6 +145,7 @@ for (const role of ['quoter', 'boss', 'design_dev']) {
       return fulfillDownload(route)
     })
     await setup(page, role)
+    await openWorkspaceOperationMenu(page, '导出')
     await expect(allButton(page)).toHaveCount(0)
     expect(requests).toEqual([])
   })
@@ -156,12 +161,14 @@ test('busy export rejects repeated clicks and releases the button after download
     await fulfillDownload(route)
   })
   await setup(page)
+  await openWorkspaceOperationMenu(page, '导出')
   const button = allButton(page)
   await expect(button).toBeVisible()
   await button.evaluate(element => {
     for (let index = 0; index < 4; index += 1) element.dispatchEvent(new MouseEvent('click', { bubbles: true }))
   })
-  const busy = page.getByLabel('批量工费操作').getByRole('button', { name: '正在导出已通过…', exact: true })
+  const exportMenu = await openWorkspaceOperationMenu(page, '导出')
+  const busy = exportMenu.getByRole('menuitem', { name: '正在导出全部已通过工费…', exact: true })
   await expect(busy).toBeDisabled()
   await expect.poll(() => calls).toBe(1)
   await busy.evaluate(element => element.dispatchEvent(new MouseEvent('click', { bubbles: true })))
@@ -184,11 +191,13 @@ test('failed export gives a Chinese error, preserves selection and allows an exp
   await setup(page)
   const checkbox = page.getByRole('checkbox', { name: '选择工费记录 recvExportLabor1', exact: true })
   await checkbox.check()
+  await openWorkspaceOperationMenu(page, '导出')
   await allButton(page).click()
-  const failure = page.getByRole('alert').filter({ hasText: '一键导出已通过工费（无图）失败' })
+  const failure = page.getByRole('alert').filter({ hasText: '导出全部可查的审核通过工费（不含图片）' })
   await expect(failure).toContainText('图片')
   await expect(failure).toContainText('导出已取消')
   await expect(failure).not.toContainText('labor_list_export_image_unavailable')
+  await openWorkspaceOperationMenu(page, '导出')
   await expect(allButton(page)).toBeEnabled()
   await expect(checkbox).toBeChecked()
   expect(calls).toBe(1)
@@ -197,6 +206,7 @@ test('failed export gives a Chinese error, preserves selection and allows an exp
   const download = page.waitForEvent('download')
   await allButton(page).click()
   expect((await download).suggestedFilename()).toBe(fileName)
+  await openWorkspaceOperationMenu(page, '导出')
   await expect(allButton(page)).toBeEnabled()
   await expect(checkbox).toBeChecked()
   expect(calls).toBe(2)

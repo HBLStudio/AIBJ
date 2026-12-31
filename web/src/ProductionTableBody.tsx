@@ -2,7 +2,6 @@ import type { CSSProperties } from 'react'
 import type { useCheckboxDrag } from './useCheckboxDrag'
 import { ProductionTableCell } from './ProductionTableCell'
 import { useProductionCellActions } from './useProductionCellActions'
-import { canCopyProduction } from './productionCopy'
 import { ProductionRowActions } from './ProductionRowActions'
 import { WorkspaceRowMenuTrigger } from './WorkspaceActionMenu'
 import { useWorkspaceActionMenu } from './workspaceActionMenuContext'
@@ -28,15 +27,12 @@ type Props = {
   editing: ProductionTableEditing; fill: ProductionTableFill; frozenColumns: ReturnType<typeof workspaceFrozenColumnLefts>
   selectedIds: Set<string>; focusedRow?: string; focusedField?: string; page: number; pageSize: number
   selectOnlyFromCheckboxColumn: boolean; selectCommentRecord: (id: string, preserveCollapsed?: boolean) => void
-  toggleOne: (id: string) => void; showManualCreate: boolean; roleCodes: string[]; currentUnionId?: string | null
-  actionsExpanded: boolean; onCopy: (id: string) => void; onAction: (record: ProductionListRecord, task: ProductionRowTask) => void
-  onUpdateLabor?: (id: string) => void
-  onDetail: (record: ProductionListRecord) => void
-  returningRow: string | null
+  toggleOne: (id: string) => void
+  onAction: (record: ProductionListRecord, task: ProductionRowTask) => void
   generatingSkuIds: Set<string>; onGenerateSku: (record: ProductionListRecord) => void
 }
 
-export function ProductionTableBody({ drag, records, visibleColumns, editAccess, rowHeights, cellSelection, editing, fill, frozenColumns, selectedIds, focusedRow, focusedField, page, pageSize, selectOnlyFromCheckboxColumn, selectCommentRecord, toggleOne, showManualCreate, roleCodes, currentUnionId, actionsExpanded, onCopy, onAction, onUpdateLabor, onDetail, returningRow, generatingSkuIds, onGenerateSku }: Props) {
+export function ProductionTableBody({ drag, records, visibleColumns, editAccess, rowHeights, cellSelection, editing, fill, frozenColumns, selectedIds, focusedRow, focusedField, page, pageSize, selectOnlyFromCheckboxColumn, selectCommentRecord, toggleOne, onAction, generatingSkuIds, onGenerateSku }: Props) {
   const menu = useWorkspaceActionMenu()
   const actions = useProductionCellActions(editing, fill, cellSelection, selectCommentRecord)
   const cellEditing = { ...editing, ...actions.editing, attachments: { ...editing.attachments, ...actions.attachments } }
@@ -44,8 +40,8 @@ export function ProductionTableBody({ drag, records, visibleColumns, editAccess,
   const activeDraft = editing.active ? editing.drafts[editing.active] : undefined
   const window = useProductionVisibleRows({
     records, pageSize,
-    layoutKey: JSON.stringify([visibleColumns, actionsExpanded, records.map((record) => rowHeights.heightOf(record))]),
-    needsCompleteRows: Boolean(returningRow || editing.active || editing.hasUnsaved || editing.attachments.editingKey || cellSelection.focusedCell || cellSelection.range || fill.dragging || fill.applying || focusedRow),
+    layoutKey: JSON.stringify([visibleColumns, records.map((record) => rowHeights.heightOf(record))]),
+    needsCompleteRows: Boolean(editing.active || editing.hasUnsaved || editing.attachments.editingKey || cellSelection.focusedCell || cellSelection.range || fill.dragging || fill.applying || focusedRow),
   })
   const spacer = (height: number, key: string) => height > 0 ? (
     <tr key={key} aria-hidden="true" data-production-window-spacer style={{ '--production-row-height': `${height}px` } as CSSProperties}>
@@ -95,9 +91,7 @@ export function ProductionTableBody({ drag, records, visibleColumns, editAccess,
                         focusColumn={focusedField === field.id} focusCell={focusedRow === record.id && focusedField === field.id}
                         rangeSelected={cellSelection.isSelected(record.id, field.id)} selected={selected}
                         left={frozenColumns.lefts.get(field.id)} lastFrozen={frozenColumns.lastFrozenId === field.id} fillState={fill.cellState(field.id, record.id)} />)}
-                      <ProductionRowActions expanded={actionsExpanded} onCopy={showManualCreate && canCopyProduction(record, roleCodes, currentUnionId) ? () => onCopy(record.id) : undefined} record={record} selected={selected} rowHeight={displayRowHeight} blockedReason={editing.batchSaving || editing.saving ? '正在保存业务数据，请稍候' : undefined} saveBeforeAction={editing.hasUnsaved} onAction={(task) => onAction(record, task)}
-                        onDetail={() => onDetail(record)}
-                        onUpdateLabor={onUpdateLabor && currentUnionId && record.handler?.unionId === currentUnionId && record.laborStatus === '审核通过' && !record.voided && record.closeStatus !== '待审核' ? () => onUpdateLabor(record.id) : undefined} />
+                      <ProductionRowActions record={record} selected={selected} rowHeight={displayRowHeight} blockedReason={editing.batchSaving || editing.saving ? '正在保存业务数据，请稍候' : undefined} saveBeforeAction={editing.hasUnsaved} onAction={(task) => onAction(record, task)} />
                     </tr>
                   )
                 })}

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { canCreateQuote, getQuoteScope, quoteBelongsToScope, quoteCanWrite, quoteCanCopy, quoteCanDelete, quoteCanEditImages, quoteCanEditMaterialStyle, quoteCanSelectKGoldPlainChain, quoteCanSync, quoteScopeCondition } from './quote-access.js'
+import { canCreateQuote, getQuoteScope, quoteBelongsToScope, quoteCanWrite, quoteCanCopy, quoteCanDelete, quoteCanEditImages, quoteCanReplaceCadImages, quoteCanEditMaterialStyle, quoteCanSelectKGoldPlainChain, quoteCanSync, quoteScopeCondition } from './quote-access.js'
 
 function poolFor(roles: string[], accessibleQuoteIds: string[] = [], writableQuoteIds: string[] = []) {
   return {
@@ -101,6 +101,27 @@ test('product images are editable only in business confirmation and returned sta
   assert.equal(quoteCanEditImages({ status: 'returned' }), true)
   assert.equal(quoteCanEditImages({ status: 'quote_review' }), false)
   assert.equal(quoteCanEditImages({ status: 'approved' }), false)
+})
+
+test('CAD replacement requires the active design developer identity and an unsubmitted quote', async () => {
+  const calls: unknown[][] = []
+  const pool = {
+    query: async (sql: string, values: unknown[] = []) => {
+      calls.push(values)
+      assert.match(sql, /r.code = 'design_dev'/)
+      return values[0] === 'developer' && values[1] === 'on_developer' ? { rows: [{ id: 'developer' }] } : { rows: [] }
+    },
+  } as never
+  const developer = { userId: 'developer', unionId: 'on_developer' }
+  assert.equal(await quoteCanReplaceCadImages(pool, developer, { status: 'business_confirmation' }), true)
+  assert.equal(await quoteCanReplaceCadImages(pool, developer, { status: 'returned' }), true)
+  assert.equal(await quoteCanReplaceCadImages(pool, developer, { status: 'quote_review' }), false)
+  assert.equal(await quoteCanReplaceCadImages(pool, developer, { status: 'approved' }), false)
+  assert.equal(await quoteCanReplaceCadImages(pool, { userId: 'other', unionId: 'on_other' }, { status: 'business_confirmation' }), false)
+  assert.equal(await quoteCanReplaceCadImages(pool, { userId: null, unionId: 'on_developer' }, { status: 'business_confirmation' }), false)
+  assert.deepEqual(calls, [
+    ['developer', 'on_developer'], ['developer', 'on_developer'], ['other', 'on_other'],
+  ])
 })
 
 test('salesperson can write only business-confirmation and returned quotes', async () => {

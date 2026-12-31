@@ -6,6 +6,7 @@ import {
   filterQuoteImageFiles,
   IMAGE_FILE_UNREADABLE_MESSAGE,
   inspectAndSnapshotImageFile,
+  planQuoteCadImageReplace,
   planQuoteImageAdd,
   planQuoteImageDelete,
   planQuoteImageReplace,
@@ -52,6 +53,24 @@ test('plans append, replace and delete while keeping at least one image', async 
   const last = planQuoteImageDelete([images[0]!], 0)
   assert.ok('error' in last)
   if ('error' in last) assert.equal(last.error, '请至少保留一张产品图片。')
+})
+
+test('plans one CAD replacement while keeping other CAD images and permits the first CAD upload', async () => {
+  const replaced = await planQuoteCadImageReplace(images, 1, png('new-cad.png'))
+  assert.ok(!('error' in replaced))
+  if (!('error' in replaced)) {
+    assert.deepEqual(replaced.keepIds, ['asset:a'])
+    assert.deepEqual(replaced.insertAt, [1])
+    assert.equal(replaced.nextIndex, 1)
+  }
+
+  const first = await planQuoteCadImageReplace([], 0, png('first-cad.png'))
+  assert.ok(!('error' in first))
+  if (!('error' in first)) {
+    assert.deepEqual(first.keepIds, [])
+    assert.deepEqual(first.insertAt, [0])
+    assert.equal(first.nextIndex, 0)
+  }
 })
 
 test('rejects non-image files before building an upload plan', async () => {

@@ -1,6 +1,14 @@
 import { expect, type Page } from '@playwright/test'
 import { test } from './wps-helper-fixture'
 import { PRODUCTION_ONBOARDING_VERSION, productionOnboardingStorageKey } from '../web/src/productionOnboardingModel'
+import { OPERATION_SETTINGS_STORAGE_KEY } from '../web/src/operationSettings'
+import { openWorkspaceOperationMenu } from './workspace-operation-menu'
+
+async function openCustomExport(page: Page, mode: 'toolbar' | 'context' = 'toolbar') {
+  const menu = await openWorkspaceOperationMenu(page, '导出', mode)
+  await menu.getByRole('menuitem', { name: '自定义导出生产单', exact: true }).click()
+  return page.getByRole('dialog', { name: '自定义导出' })
+}
 
 async function mockWorkspace(page: Page, role: 'sales' | 'order_follower', saved: string[] | null = null) {
   const saves: string[][] = []
@@ -47,10 +55,9 @@ test('sales snapshot the current columns, reorder them, and export the selection
   const fixture = await mockWorkspace(page, 'sales', null)
   await page.goto('/production-orders')
   await page.getByRole('checkbox', { name: '选择生产单 SC202611020001' }).check()
-  await page.getByRole('button', { name: '自定义导出', exact: true }).click()
-  const dialog = page.getByRole('dialog', { name: '自定义导出' })
+  const dialog = await openCustomExport(page)
   await expect(dialog).toContainText('图片嵌入对应列，其他附件保留文件名；图片未能导出时会在单元格中注明。')
-  await expect(dialog.getByRole('checkbox', { name: '导出供应商' })).toHaveCount(0)
+  await expect(dialog.getByRole('checkbox', { name: '导出供应商', exact: true })).toHaveCount(0)
   await expect.poll(() => fixture.saves.length).toBe(1)
   const snapshot = fixture.saves[0]!
   expect(snapshot).toContain('updatedAt')
@@ -71,8 +78,8 @@ test('sales snapshot the current columns, reorder them, and export the selection
 test('an existing account preference is reused instead of the current view', async ({ page }) => {
   const fixture = await mockWorkspace(page, 'sales', ['remark', 'sku'])
   await page.goto('/production-orders')
-  await page.getByRole('button', { name: '自定义导出', exact: true }).click()
-  const dialog = page.getByRole('dialog', { name: '自定义导出' })
+  await page.getByRole('checkbox', { name: '选择生产单 SC202611020001' }).check()
+  const dialog = await openCustomExport(page)
   await expect.poll(async () => dialog.locator('[data-export-selected="true"]').evaluateAll((nodes) => nodes.map((node) => node.getAttribute('data-export-field')))).toEqual(['remark', 'sku'])
   await expect(dialog.getByRole('checkbox', { name: '导出产品图' })).not.toBeChecked()
   await page.waitForTimeout(300)
@@ -86,10 +93,10 @@ test('the two export panels keep field selection, ordering and confirmation usab
     key: productionOnboardingStorageKey('on_custom_export'), version: PRODUCTION_ONBOARDING_VERSION,
   })
   await page.goto('/production-orders')
-  await page.getByRole('checkbox', { name: '选择生产单 SC202611020001' }).check()
-  const trigger = page.getByRole('button', { name: '自定义导出', exact: true })
-  await trigger.click()
-  const dialog = page.getByRole('dialog', { name: '自定义导出' })
+  const rowCheckbox = page.getByRole('checkbox', { name: '选择生产单 SC202611020001' })
+  await rowCheckbox.check()
+  const trigger = page.getByRole('button', { name: '导出', exact: true })
+  const dialog = await openCustomExport(page)
   const confirm = dialog.getByRole('button', { name: '导出所选 1 条', exact: true })
   const picker = dialog.getByRole('region', { name: '可选字段' })
   const order = dialog.getByRole('list', { name: '已选字段顺序' })
@@ -121,6 +128,7 @@ test('the two export panels keep field selection, ordering and confirmation usab
   await page.keyboard.press('Escape')
   await expect(dialog).toBeHidden()
   await expect(trigger).toBeFocused()
+  await expect(rowCheckbox).toBeChecked()
 })
 
 for (const personalView of [false, true]) {
@@ -133,8 +141,7 @@ for (const personalView of [false, true]) {
     await page.goto(personalView ? '/production-orders' : '/production-orders?sortField=createdAt&sortDirection=asc')
     if (personalView) await page.getByRole('group', { name: '个人视图' }).getByRole('button', { name: '导出顺序验证', exact: true }).click()
     await page.getByRole('checkbox', { name: '选择生产单 SC202611020001' }).check()
-    await page.getByRole('button', { name: '自定义导出', exact: true }).click()
-    const dialog = page.getByRole('dialog', { name: '自定义导出' })
+    const dialog = await openCustomExport(page)
     const download = page.waitForEvent('download')
     await dialog.getByRole('button', { name: '导出所选 1 条' }).click()
     await download
@@ -142,8 +149,30 @@ for (const personalView of [false, true]) {
   })
 }
 
-test('order followers do not get custom production export', async ({ page }) => {
+test('order followers can open custom production export after selecting records', async ({ page }) => {
   await mockWorkspace(page, 'order_follower')
   await page.goto('/production-orders')
-  await expect(page.getByRole('button', { name: '自定义导出', exact: true })).toHaveCount(0)
+  const menu = await openWorkspaceOperationMenu(page, '导出')
+  await expect(menu.getByRole('menuitem', { name: '自定义导出生产单', exact: true })).toBeDisabled()
+  await page.getByRole('checkbox', { name: '选择生产单 SC202611020001' }).check()
+  const dialog = await openCustomExport(page)
+  await expect(dialog).toContainText('本次导出已勾选的 1 条生产单')
+})
+
+test('custom production export in context mode returns focus to the row or list menu', async ({ page }) => {
+  await mockWorkspace(page, 'sales', ['remark', 'sku'])
+  await page.addInitScript(key => localStorage.setItem(key, JSON.stringify({ workspaceActionMode: 'context-menu' })), OPERATION_SETTINGS_STORAGE_KEY)
+  await page.goto('/production-orders')
+  const rowCheckbox = page.getByRole('checkbox', { name: '选择生产单 SC202611020001' })
+  await rowCheckbox.check()
+  for (const label of ['单据操作 SC202611020001', '菜单']) {
+    const trigger = page.getByRole('button', { name: label, exact: true })
+    await trigger.click()
+    const dialog = await openCustomExport(page, 'context')
+    await expect(dialog).toContainText('本次导出已勾选的 1 条生产单')
+    await page.keyboard.press('Escape')
+    await expect(dialog).toBeHidden()
+    await expect(trigger).toBeFocused()
+    await expect(rowCheckbox).toBeChecked()
+  }
 })

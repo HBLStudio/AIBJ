@@ -85,7 +85,8 @@ const fieldLabels = new Map(PRODUCTION_CUSTOM_EXPORT_FIELDS.map((field) => [fiel
 
 export function canUseProductionCustomExport(roles: Iterable<string>) {
   const assigned = new Set(roles)
-  return assigned.has('sales') || assigned.has('workspace_reader') || assigned.has('workspace_editor')
+  return ['super_admin', 'sales', 'order_follower', 'design_dev', 'quoter', 'production_closer', 'production_reader', 'workspace_reader', 'workspace_editor']
+    .some((role) => assigned.has(role))
 }
 
 export function productionCustomExportFields(canSeeSupplier: boolean, canSeeConfirmedLaborFee = canSeeSupplier) {

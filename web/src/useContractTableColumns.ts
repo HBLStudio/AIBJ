@@ -7,7 +7,7 @@ import { pinWorkspaceStatusColumn } from './workspaceStatusColumn'
 
 const widthKey = 'aibj.contract-table-widths.v1'
 const defaultFrozenFields = pinWorkspaceStatusColumn([...WORKSPACE_FROZEN_DATA_COLUMN_IDS], 'contractStatus')
-export const contractMinColumnWidth = (field: string) => field === '__actions' ? 76 : Math.max(80, workspaceColumnHeaderMinWidth(contractFieldById.get(field)?.label ?? '操作'))
+export const contractMinColumnWidth = (field: string) => field === '__actions' ? 144 : Math.max(80, workspaceColumnHeaderMinWidth(contractFieldById.get(field)?.label ?? '操作'))
 const clampWidth = (field: string, width: number) => Math.max(contractMinColumnWidth(field), Math.min(1000, Math.round(width)))
 
 function loadColumns() {

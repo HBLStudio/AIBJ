@@ -35,8 +35,8 @@ const quickstart: ProductionOnboardingModule = {
     { id: 'filter', title: '筛选和排序', description: '可以组合多条筛选条件，并设置排序优先级。', action: '点击工具栏左侧的「筛选」或「排序」，也可在字段表头上右键。', target: '[data-workspace-filter-sort-control]' },
     { id: 'select', title: '选择记录', description: '可勾选单行、多选记录，表头复选框用于选择当前页。', action: '点击表头复选框选择或取消当前页。', target: '[data-workspace-select-all="production"]' },
     { id: 'edit', title: '编辑和批量处理', description: '允许编辑的单元格支持双击、Enter 或 F2；选区可复制、粘贴、清空和向下填充。', action: '先选中单元格，再按快捷键或直接编辑。', target: 'td[data-production-field]' },
-    { id: 'batch', title: '保存并协作', description: '修改先保存在草稿中，点击保存后才写入。自定义导出和模板导出可在列表操作区找到。', action: '修改后先检查保存状态，再进行批量操作。', target: '[data-workspace-batch-bar]:not(:empty), [data-workspace-list-menu]' },
-    { id: 'workflow', title: '办理和追溯', description: '单据操作按当前状态和权限提供提交、退回、撤回、作废和历史记录。', action: '点击行尾按钮，或在右键菜单模式中右键单据行。', target: '[data-production-actions], [data-workspace-row-menu]',
+    { id: 'batch', title: '按类别办理勾选的生产单', description: '按提交、导出、退回等类别办理已勾选的生产单，包含其他页的勾选。', action: '勾选生产单后打开对应类别。使用右键菜单时，可右键已勾选的单据，再展开对应分类的子菜单。', target: '[data-workspace-operation-category="submit"], [data-workspace-list-menu]' },
+    { id: 'workflow', title: '办理和追溯本单', description: '操作列左侧显示本单当前可以办理的环节，例如「指派跟单」或「确认CAD图」。右侧可打开单据关系与历史。', action: '点击本行对应按钮。右键菜单模式可右键单据行或点击行号。', target: '[data-production-actions], [data-workspace-row-menu]',
     },
   ],
 }
@@ -66,9 +66,9 @@ const collaboration: ProductionOnboardingModule = {
   description: '学习评论、导出和生产流程办理入口。',
   steps: [
     { id: 'comment', title: '评论区', description: '选中生产单后可以在右侧评论区查看上下文、补充说明和追踪协作信息。', action: '点击生产单行，或打开右上角评论区。', target: '[aria-label="展开评论区"], [aria-label="生产单评论区"]' },
-    { id: 'export', title: '自定义导出', description: '选择记录后可以自定义导出字段和顺序，配置按当前账号保存。', action: '先选择生产单，再点击“自定义导出”。', target: '[data-production-onboarding="custom-export"]' },
-    { id: 'workflow', title: '提交、退回和撤回', description: '单据操作按流程状态显示可执行动作。退回、撤回和作废需要填写原因。', action: '点击行尾对应图标，或在右键菜单中选择办理动作。', target: '[data-production-actions], [data-workspace-row-menu]' },
-    { id: 'history', title: '查看历史记录', description: '历史记录展示已保存的修改和审批操作，便于核对谁在什么时候处理过本单。', action: '点击行尾的历史图标，或在右键菜单中选择「历史记录」。', target: '[data-production-actions] button[aria-label^="历史 "], [data-workspace-row-menu]' },
+    { id: 'export', title: '自定义导出', description: '可选择导出字段、列顺序和单据范围，字段配置按当前账号保存。', action: '打开「导出」并选择「自定义导出」。使用右键菜单时，可右键单据行后展开「导出」，也可从顶部「菜单」进入。', target: '[data-workspace-operation-category="export"], [data-workspace-list-menu]' },
+    { id: 'workflow', title: '提交、退回和撤回', description: '点击本行的文字按钮可办理该单当前环节。勾选生产单后，可从对应分类提交、退回、撤回或作废。', action: '按办理弹窗提示核对单据，并填写该环节要求的原因或资料。', target: '[data-workspace-operation-category="submit"], [data-workspace-list-menu]' },
+    { id: 'history', title: '查看历史记录', description: '历史记录展示已保存的修改和审批操作，便于核对谁在什么时候处理过本单。', action: '打开「单据关系与历史」。右键菜单模式可直接选择「历史记录」或「单据关系」。', target: '[data-production-actions] button[aria-label^="单据关系与历史 "], [data-workspace-row-menu]' },
   ],
 }
 

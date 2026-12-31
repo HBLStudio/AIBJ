@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { collapseComments, fixture } from './production-table-fixture'
+import { collapseComments, fixture, productionRowButton } from './production-table-fixture'
 
 async function openDirectVoid(page: Page, requirements = '按确认图纸制作，注意表面抛光。') {
   const f = await fixture(page)
@@ -7,7 +7,7 @@ async function openDirectVoid(page: Page, requirements = '按确认图纸制作�
   await page.route(new RegExp('/api/production-workspace/' + record.id + '$'), (route) => route.fulfill({ json: { ...record, payload: {}, cadImages: [] } }))
   await page.reload()
   await collapseComments(page)
-  const trigger = page.getByRole('button', { name: '作废 ' + record.businessId, exact: true })
+  const trigger = productionRowButton(page, record, '直接作废生产单')
   await trigger.click()
   const dialog = page.getByRole('dialog', { name: '列表办理：直接作废', exact: true })
   await expect(dialog.getByRole('note')).toContainText('本生产单将在「已作废」视图保留')
@@ -90,7 +90,7 @@ test('direct void moves the saved order out of active views and into the voided 
   await page.reload()
   await collapseComments(page)
 
-  await page.getByRole('button', { name: '作废 ' + record.businessId, exact: true }).click()
+  await productionRowButton(page, record, '直接作废生产单').click()
   const dialog = page.getByRole('dialog', { name: '列表办理：直接作废', exact: true })
   await dialog.getByRole('button', { name: '确认作废', exact: true }).click()
   await expect(dialog).toHaveCount(0)

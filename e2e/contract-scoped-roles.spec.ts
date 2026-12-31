@@ -1,12 +1,26 @@
 import { expect, test, type Page } from '@playwright/test'
 
+async function expectOnlyCustomExportAndHistory(page: Page) {
+  await expect(page.getByRole('button', { name: '提交', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '退回', exact: true })).toHaveCount(0)
+  await page.getByRole('button', { name: '导出', exact: true }).click()
+  const exportMenu = page.getByRole('menu', { name: '导出', exact: true })
+  const items = exportMenu.getByRole('menuitem')
+  await expect(items).toHaveCount(1)
+  await expect(exportMenu.getByRole('menuitem', { name: '自定义导出', exact: true })).toBeDisabled()
+  await page.keyboard.press('Escape')
+  const actions = page.locator('tr[data-production-record="contract-role-test"] [data-production-actions]')
+  await expect(actions.getByRole('button')).toHaveCount(1)
+  await expect(actions.getByRole('button', { name: '单据关系与历史 合同范围测试', exact: true })).toBeVisible()
+}
+
 async function setup(page: Page, role: 'workspace_editor' | 'workspace_reader', workspace = 'contract') {
   let failSave = true
   const writes: Array<Record<string, unknown>> = []
   let detail = {
     id: 'contract-role-test', feishuRecordId: 'contract-role-test', productionQuoteId: 'pq',
     sku: '合同范围测试', material: 'S925', style: '吊坠', laborStatus: '审核通过',
-    contractStatus: '已下发', laborType: '原始工费', quantity: '10',
+    contractStatus: '未下发', laborType: '原始工费', quantity: '10',
     supplierName: '测试供应商', productionRequirements: '原要求', finalPrice: '2.345', finalPlateFee: '0',
     productImages: [], packagingImages: [], logoImages: [], cadImages: [],
     quoter: null, salesperson: null, follower: null, purchaser: null,
@@ -33,7 +47,7 @@ async function setup(page: Page, role: 'workspace_editor' | 'workspace_reader', 
     else if (path.endsWith('/operation-records')) body = { records: [], total: 0 }
     else if (path.endsWith('/comments')) body = { comments: [] }
     else if (path === '/api/supplier-contracts') body = {
-      records: [detail], total: 1, summary: { total: 1, byStatus: { 已下发: 1 } },
+      records: [detail], total: 1, summary: { total: 1, byStatus: { 未下发: 1 } },
       canIssueContracts: false, canViewUnassignedPurchaser: true,
     }
     else if (path.includes('notifications')) body = { notifications: [], records: [], unread: 0 }
@@ -61,8 +75,7 @@ test('contract editor saves only maintainable fields, keeps failed drafts and ca
   await expect(page.getByRole('button', { name: /提交审核|退回报价|撤回合同/ })).toHaveCount(0)
   await page.goto('/supplier-contracts')
   await expect(page.getByText('合同范围测试', { exact: true })).toBeVisible()
-  await expect(page.getByRole('button', { name: '导出合同（不变更状态）', exact: true })).toHaveCount(0)
-  await expect(page.getByRole('button', { name: '下发供应商（导出文件）', exact: true })).toHaveCount(0)
+  await expectOnlyCustomExportAndHistory(page)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
 })
 
@@ -74,6 +87,9 @@ test('contract reader sees the detail without save or workflow controls', async 
   await expect(page.getByRole('button', { name: '保存', exact: true })).toHaveCount(0)
   await expect(page.getByRole('button', { name: /提交审核|退回报价|撤回合同/ })).toHaveCount(0)
   expect(f.writes).toEqual([])
+  await page.goto('/supplier-contracts')
+  await expect(page.getByText('合同范围测试', { exact: true })).toBeVisible()
+  await expectOnlyCustomExportAndHistory(page)
 })
 
 test('labor editor edits record fields without gaining global silver-price administration', async ({ page }) => {

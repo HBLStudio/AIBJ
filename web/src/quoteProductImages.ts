@@ -88,11 +88,12 @@ export async function quoteImageFileTooSmall(file: File) {
 
 export async function filterQuoteImageFiles(
   files: File[],
-  options: { currentCount: number; replacing?: boolean },
+  options: { currentCount: number; replacing?: boolean; imageLabel?: string },
 ): Promise<{ files: File[]; error: string | null }> {
+  const imageLabel = options.imageLabel ?? '产品图片'
   const imageFiles = files.filter((file) => file.type.startsWith('image/'))
   if (!imageFiles.length) {
-    return { files: [], error: files.length ? '产品图片格式不支持，请重新选择图片。' : null }
+    return { files: [], error: files.length ? `${imageLabel}格式不支持，请重新选择图片。` : null }
   }
   const oversized = imageFiles.filter((file) => file.size > MAX_IMAGE_UPLOAD_BYTES)
   const withinSize = imageFiles.filter((file) => file.size <= MAX_IMAGE_UPLOAD_BYTES)
@@ -120,7 +121,7 @@ export async function filterQuoteImageFiles(
     unreadable ? (limited.length ? IMAGE_FILE_UNREADABLE_IGNORED_MESSAGE : IMAGE_FILE_UNREADABLE_MESSAGE) : '',
     tooSmall ? (limited.length ? IMAGE_TOO_SMALL_IGNORED_MESSAGE : IMAGE_TOO_SMALL_MESSAGE) : '',
     totalOverflow ? '图片总大小超过限制。' : '',
-    accepted.length > remaining ? '产品图片数量超出上限。' : '',
+    accepted.length > remaining ? `${imageLabel}数量超出上限。` : '',
   ].filter(Boolean)
   if (!limited.length) return { files: [], error: messages[0] || '请选择有效的产品图片。' }
   return { files: limited, error: messages[0] ?? null }
@@ -152,6 +153,22 @@ export async function planQuoteImageReplace(images: QuoteProductImage[], index: 
     files: filtered.files.slice(0, 1),
     insertAt: [index],
     nextIndex: index,
+    warning: filtered.error,
+  }
+}
+
+export async function planQuoteCadImageReplace(images: QuoteProductImage[], index: number, file: File): Promise<QuoteImagePlan> {
+  const keepIds = quoteProductImageIds(images)
+  if (!keepIds) return { error: 'CAD图更新无效，请刷新后重试。' }
+  if (images.length && (index < 0 || index >= keepIds.length)) return { error: 'CAD图更新无效，请刷新后重试。' }
+  const filtered = await filterQuoteImageFiles([file], { currentCount: images.length, replacing: true, imageLabel: 'CAD图' })
+  if (!filtered.files.length) return { error: filtered.error || '请选择有效的CAD图。' }
+  const nextKeep = images.length ? keepIds.filter((_, keepIndex) => keepIndex !== index) : keepIds
+  return {
+    keepIds: nextKeep,
+    files: filtered.files.slice(0, 1),
+    insertAt: [images.length ? index : 0],
+    nextIndex: images.length ? index : 0,
     warning: filtered.error,
   }
 }

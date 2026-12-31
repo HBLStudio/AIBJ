@@ -2,9 +2,8 @@ import { expect, test, type Page } from '@playwright/test'
 import { collapseComments, edit, fixture } from './production-table-fixture'
 
 async function clickBatchSubmit(page: Page) {
-  const button = page.getByRole('button', { name: '批量提交', exact: true })
-  if (!await button.isVisible()) await page.getByRole('button', { name: '导出与批量', exact: true }).click()
-  await button.click()
+  await page.getByRole('button', { name: '提交', exact: true }).click()
+  await page.getByRole('menuitem', { name: '按当前环节提交生产单', exact: true }).click()
 }
 
 async function setup(page: Page) {
@@ -38,7 +37,7 @@ async function setup(page: Page) {
   }
   const open = async () => {
     await clickBatchSubmit(page)
-    const dialog = page.getByRole('dialog', { name: '批量提交生产单', exact: true })
+    const dialog = page.getByRole('dialog', { name: '按当前环节提交生产单', exact: true })
     await expect(dialog).toBeVisible()
     await expect(dialog.getByText('正在逐单核对资料…')).toHaveCount(0)
     return dialog
@@ -48,22 +47,57 @@ async function setup(page: Page) {
 
 test('batch preview requires selection, allows cancellation, keeps individual saved values and blocks duplicate clicks', async ({ page }, info) => {
   const f = await setup(page)
-  await expect(page.getByRole('button', { name: '批量提交', exact: true })).toBeDisabled()
+  await page.getByRole('button', { name: '提交', exact: true }).click()
+  await expect(page.getByRole('menuitem', { name: '按当前环节提交生产单', exact: true })).toBeDisabled()
+  await page.keyboard.press('Escape')
   await f.select()
   let dialog = await f.open()
   await expect(dialog).toContainText('已勾选 2 条')
+  await expect(page.getByRole('checkbox', { name: /^选择生产单 /, checked: true })).toHaveCount(2)
   expect(f.posts).toHaveLength(0)
   await page.screenshot({ path: info.outputPath('batch-submit-preview.png') })
   await dialog.getByRole('button', { name: '关闭', exact: true }).click()
   expect(f.posts).toHaveLength(0)
-  await f.select()
+  await expect(page.getByRole('checkbox', { name: /^选择生产单 /, checked: true })).toHaveCount(2)
   dialog = await f.open()
   f.slow()
-  await dialog.getByRole('button', { name: '确认批量提交', exact: true }).evaluate(node => { (node as HTMLButtonElement).click(); (node as HTMLButtonElement).click() })
+  await dialog.getByRole('button', { name: '确认按当前环节提交生产单', exact: true }).evaluate(node => { (node as HTMLButtonElement).click(); (node as HTMLButtonElement).click() })
   await expect(dialog).toContainText('已成功 2 条')
   expect(f.posts.map(item => item.body.orderQuantity)).toEqual([0, 20])
   expect(f.posts.every(item => item.body.action === 'confirm_order' && item.body.needsMold === false)).toBe(true)
   await expect(dialog.getByRole('button', { name: '重试未成功项' })).toBeDisabled()
+})
+
+test('生产单操作列显示本行环节的文字按钮，办理对象不随勾选改变', async ({ page }, info) => {
+  const f = await setup(page)
+  Object.assign(f.records[1], { status: '待确认CAD', actions: ['confirm_cad'] })
+  Object.assign(f.records[2], { status: '待确认CAD', actions: [] })
+  await page.reload()
+
+  const operationCell = (index: number) => page.getByRole('row').filter({
+    has: page.getByRole('checkbox', { name: '选择生产单 ' + f.records[index].businessId, exact: true }),
+  }).locator('[data-production-actions]')
+  for (const [index, label] of ['指派跟单', '确认CAD图'].entries()) {
+    const buttons = operationCell(index).getByRole('button')
+    await expect(buttons).toHaveCount(2)
+    await expect(buttons.first()).toHaveText(label)
+    await expect(buttons.last()).toHaveAccessibleName('单据关系与历史 ' + f.records[index].businessId)
+  }
+  await expect(operationCell(2).getByRole('button')).toHaveCount(1)
+
+  await f.select([0])
+  if (info.project.name === 'narrow-desktop') {
+    await page.getByRole('button', { name: '提交', exact: true }).click()
+    await expect(page.getByRole('menuitem', { name: '按当前环节提交生产单', exact: true })).toBeEnabled()
+    await page.screenshot({ path: info.outputPath('production-operations-900.png') })
+    await page.keyboard.press('Escape')
+  }
+  await operationCell(1).getByRole('button', { name: '确认CAD图', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: '列表办理：确认CAD图', exact: true })
+  await expect(dialog).toContainText(f.records[1].businessId)
+  await dialog.getByRole('button', { name: '关闭办理弹窗' }).click()
+  await expect(page.getByRole('checkbox', { name: '选择生产单 ' + f.records[0].businessId, exact: true })).toBeChecked()
+  expect(f.posts).toEqual([])
 })
 
 test('partial failure retries only failed rows and refresh failure does not replay successful writes', async ({ page }) => {
@@ -72,7 +106,7 @@ test('partial failure retries only failed rows and refresh failure does not repl
   await f.select()
   const dialog = await f.open()
   f.failRefresh()
-  await dialog.getByRole('button', { name: '确认批量提交' }).click()
+  await dialog.getByRole('button', { name: '确认按当前环节提交生产单' }).click()
   await expect(dialog).toContainText('已成功 1 条')
   await dialog.getByRole('button', { name: '重试未成功项' }).click()
   await expect(dialog).toContainText('已成功 2 条')
@@ -85,7 +119,7 @@ test('latest permissions and missing saved data block only affected records', as
   await f.select()
   const dialog = await f.open()
   f.change(f.records[0].id)
-  await dialog.getByRole('button', { name: '确认批量提交' }).click()
+  await dialog.getByRole('button', { name: '确认按当前环节提交生产单' }).click()
   await expect(dialog).toContainText('已成功 0 条')
   await expect(dialog).toContainText('权限已变化')
   await expect(dialog).toContainText('请选择跟单员')
@@ -104,7 +138,8 @@ test('read failures can retry without writing and escape returns focus', async (
   expect(f.posts).toHaveLength(0)
   await page.keyboard.press('Escape')
   await expect(dialog).toHaveCount(0)
-  await expect(page.locator('[data-production-batch-submit]')).toBeFocused()
+  await expect(page.getByRole('button', { name: '提交', exact: true })).toBeFocused()
+  await expect(page.getByRole('checkbox', { name: /^选择生产单 /, checked: true })).toHaveCount(2)
 })
 
 test('draft save guard retains the original selected batch across toolbar dismissal', async ({ page }) => {
@@ -118,7 +153,7 @@ test('draft save guard retains the original selected batch across toolbar dismis
   await expect(guard).toBeVisible()
   expect(f.posts).toHaveLength(0)
   await guard.getByRole('button', { name: '保存后继续办理' }).click()
-  await expect(page.getByRole('dialog', { name: '批量提交生产单' })).toContainText('已勾选 2 条')
+  await expect(page.getByRole('dialog', { name: '按当前环节提交生产单' })).toContainText('已勾选 2 条')
 })
 
 test('selection from multiple pages submits every selected record', async ({ page }) => {
@@ -134,7 +169,7 @@ test('selection from multiple pages submits every selected record', async ({ pag
   await f.select([2])
   const dialog = await f.open()
   await expect(dialog).toContainText('已勾选 2 条')
-  await dialog.getByRole('button', { name: '确认批量提交' }).click()
+  await dialog.getByRole('button', { name: '确认按当前环节提交生产单' }).click()
   await expect(dialog).toContainText('已成功 2 条')
   expect(f.posts.map(item => item.id)).toEqual([f.records[0].id, f.records[2].id])
 })
@@ -156,7 +191,7 @@ test('mixed stages require explicit decisions and keep per-row results', async (
   await order.getByRole('radiogroup', { name: '需要确认版种', exact: true }).getByRole('radio', { name: '不需要', exact: true }).click()
   expect(f.posts).toHaveLength(0)
   await order.getByRole('radiogroup', { name: '是否需要提供产品影像', exact: true }).getByRole('radio', { name: '需要', exact: true }).click()
-  await dialog.getByRole('button', { name: '确认批量提交' }).click()
+  await dialog.getByRole('button', { name: '确认按当前环节提交生产单' }).click()
   await expect(dialog).toContainText('已成功 2 条')
   expect(f.posts.map(item => item.body)).toEqual([{ action: 'confirm_cad', cadResult: '重画', reason: '尺寸需调整' }, { action: 'confirm_sample', sampleResult: '确认做大货', orderQuantity: 50, needsMold: false, needsProductImages: true }])
 })
@@ -195,7 +230,7 @@ async function supplierFlow(page: Page) {
 }
 
 async function fillSupplier(page: Page) {
-  const form = page.getByRole('dialog', { name: '列表办理：跟单确认供应商', exact: true })
+  const form = page.getByRole('dialog', { name: '列表办理：确认供应商', exact: true })
   await form.getByRole('textbox', { name: '跟单 SKU', exact: true }).fill('FOLLOW-NEW')
   await form.getByRole('textbox', { name: '跟单生产要求', exact: true }).fill('按本次确认资料生产')
   await form.getByRole('combobox', { name: '供应商', exact: true }).fill('测试')
@@ -259,7 +294,7 @@ test('batch thumbnails, hover and full preview stay above the modal and escape c
   await expect(viewer).toHaveCount(0)
   await expect(batch).toBeVisible()
   await batch.getByRole('region', { name: '生产单 ' + f.records[0].businessId }).getByRole('button', { name: '补充并提交', exact: true }).click()
-  const form = page.getByRole('dialog', { name: '列表办理：跟单确认供应商', exact: true })
+  const form = page.getByRole('dialog', { name: '列表办理：确认供应商', exact: true })
   await form.getByRole('button', { name: '放大查看 确认图片.svg', exact: true }).click()
   await expect(viewer).toBeVisible()
   await page.keyboard.press('Escape')
@@ -279,7 +314,7 @@ test('all incomplete records open the first form from the primary action and rem
   expect(b!.width).toBeLessThanOrEqual(420)
   await page.screenshot({ path: info.outputPath('batch-small-window.png') })
   await primary.click()
-  const form = page.getByRole('dialog', { name: '列表办理：跟单确认供应商', exact: true })
+  const form = page.getByRole('dialog', { name: '列表办理：确认供应商', exact: true })
   await expect(form).toBeVisible()
   await form.getByRole('button', { name: '关闭办理弹窗' }).click()
   await expect(batch).toBeVisible()
@@ -296,7 +331,7 @@ test('an unconfirmed response cannot cause retry to advance the next stage', asy
     Object.assign(f.records[0], { status: '待确认供应商', actions: ['confirm_supplier'] })
     return route.fulfill({ status: 503, json: { error: 'service_unavailable' } })
   })
-  await dialog.getByRole('button', { name: '确认批量提交' }).click()
+  await dialog.getByRole('button', { name: '确认按当前环节提交生产单' }).click()
   await expect(dialog).toContainText('已成功 0 条')
   await dialog.getByRole('button', { name: '重试未成功项' }).click()
   await expect(dialog).toContainText('权限已变化')
@@ -323,7 +358,7 @@ test('missing supplier data opens a form inside the batch flow and cancellation 
   const row = dialog.getByRole('region', { name: '生产单 ' + f.records[0].businessId })
   await expect(row.getByRole('button', { name: '补充并提交', exact: true })).toBeVisible()
   await row.getByRole('button', { name: '补充并提交', exact: true }).click()
-  const form = page.getByRole('dialog', { name: '列表办理：跟单确认供应商', exact: true })
+  const form = page.getByRole('dialog', { name: '列表办理：确认供应商', exact: true })
   await expect(form.getByRole('textbox', { name: '跟单 SKU', exact: true })).toBeVisible()
   await expect(dialog).toHaveCount(0)
   await form.getByRole('textbox', { name: '跟单 SKU', exact: true }).fill('待提交编码')

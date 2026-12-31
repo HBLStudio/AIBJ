@@ -18,7 +18,7 @@ test('editing within the highlighted column keeps that selection', async ({ page
   expect(f.writes).toHaveLength(0)
 })
 
-test('toolbar export snapshots selected IDs before outside selection clearing', async ({ page }) => {
+test('toolbar export uses and preserves selected rows when its menu closes', async ({ page }) => {
   const f = await fixture(page, 'order_follower')
   const exports: string[][] = []
   await page.route('**/api/production-workspace/inventory-export', async (route) => {
@@ -26,9 +26,16 @@ test('toolbar export snapshots selected IDs before outside selection clearing', 
     await route.fulfill({ contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', headers: { 'content-disposition': 'attachment; filename=selection-test.xlsx' }, body: 'isolated-export-fixture' })
   })
   await page.getByRole('checkbox', { name: '选择生产单 ' + f.records[0].businessId, exact: true }).check()
-  await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: '模板导出', exact: true }).click()])
+  const category = page.getByRole('button', { name: '导出', exact: true })
+  await category.click()
+  await expect(selectedRows(page)).toHaveCount(1)
+  await page.keyboard.press('Escape')
+  await expect(category).toBeFocused()
+  await expect(selectedRows(page)).toHaveCount(1)
+  await category.click()
+  await Promise.all([page.waitForEvent('download'), page.getByRole('menuitem', { name: '按库存 SKU 模板导出', exact: true }).click()])
   expect(exports).toEqual([[f.records[0].id]])
-  await expect(selectedRows(page)).toHaveCount(0)
+  await expect(selectedRows(page)).toHaveCount(1)
 })
 
 test('outside clicks clear the selected column and stale clipboard range', async ({ page }) => {

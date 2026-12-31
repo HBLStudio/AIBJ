@@ -43,6 +43,7 @@ export async function mockTestScopes(page: Page, workspace: ScopeWorkspace, unio
     cadResult: null, sampleResult: null, shipped: null, voided: false, complete: false,
     salesperson: workspace.key === 'quotation' ? '验收人员' : { unionId, name: '验收人员' },
     salespersonUnionId: unionId, handler: null, quoter: null, purchaser: null,
+    ...(workspace.key === 'quotation' ? { canEditForWorkflow: true, canCopy: true, canDelete: true } : {}),
     image: null, images: [], productImages: [], syncStatus: 'synced',
     createdAt: '2026-11-13T01:00:00Z', updatedAt: '2026-11-13T01:00:00Z', submittedAt: '', actions: [],
   })

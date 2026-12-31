@@ -1,15 +1,19 @@
 import { assignmentWorkflowValues } from './productionAssignmentValues'
 import { assertProductionListAction, productionFollowerValue, validateProductionListAction, type ProductionListActionInput } from './productionListAction'
-import { productionRowActions } from './productionRowAction'
+import { findProductionRowTask, productionRowActions } from './productionRowAction'
 import { productionPayloadText, type ProductionDetail } from './productionWorkspaceTypes'
 import { productionNeedsLaborConfirmation } from '../../shared/production-labor-choice'
 import { productionPayloadBoolean } from '../../shared/production-payload-values'
 
 export type ProductionBatchSubmitMode = 'submit' | 'resubmit'
 
+export function productionBatchSubmitLabel(mode: ProductionBatchSubmitMode, singleRecord: boolean) {
+  if (mode === 'resubmit') return singleRecord ? '重新提交本单（生成新单）' : '重新提交已作废生产单（生成新单）'
+  return singleRecord ? '按当前环节提交本单' : '按当前环节提交生产单'
+}
+
 export function productionBatchSubmitPlan(detail: ProductionDetail, mode: ProductionBatchSubmitMode = 'submit') {
-  const actions = productionRowActions(detail)
-  const task = mode === 'resubmit' ? actions.void?.action === 'resubmit' ? actions.void : null : actions.submit
+  const task = mode === 'resubmit' ? findProductionRowTask(detail, 'resubmit') : productionRowActions(detail).submit
   if (!task) throw new Error(mode === 'resubmit' ? '当前没有可执行的再次提交操作，或你没有本单办理权限。' : '当前环节没有可执行的提交操作，或你没有本单办理权限。')
   const payload = detail.payload && typeof detail.payload === 'object' ? detail.payload as Record<string, unknown> : {}
   const needsProductImages = detail.needsProductImages !== false && productionPayloadBoolean(payload, 'needsProductImages') !== false

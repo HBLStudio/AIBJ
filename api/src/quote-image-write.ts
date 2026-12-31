@@ -130,13 +130,14 @@ export async function resolveQuoteImageFileTokens(
   return { images: next, tokens }
 }
 
-export async function applyQuoteProductImages(
+async function applyQuoteImages(
   client: QueryClient,
   config: AppConfig,
   input: {
     quoteId: string
     actorId: string | null
     actingAsRole?: string | null
+    field: '产品图片' | 'CAD图'
     keepIds: string[]
     files: BaseImage[]
     insertAt: number[]
@@ -150,7 +151,7 @@ export async function applyQuoteProductImages(
   if (!locked.rowCount) throw new Error('quote_not_found')
   const payload = parseQuotePayload(locked.rows[0]!.payload)
   const fields = { ...quotePayloadFields(payload) }
-  const current = normalizeQuoteImageMetadata(fields.产品图片)
+  const current = normalizeQuoteImageMetadata(fields[input.field])
   const writtenFiles: string[] = []
   const newMetas: Array<Record<string, unknown>> = []
   try {
@@ -181,7 +182,7 @@ export async function applyQuoteProductImages(
       )
     }
     const version = Number(locked.rows[0]!.version ?? 1) + 1
-    fields.产品图片 = nextImages
+    fields[input.field] = nextImages
     fields.本地版本 = version
     payload.fields = fields
     await client.query(
@@ -193,21 +194,41 @@ export async function applyQuoteProductImages(
     const after = nextImages.map((image) => quoteImageIdentity(image)).filter(Boolean)
     await client.query(
       `INSERT INTO audit_logs (id, actor_id, acting_as_role, action, entity_type, entity_id, before_value, after_value, source)
-       VALUES (gen_random_uuid(), $1, $2, 'quote.images.update', 'quote', $3, $4, $5, 'web')`,
-      [input.actorId, input.actingAsRole ?? null, input.quoteId, { 产品图片: before }, { 产品图片: after, version }],
+       VALUES (gen_random_uuid(), $1, $2, $3, 'quote', $4, $5, $6, 'web')`,
+      [input.actorId, input.actingAsRole ?? null, input.field === '产品图片' ? 'quote.images.update' : 'quote.cad_images.update', input.quoteId, { [input.field]: before }, { [input.field]: after, version }],
     )
     await insertQuoteSaveRecord(client, {
       quoteId: input.quoteId,
       actorId: input.actorId,
-      action: 'quote.images.save',
+      action: input.field === '产品图片' ? 'quote.images.save' : 'quote.cad_images.save',
       version,
-      beforeValue: { 产品图片: before },
-      afterValue: { 产品图片: after },
+      beforeValue: { [input.field]: before },
+      afterValue: { [input.field]: after },
     })
-    await enqueueQuoteProductUpdate(client, { quoteId: input.quoteId, version, syncProductImages: true })
+    await enqueueQuoteProductUpdate(client, {
+      quoteId: input.quoteId,
+      version,
+      ...(input.field === '产品图片' ? { syncProductImages: true } : { syncCadImages: true }),
+    })
     return { version, images: nextImages }
   } catch (error) {
     await Promise.all(writtenFiles.map((filePath) => fs.unlink(filePath).catch(() => undefined)))
     throw error
   }
+}
+
+export async function applyQuoteProductImages(
+  client: QueryClient,
+  config: AppConfig,
+  input: Omit<Parameters<typeof applyQuoteImages>[2], 'field'>,
+) {
+  return applyQuoteImages(client, config, { ...input, field: '产品图片' })
+}
+
+export async function applyQuoteCadImages(
+  client: QueryClient,
+  config: AppConfig,
+  input: Omit<Parameters<typeof applyQuoteImages>[2], 'field'>,
+) {
+  return applyQuoteImages(client, config, { ...input, field: 'CAD图' })
 }

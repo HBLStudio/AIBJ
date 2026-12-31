@@ -10,7 +10,7 @@ test.beforeEach(async ({ page }) => {
   await page.route('**/api/quotes/events', (route) => route.fulfill({ status: 200, contentType: 'text/event-stream', body: '' }))
   await page.route('**/api/quotes?*', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ quotes: [], total: 0, summary: { all: 0 } }) }))
   await page.goto('/quotes')
-  await page.getByRole('button', { name: '新建报价' }).click()
+  await page.getByRole('button', { name: '新建报价', exact: true }).click()
 })
 
 test('searches dropdown options and accepts a valid pasted value', async ({ page }) => {

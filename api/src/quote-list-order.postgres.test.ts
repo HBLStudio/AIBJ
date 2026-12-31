@@ -96,11 +96,12 @@ test('quote list and previous pending order execute on isolated PostgreSQL', { s
   async function list(query: Record<string, string>, expected: number[], total: number) {
     const response = await app.inject({ method: 'GET', url: `/api/quotes?${new URLSearchParams({ status: 'design', ...query })}`, headers })
     assert.equal(response.statusCode, 200, response.body)
-    const body = response.json<{ quotes: Array<{ businessId: string; position?: unknown }>; total: number; nextCursor: unknown }>()
+    const body = response.json<{ quotes: Array<{ businessId: string; position?: unknown; canEditForWorkflow: boolean }>; total: number; nextCursor: unknown }>()
     assert.deepEqual(body.quotes.map(row => row.businessId), expected.map(businessId))
     assert.equal(body.total, total)
     assert.equal(body.nextCursor, null)
     assert.ok(body.quotes.every(row => row.position === undefined))
+    return body.quotes
   }
 
   async function previous(afterAction: 'submit_review' | 'approve', currentRecordId: string, expected: number | null) {
@@ -368,5 +369,32 @@ test('quote list and previous pending order execute on isolated PostgreSQL', { s
     await list({}, [82, 81], 2)
     await client.query('UPDATE users SET is_active = false WHERE id = $1', [id(902)])
     await list({}, [], 0)
+  })
+
+  await t.test('quoter list marks workflow edit only on assigned or write-granted eligible quotes', async () => {
+    await client.query('TRUNCATE quotes, quote_list_positions, business_record_ids, audit_logs, quote_quoter_access')
+    const customer = '报价办理资格验收'
+    await quote(91, 91, { customer, hiddenOwner: true })
+    await quote(92, 92, { customer, hiddenOwner: true, otherQuoter: true })
+    await quote(93, 93, { customer, hiddenOwner: true, otherQuoter: true, status: 'returned' })
+    await quote(94, 94, { customer, hiddenOwner: true, status: 'returned' })
+    await quote(95, 95, { customer, hiddenOwner: true, status: 'approved' })
+    await quote(96, 96, { customer, otherQuoter: true })
+    await quote(97, 97, { customer, hiddenOwner: true, status: 'business_confirmation' })
+    await client.query(`INSERT INTO quote_quoter_access (quote_id, quoter_union_id, can_write)
+      VALUES ($1, 'on_test', true), ($2, 'on_test', true), ($3, 'on_test', true), ($4, 'on_test', true),
+             ($5, 'on_test', false), ($5, 'on_other', true)`,
+    [id(92), id(93), id(95), id(97), id(96)])
+
+    roles = ['quoter']
+    const rows = await list({ status: 'all' }, [95, 94, 93, 92, 91], 5)
+    assert.deepEqual(rows.map(row => row.canEditForWorkflow), [false, false, true, true, true])
+    const search = { query: customer, searchScope: 'customer' }
+    const reviewRows = await list({ ...search, status: '报价审核' }, [92, 91], 2)
+    assert.deepEqual(reviewRows.map(row => row.canEditForWorkflow), [true, true])
+
+    roles = ['quoter', 'sales']
+    const visibleThroughSales = await list({ ...search, status: 'all' }, [96, 95, 94, 93, 92, 91], 6)
+    assert.deepEqual(visibleThroughSales.map(row => row.canEditForWorkflow), [false, false, false, true, true, true])
   })
 })

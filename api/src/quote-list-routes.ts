@@ -4,7 +4,7 @@ import type { FastifyInstance } from 'fastify'
 import type { Pool } from 'pg'
 import type { AppConfig } from '../../shared/config.js'
 import { getSessionUser } from './feishu-auth.js'
-import { getQuoteScope, quoteScopeCondition, quoteCanCopy, quoteCanDelete } from './quote-access.js'
+import { getQuoteScope, quoteScopeCondition, quoteCanCopy, quoteCanDelete, quoteCanEditForListReview } from './quote-access.js'
 import { quoteRowFromDb } from './quote-store.js'
 import { personUnionIdSql } from './quote-store-records.js'
 import { joinColumnFilterSqlConditions, loadSelectColumnFilterFields, parseColumnFilterLogic } from './list-column-filters.js'
@@ -28,7 +28,7 @@ import {
 import { isValidWorkspaceSearchScope, normalizeWorkspaceSearchScope } from '../../shared/workspace-search.js'
 import { quoteCategorySummarySql, quoteHasProductionOrderSql, quoteOrderStatusSql } from './related-order-status.js'
 import { quoteDesignSalespersonSql } from './quote-design-view.js'
-import { canViewTestRecords, testRecordListSql, testRecordScopeError, testRecordScopedListSql, testRecordSql } from './test-record-scope.js'
+import { canViewTestRecords, testRecordListSql, testRecordScopeError, testRecordScopedListSql } from './test-record-scope.js'
 
 export async function registerQuoteListRoutes(app: FastifyInstance, config: AppConfig, pool: Pool | null) {
   app.get<{ Querystring: QuoteListQuery }>('/api/quotes', async (request, reply) => {
@@ -156,6 +156,10 @@ export async function registerQuoteListRoutes(app: FastifyInstance, config: AppC
               quoter_user.name AS quoter_user_name,
               quoter_user.avatar_url AS quoter_avatar_url,
               recognition_view.viewed_at AS recognition_viewed_at,
+              ${scope.hasQuoterRole ? `q.status IN ('returned', 'quote_review') AND EXISTS (
+                SELECT 1 FROM quote_quoter_access grant_row
+                WHERE grant_row.quote_id = q.id AND grant_row.quoter_union_id = $${recognitionViewerValue} AND grant_row.can_write
+              )` : 'false'} AS quoter_write_grant,
               ${quoteOrderStatusSql()} AS order_status,
               ${quoteHasProductionOrderSql()} AS has_production_order
        FROM (
@@ -226,11 +230,12 @@ export async function registerQuoteListRoutes(app: FastifyInstance, config: AppC
       // Pricing inputs are read-only for sales users, but must remain visible
       // in the list just as they are on the quote detail page.
       const canViewSensitive = true
-      const mappedQuotes = rows.rows.map((row) => ({
+      const mappedQuotes = await Promise.all(rows.rows.map(async (row) => ({
         ...quoteRowFromDb(row, canViewSensitive),
         canCopy: quoteCanCopy(scope, row),
         canDelete: quoteCanDelete(scope, row),
-      }))
+        canEditForWorkflow: await quoteCanEditForListReview(pool, scope, row, row.quoter_write_grant === true),
+      })))
       const total = totalResult ? Number(totalResult.rows[0]?.total ?? 0) : status ? summaryByStatus[status] ?? 0 : all
       visibilityRead.finish(rows.rows.map(row => ({ localId: row.id, recordId: row.feishu_record_id ?? undefined })))
       return {

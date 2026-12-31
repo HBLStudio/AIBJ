@@ -1,10 +1,12 @@
 import { expect, test, type Page } from '@playwright/test'
+import { openWorkspaceOperationMenu } from './workspace-operation-menu'
 import ExcelJS from 'exceljs'
 import { readFile } from 'node:fs/promises'
 import { makePng } from '../shared/test-image-bytes'
 
 async function fixture(page: Page, role: string | string[], grayEnabled: boolean) {
   const posts: Array<{ body: string; key: string | undefined }> = []
+  const receiptKeys: Array<string | undefined> = []
   const productionPosts: string[] = []
   let fail = false
   let release: (() => void) | null = null
@@ -15,7 +17,10 @@ async function fixture(page: Page, role: string | string[], grayEnabled: boolean
     const pathname = new URL(request.url()).pathname
     let json: unknown = {}
     if (pathname === '/api/auth/me') json = { user: { unionId: 'on-creator', name: '建单测试', grayEnabled, roles: (Array.isArray(role) ? role : [role]).map((code) => ({ code, name: code === 'design_dev' ? '设计开发' : code === 'quoter' ? '报价员' : '超级管理员' })) } }
-    else if (pathname === '/api/labor-fee-confirmations/design-dev-orders') {
+    else if (pathname === '/api/labor-fee-confirmations/design-dev-orders/submission-result') {
+      receiptKeys.push(request.headers()['idempotency-key'])
+      json = { state: 'absent' }
+    } else if (pathname === '/api/labor-fee-confirmations/design-dev-orders') {
       posts.push({ body: request.postDataBuffer()!.toString('utf8'), key: request.headers()['idempotency-key'] })
       if (hold) await new Promise<void>((resolve) => { release = resolve })
       if (fail) return route.fulfill({ status: 500, json: { error: 'design_dev_order_create_failed' } })
@@ -27,11 +32,11 @@ async function fixture(page: Page, role: string | string[], grayEnabled: boolean
     }
     return route.fulfill({ json })
   })
-  return { posts, productionPosts, setFail: (value: boolean) => { fail = value }, setHold: () => { hold = true }, release: () => { hold = false; release?.() } }
+  return { posts, receiptKeys, productionPosts, setFail: (value: boolean) => { fail = value }, setHold: () => { hold = true }, release: () => { hold = false; release?.() } }
 }
 
 async function fillLabor(page: Page, role: string, orderType = '样品') {
-  await page.getByRole('button', { name: '新建工费单', exact: true }).click()
+  await page.locator('[data-workspace-action-end]').getByRole('button', { name: '新建工费单', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: '新建工费单', exact: true })
   await dialog.getByLabel('第1行 SKU', { exact: true }).fill('LOCAL-LABOR-1')
   if (role === 'design_dev') {
@@ -60,14 +65,17 @@ async function fillLabor(page: Page, role: string, orderType = '样品') {
 for (const gray of [false, true]) test(`quoter has no new labor entry or template access, gray=${gray}`, async ({ page }, testInfo) => {
   const f = await fixture(page, 'quoter', gray)
   await page.goto('/labor-fee')
-  await expect(page.getByRole('button', { name: '提交审核', exact: true })).toBeVisible()
-  await expect(page.getByRole('button', { name: '新建工费单', exact: true })).toHaveCount(0)
+  const submit = await openWorkspaceOperationMenu(page, '提交')
+  await expect(submit.getByRole('menuitem', { name: '提交所选工费审核', exact: true })).toBeVisible()
+  const create = page.getByRole('button', { name: '新建工费单', exact: true })
+  await expect(create).toHaveCount(0)
   await expect(page.getByRole('dialog', { name: '新建工费单', exact: true })).toHaveCount(0)
   await expect(page.getByRole('button', { name: '下载 Excel 模板', exact: true })).toHaveCount(0)
   await page.screenshot({ path: testInfo.outputPath('quoter-without-new-labor.png'), animations: 'disabled' })
   await page.reload()
-  await expect(page.getByRole('button', { name: '提交审核', exact: true })).toBeVisible()
-  await expect(page.getByRole('button', { name: '新建工费单', exact: true })).toHaveCount(0)
+  await openWorkspaceOperationMenu(page, '提交')
+  await expect(submit.getByRole('menuitem', { name: '提交所选工费审核', exact: true })).toBeVisible()
+  await expect(create).toHaveCount(0)
   expect(f.posts).toHaveLength(0)
   expect(f.productionPosts).toHaveLength(0)
 })
@@ -76,7 +84,7 @@ test('super admin with quoter role defaults to the remaining design development 
   await fixture(page, ['super_admin', 'quoter'], true)
   await page.goto('/labor-fee')
   const dialog = await fillLabor(page, 'design_dev')
-  await expect(dialog.getByLabel('第1行单价', { exact: true })).toBeAttached()
+  await expect(dialog.getByLabel('第1行供应商参考价', { exact: true })).toBeAttached()
   await expect(dialog.getByLabel('第1行确认工费', { exact: true })).toHaveCount(0)
   const downloadEvent = page.waitForEvent('download')
   await dialog.getByRole('button', { name: '下载 Excel 模板', exact: true }).click()
@@ -95,7 +103,7 @@ test('remaining creation entry rejects an old quoter template and preserves the 
   await dialog.getByLabel('导入工费单 Excel', { exact: true }).setInputFiles({ name: 'old-quoter.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: Buffer.from(await workbook.xlsx.writeBuffer()) })
   await expect(dialog.getByRole('alert')).toContainText('模板与当前身份不匹配')
   await expect(dialog.getByLabel('第1行 SKU', { exact: true })).toHaveValue('LOCAL-LABOR-1')
-  await expect(dialog.getByLabel('第1行单价', { exact: true })).toBeAttached()
+  await expect(dialog.getByLabel('第1行供应商参考价', { exact: true })).toBeAttached()
   expect(f.posts).toHaveLength(0)
 })
 
@@ -107,7 +115,7 @@ for (const role of ['design_dev']) for (const gray of [false, true]) {
     if (role === 'design_dev') await expect(dialog).toContainText('进入报价处理，由本人提交老板审核')
     await expect(dialog.getByLabel('第1行订单类型', { exact: true })).toContainText('样品')
     for (const label of ['紧急程度', '需要确认版种', '材质', '报价员']) await expect(dialog.getByRole('columnheader', { name: label, exact: true })).toHaveCount(0)
-    await expect(dialog.getByLabel(`第1行${role === 'design_dev' ? '单价' : '确认工费'}`, { exact: true })).toBeAttached()
+    await expect(dialog.getByLabel(`第1行${role === 'design_dev' ? '供应商参考价' : '确认工费'}`, { exact: true })).toBeAttached()
     await expect(dialog.getByRole('columnheader', { name: role === 'design_dev' ? '倒模重量' : '克重', exact: true })).toHaveCount(0)
     await expect(dialog.getByRole('columnheader', { name: role === 'design_dev' ? 'CAD图' : '包装图', exact: true })).toHaveCount(0)
     await expect(dialog.getByRole('heading', { name: '新建工费单', exact: true })).toBeInViewport()
@@ -122,6 +130,7 @@ for (const role of ['design_dev']) for (const gray of [false, true]) {
     await expect(dialog.getByLabel('第1行 SKU', { exact: true })).toBeDisabled()
     f.release()
     await expect(dialog).toBeHidden()
+    await expect(page.getByRole('button', { name: '新建工费单', exact: true })).toBeFocused()
     expect(f.posts).toHaveLength(1)
     expect(f.posts[0].body).toContain(`"origin":"${role}"`)
     expect(f.posts[0].body).toContain('"orderType":"样品"')
@@ -143,6 +152,7 @@ test('failed local labor submission retains the draft and retries with the same 
   await expect(dialog.getByRole('alert')).toBeVisible()
   await expect(dialog.getByLabel('第1行 SKU', { exact: true })).toHaveValue('LOCAL-LABOR-1')
   await expect(dialog.getByRole('button', { name: '提交工费单', exact: true })).toBeEnabled()
+  await page.locator('[data-operation-toast]').getByRole('button', { name: '关闭提示' }).click()
   await dialog.getByLabel('第1行订单类型', { exact: true }).click()
   await page.getByRole('option', { name: '大货', exact: true }).click()
   await dialog.getByRole('button', { name: '提交工费单', exact: true }).click()
@@ -160,13 +170,14 @@ test('failed local labor submission retains the draft and retries with the same 
   await expect(dialog).toBeHidden()
   expect(f.posts).toHaveLength(2)
   expect(f.posts[0].key).toBeTruthy()
+  expect(f.receiptKeys).toEqual([f.posts[0].key])
   expect(f.posts[1].key).toBe(f.posts[0].key)
 })
 
 for (const role of ['design_dev']) test(`${role} downloads and imports its Excel template, adjusts rows, height and column order`, async ({ page }, testInfo) => {
   const f = await fixture(page, role, true)
   await page.goto('/labor-fee')
-  await page.getByRole('button', { name: '新建工费单', exact: true }).click()
+  await page.locator('[data-workspace-action-end]').getByRole('button', { name: '新建工费单', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: '新建工费单', exact: true })
   const downloadEvent = page.waitForEvent('download')
   await dialog.getByRole('button', { name: '下载 Excel 模板', exact: true }).click()
@@ -220,7 +231,7 @@ for (const role of ['design_dev']) test(`${role} downloads and imports its Excel
   expect(f.posts[0].body).toContain(`"origin":"${role}"`)
   expect(f.posts[0].body).toContain('"orderType":"大货"')
   if (role === 'design_dev') expect(f.posts[0].body).toContain('order-0-image-0')
-  await page.getByRole('button', { name: '新建工费单', exact: true }).click()
+  await page.locator('[data-workspace-action-end]').getByRole('button', { name: '新建工费单', exact: true }).click()
   await expect(dialog.getByRole('columnheader').nth(1)).toContainText('订单类型')
 })
 
@@ -252,7 +263,7 @@ test('design labor requires a type and preserves the draft when it is cleared', 
 for (const kind of ['legacy', 'blank', 'invalid']) test(`imports ${kind} type without losing the row and requires correction`, async ({ page }) => {
   const f = await fixture(page, 'design_dev', true)
   await page.goto('/labor-fee')
-  await page.getByRole('button', { name: '新建工费单', exact: true }).click()
+  await page.locator('[data-workspace-action-end]').getByRole('button', { name: '新建工费单', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: '新建工费单', exact: true })
   const workbook = new ExcelJS.Workbook()
   await workbook.xlsx.readFile('web/public/设计开发生产单模板.xlsx')

@@ -1,186 +1,166 @@
 import { expect, test, type Page } from '@playwright/test'
 import { cell, collapseComments, fixture, saveChanges } from './production-table-fixture'
+import { clickWorkspaceOperation } from './workspace-operation-menu'
 
 async function workflowFixture(page: Page, status: string, actions: string[]) {
-  const f = await fixture(page, status === '待确认作废' ? 'order_follower' : 'sales')
+  const follow = status === '待确认作废' || status === '待提交CAD'
+  const f = await fixture(page, follow ? 'order_follower' : 'sales')
   const record = Object.assign(f.records[0], { status, actions })
+  f.permissions.actions.push(...actions)
   const writes: Record<string, unknown>[] = []
+  const confirmationFiles: string[][] = []
   let fail = false
   await page.route(new RegExp('/api/production-workspace/' + record.id + '(/actions)?$'), async (route) => {
-    if (route.request().method() === 'GET') return route.fulfill({ json: { ...record, payload: {}, cadImages: [], sampleImages: [], moldImages: [] } })
-    const body = route.request().postDataJSON() as Record<string, unknown>
+    const request = route.request()
+    if (request.method() === 'GET') return route.fulfill({ json: { ...record, payload: {}, cadImages: [], sampleImages: [], moldImages: [] } })
+    let body: Record<string, unknown>
+    const contentType = request.headers()['content-type']
+    if (contentType.startsWith('multipart/form-data')) {
+      const form = await new Response(new Uint8Array(request.postDataBuffer()!), { headers: { 'content-type': contentType } }).formData()
+      body = JSON.parse(String(form.get('payload')))
+      confirmationFiles.push(form.getAll('confirmationImages').filter(file => typeof file !== 'string').map(file => file.name))
+    } else {
+      body = request.postDataJSON() as Record<string, unknown>
+    }
     writes.push(body)
     if (fail) { fail = false; return route.fulfill({ status: 503, json: { error: 'service_unavailable' } }) }
-    Object.assign(record, body.action === 'return_to_step' ? { status: body.returnToStatus } : body.action === 'withdraw_submission' ? { status: '待确认供应商', actions: ['confirm_supplier'] } : { status: '已作废', voided: true, actions: [] })
+    Object.assign(record, body.action === 'return_to_step' ? { status: body.returnToStatus, actions: [] } : { status: '已作废', voided: true, actions: [] })
     return route.fulfill({ json: { ok: true } })
   })
   await page.reload()
   await collapseComments(page)
-  return { ...f, record, actionWrites: writes, failAction: () => { fail = true } }
+  const select = () => page.getByRole('checkbox', { name: '选择生产单 ' + record.businessId, exact: true }).check()
+  return { ...f, record, actionWrites: writes, confirmationFiles, select, failAction: () => { fail = true } }
 }
 
-test('fixed submit and void controls show green, red and disabled gray at both scroll ends', async ({ page }, info) => {
-  const f = await fixture(page)
-  for (const [index, status, actions] of [
-    [0, '待指派跟单员', ['confirm_order', 'void']], [1, '待确认CAD', ['confirm_cad', 'void', 'return_to_step']],
-    [2, '待确认作废', ['confirm_void']], [3, '工费确认中', ['withdraw_submission', 'void', 'return_to_step']],
-    [4, '已完成', ['confirm_order', 'void']], [5, '待确认供应商', []],
-  ] as const) Object.assign(f.records[index], { status, actions })
+test('production shows row actions and workflow categories in the business order and colors', async ({ page }, info) => {
+  test.setTimeout(45_000)
+  const f = await fixture(page, 'sales', false, true)
+  Object.assign(f.records[0], { actions: ['confirm_order', 'void', 'request_pause'] })
+  Object.assign(f.records[1], { status: '待确认CAD', actions: ['confirm_cad'] })
+  Object.assign(f.records[2], { status: '待提交CAD', actions: ['return_to_step'] })
+  Object.assign(f.records[3], { status: '待提交样品图', actions: ['submit_sample_photos'], needsProductImages: false })
   await page.reload()
   await collapseComments(page)
-  await expect(page.getByRole('columnheader', { name: '操作', exact: true })).toBeVisible()
+  const categoryLabels = page.locator('button[data-workspace-operation-category]')
+  await expect(categoryLabels).toHaveText(['提交', '导出', '复制', '退回', '作废', '其他'])
+  for (const [category, color] of [['提交', 'background-color'], ['退回', 'color'], ['作废', 'color']]) {
+    const trigger = page.getByRole('button', { name: category, exact: true }).and(categoryLabels)
+    const token = category === '提交' ? '--color-brand' : category === '退回' ? '--color-warning' : '--color-danger'
+    await expect.poll(() => trigger.evaluate((node, { color, token }) => {
+      const reference = document.createElement('span')
+      reference.style.setProperty(color, 'var(' + token + ')')
+      document.body.append(reference)
+      const expected = getComputedStyle(reference).getPropertyValue(color)
+      reference.remove()
+      return getComputedStyle(node).getPropertyValue(color) === expected
+    }, { color, token })).toBe(true)
+  }
   const cells = page.locator('[data-production-actions]')
-  await expect(cells).toHaveCount(6)
-  for (let index = 0; index < 6; index++) {
-    const rowButtons = cells.nth(index).getByRole('button')
-    await expect(rowButtons).toHaveCount(7)
-    await expect(rowButtons).toHaveText(['', '', '', '', '', '', ''])
-    for (const label of ['提交', '退回或撤回', '作废', '申请结单', '复制', '查看生产单详情', '单据关系与历史']) {
-      const button = cells.nth(index).getByRole('button', { name: new RegExp('^' + label + ' ') })
-      await expect(button.locator('svg')).toBeVisible()
-    }
-    await expect(cells.nth(index).getByRole('button', { name: /^单据关系与历史 / })).toBeEnabled()
-    for (const [label, enabled, color] of [['提交', [0, 1].includes(index), 'rgb(18, 122, 95)'], ['退回或撤回', [3].includes(index), 'rgb(183, 121, 31)'], ['作废', index < 4, 'rgb(196, 56, 56)']] as const) {
-      const button = cells.nth(index).getByRole('button', { name: new RegExp('^' + label + ' ') })
-      if (enabled) await expect(button).toBeEnabled(); else await expect(button).toBeDisabled()
-      await expect(button).toHaveCSS('color', enabled ? color : 'rgb(156, 167, 173)')
-    }
+  for (const [index, label] of [[0, '指派跟单'], [1, '确认CAD图']] as const) {
+    const buttons = cells.nth(index).getByRole('button')
+    await expect(buttons).toHaveCount(2)
+    await expect(buttons.first()).toHaveAccessibleName(label)
+    await expect(buttons.last()).toHaveAccessibleName(/^单据关系与历史 /)
   }
-  const scroller = page.locator('table').locator('..')
-  for (const end of [false, true]) {
-    await scroller.evaluate((node, right) => { node.scrollLeft = right ? node.scrollWidth : 0 }, end)
-    await expect(cells.first().getByRole('button', { name: /^提交 / })).toBeVisible()
-    await expect(cells.first().getByRole('button', { name: /^作废 / })).toBeVisible()
-    await expect.poll(async () => { const box = await scroller.boundingBox(); const action = await cells.first().boundingBox(); return Math.abs(box!.x + box!.width - action!.x - action!.width) }).toBeLessThanOrEqual(3)
-  }
-  await page.screenshot({ path: info.outputPath('fixed-submit-void-controls.png') })
-  await page.getByRole('button', { name: '字段配置', exact: true }).click()
-  await expect(page.getByRole('checkbox', { name: '操作', exact: true })).toHaveCount(0)
+  await expect(cells.nth(2).getByRole('button')).toHaveCount(1)
+  const directInboundCell = cells.nth(3)
+  const directInbound = directInboundCell.getByRole('button', { name: '直接入库发货（免产品影像）', exact: true })
+  await expect(directInbound).toBeInViewport({ ratio: 1 })
+  await expect(directInboundCell.getByRole('button', { name: /^单据关系与历史 / })).toBeInViewport({ ratio: 1 })
+  const layout = await directInbound.evaluate(button => {
+    const cell = button.closest('td')!
+    const history = cell.querySelector('button:last-of-type')!
+    const labelNode = Array.from(button.childNodes).find(node => node.nodeType === Node.TEXT_NODE && node.textContent?.trim())!
+    const text = document.createRange()
+    text.selectNodeContents(labelNode)
+    const label = text.getBoundingClientRect()
+    const buttonBox = button.getBoundingClientRect()
+    const cellBox = cell.getBoundingClientRect()
+    const historyBox = history.getBoundingClientRect()
+    return {
+      columnWidth: Math.round(cellBox.width),
+      labelLines: new Set(Array.from(text.getClientRects(), rect => Math.round(rect.top))).size,
+      labelFits: label.right <= buttonBox.right && label.bottom <= buttonBox.bottom,
+      historyFits: buttonBox.right < historyBox.left && historyBox.right <= cellBox.right,
+    }
+  })
+  expect(layout).toEqual({ columnWidth: 204, labelLines: 2, labelFits: true, historyFits: true })
+  await page.screenshot({ path: info.outputPath('production-operation-categories.png'), animations: 'disabled' })
 })
 
-test('read-only controls stay visible and native disabled clicks never open a dialog or write', async ({ page }) => {
+test('read-only production rows only offer the relationship and history action', async ({ page }) => {
   const f = await fixture(page, 'production_reader')
-  const actions = page.locator('[data-production-actions]').first()
-  for (const label of ['提交', '退回或撤回', '作废']) {
-    const button = actions.getByRole('button', { name: label + ' ' + f.records[0].businessId, exact: true })
-    await expect(button).toBeDisabled()
-    await button.evaluate((node) => (node as HTMLButtonElement).click())
-  }
-  await expect(page.getByRole('dialog')).toHaveCount(0)
-  await expect(page).toHaveURL(new RegExp('/production-orders$'))
+  const buttons = page.locator('[data-production-actions]').first().getByRole('button')
+  await expect(buttons).toHaveCount(1)
+  await expect(buttons).toHaveAccessibleName('单据关系与历史 ' + f.records[0].businessId)
   expect(f.writes).toHaveLength(0)
 })
 
-test('rejected cell drafts block workflow submission through the save guard and retain the edited value', async ({ page }) => {
+test('rejected cell drafts block row submission and selected voiding, retaining the edited value', async ({ page }) => {
   const f = await workflowFixture(page, '待指派跟单员', ['confirm_order', 'void'])
-  // Keyboard activation also reaches cells behind the narrow table's fixed columns.
   const editor = cell(page, 'orderQuantity')
   await editor.focus()
   await editor.press('Enter')
-  const input = cell(page, 'orderQuantity').locator('input')
+  const input = editor.locator('input')
   await input.fill('-1')
   await input.press('Control+Enter')
   await saveChanges(page)
   await expect(page.getByRole('alert').filter({ hasText: '有效数字' })).toBeVisible()
-  await expect(page.getByRole('button', { name: '退回或撤回 ' + f.record.businessId, exact: true })).toBeDisabled()
-  for (const label of ['提交', '作废']) {
-    const button = page.getByRole('button', { name: label + ' ' + f.record.businessId, exact: true })
-    await expect(button).toHaveAttribute('title', /保存后继续办理/)
-    await button.click()
+  const submit = page.locator('[data-production-actions]').first().getByRole('button', { name: '指派跟单' })
+  await expect(submit).toHaveAttribute('title', /保存后继续办理/)
+  for (const invoke of [() => submit.click(), async () => { await f.select(); await clickWorkspaceOperation(page, '作废', '批量作废生产单') }]) {
+    await invoke()
     const guard = page.getByRole('dialog', { name: '办理前保存业务数据', exact: true })
     await guard.getByRole('button', { name: '保存后继续办理', exact: true }).click()
     await expect(guard.getByRole('alert')).toContainText('未全部保存成功')
     expect(f.actionWrites).toHaveLength(0)
     await guard.getByRole('button', { name: '返回编辑', exact: true }).click()
   }
-  await expect(cell(page, 'orderQuantity')).toContainText('-1')
-  expect(f.actionWrites).toHaveLength(0)
+  await expect(editor).toContainText('-1')
   await page.getByRole('button', { name: '取消修改', exact: true }).click()
-  await expect(page.getByRole('button', { name: '作废 ' + f.record.businessId, exact: true })).toBeEnabled()
-})
-
-test('first-step void submits directly without a reason', async ({ page }) => {
-  const f = await workflowFixture(page, '待指派跟单员', ['confirm_order', 'void'])
-  await page.getByRole('button', { name: '作废 ' + f.record.businessId, exact: true }).click()
-  const dialog = page.getByRole('dialog', { name: '列表办理：直接作废', exact: true })
-  await expect(dialog.getByRole('textbox', { name: '作废原因', exact: true })).toHaveCount(0)
-  await dialog.getByRole('button', { name: '确认作废', exact: true }).click()
-  await expect(dialog).toHaveCount(0)
-  expect(f.actionWrites).toEqual([{ action: 'void' }])
-})
-
-test('first-step void prevents duplicate submits and retains context after failure', async ({ page }) => {
-  const f = await workflowFixture(page, '待指派跟单员', ['void'])
-  await page.getByRole('button', { name: '作废 ' + f.record.businessId, exact: true }).click()
-  const dialog = page.getByRole('dialog', { name: '列表办理：直接作废', exact: true })
-  const submit = dialog.getByRole('button', { name: '确认作废', exact: true })
-  f.failAction()
-  await submit.evaluate((node) => { (node as HTMLButtonElement).click(); (node as HTMLButtonElement).click() })
-  await expect(dialog.getByRole('alert')).toBeVisible()
-  await expect(dialog.getByRole('note')).toContainText('本生产单将在「已作废」视图保留')
-  await expect(submit).toBeEnabled()
-  expect(f.actionWrites).toEqual([{ action: 'void' }])
-  await submit.click()
-  await expect(dialog).toHaveCount(0)
-  expect(f.actionWrites).toEqual([{ action: 'void' }, { action: 'void' }])
-})
-
-test('later-stage void requires a reason and does not write until the request is confirmed', async ({ page }) => {
-  const f = await workflowFixture(page, '待确认CAD', ['confirm_cad', 'void'])
-  await page.getByRole('button', { name: '作废 ' + f.record.businessId, exact: true }).click()
-  const dialog = page.getByRole('dialog', { name: '列表办理：申请作废', exact: true })
-  const proceed = dialog.getByRole('button', { name: '申请作废', exact: true })
-  await proceed.click()
-  await expect(dialog.getByRole('alert')).toContainText('作废原因')
+  await f.select()
+  await clickWorkspaceOperation(page, '作废', '批量作废生产单')
+  await expect(page.getByRole('dialog', { name: '批量作废生产单' })).toBeVisible()
   expect(f.actionWrites).toHaveLength(0)
-  await dialog.getByRole('textbox', { name: '作废原因', exact: true }).fill('客户取消订单')
-  await proceed.click()
-  await expect(dialog).toHaveCount(0)
-  expect(f.actionWrites).toEqual([{ action: 'void', reason: '客户取消订单' }])
 })
 
-test('follower void confirmation stays in the red void control and can retry a failure', async ({ page }) => {
+test('confirming voiding from the selected records requires an individual supplier screenshot and supports retry', async ({ page }) => {
   const f = await workflowFixture(page, '待确认作废', ['confirm_void'])
-  await expect(page.getByRole('button', { name: '提交 ' + f.record.businessId, exact: true })).toBeDisabled()
-  await page.getByRole('button', { name: '作废 ' + f.record.businessId, exact: true }).click()
-  const dialog = page.getByRole('dialog', { name: '列表办理：同意作废', exact: true })
-  const proceed = dialog.getByRole('button', { name: '同意作废', exact: true })
+  await f.select()
+  await clickWorkspaceOperation(page, '作废', '确认作废生产单')
+  const queue = page.getByRole('dialog', { name: '确认作废生产单', exact: true })
+  await queue.getByRole('button', { name: '单独办理' }).click()
+  const dialog = page.getByRole('dialog', { name: '列表办理：确认作废生产单', exact: true })
+  const proceed = dialog.getByRole('button', { name: '确认作废生产单', exact: true })
+  await expect(proceed).toBeDisabled()
+  await dialog.locator('input[type="file"]').setInputFiles({ name: '供应商确认.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aJ1sAAAAASUVORK5CYII=', 'base64') })
   f.failAction()
   await proceed.click()
   await expect(dialog.getByRole('alert')).toBeVisible()
   await proceed.click()
   await expect(dialog).toHaveCount(0)
+  await expect(queue).toContainText('已办理 1 条')
   expect(f.actionWrites).toEqual([{ action: 'confirm_void' }, { action: 'confirm_void' }])
+  expect(f.confirmationFiles).toEqual([['供应商确认.png'], ['供应商确认.png']])
 })
 
-test('withdrawal uses the unified return control when it is the only available backward action', async ({ page }) => {
-  const f = await workflowFixture(page, '工费确认中', ['withdraw_submission'])
-  const controls = page.locator('[data-production-actions]').first()
-  await expect(controls.getByRole('button')).toHaveCount(7)
-  await expect(controls.getByRole('button')).toHaveText(['', '', '', '', '', '', ''])
-  await expect(controls.getByRole('button', { name: /^作废 / })).toBeDisabled()
-  await expect(controls.getByRole('button', { name: /^提交 / })).toBeDisabled()
-  await controls.getByRole('button', { name: /^退回或撤回 / }).click()
-  const dialog = page.getByRole('dialog', { name: '列表办理：撤回提交', exact: true })
-  const proceed = dialog.getByRole('button', { name: '确认撤回', exact: true })
-  await expect(proceed).toBeDisabled()
-  await dialog.getByLabel('撤回理由').fill('需要核对供应商信息')
-  await expect(proceed).toBeEnabled()
-  await proceed.click()
-  await expect(dialog).toHaveCount(0)
-  expect(f.actionWrites).toEqual([{ action: 'withdraw_submission', reason: '需要核对供应商信息' }])
-})
-test('CAD return has only the reassignment target, requires reason and clears CAD', async ({ page }, info) => {
+async function openCadReturn(page: Page) {
+  await clickWorkspaceOperation(page, '退回', '退回给业务员重新指派跟单')
+  await page.getByRole('dialog', { name: '退回给业务员重新指派跟单', exact: true }).getByRole('button', { name: '单独办理' }).click()
+  return page.getByRole('dialog', { name: '列表办理：退回给业务员重新指派跟单', exact: true })
+}
+
+test('CAD return has only the reassignment target and requires a reason before submitting', async ({ page }) => {
   const f = await workflowFixture(page, '待提交CAD', ['return_to_step'])
-  await page.getByRole('button', { name: '退回或撤回 ' + f.record.businessId, exact: true }).click()
-  const dialog = page.getByRole('dialog', { name: '列表办理：退回重新指派跟单', exact: true })
+  await f.select()
+  const dialog = await openCadReturn(page)
   await expect(dialog.getByRole('combobox')).toHaveCount(0)
   await expect(dialog).toContainText('业务指派跟单')
-  const proceed = dialog.getByRole('button', { name: '提交退回', exact: true })
+  const proceed = dialog.getByRole('button', { name: '确认退回', exact: true })
   await proceed.click()
   await expect(dialog.getByRole('alert')).toContainText('请填写退回原因')
   await dialog.getByRole('textbox', { name: '退回原因', exact: true }).fill('检查图纸')
-  await page.screenshot({ path: info.outputPath('production-return-dialog.png') })
   await proceed.click()
   await expect(dialog).toHaveCount(0)
   expect(f.actionWrites).toEqual([{ action: 'return_to_step', returnToStatus: '待指派跟单员', reason: '检查图纸' }])
@@ -190,10 +170,10 @@ test('CAD return has only the reassignment target, requires reason and clears CA
 
 test('return keeps input after failure and blocks permission changes before final submission', async ({ page }) => {
   const f = await workflowFixture(page, '待提交CAD', ['return_to_step'])
-  await page.getByRole('button', { name: '退回或撤回 ' + f.record.businessId, exact: true }).click()
-  const dialog = page.getByRole('dialog', { name: '列表办理：退回重新指派跟单', exact: true })
+  await f.select()
+  const dialog = await openCadReturn(page)
   await dialog.getByRole('textbox', { name: '退回原因', exact: true }).fill('核对供应商')
-  const proceed = dialog.getByRole('button', { name: '提交退回', exact: true })
+  const proceed = dialog.getByRole('button', { name: '确认退回', exact: true })
   f.failAction()
   await proceed.click()
   await expect(dialog.getByRole('alert')).toBeVisible()

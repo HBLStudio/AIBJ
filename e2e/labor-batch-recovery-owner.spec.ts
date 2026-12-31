@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Route } from '@playwright/test'
+import { clickWorkspaceOperation } from './workspace-operation-menu'
 
 const storageKey = 'aibj.labor-batch-final.v1:recovery-owner-boss'
 const retry = (page: Page) => page.getByRole('button', { name: '重试未完成修改', exact: true })
@@ -75,7 +76,7 @@ async function fixture(page: Page, unavailableStorage = false, holdReplay = fals
 
 async function submit(page: Page, amount: string) {
   await page.getByRole('checkbox', { name: '选择当前工费记录' }).check()
-  await page.getByRole('button', { name: '批量改终价/版费', exact: true }).click()
+  await clickWorkspaceOperation(page, '修改', '批量修改核定工费、供应商版费与样品费')
   const dialog = page.getByRole('dialog', { name: '批量改终价/版费', exact: true })
   await dialog.getByLabel('核定工费', { exact: true }).fill(amount)
   await dialog.getByRole('button', { name: '核定工费增加' }).click()

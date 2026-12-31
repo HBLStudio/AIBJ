@@ -98,7 +98,7 @@ test(`${ordinaryRole ? 'phone editor' : 'pure phone editor'} saves existing data
   await expect.poll(() => sku).toBe('PHONE-NEW')
   expect(writes).toEqual([{ sku: 'PHONE-NEW' }, { sku: 'PHONE-NEW' }])
   await expect(page.getByRole('button', { name: '保存资料', exact: true })).toHaveCount(0)
-  await expect(page.getByRole('button', { name: '再次提交', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '重新提交已作废生产单（生成新单）', exact: true })).toHaveCount(0)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
 })
 }

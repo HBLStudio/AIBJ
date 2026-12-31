@@ -122,7 +122,7 @@ for (const keepCad of [true, false]) {
     await page.route('**/api/**', async (route) => {
       const path = new URL(route.request().url()).pathname
       if (path === '/api/auth/me') return route.fulfill({ json: { user: { unionId: 'cad-sales', name: 'CAD测试', roles: [{ code: 'sales', name: '业务员' }] } } })
-      if (path === '/api/quotes') return route.fulfill({ json: { quotes: [{ localId: 'cad-local', feishuRecordId: 'cad-record', sku: 'CAD-001', style: '戒指', material: 'S925', status: '审核通过', salespersonUnionId: 'cad-sales', salesperson: 'CAD测试', description: '按图制作', image: sourceUrl, images: [{ id: 'asset:product', name: 'product.png', url: sourceUrl }], cadImages: [{ id: 'asset:cad', name: 'source-cad.png', url: sourceUrl }] }], total: 1, summary: { all: 1, approved: 1 } } })
+      if (path === '/api/quotes') return route.fulfill({ json: { quotes: [{ localId: 'cad-local', feishuRecordId: 'cad-record', sku: 'CAD-001', style: '戒指', material: 'S925', status: '审核通过', canCopy: true, salespersonUnionId: 'cad-sales', salesperson: 'CAD测试', description: '按图制作', image: sourceUrl, images: [{ id: 'asset:product', name: 'product.png', url: sourceUrl }], cadImages: [{ id: 'asset:cad', name: 'source-cad.png', url: sourceUrl }] }], total: 1, summary: { all: 1, approved: 1 } } })
       if (path === '/api/production-orders/defaults') return route.fulfill({ json: { sku: 'CAD-001', productionRequirements: '按图制作' } })
       if (path === '/api/quotes/cad-record/production-orders') {
         const request = route.request()
@@ -138,7 +138,7 @@ for (const keepCad of [true, false]) {
     })
     await page.goto('/quotes')
     const row = page.getByRole('row').filter({ hasText: 'CAD-001' })
-    await row.getByRole('button', { name: '转生产单', exact: true }).click()
+    await row.getByRole('button', { name: '按此报价创建生产单', exact: true }).click()
     const dialog = page.getByRole('dialog', { name: '创建生产单', exact: true })
     await expect(dialog.getByText('原报价CAD图', { exact: true })).toBeVisible()
     await dialog.getByRole('button', { name: '删除source-cad.png', exact: true }).click()

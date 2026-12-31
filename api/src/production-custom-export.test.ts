@@ -106,7 +106,7 @@ test('the custom export offers timeliness columns and Excel preserves numeric ze
   assert.deepEqual(timingFields.map((_, index) => sheet.getCell(3, index + 1).value), ['2026-12-23 18:00:00', 0, null, null, null, null, null])
 })
 
-test('preferences belong to the signed-in sales account', async (t) => {
+test('preferences belong to the signed-in account and production workspace roles may use custom export', async (t) => {
   const store = new Map<string, unknown>()
   const owner = await fixture({ store })
   const other = await fixture({ store, unionId: 'other-sales' })
@@ -114,7 +114,7 @@ test('preferences belong to the signed-in sales account', async (t) => {
   const anonymous = await fixture({ authenticated: false })
   t.after(() => Promise.all([owner.app.close(), other.app.close(), follower.app.close(), anonymous.app.close()]))
   assert.equal((await anonymous.request('GET', preference)).statusCode, 401)
-  assert.equal((await follower.request('PUT', preference, { fields })).statusCode, 403)
+  assert.equal((await follower.request('PUT', preference, { fields })).statusCode, 200)
   assert.equal((await owner.request('PUT', preference, { fields: ['supplier', 'sku'] })).statusCode, 400)
   assert.equal((await owner.request('PUT', preference, { fields, owner_union_id: 'other-sales' })).statusCode, 400)
   assert.equal((await owner.request('PUT', preference, { fields })).statusCode, 200)
@@ -158,7 +158,7 @@ test('custom export follows list order instead of reverse click order and reject
 
 test('custom export rejects an empty selection before querying records', () => {
   assert.throws(() => parseProductionCustomExportBody({ recordIds: [], fields: ['sku'] }, ['sales']), /production_custom_export_invalid/)
-  assert.throws(() => parseProductionCustomExportBody({ recordIds: ['order-1'], fields: ['sku'] }, ['super_admin']), /production_custom_export_forbidden/)
+  assert.deepEqual(parseProductionCustomExportBody({ recordIds: ['order-1'], fields: ['sku'] }, ['super_admin']).fields, ['sku'])
 })
 
 test('HTTP export embeds local and cached Feishu pictures across all attachment fields', async (t) => {

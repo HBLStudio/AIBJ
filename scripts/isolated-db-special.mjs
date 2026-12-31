@@ -26,6 +26,7 @@ const checks = [
   ['production-sample-rework', '../api/src/production-order-bulk-mold.postgres.test.ts'],
   ['production-overview-kpi', '../api/src/business-overview-production-kpi.postgres.test.ts'],
   ['production-void-view', '../api/src/production-void-view.postgres.test.ts'],
+  ['labor-void-and-export', '../api/src/labor-void.postgres.test.ts'],
   ['production-supplier-draft', '../api/src/production-supplier-draft.postgres.test.ts'],
 ]
 

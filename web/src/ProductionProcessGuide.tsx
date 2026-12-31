@@ -4,6 +4,7 @@ import { ArrowDown, ArrowRight, BookOpen, Camera, CheckCheck, ClipboardList, Fil
 import { UiButton } from './UiButton'
 import { useNewQuoteDialogFocus } from './useNewQuoteDialogFocus'
 import { productionGuidePath, productionGuideRoles, type ProductionGuideRole, type ProductionGuideStep } from './productionProcessGuideModel'
+import { productionReturnLabels } from './productionRowAction'
 
 const icons = { create: FilePlus2, people: Users, cad: Gem, check: CheckCheck, supplier: Users, price: ClipboardList, contract: FileCheck2, camera: Camera, package: PackageCheck }
 const roleLabel = (role: ProductionGuideRole) => productionGuideRoles.find((item) => item.id === role)?.label
@@ -72,10 +73,10 @@ function ProcessGuideDialog({ onClose }: { onClose: () => void }) {
           <p>设计开发从珠宝报价下单时，业务员与跟单员均为下单本人；跟单 SKU、跟单生产要求、最终确认图片分别跟随业务 SKU、业务生产要求、CAD图更新。显示为同步资料的项目，请维护来源资料。</p>
           <p>设计开发或报价员从「工费审核 → 新建工费单」建立的资料，从工费环节进入；提交审核前补齐跟单员、供应商和采购员。后续按工费审核、合同下单与影像步骤办理。</p>
         </div></details>
-        <details className="mt-3 rounded-xl border border-border bg-surface p-4 text-sm leading-6 text-text"><summary className="cursor-pointer font-semibold text-ink">重做、退回、撤回和作废</summary><ul className="mt-3 space-y-3">
+        <details className="mt-3 rounded-xl border border-border bg-surface p-4 text-sm leading-6 text-text"><summary className="cursor-pointer font-semibold text-ink">重做、退回和作废</summary><ul className="mt-3 space-y-3">
           <li>业务要求样品重做后，跟单选择「退回返工」。样品返好后，在原单用手机重新提交照片。免产品影像的样品由跟单办理「跟单直接入库」。需要结束流程时选择「退货并终止」并填写原因。供应商后来可以返工时，跟单可从「已退货」打开原单，填写原因并「恢复返工」。</li>
-          <li>跟单退回重新指派 → 填写<span className="font-medium">退回原因 <span className="text-danger">*</span></span>；仅适用仍在提交CAD图且允许重新指派的单据。</li>
-          <li>跟单撤回供应商提交 → 填写<span className="font-medium">撤回理由 <span className="text-danger">*</span></span>；仅适用本地工费仍为报价处理、合同未下发的单据。</li>
+          <li>「{productionReturnLabels.reassignFollower}」适用于仍在提交CAD图且允许重新指派的单据。办理时须填写退回原因。</li>
+          <li>「{productionReturnLabels.reconfirmSupplier}」适用于工费仍由报价员处理、合同从未下发的本地生产单。办理时须填写退回原因。</li>
           <li>设计开发填写作废原因后确认即作废。普通业务员在「业务指派跟单」时可直接作废，后续环节须填写原因并由跟单员确认。作废完成后，原单在「已作废」视图保留，本单业务员可从该视图「再次提交」以新建生产单。</li>
         </ul></details>
       </div>

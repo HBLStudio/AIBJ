@@ -6,6 +6,7 @@ export function useProductionSelectionDismissal(tableRef: RefObject<HTMLDivEleme
   useEffect(() => {
     let timer: number | undefined
     const dismissOutside = (event: MouseEvent) => {
+      if (!event.isTrusted) return
       window.clearTimeout(timer)
       const target = event.target
       const table = tableRef.current?.querySelector('table')
@@ -18,7 +19,7 @@ export function useProductionSelectionDismissal(tableRef: RefObject<HTMLDivEleme
         return (list?.closest('.ui-menu') ?? list)?.contains(target)
       })
       if (inEditorMenu) return
-      const preserveRows = target instanceof Element && Boolean(target.closest('[data-workspace-pagination], [data-production-action-menu-toggle], [data-production-preserve-rows], .ui-overlay'))
+      const preserveRows = target instanceof Element && Boolean(target.closest('[data-workspace-pagination], [data-workspace-operation-category], [data-workspace-action-menu], [data-workspace-operation-menu], [data-production-action-menu-toggle], [data-production-preserve-rows], .ui-overlay'))
       // Let toolbar actions take their selection snapshot before it is cleared.
       timer = window.setTimeout(() => latestDismiss.current({ preserveRows }), 0)
     }

@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes, ReactNode } from 'react'
+import type { ButtonHTMLAttributes, ReactNode, Ref } from 'react'
 import type { LucideIcon } from 'lucide-react'
 
 export type UiButtonVariant = 'primary' | 'secondary' | 'warning' | 'danger'
@@ -39,6 +39,7 @@ export function UiButton({
   icon?: LucideIcon
   iconSize?: number
   children?: ReactNode
+  ref?: Ref<HTMLButtonElement>
 }) {
   return (
     <button type={type} className={uiButtonClass(variant, className, size)} {...props}>

@@ -1,8 +1,14 @@
 import { expect, type Page } from '@playwright/test'
 import { test } from './wps-helper-fixture'
 import { PRODUCTION_ONBOARDING_VERSION, productionOnboardingStorageKey } from '../web/src/productionOnboardingModel'
+import { openWorkspaceOperationMenu } from './workspace-operation-menu'
 
-async function mockWorkspace(page: Page, role = 'order_follower', exportFailure = false, blankFields = false) {
+async function templateExportOption(page: Page, mode: 'toolbar' | 'context' = 'toolbar') {
+  const menu = await openWorkspaceOperationMenu(page, '导出', mode)
+  return menu.getByRole('menuitem', { name: '按库存 SKU 模板导出', exact: true })
+}
+
+async function mockWorkspace(page: Page, role = 'order_follower', exportFailure = false, blankFields = false, recordCount = 12) {
   const exports: string[][] = []
   const listOrders: unknown[] = []
   const selections: URL[] = []
@@ -10,7 +16,7 @@ async function mockWorkspace(page: Page, role = 'order_follower', exportFailure 
   await page.addInitScript(({ key, version }) => {
     localStorage.setItem(key, JSON.stringify({ version, started: true, completed: true }))
   }, { key: productionOnboardingStorageKey('on_inventory_test'), version: PRODUCTION_ONBOARDING_VERSION })
-  const records = Array.from({ length: 12 }, (_, index) => ({
+  const records = Array.from({ length: recordCount }, (_, index) => ({
     id: 'inventory-order-' + index, businessId: 'SC20261027' + String(index + 1).padStart(4, '0'),
     feishuRecordId: null, sku: blankFields ? null : 'FOLLOW-' + index, followerSku: blankFields ? null : 'FOLLOW-' + index, businessSku: blankFields ? null : 'BUSINESS-' + index,
     image: null, productionRequirements: blankFields ? null : '库存导出验证 ' + index, status: '待确认供应商', orderType: '大货',
@@ -21,7 +27,7 @@ async function mockWorkspace(page: Page, role = 'order_follower', exportFailure 
   await page.route('**/api/auth/me', (route) => route.fulfill({ json: { user: {
     unionId: 'on_inventory_test', name: '库存导出验证', roles: [{ code: role, name: role }],
   } } }))
-  await page.route('**/api/quotes/events', (route) => route.fulfill({ contentType: 'text/event-stream', body: '' }))
+  await page.route('**/api/quotes/events', (route) => route.fulfill({ status: 204 }))
   await page.route(/\/api\/production-workspace(?:\?|$)/, (route) => {
     const url = new URL(route.request().url())
     if (url.searchParams.get('idsOnly') === '1') {
@@ -33,7 +39,7 @@ async function mockWorkspace(page: Page, role = 'order_follower', exportFailure 
     const pageSize = Number(url.searchParams.get('pageSize') || 10)
     return route.fulfill({ json: {
       records: records.slice((pageNumber - 1) * pageSize, pageNumber * pageSize), total: records.length, page: pageNumber, pageSize,
-      summary: { all: 12, cad_submit: 0, cad: 0, supplier: 12, sample: 0, follow: 0, done: 0, void: 0 },
+      summary: { all: recordCount, cad_submit: 0, cad: 0, supplier: recordCount, sample: 0, follow: 0, done: 0, void: 0 },
       permissions: { createManual: role === 'sales', editSalesFields: false, editFollowerFields: true, canSeeSupplier: role !== 'sales', actions: [] },
     } })
   })
@@ -54,13 +60,13 @@ test('reverse cross-page selection exports with the current manual list ordering
   await page.getByRole('button', { name: '上一页', exact: true }).click()
   await page.getByRole('checkbox', { name: '选择生产单 SC202610270001', exact: true }).check()
   const download = page.waitForEvent('download')
-  await page.getByRole('button', { name: '模板导出', exact: true }).click()
+  await (await templateExportOption(page)).click()
   await download
   expect(fixture.exports).toEqual([['inventory-order-11', 'inventory-order-0']])
   expect(fixture.listOrders).toEqual([{ sorts: [{ field: 'createdAt', direction: 'asc' }], personalView: false }])
 })
 
-test('production context menu keeps the checked export scope across pages and does not add the right-clicked order', async ({ page }, info) => {
+test('production context menu exports the current order or the original cross-page selection', async ({ page }, info) => {
   const fixture = await mockWorkspace(page)
   await page.addInitScript(() => localStorage.setItem('aibj.operation-settings.v1', JSON.stringify({ workspaceActionMode: 'context-menu' })))
   await page.goto('/production-orders?sortField=createdAt&sortDirection=asc')
@@ -95,10 +101,13 @@ test('production context menu keeps the checked export scope across pages and do
   await expect(onboarding).toBeFocused()
   await listTrigger.click()
   const listMenu = page.getByRole('menu', { name: '列表操作', exact: true })
-  await expect(listMenu.getByRole('menuitem', { name: '模板导出', exact: true })).toBeDisabled()
-  await expect(listMenu.getByRole('menuitem', { name: '自定义导出', exact: true })).toHaveCount(0)
-  await expect(listMenu.getByRole('menuitem', { name: '批量重新提交', exact: true })).toBeDisabled()
+  const exportMenu = await openWorkspaceOperationMenu(page, '导出', 'context')
+  await expect(exportMenu.getByRole('menuitem', { name: '按库存 SKU 模板导出', exact: true })).toBeDisabled()
+  await expect(exportMenu.getByRole('menuitem', { name: '自定义导出生产单', exact: true })).toBeDisabled()
+  const submit = await openWorkspaceOperationMenu(page, '提交', 'context')
+  await expect(submit.getByRole('menuitem', { name: '重新提交已作废生产单（生成新单）', exact: true })).toBeDisabled()
   await expect(listMenu.getByRole('menuitem', { name: /流程说明|操作引导/ })).toHaveCount(0)
+  await page.keyboard.press('Escape')
   await page.keyboard.press('Escape')
   await page.getByRole('button', { name: '下一页', exact: true }).click()
   await page.getByRole('checkbox', { name: '选择生产单 SC202610270012', exact: true }).check()
@@ -112,11 +121,18 @@ test('production context menu keeps the checked export scope across pages and do
   await expect(rowMenu.getByRole('menuitem', { name: /流程说明|操作引导/ })).toHaveCount(0)
   await expect(first).toBeChecked()
   await expect(second).not.toBeChecked()
-  const templateExport = rowMenu.getByRole('menuitem', { name: '模板导出', exact: true })
+  const exportCurrent = await openWorkspaceOperationMenu(page, '导出', 'context')
+  await Promise.all([page.waitForEvent('download'), exportCurrent.getByRole('menuitem', { name: '按库存 SKU 模板导出本单', exact: true }).click()])
+  expect(fixture.exports).toEqual([['inventory-order-1']])
+  await expect(first).toBeChecked()
+  await expect(second).not.toBeChecked()
+  await first.click({ button: 'right' })
+  const templateExport = await templateExportOption(page, 'context')
   await expect(templateExport).toBeEnabled()
   await Promise.all([page.waitForEvent('download'), templateExport.click()])
-  expect(fixture.exports).toEqual([['inventory-order-11', 'inventory-order-0']])
-  expect(fixture.listOrders).toEqual([{ sorts: [{ field: 'createdAt', direction: 'asc' }], personalView: false }])
+  expect(fixture.exports).toEqual([['inventory-order-1'], ['inventory-order-11', 'inventory-order-0']])
+  const listOrder = { sorts: [{ field: 'createdAt', direction: 'asc' }], personalView: false }
+  expect(fixture.listOrders).toEqual([listOrder, listOrder])
 })
 
 for (const touch of [false, true]) {
@@ -131,7 +147,7 @@ for (const touch of [false, true]) {
       else await rowNumber.click({ button: 'right' })
       const menu = page.getByRole('menu', { name: '单据操作', exact: true })
       await expect(menu).toBeInViewport({ ratio: 1 })
-      await expect(menu.locator('.workspace-menu-heading')).toHaveText('SC202610270002 · FOLLOW-1')
+      await expect(menu.locator('.workspace-menu-heading')).toHaveText('当前单据SC202610270002 · FOLLOW-1')
       await expect(menu).toHaveCSS('background-color', 'rgb(255, 255, 255)')
       await expect(menu).not.toHaveCSS('box-shadow', 'none')
       await expect(menu.getByRole('menuitem', { name: '历史记录', exact: true })).toBeVisible()
@@ -181,11 +197,22 @@ test.describe('compact touch table', () => {
     const menu = page.getByRole('menu', { name: '单据操作', exact: true })
     await expect(menu).toBeInViewport({ ratio: 1 })
     await expect(menu.getByRole('menuitem', { name: /流程说明|操作引导/ })).toHaveCount(0)
-    await expect(menu.getByRole('menuitem', { name: '模板导出', exact: true })).toHaveCount(0)
-    await expect(menu.getByRole('menuitem', { name: '自定义导出', exact: true })).toBeVisible()
-    await expect(menu.getByRole('menuitem', { name: '新建生产单', exact: true })).toBeEnabled()
-    await menu.getByRole('menuitem', { name: '自定义导出', exact: true }).tap()
-    await expect(page.getByRole('dialog', { name: '自定义导出' })).toBeVisible()
+    const exportMenu = page.getByRole('menu', { name: '导出', exact: true })
+    await menu.getByRole('menuitem', { name: '导出', exact: true }).tap()
+    await expect(exportMenu.getByRole('menuitem', { name: '按库存 SKU 模板导出本单', exact: true })).toHaveCount(0)
+    await expect(exportMenu.getByRole('menuitem', { name: '自定义导出当前生产单', exact: true })).toBeVisible()
+    await page.keyboard.press('Escape')
+    await page.keyboard.press('Escape')
+    const checkbox = page.getByRole('checkbox', { name: '选择生产单 SC202610270001', exact: true })
+    await checkbox.tap()
+    await rowNumber.tap()
+    await menu.getByRole('menuitem', { name: '导出', exact: true }).tap()
+    const exportOption = exportMenu.getByRole('menuitem', { name: '自定义导出生产单', exact: true })
+    await expect(exportOption).toBeInViewport()
+    await exportOption.tap()
+    const dialog = page.getByRole('dialog', { name: '自定义导出' })
+    await expect(dialog).toBeInViewport({ ratio: 1 })
+    await expect(dialog).toContainText('本次导出已勾选的 1 条生产单')
     await expect(menu).toHaveCount(0)
   })
 })
@@ -196,13 +223,13 @@ test('production selection stays on the current page and exports only selected r
   page.on('pageerror', (error) => errors.push(error.message))
   await page.goto('/production-orders?query=FOLLOW&category=bulk')
   await expect(page.locator('tbody tr[data-production-record]')).toHaveCount(10, { timeout: 25_000 })
-  const button = page.getByRole('button', { name: '模板导出', exact: true })
-  await expect(button).toBeDisabled()
+  await expect(await templateExportOption(page)).toBeDisabled()
+  await page.keyboard.press('Escape')
   const selectAll = page.locator('[data-workspace-select-all="production"]')
   await expect(selectAll).toBeEnabled()
   await selectAll.click()
   await expect(selectAll).toHaveAttribute('data-select-state', 'page')
-  await expect(page.getByText('已选择 10 条（当前页）', { exact: true })).toBeVisible()
+  await expect(page.getByText('已选择 10 条', { exact: true })).toBeVisible()
   await selectAll.click()
   await expect(selectAll).toHaveAttribute('data-select-state', 'none')
   await expect(page.getByText('已选择', { exact: true })).toHaveCount(0)
@@ -210,15 +237,16 @@ test('production selection stays on the current page and exports only selected r
   await selectAll.click()
   await expect(selectAll).toHaveAttribute('data-select-state', 'page')
   const download = page.waitForEvent('download')
-  await button.click()
+  await (await templateExportOption(page)).click()
   expect((await download).suggestedFilename()).toBe('inventory-sku.xlsx')
   expect(fixture.exports).toEqual([Array.from({ length: 10 }, (_, index) => 'inventory-order-' + index)])
   expect(fixture.listOrders).toEqual([{ sorts: [], personalView: false }])
-  await expect(button).toBeDisabled()
   await expect(page).toHaveURL(/production-orders/)
   await page.screenshot({ path: testInfo.outputPath('production-selected-export.png') })
+  await expect(selectAll).toHaveAttribute('data-select-state', 'page')
+  await page.getByRole('button', { name: '取消选择', exact: true }).click()
   await expect(selectAll).toHaveAttribute('data-select-state', 'none')
-  await expect(button).toBeDisabled()
+  await expect(await templateExportOption(page)).toBeDisabled()
   expect(errors).toEqual([])
 })
 
@@ -235,22 +263,61 @@ test('production checkbox cells toggle once and retain cross-page selections on 
   await page.getByRole('button', { name: '下一页', exact: true }).click()
   await expect(page.getByRole('checkbox', { name: '选择生产单 SC202610270011', exact: true })).toBeVisible()
   await expect(page.locator('[data-workspace-select-all="production"]')).toHaveAttribute('data-select-state', 'none')
-  await expect(page.getByText('已选择 1 条（含其他页）', { exact: true })).toBeVisible()
+  await expect(page.getByText('已选择 1 条', { exact: true })).toBeVisible()
   await page.getByRole('checkbox', { name: '选择生产单 SC202610270011', exact: true }).check()
-  await expect(page.getByText('已选择 2 条（含其他页）', { exact: true })).toBeVisible()
+  await expect(page.getByText('已选择 2 条', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: '上一页', exact: true }).click()
   await expect(first).toBeChecked()
-  await expect(page.getByText('已选择 2 条（含其他页）', { exact: true })).toBeVisible()
+  await expect(page.getByText('已选择 2 条', { exact: true })).toBeVisible()
   await page.screenshot({ path: testInfo.outputPath('production-cross-page-selection.png') })
   await first.uncheck()
-  await expect(page.getByText('已选择 1 条（含其他页）', { exact: true })).toBeVisible()
+  await expect(page.getByText('已选择 1 条', { exact: true })).toBeVisible()
   const download = page.waitForEvent('download')
-  await page.getByRole('button', { name: '模板导出', exact: true }).click()
+  await (await templateExportOption(page)).click()
   await download
   expect(fixture.exports).toEqual([['inventory-order-10']])
   await first.check()
   await page.getByRole('button', { name: '取消选择', exact: true }).click()
-  await expect(page.getByRole('button', { name: '模板导出', exact: true })).toBeDisabled()
+  await expect(await templateExportOption(page)).toBeDisabled()
+})
+
+test('production selection shows one compact count and a reachable clear button', async ({ page }, testInfo) => {
+  await mockWorkspace(page, 'sales', false, false, 20)
+  await page.goto('/production-orders')
+  const select = page.locator('[data-workspace-select-all="production"]')
+  const toolbar = page.locator('[data-workspace-batch-bar]')
+  const summary = toolbar.locator('[data-workspace-selection-summary]')
+  const total = summary.getByText('已选择 20 条', { exact: true })
+  const breakdown = summary.getByText('本页 10 条 · 其他页 10 条', { exact: true })
+  const clear = summary.getByRole('button', { name: '取消选择', exact: true })
+  await expect(page.getByRole('checkbox', { name: '选择生产单 SC202610270001', exact: true })).toBeVisible({ timeout: 25_000 })
+  await expect(select).toBeEnabled()
+  await expect(summary).toHaveCount(0)
+  await select.click()
+  await expect(summary.getByRole('status')).toHaveText('已选择 10 条')
+  await page.getByRole('button', { name: '下一页', exact: true }).click()
+  await expect(summary.getByText('本页 0 条 · 其他页 10 条', { exact: true })).toBeVisible()
+  await expect(select).toBeEnabled()
+  await select.click()
+  await expect(total).toBeVisible()
+  await expect(breakdown).toBeVisible()
+  const [totalBox, breakdownBox, clearBox] = await Promise.all([total.boundingBox(), breakdown.boundingBox(), clear.boundingBox()])
+  expect(totalBox!.x + totalBox!.width).toBeLessThan(breakdownBox!.x)
+  expect(breakdownBox!.x + breakdownBox!.width).toBeLessThan(clearBox!.x)
+  expect(Math.abs(totalBox!.y - breakdownBox!.y)).toBeLessThan(3)
+  await toolbar.scrollIntoViewIfNeeded()
+  await page.screenshot({ path: testInfo.outputPath('production-selection.png'), animations: 'disabled' })
+  if (testInfo.project.name === 'narrow-desktop') {
+    await page.setViewportSize({ width: 320, height: 720 })
+    await summary.scrollIntoViewIfNeeded()
+    for (const item of [total, breakdown, clear]) await expect(item).toBeInViewport({ ratio: 1 })
+    await toolbar.screenshot({ path: testInfo.outputPath('production-selection-320.png'), animations: 'disabled' })
+  }
+  await clear.press('Enter')
+  await expect(summary).toHaveCount(0)
+  await expect(select).toHaveAttribute('data-select-state', 'none')
+  await page.getByRole('button', { name: '上一页', exact: true }).click()
+  await expect(select).toHaveAttribute('data-select-state', 'none')
 })
 
 test('page-number jumps and page-size changes retain selected production records', async ({ page }) => {
@@ -264,7 +331,7 @@ test('page-number jumps and page-size changes retain selected production records
   await pageNumber.press('Enter')
   const eleventh = page.getByRole('checkbox', { name: '选择生产单 SC202610270011', exact: true })
   await expect(eleventh).toBeVisible()
-  await expect(page.getByText('已选择 1 条（含其他页）', { exact: true })).toBeVisible()
+  await expect(page.getByText('已选择 1 条', { exact: true })).toBeVisible()
   await eleventh.check()
   const pageSize = page.getByRole('combobox', { name: '每页条数', exact: true })
   await pageSize.focus()
@@ -277,14 +344,14 @@ test('page-number jumps and page-size changes retain selected production records
   await pageSize.click()
   await pageSize.selectOption('10')
   await expect(page.locator('tbody tr')).toHaveCount(10)
-  await expect(page.getByText('已选择 2 条（含其他页）', { exact: true })).toBeVisible()
+  await expect(page.getByText('已选择 2 条', { exact: true })).toBeVisible()
   await pageSize.selectOption('50')
   await expect(page.locator('tbody tr')).toHaveCount(12)
   await expect(first).toBeChecked()
   await expect(eleventh).toBeChecked()
   await expect(page.getByText('已选择 2 条', { exact: true })).toBeVisible()
   const download = page.waitForEvent('download')
-  await page.getByRole('button', { name: '模板导出', exact: true }).click()
+  await (await templateExportOption(page)).click()
   await download
   expect(fixture.exports).toEqual([['inventory-order-0', 'inventory-order-10']])
 })
@@ -292,6 +359,7 @@ test('page-number jumps and page-size changes retain selected production records
 test('header selection does not select matching records on other pages', async ({ page }) => {
   const fixture = await mockWorkspace(page)
   await page.goto('/production-orders')
+  await expect(page.locator('tbody tr[data-production-record]')).toHaveCount(10, { timeout: 25_000 })
   const selectAll = page.locator('[data-workspace-select-all="production"]')
   await selectAll.click()
   await expect(selectAll).toHaveAttribute('data-select-state', 'page')
@@ -325,10 +393,10 @@ test('production row selection follows existing click and keyboard preference', 
 test('inventory export downloads records with blank SKU and requirements', async ({ page }) => {
   const fixture = await mockWorkspace(page, 'order_follower', false, true)
   await page.goto('/production-orders')
-  await expect(page.locator('tbody tr')).toHaveCount(10)
+  await expect(page.locator('tbody tr[data-production-record]')).toHaveCount(10, { timeout: 25_000 })
   await page.locator('[data-workspace-select-all="production"]').click()
   const download = page.waitForEvent('download')
-  await page.getByRole('button', { name: '模板导出', exact: true }).click()
+  await (await templateExportOption(page)).click()
   expect((await download).suggestedFilename()).toBe('inventory-sku.xlsx')
   expect(fixture.exports).toEqual([Array.from({ length: 10 }, (_, index) => 'inventory-order-' + index)])
   await expect(page.getByText(/请补齐必填字段/)).toHaveCount(0)
@@ -337,16 +405,19 @@ test('inventory export downloads records with blank SKU and requirements', async
 test('inventory export failure allows reselecting and retrying after outside dismissal', async ({ page }) => {
   const fixture = await mockWorkspace(page, 'order_follower', true)
   await page.goto('/production-orders')
-  await page.getByRole('checkbox', { name: '选择生产单 SC202610270001', exact: true }).check()
-  const button = page.getByRole('button', { name: '模板导出', exact: true })
-  await button.click()
+  const checkbox = page.getByRole('checkbox', { name: '选择生产单 SC202610270001', exact: true })
+  await checkbox.check()
+  await (await templateExportOption(page)).click()
   await expect(page.getByText(/库存 SKU 导出失败，请稍后重试/).first()).toBeVisible()
-  await expect(button).toBeDisabled()
-  await expect(page.getByRole('checkbox', { name: '选择生产单 SC202610270001', exact: true })).not.toBeChecked()
+  await expect(checkbox).toBeChecked()
+  await page.getByRole('textbox', { name: '搜索', exact: true }).click()
+  await expect(checkbox).not.toBeChecked()
+  await expect(await templateExportOption(page)).toBeDisabled()
+  await page.keyboard.press('Escape')
   fixture.recover()
-  await page.getByRole('checkbox', { name: '选择生产单 SC202610270001', exact: true }).check()
+  await checkbox.check()
   const download = page.waitForEvent('download')
-  await button.click()
+  await (await templateExportOption(page)).click()
   await download
   expect(fixture.exports).toEqual([['inventory-order-0'], ['inventory-order-0']])
 })
@@ -355,30 +426,39 @@ test('sales retain multi-select without the follower inventory export action', a
   await mockWorkspace(page, 'sales')
   await page.goto('/production-orders')
   await page.getByRole('checkbox', { name: '选择生产单 SC202610270001', exact: true }).check()
-  await expect(page.getByRole('button', { name: '模板导出', exact: true })).toHaveCount(0)
+  const exportMenu = await openWorkspaceOperationMenu(page, '导出')
+  await expect(exportMenu.getByRole('menuitem', { name: '按库存 SKU 模板导出', exact: true })).toHaveCount(0)
+  await expect(exportMenu.getByRole('menuitem', { name: '自定义导出生产单', exact: true })).toBeEnabled()
   await expect(page.getByText('已选择 1 条', { exact: true })).toBeVisible()
 })
 
-test('production create action stays right aligned when selection changes', async ({ page }, testInfo) => {
+test('production create remains at the far right with or without selected rows', async ({ page }, testInfo) => {
+  test.setTimeout(45_000)
   await mockWorkspace(page, 'sales')
   await page.goto('/production-orders')
-  const create = page.getByRole('button', { name: '新建生产单', exact: true })
-  const bar = page.locator('[data-workspace-batch-bar]')
-  const assertRightAligned = async () => {
-    await expect(create).toBeVisible()
-    const action = (await create.boundingBox())!
-    const toolbar = (await bar.boundingBox())!
-    expect(Math.abs(action.x + action.width - toolbar.x - toolbar.width)).toBeLessThanOrEqual(2)
-    await expect(page.locator('[data-workspace-action-bar]').getByRole('button', { name: '新建生产单', exact: true })).toHaveCount(0)
+  const firstRecord = page.getByRole('checkbox', { name: '选择生产单 SC202610270001', exact: true })
+  await expect(firstRecord).toBeVisible({ timeout: 25_000 })
+  const toolbar = page.locator('[data-workspace-batch-bar]')
+  const create = toolbar.getByRole('button', { name: '新建生产单', exact: true })
+  const assertCreateVisible = async () => {
+    await expect(create).toBeEnabled()
+    await expect(create).toBeInViewport({ ratio: 1 })
+    await expect.poll(() => create.evaluate((button) => {
+      const toolbar = button.closest('[data-workspace-batch-bar]')!
+      return Math.abs(button.getBoundingClientRect().right - toolbar.getBoundingClientRect().right)
+    })).toBeLessThanOrEqual(2)
   }
-  await assertRightAligned()
-  await page.getByRole('checkbox', { name: '选择生产单 SC202610270001', exact: true }).check()
-  await assertRightAligned()
+  await assertCreateVisible()
+  await firstRecord.check()
+  await assertCreateVisible()
   await expect(page.getByRole('button', { name: '取消选择', exact: true })).toBeVisible()
-  await page.screenshot({ path: testInfo.outputPath('production-create-right-aligned.png'), fullPage: true })
+  await page.screenshot({ path: testInfo.outputPath('production-create-end.png'), animations: 'disabled' })
   await page.getByRole('button', { name: '取消选择', exact: true }).click()
-  await assertRightAligned()
-  await page.setViewportSize({ width: 390, height: 844 })
-  await page.getByRole('checkbox', { name: '选择生产单 SC202610270001', exact: true }).check()
-  await assertRightAligned()
+  await assertCreateVisible()
+  await page.setViewportSize({ width: 320, height: 690 })
+  await firstRecord.check()
+  await assertCreateVisible()
+  await page.screenshot({ path: testInfo.outputPath('production-create-end-320.png'), animations: 'disabled' })
+  await create.click()
+  await expect(page.getByRole('dialog', { name: '新建生产单' })).toBeInViewport({ ratio: 1 })
 })

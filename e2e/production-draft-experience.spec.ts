@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { cell, edit, fixture } from './production-table-fixture'
+import { cell, edit, fixture, productionRowButton } from './production-table-fixture'
 
 async function createView(page: import('@playwright/test').Page) {
   await page.getByRole('button', { name: '创建个人视图', exact: true }).click()
@@ -90,10 +90,10 @@ test('another order can save business changes and then continue its own action',
   const input = await edit(page, 'businessSku')
   await input.fill('OTHER-ORDER-DRAFT')
   await input.press('Tab')
-  await page.getByRole('button', { name: '提交 ' + state.records[1].businessId, exact: true }).click()
+  await productionRowButton(page, state.records[1], '指派跟单').click()
   const dialog = page.getByRole('dialog', { name: '办理前保存业务数据' })
   await dialog.getByRole('button', { name: '保存后继续办理', exact: true }).click()
-  await expect(page.getByRole('dialog', { name: '列表办理：业务指派跟单', exact: true })).toBeVisible()
+  await expect(page.getByRole('dialog', { name: '列表办理：指派跟单', exact: true })).toBeVisible()
   expect(state.writes).toHaveLength(1)
   expect(state.records[0].sku).toBe('OTHER-ORDER-DRAFT')
 })

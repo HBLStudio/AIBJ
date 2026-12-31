@@ -42,6 +42,7 @@ export function QuoteProductInfo({ quote, titleId, workflowRoles, workflowEnable
         cadImages={quote.cadImages}
         index={productImageIndex}
         canEdit={Boolean(quote.canEditImages)}
+        canEditCadImages={Boolean(quote.canEditCadImages)}
         onSelect={onSelectImage}
         onUpdated={onQuoteUpdated}
       />

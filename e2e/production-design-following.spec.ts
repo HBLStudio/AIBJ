@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { cell, edit, fixture, saveChanges } from './production-table-fixture'
+import { cell, edit, fixture, productionRowButton, saveChanges } from './production-table-fixture'
 
 test('design developer chooses self, retries failed save, refreshes and clears the assignment', async ({ page }, info) => {
   const f = await fixture(page, 'design_dev', false, false, ['handler', 'followerSku', 'followerRequirements', 'status'])
@@ -37,7 +37,7 @@ test('design developer edits own follow fields while other followers stay readon
   expect(f.writes.at(-1)?.body).toEqual({ followerSku: 'DESIGN-NEW' })
   await cell(page, 'followerSku', 1).dblclick()
   await expect(cell(page, 'followerSku', 1).locator('textarea')).toHaveAttribute('readonly', '')
-  await expect(page.getByRole('button', { name: '提交 ' + f.records[0].businessId, exact: true })).toBeEnabled()
+  await expect(productionRowButton(page, f.records[0], '提交CAD图')).toBeEnabled()
   await page.screenshot({ path: info.outputPath('design-own-follow-fields.png'), fullPage: true })
   await page.reload()
   await expect(cell(page, 'followerSku')).toContainText('DESIGN-NEW')

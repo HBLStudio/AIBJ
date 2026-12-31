@@ -4,12 +4,12 @@ test('quote creation DXF picker accepts any file type and drag uploads', async (
   await page.route('**/api/**', async (route) => {
     const path = new URL(route.request().url()).pathname
     if (path === '/api/auth/me') return route.fulfill({ json: { user: { unionId: 'sales-dxf', name: '业务测试', grayEnabled: true, roles: [{ code: 'sales', name: '业务员' }] } } })
-    if (path === '/api/quotes') return route.fulfill({ json: { quotes: [{ feishuRecordId: 'quote-dxf', localId: 'quote-dxf', item: '上传测试', sku: 'DXF-TEST', style: '戒指', material: 'S925', status: '审核通过', salespersonUnionId: 'sales-dxf', salesperson: '业务测试', description: '生产要求', image: null }], total: 1, summary: { all: 1, businessConfirmation: 0, quoteReview: 0, approved: 1, returned: 0 } } })
+    if (path === '/api/quotes') return route.fulfill({ json: { quotes: [{ feishuRecordId: 'quote-dxf', localId: 'quote-dxf', item: '上传测试', sku: 'DXF-TEST', style: '戒指', material: 'S925', status: '审核通过', canCopy: true, salespersonUnionId: 'sales-dxf', salesperson: '业务测试', description: '生产要求', image: null }], total: 1, summary: { all: 1, businessConfirmation: 0, quoteReview: 0, approved: 1, returned: 0 } } })
     if (path === '/api/production-orders/defaults') return route.fulfill({ json: { sku: 'DXF-TEST', productImages: [], productionRequirements: '生产要求' } })
     return route.fulfill({ json: { users: [], records: [], notifications: [], unreadCount: 0, fields: [], policies: [] } })
   })
   await page.goto('/quotes')
-  await page.getByRole('button', { name: '创建生产单', exact: true }).click()
+  await page.getByRole('button', { name: '按此报价创建生产单', exact: true }).click()
   const form = page.getByRole('dialog', { name: '创建生产单', exact: true })
   const inputs = form.locator('input[type="file"]')
   await expect(inputs).toHaveCount(4)

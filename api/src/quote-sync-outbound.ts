@@ -58,13 +58,14 @@ async function finishDelivery(client: PoolClient, quoteId: string, delivery: Del
 }
 
 export async function updateLocalQuoteFieldsInFeishu(
-  pool: Pool, config: AppConfig, quoteId: string, options: Delivery & { syncProductImages?: boolean } = {},
+  pool: Pool, config: AppConfig, quoteId: string, options: Delivery & { syncProductImages?: boolean; syncCadImages?: boolean } = {},
 ) {
   const appToken = config.FEISHU_QUOTE_BASE_TOKEN
   if (!appToken) throw new Error('feishu_quote_base_not_configured')
   return withQuoteDelivery(pool, quoteId, async (client, quote) => {
     const fields = quotePayloadFields(quote.payload)
     const images = normalizeQuoteImageMetadata(fields.产品图片)
+    const cadImages = normalizeQuoteImageMetadata(fields.CAD图)
     const updateFields: Record<string, unknown> = {
       产品描述: String(fields.产品描述 ?? ''), 客户名称: fields.客户名称 ?? '',
       材质: text(fields.材质), 款式: text(fields.款式), 识别结果: String(fields.识别结果 ?? ''),
@@ -78,6 +79,14 @@ export async function updateLocalQuoteFieldsInFeishu(
       nextImages = resolved.images
       updateFields.产品图片 = resolved.tokens.map(file_token => ({ file_token }))
     }
+    let nextCadImages = cadImages
+    if (options.syncCadImages || cadImages.some(image => !text(image.file_token) && text(image.asset_id))) {
+      const resolved = await resolveQuoteImageFileTokens(cadImages,
+        assetId => readLocalQuoteAsset(client, config, quoteId, assetId, { id: quoteId, payload: quote.payload }),
+        image => uploadBitableImage(config, image, appToken))
+      nextCadImages = resolved.images
+      updateFields.CAD图 = resolved.tokens.map(file_token => ({ file_token }))
+    }
     await updateQuoteRecord(config, quote.feishu_record_id!, updateFields)
     await client.query('BEGIN')
     const latest = await client.query<{ payload: QuotePayload; version: number; feishu_record_id: string }>(
@@ -87,8 +96,12 @@ export async function updateLocalQuoteFieldsInFeishu(
       throw new Error('quote_changed_during_sync')
     }
     const payload = parseQuotePayload(current.payload), currentFields = quotePayloadFields(payload)
-    payload.fields = { ...currentFields, 产品图片: applyUploadedImageTokens(currentFields.产品图片, nextImages),
+    const nextFields: Record<string, unknown> = { ...currentFields, 产品图片: applyUploadedImageTokens(currentFields.产品图片, nextImages),
       报价ID: quote.feishu_record_id, 本地版本: Number(current.version) }
+    if (options.syncCadImages || currentFields.CAD图 !== undefined) {
+      nextFields.CAD图 = applyUploadedImageTokens(currentFields.CAD图, nextCadImages)
+    }
+    payload.fields = nextFields
     const synced = await finishDelivery(client, quoteId, options, ['feishu.quote.product.update', 'feishu.quote.description.update'])
     await client.query("UPDATE quotes SET payload = $2, sync_status = CASE WHEN $3 THEN 'synced' ELSE 'pending' END WHERE id = $1", [quoteId, payload, synced])
     await client.query('COMMIT')

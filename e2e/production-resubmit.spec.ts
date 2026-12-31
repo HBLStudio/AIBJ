@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { fixture, collapseComments } from './production-table-fixture'
+import { fixture, collapseComments, productionRowButton } from './production-table-fixture'
 
 async function prepare(page: Page, status = '已作废', own = true) {
   const f = await fixture(page, 'sales')
@@ -22,15 +22,15 @@ async function prepare(page: Page, status = '已作废', own = true) {
 
 test('void control becomes resubmit and creates once after one confirmation, preserving table height', async ({ page }, info) => {
   const f = await prepare(page)
-  const button = page.getByRole('button', { name: '再次提交 ' + f.record.businessId, exact: true })
+  const button = productionRowButton(page, f.record, '重新提交已作废生产单（生成新单）')
   await expect(button).toBeEnabled()
   const header = await page.locator('thead').boundingBox()
   await button.click()
-  const dialog = page.getByRole('dialog', { name: '列表办理：再次提交' })
+  const dialog = page.getByRole('dialog', { name: '列表办理：重新提交已作废生产单（生成新单）' })
   await expect(dialog).toContainText('全部业务资料和附件')
   await expect(dialog).toContainText('重新办理')
   await page.screenshot({ path: info.outputPath('resubmit-dialog.png') })
-  await dialog.getByRole('button', { name: '再次提交', exact: true }).click()
+  await dialog.getByRole('button', { name: '重新提交已作废生产单（生成新单）', exact: true }).click()
   await expect(dialog).toHaveCount(0)
   expect(f.requests).toHaveLength(1)
   expect(f.requests[0].path).toMatch(/\/resubmit$/)
@@ -41,15 +41,15 @@ test('void control becomes resubmit and creates once after one confirmation, pre
 
 test('cancel does not create and failed resubmit retains retry key', async ({ page }) => {
   const f = await prepare(page)
-  const button = page.getByRole('button', { name: '再次提交 ' + f.record.businessId, exact: true })
+  const button = productionRowButton(page, f.record, '重新提交已作废生产单（生成新单）')
   await button.click()
   await page.getByRole('dialog').getByRole('button', { name: '取消', exact: true }).click()
   expect(f.requests).toHaveLength(0)
   await button.click(); f.fail()
-  const dialog = page.getByRole('dialog', { name: '列表办理：再次提交' })
-  await dialog.getByRole('button', { name: '再次提交', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: '列表办理：重新提交已作废生产单（生成新单）' })
+  await dialog.getByRole('button', { name: '重新提交已作废生产单（生成新单）', exact: true }).click()
   await expect(dialog.getByRole('alert')).toBeVisible()
-  await dialog.getByRole('button', { name: '再次提交', exact: true }).click()
+  await dialog.getByRole('button', { name: '重新提交已作废生产单（生成新单）', exact: true }).click()
   await expect(dialog).toHaveCount(0)
   expect(f.requests).toHaveLength(2)
   expect(f.requests[0].body).toEqual(f.requests[1].body)
@@ -57,7 +57,7 @@ test('cancel does not create and failed resubmit retains retry key', async ({ pa
 
 test('design void confirms once and immediately exposes resubmit', async ({ page }) => {
   const f = await prepare(page, '待确认供应商')
-  await page.getByRole('button', { name: '作废 ' + f.record.businessId, exact: true }).click()
+  await productionRowButton(page, f.record, '直接作废生产单').click()
   const dialog = page.getByRole('dialog', { name: '列表办理：确认作废' })
   await expect(dialog).toContainText('无需跟单再次确认')
   await dialog.getByRole('textbox', { name: '作废原因' }).fill('停止开发')
@@ -65,13 +65,13 @@ test('design void confirms once and immediately exposes resubmit', async ({ page
   await expect(dialog).toHaveCount(0)
   expect(f.requests).toHaveLength(1)
   expect(f.requests[0].body).toEqual({ action: 'void', reason: '停止开发', expectedVoidMode: 'design' })
-  await expect(page.getByRole('button', { name: '再次提交 ' + f.record.businessId, exact: true })).toBeEnabled()
+  await expect(productionRowButton(page, f.record, '重新提交已作废生产单（生成新单）')).toBeEnabled()
 })
 
 test('other owner keeps disabled void control and cannot open resubmit', async ({ page }) => {
   const f = await prepare(page, '已作废', false)
-  await expect(page.getByRole('button', { name: '再次提交 ' + f.record.businessId, exact: true })).toHaveCount(0)
-  await expect(page.getByRole('button', { name: '作废 ' + f.record.businessId, exact: true })).toBeDisabled()
+  await expect(productionRowButton(page, f.record, '重新提交已作废生产单（生成新单）')).toHaveCount(0)
+  await expect(page.locator('[data-production-record="' + f.record.id + '"] [data-production-actions] button')).toHaveCount(1)
 })
 
 test('design detail confirms void once without requesting follower approval', async ({ page }) => {
@@ -79,8 +79,8 @@ test('design detail confirms void once without requesting follower approval', as
   await page.addInitScript(() => Object.defineProperty(navigator, 'userAgent', { value: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1' }))
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/production-orders/' + f.record.id)
-  await page.getByRole('button', { name: '确认作废', exact: true }).click()
-  const dialog = page.getByRole('dialog', { name: '确认作废' })
+  await page.getByRole('button', { name: '直接作废', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: '直接作废' })
   await expect(dialog).toContainText('无需跟单再次确认')
   await dialog.getByRole('textbox', { name: '作废原因' }).fill('停止开发')
   await dialog.getByRole('button', { name: '确认作废', exact: true }).click()

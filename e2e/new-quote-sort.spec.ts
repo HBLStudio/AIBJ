@@ -15,7 +15,7 @@ test.beforeEach(async ({ page }, testInfo) => {
 
 async function openProducts(page: Page, count: number) {
   await page.goto('/quotes')
-  await page.getByRole('button', { name: '新建报价' }).click()
+  await page.getByRole('button', { name: '新建报价', exact: true }).click()
   const modal = page.getByRole('dialog', { name: '新建报价' })
   const image = await page.evaluate(() => {
     const canvas = document.createElement('canvas')
@@ -201,5 +201,5 @@ test('hides sorting for one product and leaves controls usable after a short han
   await cardById(modal, ids[0]).getByRole('textbox', { name: '补充描述' }).fill('正常输入')
   await modal.getByRole('button', { name: '关闭弹窗' }).click()
   await expect(modal).toBeHidden()
-  await expect(page.getByRole('button', { name: '新建报价' })).toBeFocused()
+  await expect(page.getByRole('button', { name: '新建报价', exact: true })).toBeFocused()
 })

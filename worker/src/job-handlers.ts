@@ -251,7 +251,7 @@ export async function handleJob(pool: Pool, config: AppConfig, job: Job, log: Jo
   }
   if (job.job_type === 'feishu.quote.description.update' || job.job_type === 'feishu.quote.product.update') {
     const quoteId = requiredPayloadString(payload, 'quoteId', 'quote_product_update_id_missing')
-    await updateLocalQuoteFieldsInFeishu(pool, config, quoteId, { syncProductImages: payload.syncProductImages === true,
+    await updateLocalQuoteFieldsInFeishu(pool, config, quoteId, { syncProductImages: payload.syncProductImages === true, syncCadImages: payload.syncCadImages === true,
       outboxId: optionalPayloadString(payload, 'outboxId'), jobId: job.id })
     return
   }

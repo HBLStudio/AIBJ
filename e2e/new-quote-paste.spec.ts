@@ -21,7 +21,7 @@ async function openNewQuoteModal(page: Parameters<typeof test>[0]['page']) {
     body: JSON.stringify({ quotes: [], total: 0, summary: { all: 0, businessConfirmation: 0, quoteReview: 0, approved: 0, returned: 0 } }),
   }))
   await page.goto('/quotes')
-  await page.getByRole('button', { name: '新建报价' }).click()
+  await page.getByRole('button', { name: '新建报价', exact: true }).click()
   const modal = page.getByRole('dialog', { name: '新建报价' })
   await expect(modal).toBeVisible()
   return modal
@@ -73,13 +73,13 @@ test('downloads the quote import template without leaving the dialog', async ({ 
 })
 
 test('routes pasted images to the hovered product card', async ({ page }) => {
-  const newQuoteTrigger = page.getByRole('button', { name: '新建报价' })
+  const newQuoteCategory = page.getByLabel('批量报价操作').getByRole('button', { name: '其他', exact: true })
   const modal = await openNewQuoteModal(page)
   await expect(modal.getByRole('button', { name: '关闭弹窗' })).toBeFocused()
   await page.keyboard.press('Escape')
   await expect(modal).toBeHidden()
-  await expect(newQuoteTrigger).toBeFocused()
-  await newQuoteTrigger.click()
+  await expect(newQuoteCategory).toBeFocused()
+  await page.getByRole('button', { name: '新建报价', exact: true }).click()
   await expect(modal).toBeVisible()
 
   await pasteImage(page, 'first.png')

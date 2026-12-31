@@ -1,6 +1,6 @@
 import { LoadingStatus } from './LoadingStatus'
 import { WorkspaceHeaderCell, WorkspaceTableHead } from './WorkspaceTableHead'
-import { Copy, Eye, FileOutput, Send, Trash2 } from 'lucide-react'
+import { Eye } from 'lucide-react'
 import type { ReactNode, RefObject, UIEvent } from 'react'
 import { useWorkspaceTableWindow } from './tableWindow'
 import { workspaceListRowHeightClass } from './workspaceListDensity'
@@ -22,11 +22,9 @@ import { renderQuoteCell } from './quoteWorkspaceUi'
 import { quoteIsUrgent } from '../../shared/quote-urgent'
 import { urgentListAccentClass } from './workspaceUrgentRow'
 import { DocumentHistoryButton } from './DocumentHistoryButton'
-import { WorkspaceIconAction } from './WorkspaceActionButton'
 import { WorkspaceRowActionMenu, WorkspaceRowMenuTrigger } from './WorkspaceActionMenu'
 import { useWorkspaceActionMenu } from './workspaceActionMenuContext'
 
-export const quoteActionsWidth = (includeWorkflowActions: boolean) => includeWorkflowActions ? 156 : 52
 
 export function QuoteWorkspaceTable({
   tableRef,
@@ -38,8 +36,7 @@ export function QuoteWorkspaceTable({
   headerSelection,
   quoteTotal,
   pageQuoteIds,
-  showQuoteActions,
-  canCreateProductionOrder,
+  actionColumnWidth,
   pageQuotes,
   currentPage,
   pageSize,
@@ -52,11 +49,7 @@ export function QuoteWorkspaceTable({
   onToggleSelection,
   onOpenQuote,
   onActivateQuote,
-  onOpenProductionOrder,
-  onCopyQuote,
-  onDeleteQuote,
-  renderRowWorkflowMenu,
-  onExportQuote,
+  renderRowPrimaryAction,
   onPageChange,
   onPageSizeChange,
   renderHeaderFilter,
@@ -70,8 +63,7 @@ export function QuoteWorkspaceTable({
   headerSelection: ReturnType<typeof useWorkspaceHeaderSelection>
   quoteTotal: number
   pageQuoteIds: string[]
-  showQuoteActions: boolean
-  canCreateProductionOrder: boolean
+  actionColumnWidth: number
   pageQuotes: QuoteRow[]
   currentPage: number
   pageSize: number
@@ -84,11 +76,7 @@ export function QuoteWorkspaceTable({
   onToggleSelection: (id: string) => void
   onOpenQuote: (quote: QuoteRow) => void
   onActivateQuote: (quote: QuoteRow) => void
-  onOpenProductionOrder: (quote: QuoteRow) => void
-  onCopyQuote: (detailId: string) => void
-  onDeleteQuote: (detailId: string) => void
-  renderRowWorkflowMenu: (quote: QuoteRow, detailId: string) => ReactNode
-  onExportQuote: (detailId: string) => void
+  renderRowPrimaryAction: (quote: QuoteRow, detailId: string) => ReactNode
   onPageChange: (page: number) => void
   onPageSizeChange: (pageSize: number) => void
   renderHeaderFilter?: (field: QuoteColumnId) => WorkspaceHeaderFilterConfig | undefined
@@ -100,17 +88,16 @@ export function QuoteWorkspaceTable({
     pageVerticalScroll,
   })
   const menu = useWorkspaceActionMenu()
-  const actionsWidth = quoteActionsWidth(showQuoteActions)
   const quoteColSpan = (menu ? 2 : 3) + visibleColumns.length
   return (
     <>
       <WorkspaceTableScroller scrollerRef={tableRef} pageVerticalScroll={pageVerticalScroll} onScroll={onTableScroll}>
-        <table className="w-full table-fixed text-sm" style={{ minWidth: quoteTableMinWidth - (menu ? actionsWidth : 0) }}>
+        <table className="w-full table-fixed text-sm" style={{ minWidth: quoteTableMinWidth - (menu ? actionColumnWidth : 0) }}>
           <colgroup>
             <col style={{ width: 44 }} />
             <col style={{ width: 52 }} />
             {visibleColumns.map((columnId) => <col key={columnId} style={{ width: quoteTableColumns.find((column) => column.id === columnId)?.width }} />)}
-            {!menu && <col style={{ width: actionsWidth }} />}
+            {!menu && <col style={{ width: actionColumnWidth }} />}
           </colgroup>
           <WorkspaceTableHead>
               <WorkspaceHeaderCell scope="col" style={workspaceStickyStyle(frozenColumns.lefts.get('__checkbox'))} className={`${workspaceStickyClass({ header: true, last: frozenColumns.lastFrozenId === '__checkbox' })} h-[42px] border-b border-border px-2 text-center`}>
@@ -158,8 +145,8 @@ export function QuoteWorkspaceTable({
                   onKeyDown={(event) => { if (!detailId || recognizing) return; handleWorkspaceRowKeyDown(event, { onOpen: () => onOpenQuote(quote), onActivate: () => onActivateQuote(quote), onMove: (direction) => focusAdjacentWorkspaceRow(event.currentTarget, direction) }) }}
                   className={`group text-text outline-none focus-visible:bg-brand-surface focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand ${recognizing ? 'cursor-not-allowed' : 'cursor-pointer'} ${rowTone}`}
                 >
-                  <td {...headerSelection.drag(index)} style={workspaceStickyStyle(frozenColumns.lefts.get('__checkbox'))} className={`${workspaceStickyClass({ last: frozenColumns.lastFrozenId === '__checkbox', tone: stickyTone })} ${urgent ? urgentListAccentClass : ''} ${workspaceListRowHeightClass(rowHeight)} px-2 py-2 text-center align-middle`} onClick={(event) => handleWorkspaceSelectCellClick(event, () => { if (detailId && (!recognizing || selected)) onToggleSelection(detailId) })}>
-                    <input type="checkbox" aria-label={`选择报价 ${displayId ?? quote.item}`} checked={selected} disabled={!detailId || (recognizing && !selected)} title={recognizing ? '识别未完成，不能提交审核' : undefined} onChange={() => { if (detailId && (!recognizing || selected)) onToggleSelection(detailId) }} onClick={(event) => event.stopPropagation()} className="size-4 accent-brand" />
+                  <td {...headerSelection.drag(index)} style={workspaceStickyStyle(frozenColumns.lefts.get('__checkbox'))} className={`${workspaceStickyClass({ last: frozenColumns.lastFrozenId === '__checkbox', tone: stickyTone })} ${urgent ? urgentListAccentClass : ''} ${workspaceListRowHeightClass(rowHeight)} px-2 py-2 text-center align-middle`} onClick={(event) => handleWorkspaceSelectCellClick(event, () => { if (detailId) onToggleSelection(detailId) })}>
+                    <input type="checkbox" aria-label={`选择报价 ${displayId ?? quote.item}`} checked={selected} disabled={!detailId} title={recognizing ? '识别未完成，不能提交审核' : undefined} onChange={() => { if (detailId) onToggleSelection(detailId) }} onClick={(event) => event.stopPropagation()} className="size-4 accent-brand" />
                   </td>
                   <td style={workspaceStickyStyle(frozenColumns.lefts.get('__index'))} className={`${workspaceStickyClass({ last: frozenColumns.lastFrozenId === '__index', tone: stickyTone })} ${workspaceListRowHeightClass(rowHeight)} px-2 py-2 text-center align-middle tabular-nums text-muted`}><WorkspaceRowMenuTrigger id={detailId ?? quote.item} label={displayId ?? quote.item}>{(currentPage - 1) * pageSize + index + 1}</WorkspaceRowMenuTrigger></td>
                   {visibleColumns.map((columnId) => {
@@ -170,17 +157,8 @@ export function QuoteWorkspaceTable({
                       </td>
                     )
                   })}
-                    <WorkspaceRowActionMenu id={detailId ?? quote.item} documentNo={quote.businessId} sku={quote.sku} cell={(contents) => <td className={`sticky right-0 z-[2] ${workspaceListRowHeightClass(rowHeight)} px-2 py-2 text-right align-middle shadow-[-1px_0_0_var(--color-border),-4px_0_10px_-4px_rgb(31_35_41/0.12)] ${actionTone}`}><div className="inline-flex items-center gap-1">{contents}</div></td>}>
-                        {(!menu || menu.mode !== 'row-batch') && showQuoteActions && canCreateProductionOrder && quote.status === '审核通过' && <WorkspaceIconAction menuLabel="转生产单" accent aria-label="转生产单" title="转生产单" onClick={(event) => { event.stopPropagation(); void onOpenProductionOrder(quote) }} className="grid size-8 place-items-center rounded-md text-brand hover:bg-[#eaf8f3]"><Send size={15} /></WorkspaceIconAction>}
-                        {menu && <>
-                          {menu.mode !== 'row-batch' && detailId && renderRowWorkflowMenu(quote, detailId)}
-                          <WorkspaceIconAction menuLabel="查看详情" disabled={!detailId || recognizing} onClick={() => onOpenQuote(quote)}><Eye size={15} aria-hidden="true" /></WorkspaceIconAction>
-                          {menu.mode !== 'row-batch' && detailId && <WorkspaceIconAction menuLabel="导出本单 Excel" disabled={recognizing} onClick={() => onExportQuote(detailId)}><FileOutput size={15} aria-hidden="true" /></WorkspaceIconAction>}
-                        </>}
-                        {(!menu || menu.mode !== 'row-batch') && showQuoteActions && <>
-                          {quote.canCopy && <WorkspaceIconAction menuLabel="复制本单" aria-label={`复制 ${displayId ?? ''}`} title="复制报价" onClick={(event) => { event.stopPropagation(); if (detailId) void onCopyQuote(detailId) }} className="grid size-8 place-items-center rounded-md text-muted hover:bg-[#eaf8f3] hover:text-brand"><Copy size={15} /></WorkspaceIconAction>}
-                          {quote.canDelete && <WorkspaceIconAction menuLabel="删除本单" danger aria-label={`删除 ${displayId ?? ''}`} title="删除报价" onClick={(event) => { event.stopPropagation(); if (detailId) void onDeleteQuote(detailId) }} className="grid size-8 place-items-center rounded-md text-[#a94a36] hover:bg-[#fff7f5]"><Trash2 size={15} /></WorkspaceIconAction>}
-                        </>}
+                    <WorkspaceRowActionMenu id={detailId ?? quote.item} documentNo={quote.businessId} sku={quote.sku} cell={(contents) => <td className={`sticky right-0 z-[2] ${workspaceListRowHeightClass(rowHeight)} px-2 py-2 text-right align-middle shadow-[-1px_0_0_var(--color-border),-4px_0_10px_-4px_rgb(31_35_41/0.12)] ${actionTone}`}><div className="flex items-center justify-end gap-1.5 [&>button]:shrink-0 [&>button]:whitespace-nowrap">{contents}</div></td>}>
+                        {detailId && renderRowPrimaryAction(quote, detailId)}
                         {quote.localId && detailId && <DocumentHistoryButton record={{ kind: 'quotation', id: quote.localId, businessId: quote.businessId ?? null }} historyId={detailId} />}
                     </WorkspaceRowActionMenu>
                 </tr>

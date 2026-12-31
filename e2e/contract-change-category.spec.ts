@@ -1,4 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
+import { OPERATION_SETTINGS_STORAGE_KEY } from '../web/src/operationSettings'
+import { openWorkspaceOperationMenu } from './workspace-operation-menu'
 
 async function mockContracts(page: Page, extraIssued = 0) {
   const requests: URL[] = []
@@ -85,22 +87,29 @@ test('contract download and issue are separate and reissue moves to its own tab'
   const { fileRequests } = await mockContracts(page)
   await page.goto('/supplier-contracts')
   const bar = page.getByRole('region', { name: '合同工作台分类筛选' })
-  const issue = page.getByRole('button', { name: '下发供应商（导出文件）', exact: true })
-  const download = page.getByRole('button', { name: '导出合同（不变更状态）', exact: true })
+  const submitMenu = page.getByRole('button', { name: '提交', exact: true })
+  const exportMenu = page.getByRole('button', { name: '导出', exact: true })
+  const issue = page.getByRole('menuitem', { name: '下发供应商（导出文件）', exact: true })
+  const download = page.getByRole('menuitem', { name: '导出合同（不变更状态）', exact: true })
   const select = (id: string) => page.getByRole('checkbox', { name: `选择合同记录 ${id}`, exact: true })
   await expect(select('pending')).toBeVisible({ timeout: 20000 })
+  await submitMenu.click()
   await expect(issue).toBeDisabled()
+  await exportMenu.click()
   await expect(download).toBeDisabled()
-  const issueBox = (await issue.boundingBox())!
-  const downloadBox = (await download.boundingBox())!
+  const issueBox = (await submitMenu.boundingBox())!
+  const downloadBox = (await exportMenu.boundingBox())!
   expect(issueBox.x + issueBox.width).toBeLessThan(downloadBox.x)
   expect(issueBox.y).toBe(downloadBox.y)
-  await expect(issue).toHaveClass(/bg-brand/)
-  await expect(download).toHaveClass(/border-border-strong/)
+  await expect(submitMenu).toHaveClass(/bg-brand/)
+  await expect(page.getByRole('menuitem', { name: '自定义导出', exact: true })).toBeDisabled()
   await select('reissued').check()
+  await submitMenu.click()
   await expect(issue).toBeDisabled()
+  await exportMenu.click()
   await expect(download).toBeEnabled()
   await select('pending').check()
+  await submitMenu.click()
   await issue.click()
   await expect(page.getByRole('dialog')).toContainText('SKU-reissued')
   await expect(page.getByRole('button', { name: '跳过异常项，仅下发合格的 1 条' })).toBeEnabled()
@@ -108,13 +117,16 @@ test('contract download and issue are separate and reissue moves to its own tab'
   await expect(page.getByRole('dialog')).toHaveCount(0)
   expect(fileRequests).toHaveLength(0)
   await select('reissued').uncheck()
-  await expect(issue).toBeEnabled()
+  await exportMenu.click()
   const downloadEvent = page.waitForEvent('download')
   await download.click()
   expect((await downloadEvent).suggestedFilename()).toBe('contract.xlsx')
   await expect(select('pending')).toBeChecked()
   await expect(bar.getByRole('button', { name: /^变更待下发 1$/ })).toBeVisible()
   const issueEvent = page.waitForEvent('download')
+  await submitMenu.focus()
+  await page.keyboard.press('ArrowDown')
+  await expect(issue).toBeFocused()
   await issue.click()
   expect((await issueEvent).suggestedFilename()).toBe('contract.xlsx')
   expect(fileRequests).toEqual([{ action: 'export-file', recordIds: ['pending'] }, { action: 'issue', recordIds: ['pending'] }])
@@ -124,6 +136,43 @@ test('contract download and issue are separate and reissue moves to its own tab'
   await expect(select('unchanged')).toHaveCount(0)
   await expect(page.locator('[data-status="变更已重发"]')).toHaveCount(2)
   await page.screenshot({ path: test.info().outputPath('contract-separated-actions.png'), fullPage: true })
+})
+
+test('合同右键菜单分别导出合同和下发供应商，只有下发更新状态', async ({ page }) => {
+  const { fileRequests } = await mockContracts(page)
+  await page.addInitScript(key => localStorage.setItem(key, JSON.stringify({ workspaceActionMode: 'context-menu' })), OPERATION_SETTINGS_STORAGE_KEY)
+  await page.goto('/supplier-contracts')
+  const row = page.locator('tr[data-production-record="pending"]')
+  const selected = row.getByRole('checkbox', { name: '选择合同记录 pending', exact: true })
+  const issueLabel = '下发供应商（导出文件）'
+  const exportLabel = '导出合同（不变更状态）'
+  await selected.check()
+  await expect(row.locator('[data-status="变更待下发"]')).toBeVisible()
+
+  await row.getByRole('button', { name: '单据操作 SKU-pending', exact: true }).click({ button: 'right' })
+  await expect(page.getByRole('menu', { name: '单据操作', exact: true })).toBeVisible()
+  const exportMenu = await openWorkspaceOperationMenu(page, '导出', 'context')
+  await expect(exportMenu.getByRole('menuitem', { name: issueLabel, exact: true })).toHaveCount(0)
+  const [exportDownload] = await Promise.all([
+    page.waitForEvent('download'),
+    exportMenu.getByRole('menuitem', { name: exportLabel, exact: true }).click(),
+  ])
+  expect(exportDownload.suggestedFilename()).toBe('contract.xlsx')
+  expect(fileRequests).toEqual([{ action: 'export-file', recordIds: ['pending'] }])
+  await expect(row.locator('[data-status="变更待下发"]')).toBeVisible()
+  await expect(selected).toBeChecked()
+
+  await page.getByRole('button', { name: '菜单', exact: true }).click()
+  const submitMenu = await openWorkspaceOperationMenu(page, '提交', 'context')
+  await expect(submitMenu.getByRole('menuitem', { name: exportLabel, exact: true })).toHaveCount(0)
+  const [issueDownload] = await Promise.all([
+    page.waitForEvent('download'),
+    submitMenu.getByRole('menuitem', { name: issueLabel, exact: true }).click(),
+  ])
+  expect(issueDownload.suggestedFilename()).toBe('contract.xlsx')
+  expect(fileRequests).toEqual([{ action: 'export-file', recordIds: ['pending'] }, { action: 'issue', recordIds: ['pending'] }])
+  await expect(row.locator('[data-status="变更已重发"]')).toBeVisible()
+  await expect(selected).not.toBeChecked()
 })
 
 test('已下发合同有第二页时保留页码，切换变更合同才回到第一页', async ({ page }) => {

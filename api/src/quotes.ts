@@ -10,7 +10,7 @@ import { listReferenceTable, resolveRecognitionDetails, type ReferenceColumnFilt
 import { parseReferenceCascadeFilters, parseReferenceColumnFilters } from './reference-filters.js'
 import { getSessionUser } from './feishu-auth.js'
 import { loadReferenceTableView, mergeReferenceTableColumns } from './reference-table-views.js'
-import { getQuoteScope, quoteBelongsToScope, quoteCanWrite, quoteCanCopy, quoteCanDelete, quoteCanEditImages, quoteCanEditMaterialStyle, quoteCanSelectKGoldPlainChain, quoteWorkflowScope } from './quote-access.js'
+import { getQuoteScope, quoteBelongsToScope, quoteCanWrite, quoteCanCopy, quoteCanDelete, quoteCanEditImages, quoteCanEditMaterialStyle, quoteCanReplaceCadImages, quoteCanSelectKGoldPlainChain, quoteWorkflowScope } from './quote-access.js'
 import { normalizeStoredCalculation, parseStoredCalculation, validateQuoteCalculationInputs } from '../../shared/quote-calculation.js'
 import { resolveQuotePricing } from './quote-pricing.js'
 import { quoteCastingWeightValue, readQuoteCastingWeight, setQuoteCastingWeight } from '../../shared/quote-casting-weight.js'
@@ -64,6 +64,7 @@ export async function registerQuoteRoutes(app: FastifyInstance, config: AppConfi
         canEditForWorkflow: await quoteCanWrite(pool, quoteWorkflowScope(scope), row),
         hasWorkspaceEditor: Boolean(scope.hasWorkspaceEditor),
         canEditImages: canEdit && quoteCanEditImages(row, scope),
+        canEditCadImages: await quoteCanReplaceCadImages(pool, session, row),
         canCopy: quoteCanCopy(scope, row),
         canDelete: quoteCanDelete(scope, row),
         recognitionDetails: await resolveRecognitionDetails(pool, mapped.recognitionResult, mapped.material, mapped.style),
@@ -233,7 +234,7 @@ export async function registerQuoteRoutes(app: FastifyInstance, config: AppConfi
       ? { ...parsedCalculation, result: Number(storedCalculation?.result_amount) || 0 }
       : undefined
     const canEdit = await quoteCanWrite(pool, scope, updated)
-    return quoteResponseForScope({ ...mapped, canEdit, canAccessForWorkflow: await quoteBelongsToScope(pool, quoteWorkflowScope(scope), updated), canEditForWorkflow: await quoteCanWrite(pool, quoteWorkflowScope(scope), updated), hasWorkspaceEditor: Boolean(scope.hasWorkspaceEditor), canEditImages: canEdit && quoteCanEditImages(updated, scope), canCopy: quoteCanCopy(scope, updated), canDelete: quoteCanDelete(scope, updated), recognitionDetails: await resolveRecognitionDetails(pool, mapped.recognitionResult, mapped.material, mapped.style), ...(calculation ? { calculation } : {}) }, scope)
+    return quoteResponseForScope({ ...mapped, canEdit, canAccessForWorkflow: await quoteBelongsToScope(pool, quoteWorkflowScope(scope), updated), canEditForWorkflow: await quoteCanWrite(pool, quoteWorkflowScope(scope), updated), hasWorkspaceEditor: Boolean(scope.hasWorkspaceEditor), canEditImages: canEdit && quoteCanEditImages(updated, scope), canEditCadImages: await quoteCanReplaceCadImages(pool, session, updated), canCopy: quoteCanCopy(scope, updated), canDelete: quoteCanDelete(scope, updated), recognitionDetails: await resolveRecognitionDetails(pool, mapped.recognitionResult, mapped.material, mapped.style), ...(calculation ? { calculation } : {}) }, scope)
   })
 
   app.get<{ Params: { recordId: string } }>('/api/quotes/:recordId/recognition', async (request, reply) => {

@@ -135,20 +135,41 @@ export function WorkspaceToolbar({
   )
 }
 
-export function WorkspaceBatchBar({ children, listActions, listLabel, end, label, persistent, selection, selectedCount, keepBatchMounted }: { children: ReactNode; listActions?: ReactNode; listLabel?: string; end?: ReactNode; label: string; persistent?: ReactNode; selection?: ReactNode; selectedCount?: number; keepBatchMounted?: boolean }) {
+export type WorkspaceOperationTarget = { ids: Set<string>; rowId?: string; fromRow: boolean; singleRowTarget: boolean }
+
+export function WorkspaceBatchBar({ children, listActions, listLabel, end, label, persistent, selection, selectedIds }: {
+  children: (target: WorkspaceOperationTarget) => ReactNode
+  listActions?: ReactNode
+  listLabel?: string
+  end?: ReactNode
+  label: string
+  persistent?: ReactNode
+  selection?: ReactNode
+  selectedIds: Set<string>
+  selectedCount?: number
+  keepBatchMounted?: boolean
+  categorized?: boolean
+}) {
   const menu = useWorkspaceActionMenu()
-  const listNodes = Children.toArray([end, listActions]).filter(Boolean)
-  const hasActions = listNodes.length > 0 || Children.toArray(children).some(Boolean)
+  const rowId = menu?.anchor?.row
+  const singleRowTarget = menu?.mode === 'row-single'
+  const operations = children({
+    ids: singleRowTarget && rowId ? new Set([rowId]) : selectedIds,
+    rowId,
+    fromRow: Boolean(rowId),
+    singleRowTarget,
+  })
+  const hasListActions = Children.toArray(end).some(Boolean) || Children.toArray(listActions).some(Boolean)
   if (menu) return <>
-    <WorkspaceListActionMenu label={label} listLabel={listLabel} listActions={listNodes.length > 0 ? listNodes : undefined} selectedCount={selectedCount} keepBatchMounted={keepBatchMounted} leading={selection} emptyMessage={hasActions ? undefined : '当前没有可用的列表操作'}>{children}</WorkspaceListActionMenu>
+    <WorkspaceListActionMenu label={label} listLabel={listLabel} listActions={hasListActions ? <>{listActions}{end}</> : undefined} leading={selection}>{operations}</WorkspaceListActionMenu>
     {persistent ? <div data-workspace-batch-bar className="my-1 flex flex-wrap items-center gap-2 empty:hidden">{persistent}</div> : null}
   </>
   return (
     <div data-workspace-batch-bar className="mt-1 mb-1 flex flex-col gap-3 bg-transparent md:flex-row md:items-center md:justify-between">
       <div className="min-w-0">
-        <div data-workspace-action-bar className="flex flex-wrap items-center gap-2" aria-label={label}>{listActions}{children}{selection}{persistent}</div>
+        <div data-workspace-action-bar className="flex flex-wrap items-center gap-2" aria-label={label}>{listActions}{operations}{selection}{persistent}</div>
       </div>
-      {end}
+      {end && <div data-workspace-action-end className="flex shrink-0 items-center gap-2 self-end md:self-auto">{end}</div>}
     </div>
   )
 }

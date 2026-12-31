@@ -1,103 +1,74 @@
 import { expect, test } from '@playwright/test'
 import { cell, collapseComments, edit, fixture } from './production-table-fixture'
+import { openWorkspaceOperationMenu } from './workspace-operation-menu'
 
 test.setTimeout(60_000)
 
-test('action column defaults to expanded, switches all rows and remembers both choices', async ({ page }, info) => {
-  const f = await fixture(page, 'sales', false, false, undefined, 'skip', false)
+test('the production operation column stays on the right during horizontal scrolling', async ({ page }, info) => {
+  const f = await fixture(page, 'sales', true)
   await collapseComments(page)
   const cells = page.locator('[data-production-actions]')
-  const header = page.getByRole('columnheader', { name: '操作', exact: true })
-  await expect(cells).toHaveCount(6)
-  for (let i = 0; i < 6; i++) {
-    const buttons = cells.nth(i).getByRole('button')
-    await expect(buttons.first()).toHaveAccessibleName(/^提交 /)
-    await expect(buttons.nth(-2)).toHaveAccessibleName(/^查看生产单详情 /)
-    await expect(buttons.last()).toHaveAccessibleName(/^单据关系与历史 /)
-    await expect(buttons.last()).toBeEnabled()
-  }
-  await expect(page.getByRole('button', { name: '收起操作列', exact: true })).toHaveAttribute('aria-expanded', 'true')
-  const expandedWidth = (await header.boundingBox())!.width
   const scroller = page.locator('.production-workspace-table').locator('..')
-  for (const end of [false, true]) {
-    await scroller.evaluate((node, right) => { node.scrollLeft = right ? node.scrollWidth : 0 }, end)
-    for (const label of ['提交', '退回或撤回', '作废', '复制', '查看生产单详情', '单据关系与历史']) await expect(cells.first().getByRole('button', { name: new RegExp('^' + label + ' ') })).toBeVisible()
-    await expect.poll(async () => { const box = await scroller.boundingBox(); const action = await cells.first().boundingBox(); return Math.abs(box!.x + box!.width - action!.x - action!.width) }).toBeLessThanOrEqual(3)
+  await expect(cells).toHaveCount(f.records.length)
+  await expect(page.getByRole('columnheader', { name: '操作', exact: true })).toBeVisible()
+  const history = cells.first().getByRole('button', { name: '单据关系与历史 ' + f.records[0].businessId, exact: true })
+  for (const right of [false, true]) {
+    const scrollLeft = await scroller.evaluate((node, end) => {
+      node.scrollLeft = end ? node.scrollWidth : 0
+      return node.scrollLeft
+    }, right)
+    if (right) expect(scrollLeft).toBeGreaterThan(0)
+    else expect(scrollLeft).toBe(0)
+    await expect(history).toBeInViewport()
+    await expect.poll(() => scroller.evaluate((node) => {
+      const cell = node.querySelector('[data-production-actions]')!
+      return Math.abs(node.getBoundingClientRect().right - cell.getBoundingClientRect().right)
+    })).toBeLessThanOrEqual(3)
   }
-  await page.screenshot({ path: info.outputPath('actions-expanded.png') })
-  await page.getByRole('button', { name: '收起操作列', exact: true }).click()
-  for (let i = 0; i < 6; i++) await expect(cells.nth(i).getByRole('button')).toHaveCount(3)
-  const compactWidth = (await header.boundingBox())!.width
-  expect(compactWidth).toBeCloseTo(124, 0)
-  expect(expandedWidth).toBeGreaterThan(compactWidth)
-  await expect(page.getByRole('button', { name: '展开操作列', exact: true })).toHaveAttribute('aria-expanded', 'false')
-  await page.screenshot({ path: info.outputPath('actions-compact.png') })
-  await page.reload()
-  await expect(cells.first().getByRole('button')).toHaveCount(3)
-  await page.getByRole('button', { name: '展开操作列', exact: true }).click()
-  await page.reload()
-  await expect(page.getByRole('button', { name: '收起操作列', exact: true })).toBeVisible()
-  await expect(cells.first().getByRole('button', { name: /^复制 / })).toBeVisible()
+  await page.screenshot({ path: info.outputPath('production-sticky-actions.png') })
   expect(f.writes).toHaveLength(0)
 })
 
-test('switching preserves row choices and an unsaved draft', async ({ page }) => {
-  const f = await fixture(page, 'sales', false, false, ['sku', 'orderQuantity'], 'skip', false)
+test('dismissing the copy category preserves the checked production order and list draft', async ({ page }) => {
+  const f = await fixture(page, 'sales', false, true, ['sku', 'orderQuantity'])
   await collapseComments(page)
   const check = page.getByRole('checkbox', { name: '选择生产单 ' + f.records[0].businessId, exact: true })
   const input = await edit(page, 'orderQuantity')
   await input.fill('42')
   await input.press('Control+Enter')
   await check.check()
-  await page.getByRole('button', { name: '收起操作列', exact: true }).click()
+  const menu = await openWorkspaceOperationMenu(page, '复制')
+  await expect(menu.getByRole('menuitem', { name: '复制已选生产单', exact: true })).toBeEnabled()
+  await page.keyboard.press('Escape')
+  await expect(menu).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '复制', exact: true })).toBeFocused()
   await expect(check).toBeChecked()
   await expect(cell(page, 'orderQuantity')).toContainText('42')
-  await page.getByRole('button', { name: '展开操作列', exact: true }).click()
-  await expect(check).toBeChecked()
-  await expect(cell(page, 'orderQuantity')).toContainText('42')
+  await expect(page.getByRole('button', { name: '保存修改', exact: true })).toBeEnabled()
   expect(f.writes).toHaveLength(0)
 })
 
-test('compact controls retain read-only permissions and open history', async ({ page }) => {
-  const f = await fixture(page, 'workspace_reader', false, false, ['sku'], 'skip', false)
+test('a read-only user can read the production order history from the operation column', async ({ page }) => {
+  const f = await fixture(page, 'workspace_reader', false, false, ['sku'])
   await collapseComments(page)
-  await page.route('**/history?**', (route) => route.fulfill({ json: { entries: [], page: 1, hasMore: false } }))
+  const record = f.records[0]
+  const path = '**/api/production-workspace/' + record.id + '/history?page=1'
+  await page.route(path, (route) => route.fulfill({ json: { entries: [{
+    id: 'assign-history', kind: 'workflow', label: '指派跟单', actorName: '测试业务员',
+    createdAt: '2026-10-28T01:10:00Z', reason: null, changes: [],
+  }], page: 1, hasMore: false } }))
   const controls = page.locator('[data-production-actions]').first()
-  for (const label of ['提交', '退回或撤回', '作废', '复制']) await expect(controls.getByRole('button', { name: new RegExp('^' + label + ' ') })).toBeDisabled()
-  await page.getByRole('button', { name: '收起操作列', exact: true }).click()
-  await expect(controls.getByRole('button', { name: /^提交 / })).toBeDisabled()
-  await expect(controls.getByRole('button', { name: /^查看生产单详情 / })).toBeEnabled()
-  await controls.getByRole('button', { name: /^单据关系与历史 / }).click()
-  const dialog = page.getByRole('dialog').filter({ hasText: '历史记录' })
-  await expect(dialog).toBeVisible()
+  const history = controls.getByRole('button', { name: '单据关系与历史 ' + record.businessId, exact: true })
+  await expect(controls.getByRole('button')).toHaveCount(1)
+  const request = page.waitForRequest(path)
+  await history.click()
+  expect((await request).method()).toBe('GET')
+  const dialog = page.getByRole('dialog', { name: '历史', exact: true })
+  await expect(dialog.getByRole('button', { name: '历史记录', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(dialog.getByText(record.businessId, { exact: true })).toBeVisible()
+  await expect(dialog.getByRole('listitem').filter({ hasText: '指派跟单' })).toContainText('测试业务员')
   await page.keyboard.press('Escape')
   await expect(dialog).toHaveCount(0)
-  await page.getByRole('button', { name: '展开操作列', exact: true }).click()
-  for (const label of ['提交', '退回或撤回', '作废', '复制']) await expect(controls.getByRole('button', { name: new RegExp('^' + label + ' ') })).toBeDisabled()
-  expect(f.writes).toHaveLength(0)
-})
-
-test('unavailable browser storage defaults to expanded and still allows switching', async ({ page }) => {
-  await page.addInitScript(() => {
-    const getItem = Storage.prototype.getItem
-    const setItem = Storage.prototype.setItem
-    Storage.prototype.getItem = function (key) {
-      if (key.startsWith('aibj.production-actions-expanded.v1:')) throw new DOMException('Storage unavailable', 'SecurityError')
-      return getItem.call(this, key)
-    }
-    Storage.prototype.setItem = function (key, value) {
-      if (key.startsWith('aibj.production-actions-expanded.v1:')) throw new DOMException('Storage unavailable', 'SecurityError')
-      setItem.call(this, key, value)
-    }
-  })
-  const f = await fixture(page, 'sales', false, false, ['sku'], 'skip', false)
-  const controls = page.locator('[data-production-actions]').first()
-  await expect(controls.getByRole('button', { name: /^复制 / })).toBeVisible()
-  await page.getByRole('button', { name: '收起操作列', exact: true }).click()
-  await expect(controls.getByRole('button')).toHaveCount(3)
-  await page.getByRole('button', { name: '展开操作列', exact: true }).click()
-  await expect(controls.getByRole('button', { name: /^复制 / })).toBeVisible()
-  await page.reload()
-  await expect(controls.getByRole('button', { name: /^复制 / })).toBeVisible()
+  await expect(history).toBeFocused()
   expect(f.writes).toHaveLength(0)
 })

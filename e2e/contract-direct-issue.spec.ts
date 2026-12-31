@@ -43,11 +43,11 @@ async function mockContractPage(page: Page, review: Record<string, unknown>) {
     if (url.pathname === '/api/supplier-contracts') {
       return route.fulfill({ json: {
         canIssueContracts: true,
-        records: [contract],
-        total: 1,
+        records: [contract, { ...contract, id: 'other-contract', feishuRecordId: 'other-contract', sku: 'SKU-OTHER' }],
+        total: 2,
         page: 1,
         pageSize: 10,
-        summary: { total: 1, byStatus: { 未下发: 1 } },
+        summary: { total: 2, byStatus: { 未下发: 2 } },
         columnFilterFields: [],
       } })
     }
@@ -90,9 +90,13 @@ test('direct contract issue sends readable images without a review dialog', asyn
     totalUnavailable: 0,
   })
   await page.goto('/supplier-contracts')
-  await page.getByRole('checkbox', { name: '选择合同记录 direct-1', exact: true }).check()
+  const other = page.getByRole('checkbox', { name: '选择合同记录 other-contract', exact: true })
+  await other.check()
+  const rowActions = page.locator('tr[data-production-record="direct-1"] [data-production-actions]')
+  await expect(rowActions.getByRole('button')).toHaveCount(2)
+  await expect(rowActions.getByRole('button').first()).toHaveText('下发供应商（导出文件）')
   const download = page.waitForEvent('download')
-  await page.getByRole('button', { name: '下发供应商（导出文件）', exact: true }).click()
+  await rowActions.getByRole('button', { name: '下发供应商（导出文件） SKU-DIRECT', exact: true }).click()
   expect((await download).suggestedFilename()).toBe('contract.xlsx')
   expect(issueBodies).toHaveLength(1)
   expect(issueBodies[0]?.imagePolicy).toBe('approved')
@@ -102,6 +106,7 @@ test('direct contract issue sends readable images without a review dialog', asyn
       { attachmentId: 'final-1', sourceDigest: digest },
     ],
   })
+  await expect(other).toBeChecked()
   await expect(page.getByText('核对图片外发', { exact: true })).toHaveCount(0)
 })
 
@@ -115,7 +120,8 @@ test('direct contract issue keeps unreadable images pending without purchaser ch
   await page.goto('/supplier-contracts')
   await page.getByRole('checkbox', { name: '选择合同记录 direct-1', exact: true }).check()
   const download = page.waitForEvent('download')
-  await page.getByRole('button', { name: '下发供应商（导出文件）', exact: true }).click()
+  await page.getByRole('button', { name: '提交', exact: true }).click()
+  await page.getByRole('menuitem', { name: '下发供应商（导出文件）', exact: true }).click()
   expect((await download).suggestedFilename()).toBe('contract.xlsx')
   expect(issueBodies).toHaveLength(1)
   expect(issueBodies[0]?.imagePolicy).toBe('approved')

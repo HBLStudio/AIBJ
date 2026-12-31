@@ -95,8 +95,7 @@ async function selectFilteredPages(page: Page) {
       await waitForList(page, pageStart, last, browserWorkload.matchingRows)
     }
     await toggle.click()
-    const scope = pageStart === 1 ? '当前页' : '含其他页'
-    await page.getByText(`已选择 ${last} 条（${scope}）`, { exact: true }).waitFor()
+    await page.getByText(`已选择 ${last} 条`, { exact: true }).waitFor()
   }
   const elapsedMs = performance.now() - started
   await page.getByRole('button', { name: '上一页', exact: true }).click()

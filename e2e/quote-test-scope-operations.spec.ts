@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { mockScopedQuoteOperations } from './quote-test-scope-fixture'
 import { mockTestScopes, scopeWorkspaces } from './test-record-scope-fixture'
+import { clickWorkspaceOperation } from './workspace-operation-menu'
 
 test.setTimeout(60_000)
 test.use({ trace: 'off' })
@@ -50,9 +51,9 @@ for (const scope of ['regular', 'test'] as const) {
       await expect(page.locator('tbody')).toContainText(scope === 'test' ? 'test-SKU-1' : 'formal-SKU-1')
       await page.locator('tbody tr > td:first-child input[type=checkbox]').first().check()
       const download = page.waitForEvent('download')
-      await page.getByRole('button', { name: '导出Excel', exact: true }).click()
+      await clickWorkspaceOperation(page, '导出', '导出所选报价 Excel')
       await download
-      await page.getByRole('button', { name: '同步报价', exact: true }).click()
+      await clickWorkspaceOperation(page, '修改', '从其他报价同步明细')
       const candidates = page.getByRole('dialog', { name: '选择批量同步来源' })
       await expect(candidates).toBeVisible()
       if (sourceType === 'labor') await candidates.getByRole('button', { name: '工费审核', exact: true }).click()
@@ -74,7 +75,7 @@ for (const scope of ['regular', 'test'] as const) {
       await page.goto('/quotes/11111111-1111-4111-8111-111111111111' + (scope === 'regular' ? '?scope=test' : ''))
       await expect(page.getByLabel('足金金价')).toHaveValue('')
       await page.getByLabel('足金金价').fill('898.56')
-      await page.getByRole('button', { name: '从其他报价同步', exact: true }).click()
+      await page.getByRole('button', { name: '复用其他报价明细', exact: true }).click()
       const candidates = page.getByRole('dialog', { name: '从其他报价同步' })
       if (sourceType === 'labor') await candidates.getByRole('button', { name: '工费审核', exact: true }).click()
       await candidates.getByRole('button', { name: '选择BJ202611139999', exact: true }).click()
@@ -87,8 +88,8 @@ for (const scope of ['regular', 'test'] as const) {
       await page.getByRole('button', { name: '保存', exact: true }).click()
       await expect(page.getByRole('status').filter({ hasText: '报价保存成功' })).toBeVisible()
       expect(f.state.applied).toBe(true)
-      await page.getByRole('button', { name: '处理报价', exact: true }).click()
-      await page.getByRole('dialog', { name: '处理报价' }).getByRole('button', { name: '确认通过', exact: true }).click()
+      await page.getByRole('button', { name: '审核报价', exact: true }).click()
+      await page.getByRole('dialog', { name: '审核报价', exact: true }).getByRole('button', { name: '确认通过', exact: true }).click()
       await expect(page).toHaveURL(new RegExp('/quotes/BJ202611130902' + (scope === 'test' ? '\\?scope=test' : '') + '$'))
       await expect(page.getByLabel('客户名称')).toHaveValue('下一条测试客户')
       expect(f.calls.filter(call => call.path === '/api/workflow/next')).toHaveLength(1)

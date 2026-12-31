@@ -18,6 +18,9 @@ const context = {
   menuId: 'workspace-menu-test',
   rowSlot: null,
   listSlot: null,
+  submenuSlot: null,
+  activeSubmenuId: null,
+  setActiveSubmenu: () => {},
   open: () => {},
   close: () => {},
 }

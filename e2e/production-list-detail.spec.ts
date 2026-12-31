@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
+import type { DocumentNode, DocumentRelationshipGraph } from '../shared/document-relationships'
 import { mockUiWorkspaces, uiAuditUser } from './ui-workspace-fixtures'
 
 async function openProduction(page: Page) {
@@ -19,14 +20,31 @@ async function openProduction(page: Page) {
   await page.route(/\/api\/production-workspace\/peek-\d+$/, route => route.request().method() === 'GET'
     ? route.fulfill({ json: records.find(record => route.request().url().endsWith('/' + record.id)) })
     : route.fallback())
+  const nodes = records.slice(0, 2).map(({ id, businessId, sku }): DocumentNode => ({ kind: 'production', id, businessId, sku }))
+  await page.route('**/api/document-relationships/production/peek-0/graph', route => route.fulfill({ json: {
+    root: nodes[0]!, nodes, edges: [{ from: nodes[0]!, to: nodes[1]!, relations: ['production_derived'] }],
+  } satisfies DocumentRelationshipGraph }))
+  await page.route('**/api/production-workspace/peek-0/history?*', route => route.fulfill({ json: { entries: [], page: 1, hasMore: false } }))
   await page.goto('/production-orders')
   await expect(page.locator('[data-production-record]')).toHaveCount(records.length, { timeout: 15_000 })
   return state
 }
 
-test('生产图与CAD图独立切换，放大逐层关闭，下一单不复用前一单图片', async ({ page }) => {
+const graphDetail = (graph: Locator, index: number) => graph.locator(
+  `[data-relationship-node="production/peek-${index}"]`,
+).getByRole('button', { name: '详情', exact: true })
+
+async function openRelationships(page: Page) {
+  await page.getByRole('button', { name: '单据关系与历史 SC000', exact: true }).click()
+  const history = page.getByRole('dialog', { name: '历史', exact: true })
+  await history.getByRole('button', { name: '单据关系', exact: true }).click()
+  return history.getByRole('region', { name: '单据关系图', exact: true })
+}
+
+test('生产图与CAD图独立切换，放大逐层关闭，经单据关系打开另一单时图片独立', async ({ page }) => {
   const state = await openProduction(page)
-  await page.getByRole('button', { name: '查看生产单详情 SC000', exact: true }).click()
+  const graph = await openRelationships(page)
+  await graphDetail(graph, 0).click()
   const modal = page.locator('[data-document-detail-dialog]')
   await modal.getByRole('button', { name: '最大化详情窗口' }).click()
   await expect.poll(() => modal.evaluate(node => node.getBoundingClientRect().width)).toBe(page.viewportSize()!.width)
@@ -45,46 +63,43 @@ test('生产图与CAD图独立切换，放大逐层关闭，下一单不复用�
   await expect(drawing.getByRole('img')).toHaveAttribute('alt', 'CAD图2.svg')
   await page.keyboard.press('Escape')
   await expect(compare).toBeFocused()
-  await modal.getByRole('button', { name: '下一单' }).click()
+  await modal.getByRole('button', { name: '还原详情窗口' }).click()
+  await expect(modal.getByRole('button', { name: '最大化详情窗口' })).toBeVisible()
+  await modal.getByRole('button', { name: '返回单据关系' }).click()
+  await graphDetail(graph, 1).click()
   await expect(modal.getByRole('heading', { name: 'SC001' })).toBeVisible()
   await expect(modal.getByText('SKU-1', { exact: true }).first()).toBeVisible()
   await expect(compare).toHaveCount(0)
-  await modal.getByRole('button', { name: '还原详情窗口' }).click()
-  await expect(modal.getByRole('button', { name: '最大化详情窗口' })).toBeVisible()
   expect(state.writes.filter(write => write !== 'PUT /api/production-workspace/public-columns')).toEqual([])
 })
 
-test('本页切单不改变勾选和横向位置，关闭后定位最后查看的生产单', async ({ page }) => {
+test('从单据关系返回时确认未保存修改，并保留生产列表的勾选和横向位置', async ({ page }) => {
   const state = await openProduction(page)
   const row = (index: number) => page.locator(`[data-production-record="peek-${index}"]`)
   const scroller = page.locator('.production-workspace-table').locator('..')
   await row(1).getByRole('checkbox').first().check()
   const left = await scroller.evaluate(node => { node.scrollLeft = 246; return node.scrollLeft })
-  await row(0).getByRole('button', { name: /^查看生产单详情/ }).click()
+  expect(left).toBeGreaterThan(0)
+  const graph = await openRelationships(page)
+  const detail = graphDetail(graph, 0)
+  await detail.click()
   const modal = page.locator('[data-document-detail-dialog]')
-  await expect(modal.getByRole('button', { name: '上一单' })).toBeDisabled()
-  await expect(modal.getByText('本页 1 / 10')).toBeVisible()
-  await expect(modal.locator('textarea').first()).toBeVisible()
-  const requirements = modal.locator('textarea').filter({ visible: true }).first()
-  await requirements.fill('切单前未保存')
-  await modal.getByRole('button', { name: '下一单' }).click()
-  await page.getByRole('button', { name: '继续编辑', exact: true }).click()
-  await expect(requirements).toHaveValue('切单前未保存')
-  await modal.getByRole('button', { name: '下一单' }).click()
-  await page.getByRole('button', { name: '放弃并切换', exact: true }).click()
-  await expect(modal).toHaveAttribute('data-document-detail-dialog', 'production/peek-1')
-  await expect(requirements).not.toHaveValue('切单前未保存')
-  await modal.getByRole('button', { name: '上一单' }).click()
-  await expect(modal).toHaveAttribute('data-document-detail-dialog', 'production/peek-0')
-  for (let index = 1; index < 10; index++) {
-    await modal.getByRole('button', { name: '下一单' }).click()
-    await expect(modal).toHaveAttribute('data-document-detail-dialog', `production/peek-${index}`)
-  }
-  await expect(modal.getByRole('button', { name: '下一单' })).toBeDisabled()
-  await modal.getByRole('button', { name: '返回生产列表' }).click()
-  const trigger = row(9).getByRole('button', { name: /^查看生产单详情/ })
-  await expect(trigger).toBeFocused()
-  await expect(trigger).toBeInViewport()
+  const requirements = modal.getByRole('textbox', { name: '生产要求（业务填写）', exact: true })
+  const back = modal.getByRole('button', { name: '返回单据关系' })
+  const confirmation = page.getByRole('dialog', { name: '有未保存的修改', exact: true })
+  await requirements.fill('返回前未保存')
+  await back.click()
+  await confirmation.getByRole('button', { name: '继续编辑', exact: true }).click()
+  await expect(requirements).toHaveValue('返回前未保存')
+  await back.click()
+  await confirmation.getByRole('button', { name: '仍要返回', exact: true }).click()
+  await expect(modal).toHaveCount(0)
+  await expect(detail).toBeFocused()
+  await detail.click()
+  await expect(requirements).toHaveValue('核对工艺0')
+  await back.click()
+  await page.getByRole('button', { name: '关闭历史', exact: true }).click()
+  await expect(row(0).getByRole('button', { name: '单据关系与历史 SC000', exact: true })).toBeFocused()
   await expect(row(1).getByRole('checkbox').first()).toBeChecked()
   expect(await scroller.evaluate(node => node.scrollLeft)).toBe(left)
   expect(state.writes.filter(write => write !== 'PUT /api/production-workspace/public-columns')).toEqual([])

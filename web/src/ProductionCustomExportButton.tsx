@@ -23,28 +23,33 @@ import type { ProductionExportListOrder } from '../../shared/production-export-o
 type Access = { canSeeSupplier: boolean; canSeeConfirmedLaborFee: boolean }
 
 export function ProductionCustomExportButton({
-  ready, selectedIds, visibleFieldIds, canSeeSupplier, canSeeConfirmedLaborFee, listOrder,
+  ready, selectedIds, singleRecord, visibleFieldIds, canSeeSupplier, canSeeConfirmedLaborFee, listOrder,
 }: {
   ready: boolean
   selectedIds: Set<string>
+  singleRecord: boolean
   visibleFieldIds: string[]
   canSeeSupplier: boolean
   canSeeConfirmedLaborFee: boolean
   listOrder: ProductionExportListOrder
 }) {
-  const [open, setOpen] = useState(false)
-  const [exportIds, setExportIds] = useState<string[]>([])
+  const [target, setTarget] = useState<{ ids: string[]; singleRecord: boolean } | null>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
+  const title = !ready ? '列表加载完成后可以自定义导出' : !selectedIds.size ? '请先选择要导出的生产单' : singleRecord ? '选择字段后导出当前生产单，字段和顺序按账号保存' : '选择字段后导出所选生产单，字段和顺序按账号保存'
   return <>
-    <WorkspaceActionButton icon={FileOutput} disabled={!ready} title={ready ? '选择字段后导出所选生产单，字段和顺序按账号保存' : '列表加载完成后可以自定义导出'} onClick={(event) => { triggerRef.current = event.currentTarget; setExportIds([...selectedIds]); setOpen(true) }}>自定义导出</WorkspaceActionButton>
-    {open && <ProductionCustomExportDialog exportIds={exportIds} visibleFieldIds={visibleFieldIds} canSeeSupplier={canSeeSupplier} canSeeConfirmedLaborFee={canSeeConfirmedLaborFee} listOrder={listOrder} onClose={() => { setOpen(false); triggerRef.current?.focus({ preventScroll: true }) }} />}
+    <WorkspaceActionButton icon={FileOutput} disabled={!ready || !selectedIds.size} title={title} onClick={(event) => {
+      triggerRef.current = document.activeElement instanceof HTMLButtonElement ? document.activeElement : event.currentTarget
+      setTarget({ ids: [...selectedIds], singleRecord })
+    }}>{singleRecord ? '自定义导出当前生产单' : '自定义导出生产单'}</WorkspaceActionButton>
+    {target && <ProductionCustomExportDialog exportIds={target.ids} singleRecord={target.singleRecord} visibleFieldIds={visibleFieldIds} canSeeSupplier={canSeeSupplier} canSeeConfirmedLaborFee={canSeeConfirmedLaborFee} listOrder={listOrder} onClose={() => { setTarget(null); triggerRef.current?.focus({ preventScroll: true }) }} />}
   </>
 }
 
 function ProductionCustomExportDialog({
-  exportIds, visibleFieldIds, canSeeSupplier, canSeeConfirmedLaborFee, listOrder, onClose,
+  exportIds, singleRecord, visibleFieldIds, canSeeSupplier, canSeeConfirmedLaborFee, listOrder, onClose,
 }: {
   exportIds: string[]
+  singleRecord: boolean
   visibleFieldIds: string[]
   canSeeSupplier: boolean
   canSeeConfirmedLaborFee: boolean
@@ -195,17 +200,17 @@ function ProductionCustomExportDialog({
   const moveButtonClass = 'grid size-7 shrink-0 place-items-center rounded text-muted hover:bg-brand-surface hover:text-brand focus-visible:outline-2 focus-visible:outline-focus aria-disabled:opacity-40'
 
   return createPortal(
-    <dialog ref={dialogRef} aria-label="自定义导出" onCancel={(event) => { event.preventDefault(); dismiss() }}
+    <dialog ref={dialogRef} aria-label={singleRecord ? '自定义导出当前生产单' : '自定义导出'} data-production-preserve-rows onCancel={(event) => { event.preventDefault(); dismiss() }}
       onClick={(event) => { if (event.target === event.currentTarget) dismiss() }}
       className="ui-dialog m-auto h-[min(760px,calc(100dvh-20px))] w-[calc(100%-20px)] max-w-[820px] overflow-hidden rounded-xl border border-border bg-surface p-0 text-ink shadow-xl backdrop:bg-[#162237]/40 sm:h-[min(760px,calc(100dvh-32px))] sm:w-[calc(100%-32px)]">
       <div className="flex h-full flex-col">
         <header className="flex shrink-0 items-center justify-between border-b border-border px-3 py-3 sm:px-5 sm:py-4">
-          <h2 className="text-lg font-semibold">自定义导出</h2>
+          <h2 className="text-lg font-semibold">{singleRecord ? '自定义导出当前生产单' : '自定义导出'}</h2>
           <button type="button" aria-label="关闭" onClick={dismiss} className="grid size-8 place-items-center rounded text-muted hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-focus"><X size={18} aria-hidden="true" /></button>
         </header>
         <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3 py-3 sm:px-5 sm:py-4">
           <div className="shrink-0 rounded-lg border border-border bg-surface-muted px-3 py-2 text-[13px] leading-5 text-text">
-            <p>{exportIds.length ? `本次导出已勾选的 ${exportIds.length} 条生产单。` : '请先在列表勾选要导出的生产单。'}{tooMany && ` 一次最多导出 ${MAX_PRODUCTION_CUSTOM_EXPORT_RECORDS} 条。`}</p>
+            <p>{exportIds.length ? singleRecord ? '本次导出当前生产单。' : `本次导出已勾选的 ${exportIds.length} 条生产单。` : '请先选择要导出的生产单。'}{tooMany && ` 一次最多导出 ${MAX_PRODUCTION_CUSTOM_EXPORT_RECORDS} 条。`}</p>
             <p className="text-muted">图片嵌入对应列，其他附件保留文件名；图片未能导出时会在单元格中注明。</p>
           </div>
           {phase === 'loading' ? <p role="status" className="px-2 py-4 text-sm text-muted">正在读取导出字段…</p> :
@@ -289,7 +294,7 @@ function ProductionCustomExportDialog({
             {loadError && <UiButton onClick={() => setLoadKey((value) => value + 1)}>重试</UiButton>}
             {saveState === 'error' && <UiButton disabled={!exportFields.length} onClick={() => { void persist(exportFields) }}>重新保存</UiButton>}
             <UiButton onClick={dismiss}>取消</UiButton>
-            <UiButton variant="primary" icon={FileOutput} disabled={busy || phase !== 'ready' || !exportIds.length || tooMany || !exportFields.length} onClick={run}>{busy ? '正在导出…' : `导出所选 ${exportIds.length} 条`}</UiButton>
+            <UiButton variant="primary" icon={FileOutput} disabled={busy || phase !== 'ready' || !exportIds.length || tooMany || !exportFields.length} onClick={run}>{busy ? '正在导出…' : singleRecord ? '导出本单' : `导出所选 ${exportIds.length} 条`}</UiButton>
           </div>
         </footer>
       </div>

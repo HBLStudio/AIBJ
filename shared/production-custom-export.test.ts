@@ -9,11 +9,11 @@ import {
   productionCustomExportFields,
 } from './production-custom-export.js'
 
-test('custom export is available to sales and keeps each account field order', () => {
-  assert.equal(canUseProductionCustomExport(['sales']), true)
-  assert.equal(canUseProductionCustomExport(['sales', 'order_follower']), true)
-  assert.equal(canUseProductionCustomExport(['order_follower']), false)
-  assert.equal(canUseProductionCustomExport(['super_admin']), false)
+test('custom export is available to every production workspace role and keeps role-limited fields', () => {
+  for (const role of ['super_admin', 'sales', 'order_follower', 'design_dev', 'quoter', 'production_closer', 'production_reader', 'workspace_reader', 'workspace_editor']) {
+    assert.equal(canUseProductionCustomExport([role]), true)
+  }
+  assert.equal(canUseProductionCustomExport(['unrelated_role']), false)
   const fields = normalizeProductionCustomExportFields(['sku', 'supplier', 'sku', 'unknown', 'image'], false, false)
   assert.deepEqual(fields, ['sku', 'image'])
   assert.equal(productionCustomExportFields(true, true).some((field) => field.id === 'supplier'), true)

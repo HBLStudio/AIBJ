@@ -141,11 +141,11 @@ test('void and withdrawal independently recheck status and permissions', () => {
     assert.throws(() => assertProductionListAction({ ...current, status: '已作废' }, action, status), /环节或权限已变化/)
     assert.throws(() => assertProductionListAction({ ...current, complete: true }, action, status), /环节或权限已变化/)
   }
-  assert.match(productionListActionSummary({ action: 'withdraw_submission', reason: '修正供应商' }), /理由：修正供应商.*报价处理.*提交老板后不能撤回.*原工费审核记录保留/)
+  assert.match(productionListActionSummary({ action: 'withdraw_submission', reason: '修正供应商' }), /跟单确认供应商.*理由：修正供应商.*本地生产单、唯一关联工费、合同从未下发且工费仍由报价员处理.*原工费审核记录保留/)
 })
 
 test('production list withdrawal requires a reason', () => {
-  assert.match(validate({ action: 'withdraw_submission' })!, /撤回理由/)
-  assert.match(validate({ action: 'withdraw_submission', reason: '  ' })!, /撤回理由/)
+  assert.match(validate({ action: 'withdraw_submission' })!, /退回原因/)
+  assert.match(validate({ action: 'withdraw_submission', reason: '  ' })!, /退回原因/)
   assert.equal(validate({ action: 'withdraw_submission', reason: '修正供应商' }), null)
 })

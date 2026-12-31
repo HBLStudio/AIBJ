@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { clickWorkspaceOperation, openWorkspaceOperationMenu } from './workspace-operation-menu'
 
 async function setup(page: Page, role = 'design_dev') {
   await page.route('**/api/auth/me', route => route.fulfill({ json: { user: {
@@ -38,36 +39,46 @@ async function setup(page: Page, role = 'design_dev') {
   return { calls, fail(value: boolean) { fail = value } }
 }
 
-test('only own direct processing entry shows deletion; cancel, failure, retry and selection refresh work', async ({ page }, info) => {
+test('selection deletion checks ownership and retains failed rows for retry', async ({ page }, info) => {
   const state = await setup(page)
-  const button = page.getByRole('button', { name: '彻底删除工费单 SELF-DESIGN', exact: true })
-  await expect(page.getByRole('button', { name: /^彻底删除工费单 / })).toHaveCount(1)
-  await page.locator('tbody tr').filter({ hasText: 'SELF-DESIGN' }).getByRole('checkbox').check()
-  await button.click()
+  await expect(page.getByRole('button', { name: /^彻底删除工费单 / })).toHaveCount(0)
+  const menu = await openWorkspaceOperationMenu(page, '删除')
+  const remove = menu.getByRole('menuitem', { name: '彻底删除所选设计开发工费单', exact: true })
+  await expect(remove).toBeDisabled()
+  await page.keyboard.press('Escape')
+  for (const sku of ['OTHER-DESIGN', 'PRODUCTION', 'UNKNOWN-SOURCE', 'REVIEW', 'RETURNED']) {
+    const invalid = page.locator('tbody tr').filter({ hasText: sku }).getByRole('checkbox')
+    await invalid.check()
+    await openWorkspaceOperationMenu(page, '删除')
+    await expect(remove).toBeDisabled()
+    await page.keyboard.press('Escape')
+    await invalid.uncheck()
+  }
+  const self = page.locator('tbody tr').filter({ hasText: 'SELF-DESIGN' }).getByRole('checkbox')
+  await self.check()
+  await clickWorkspaceOperation(page, '删除', '彻底删除所选设计开发工费单')
   const dialog = page.getByRole('dialog', { name: '彻底删除工费单' })
   await expect(dialog).toContainText('SELF-DESIGN')
-  await expect(dialog).toContainText('不可恢复')
-  await expect(dialog).toContainText('建单幂等记录')
+  await expect(dialog).toContainText('删除后无法恢复')
+  await expect(dialog).toContainText('相关建单记录')
   await expect(page).toHaveURL(/\/labor-fee$/)
   await dialog.getByRole('button', { name: '取消', exact: true }).click()
   expect(state.calls).toHaveLength(0)
-  await button.focus()
-  await button.press('Enter')
+  await expect(self).toBeChecked()
+  await openWorkspaceOperationMenu(page, '删除')
+  await remove.press('Enter')
   await expect(dialog).toBeVisible()
   await expect(page).toHaveURL(/\/labor-fee$/)
   await dialog.getByRole('button', { name: '取消', exact: true }).click()
-  await button.dblclick()
-  await expect(page).toHaveURL(/\/labor-fee$/)
   expect(state.calls).toHaveLength(0)
-  // The second physical click can land on the newly opened backdrop and dismiss it.
-  if (await dialog.isVisible()) await dialog.getByRole('button', { name: '取消', exact: true }).click()
   state.fail(true)
-  await button.click()
+  await clickWorkspaceOperation(page, '删除', '彻底删除所选设计开发工费单')
   await dialog.getByRole('button', { name: '确认彻底删除', exact: true }).click()
-  await expect(dialog).toContainText('工费单彻底删除失败')
-  await expect(page.getByText('SELF-DESIGN', { exact: true })).toBeVisible()
+  await expect(page.locator('[data-operation-toast]').getByRole('alert')).toContainText('工费单彻底删除失败')
+  await expect(self).toBeChecked()
   await page.screenshot({ path: info.outputPath('delete-failure-preserved.png') })
   state.fail(false)
+  await clickWorkspaceOperation(page, '删除', '彻底删除所选设计开发工费单')
   await dialog.getByRole('button', { name: '确认彻底删除', exact: true }).click()
   await expect(dialog).toHaveCount(0)
   await expect(page.getByText('SELF-DESIGN', { exact: true })).toHaveCount(0)
@@ -79,5 +90,14 @@ test('only own direct processing entry shows deletion; cancel, failure, retry an
 
 for (const role of ['super_admin', 'quoter', 'boss', 'labor_fee_reader']) test(`deletion visibility respects ${role}`, async ({ page }) => {
   await setup(page, role)
-  await expect(page.getByRole('button', { name: /^彻底删除工费单 / })).toHaveCount(role === 'super_admin' ? 2 : role === 'quoter' ? 1 : 0)
+  await page.locator('tbody tr').filter({ hasText: 'OTHER-DESIGN' }).getByRole('checkbox').check()
+  const category = page.locator('[data-workspace-operation-category=delete]')
+  if (role === 'boss' || role === 'labor_fee_reader') {
+    await expect(category).toHaveCount(0)
+    return
+  }
+  const menu = await openWorkspaceOperationMenu(page, '删除')
+  const remove = menu.getByRole('menuitem', { name: '彻底删除所选设计开发工费单', exact: true })
+  if (role === 'super_admin') await expect(remove).toBeEnabled()
+  else await expect(remove).toBeDisabled()
 })

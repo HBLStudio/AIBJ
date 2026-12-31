@@ -1,6 +1,9 @@
 import { expect, test, type Page } from '@playwright/test'
 import { WPS_HELPER_VERSION } from '../shared/wps-image-helper-version'
 import { fixture } from './production-table-fixture'
+import { clickWorkspaceOperation } from './workspace-operation-menu'
+
+const returnContractLabel = '退回给跟单员修改资料'
 
 const record = {
   id: 'e2e-return-contract',
@@ -14,13 +17,13 @@ const record = {
   supplierName: '测试供应商',
   laborType: '原始工费',
   laborStatus: '审核通过',
-  contractStatus: '已下发',
+  contractStatus: '未下发',
   quoter: { unionId: 'e2e-quoter', name: '测试报价员' },
   purchaser: { unionId: 'e2e-purchaser', name: '测试采购员' },
   finalPrice: 10,
   finalPlateFee: 0,
   ownerConfirmedAt: null,
-  exportedAt: '2026-12-07T01:00:00.000Z',
+  exportedAt: null,
   syncStatus: 'synced',
   updatedAt: '2026-12-07T01:00:00.000Z',
 }
@@ -45,7 +48,7 @@ async function mockFollowerContract(page: Page) {
         pageSize: 10,
         canIssueContracts: false,
         canReturnContracts: true,
-        summary: { total: 1, byStatus: { 已下发: 1 }, byCategory: { changed: 0, voided: 0, closed: 0, unassignedPurchaser: 0 } },
+        summary: { total: 1, byStatus: { 未下发: 1 }, byCategory: { changed: 0, voided: 0, closed: 0, unassignedPurchaser: 0 } },
         columnFilterFields: [],
       } })
     }
@@ -57,9 +60,18 @@ test('follower cannot return or issue from the contract list', async ({ page }) 
   await mockFollowerContract(page)
   await page.goto('/supplier-contracts')
   await expect(page.getByRole('checkbox', { name: `选择合同记录 ${record.feishuRecordId}`, exact: true })).toBeVisible()
-  await expect(page.getByRole('button', { name: /退回修改/ })).toHaveCount(0)
-  await expect(page.getByRole('button', { name: /下发供应商/ })).toHaveCount(0)
-  await expect(page.getByRole('button', { name: /导出合同/ })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '提交', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '退回', exact: true })).toHaveCount(0)
+  const exportMenu = page.getByRole('button', { name: '导出', exact: true })
+  await exportMenu.click()
+  const exportMenuItems = page.getByRole('menu', { name: '导出', exact: true })
+  const exportItems = exportMenuItems.getByRole('menuitem')
+  await expect(exportItems).toHaveCount(1)
+  await expect(exportMenuItems.getByRole('menuitem', { name: '自定义导出', exact: true })).toBeDisabled()
+  await page.keyboard.press('Escape')
+  const rowActions = page.locator('tr[data-production-record="' + record.id + '"] [data-production-actions]')
+  await expect(rowActions.getByRole('button')).toHaveCount(1)
+  await expect(rowActions.getByRole('button', { name: '单据关系与历史 ' + record.sku, exact: true })).toBeVisible()
 })
 
 test('follower returns the selected production order with the confirmed reason', async ({ page }) => {
@@ -73,14 +85,15 @@ test('follower returns the selected production order with the confirmed reason',
   const checkbox = page.getByRole('checkbox', { name: `选择生产单 ${selected.businessId}`, exact: true })
   await checkbox.check()
   const reads = production.reads()
-  await page.getByRole('button', { name: '合同退回修改', exact: true }).click()
-  const dialog = page.getByRole('dialog')
+  await clickWorkspaceOperation(page, '退回', returnContractLabel)
+  const dialog = page.getByRole('dialog', { name: returnContractLabel, exact: true })
   await expect(dialog).toBeVisible()
+  await expect(dialog).toContainText('所选 1 条生产单')
   await expect(dialog).toContainText('待提交变更')
   await expect(dialog).toContainText('通知采购员与报价员')
-  const confirm = dialog.getByRole('button', { name: '确认退回修改', exact: true })
+  const confirm = dialog.getByRole('button', { name: '确认退回', exact: true })
   await expect(confirm).toBeDisabled()
-  await dialog.getByRole('textbox').fill('生产要求变更')
+  await dialog.getByRole('textbox', { name: '退回原因', exact: true }).fill('生产要求变更')
   expect(returns).toHaveLength(0)
   await confirm.click()
 
@@ -123,7 +136,7 @@ test('administrator preview hides issue controls for a follower', async ({ page 
       pageSize: 10,
       canIssueContracts: true,
       canReturnContracts: true,
-      summary: { total: 1, byStatus: { 已下发: 1 }, byCategory: { changed: 0, voided: 0, closed: 0, unassignedPurchaser: 0 } },
+      summary: { total: 1, byStatus: { 未下发: 1 }, byCategory: { changed: 0, voided: 0, closed: 0, unassignedPurchaser: 0 } },
       columnFilterFields: [],
     } })
     return route.fulfill({ json: { users: [], notifications: [], unreadCount: 0, records: [] } })
@@ -135,7 +148,16 @@ test('administrator preview hides issue controls for a follower', async ({ page 
   await panel.getByRole('button', { name: /测试跟单员/ }).click()
 
   await expect(page.getByRole('button', { name: '预览：测试跟单员 · 跟单员', exact: true })).toBeVisible()
-  await expect(page.getByRole('button', { name: /退回修改/ })).toHaveCount(0)
-  await expect(page.getByRole('button', { name: /下发供应商/ })).toHaveCount(0)
-  await expect(page.getByRole('button', { name: /导出合同/ })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '提交', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '退回', exact: true })).toHaveCount(0)
+  const exportMenu = page.getByRole('button', { name: '导出', exact: true })
+  await exportMenu.click()
+  const exportMenuItems = page.getByRole('menu', { name: '导出', exact: true })
+  const exportItems = exportMenuItems.getByRole('menuitem')
+  await expect(exportItems).toHaveCount(1)
+  await expect(exportMenuItems.getByRole('menuitem', { name: '自定义导出', exact: true })).toBeDisabled()
+  await page.keyboard.press('Escape')
+  const rowActions = page.locator('tr[data-production-record="' + record.id + '"] [data-production-actions]')
+  await expect(rowActions.getByRole('button')).toHaveCount(1)
+  await expect(rowActions.getByRole('button', { name: '单据关系与历史 ' + record.sku, exact: true })).toBeVisible()
 })

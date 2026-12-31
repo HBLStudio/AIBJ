@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page, type Request } from '@playwright/test'
 import { makePng } from '../shared/test-image-bytes'
 import { expectFieldValue, selectFieldValue } from './fieldSelect'
 import { closeHeaderInbox, openHeaderInbox } from './headerInbox'
@@ -70,6 +70,10 @@ const quotePayload = {
 }
 
 const quoteImagePixel = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
+
+async function readForm(request: Request) {
+  return new globalThis.Request('http://localhost', { method: 'POST', headers: request.headers(), body: new Uint8Array(request.postDataBuffer()!) }).formData()
+}
 
 test('switches quote product and CAD images under the same preview, like labor details', async ({ page }, testInfo) => {
   if (testInfo.project.name === 'desktop') await page.setViewportSize({ width: 1600, height: 960 })
@@ -173,6 +177,63 @@ test('disables the empty quote CAD tab and selects CAD when it is the only image
   expect(bounds).not.toBeNull()
   expect(bounds!.x).toBeGreaterThanOrEqual(0)
   expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(375)
+})
+
+test('design developer can replace CAD in quote details before submitting review', async ({ page }) => {
+  const recordId = 'cad-replace-before-review'
+  const image = 'data:image/png;base64,' + makePng(64, 64).toString('base64')
+  let replacementSaved = false
+  const developerPayload = {
+    user: {
+      ...userPayload.user,
+      unionId: 'e2e-design-dev-union',
+      name: '测试设计开发',
+      roles: [{ code: 'sales', name: '业务员' }, { code: 'design_dev', name: '设计开发' }],
+    },
+  }
+  const detailPayload = {
+    ...quotePayload,
+    feishuRecordId: recordId,
+    localId: 'cad-local',
+    canEdit: false,
+    canEditImages: false,
+    canEditCadImages: true,
+    canEditForWorkflow: true,
+    canAccessForWorkflow: true,
+    image,
+    images: [{ id: 'asset:product', url: image, name: '产品图.png' }],
+    cadImages: [{ id: 'asset:cad-old', url: image, name: '原CAD图.png' }],
+  }
+  await page.route('**/api/auth/me', (route) => route.fulfill({ json: developerPayload }))
+  await page.route('**/api/quotes/' + recordId + '/detail-rows', (route) => route.fulfill({ json: { initialized: true, rows: [] } }))
+  await page.route('**/api/quotes/' + recordId + '/operation-records?*', (route) => route.fulfill({ json: { records: [] } }))
+  await page.route('**/api/quotes/' + recordId + '/pricing-inputs**', (route) => route.fulfill({ json: {
+    semiFinishedWeight: '', silverPrice: '', silverPriceSource: 'auto', goldPrice: '', quoteQuantity: '', links: [], activeSilverPrice: null,
+    calculation, canEdit: false, canEditLinks: false, canEditGoldPrice: false, canManageSilverPrice: false, showLinks: true, showSemiFinishedWeight: true, showSilverPrice: true, showGoldPrice: false,
+  } }))
+  await page.route('**/api/quotes/' + recordId + '/cad-images', async (route) => {
+    const form = await readForm(route.request())
+    expect(JSON.parse(String(form.get('keep')))).toEqual([])
+    expect(JSON.parse(String(form.get('insertAt')))).toEqual([0])
+    expect((form.get('file') as File).name).toBe('替换CAD图.png')
+    replacementSaved = true
+    return route.fulfill({ json: { ...detailPayload, cadImages: [{ id: 'asset:cad-new', url: image, name: '替换CAD图.png' }] } })
+  })
+  await page.route('**/api/quotes/' + recordId, (route) => route.fulfill({ json: detailPayload }))
+  await page.route('**/api/quotes/events', (route) => route.fulfill({ contentType: 'text/event-stream', body: '' }))
+
+  await page.goto('/quotes/' + recordId)
+  const cadTab = page.getByRole('tab', { name: 'CAD图', exact: true })
+  await cadTab.click()
+  await expect(page.getByRole('button', { name: '替换CAD图', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: '添加产品图片', exact: true })).toBeHidden()
+  await page.getByLabel('选择CAD图文件', { exact: true }).setInputFiles({
+    name: '替换CAD图.png',
+    mimeType: 'image/png',
+    buffer: makePng(64, 64),
+  })
+  await expect.poll(() => replacementSaved).toBe(true)
+  await expect(page.getByRole('img', { name: '替换CAD图.png', exact: true })).toBeVisible()
 })
 
 test('mobile quote detail keeps the comment panel below content without horizontal overflow', async ({ page }) => {

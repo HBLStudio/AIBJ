@@ -5,7 +5,7 @@ export function canCopyProduction(record: ProductionListRecord, roles: string[],
   return roles.includes('sales') && Boolean(unionId) && record.salesperson?.unionId === unionId
 }
 
-export async function productionCopyRow(detail: ProductionDetail): Promise<GridRow> {
+export async function productionCopyRow(detail: ProductionDetail, signal?: AbortSignal): Promise<GridRow> {
   const row = newGridRow()
   for (const { key } of gridColumns) {
     if (['orderType', 'needsCadConfirmation', 'needsProductImages', 'needsMold', 'handlerId', 'salePrice'].includes(key)) continue
@@ -24,7 +24,7 @@ export async function productionCopyRow(detail: ProductionDetail): Promise<GridR
   row.saleCurrency = detail.salePrice?.currency ?? detail.saleCurrency ?? row.saleCurrency
   for (const { slot } of gridAttachmentColumns) {
     for (const attachment of detail[slot] ?? []) {
-      const response = await fetch(attachment.url, { credentials: 'same-origin' })
+      const response = await fetch(attachment.url, { credentials: 'same-origin', signal })
       if (!response.ok) throw new Error('复制附件失败，请重试。')
       const blob = await response.blob()
       row.attachments!.push({ slot, file: new File([blob], attachment.name, { type: attachment.contentType || blob.type }) })

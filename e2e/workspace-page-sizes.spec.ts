@@ -63,7 +63,7 @@ for (const workspace of uiWorkspaces) {
     await expect(page.locator('[data-workspace-pagination]')).toContainText('显示 501-507 条，共 507 条')
     if (checkLargePage) {
       await checkbox(506).check()
-      await expect(page.locator('[data-workspace-selection-summary]')).toContainText('已选择 3 条（含其他页）')
+      await expect(page.locator('[data-workspace-selection-summary]')).toContainText('已选择 3 条')
       await expect(checkbox(500)).not.toBeChecked()
     }
     await page.reload()
