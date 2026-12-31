@@ -237,7 +237,7 @@ for (const crossPageSelection of [false, true]) test('an unselected quote row sc
   const urgentDialog = page.getByRole('dialog', { name: '确认加急提交' })
   await expect(urgentDialog).toContainText(records[1].item)
   await urgentDialog.getByRole('button', { name: '确认加急提交 1 条' }).click()
-  await page.getByRole('dialog', { name: '加急提交结果', exact: true }).getByRole('button', { name: '完成' }).click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
   await rowTrigger(page, 3).press('Shift+F10')
   await openWorkspaceOperationMenu(page, '提交', 'context')
   await submitMenu.getByRole('menuitem', { name: '加急处理本单报价', exact: true }).click()

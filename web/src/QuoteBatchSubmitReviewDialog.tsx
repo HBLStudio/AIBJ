@@ -64,8 +64,13 @@ export function QuoteBatchSubmitReviewDialog({ items, assignees, defaultUnionId,
     if (busy || result) return
     setBusy(true)
     try {
-    if (!targetUnionId) return
-    setResult(await onSubmit(items, targetUnionId, urgent))
+      if (!targetUnionId) return
+      const submitted = await onSubmit(items, targetUnionId, urgent)
+      if (submitted.failures.length === 0 && submitted.submittedIds.length === items.length) {
+        onClose()
+      } else {
+        setResult(submitted)
+      }
     } finally {
       setBusy(false)
     }

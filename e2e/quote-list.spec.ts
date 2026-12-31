@@ -1584,7 +1584,7 @@ test('batch submit previews only eligible quotes and confirms each original acti
   await expect(dialog.getByText('第二报价员', { exact: true })).toHaveCount(2)
   await dialog.getByRole('button', { name: '确认提交 1 条' }).click()
 
-  await expect(page.getByRole('dialog', { name: '批量提交结果' })).toContainText('已成功提交 1 条。')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
   expect(actionRequests).toHaveLength(1)
 })
 
@@ -1677,11 +1677,8 @@ for (const count of [30, 100]) {
     await submit.click()
     await confirm.getByRole('button', { name: `确认提交 ${count} 条` }).click()
     await expect(confirm.getByRole('button', { name: '提交中...' })).toBeDisabled()
-    await expect(result).toBeVisible({ timeout: 15_000 })
-    expect(peak).toBeLessThanOrEqual(3)
-    expect(attempts.size).toBe(count)
     if (failures.length) {
-      await expect(result).toContainText('已成功提交 98 条，2 条未提交。')
+      await expect(result).toContainText('已成功提交 98 条，2 条未提交。', { timeout: 15_000 })
       expect(readsAfterGatewayTimeout).toBe(1)
       for (const id of failures) await expect(result.getByRole('alert')).toContainText(id)
       await page.screenshot({ path: `.tmp/batch-submit-${count}-${test.info().project.name}.png` })
@@ -1690,10 +1687,11 @@ for (const count of [30, 100]) {
       await openWorkspaceOperationMenu(page, '提交')
       await submit.click()
       await confirm.getByRole('button', { name: '确认提交 2 条' }).click()
-      await expect(result).toContainText('已成功提交 2 条。')
-    } else {
-      await expect(result).toContainText('已成功提交 30 条。')
     }
+    await expect(page.getByRole('dialog')).toHaveCount(0, { timeout: 15_000 })
+    await expect(page.getByText(/^已选择 \d+ 条/)).toHaveCount(0)
+    expect(peak).toBeLessThanOrEqual(3)
+    expect(attempts.size).toBe(count)
     expect(saved.size).toBe(count)
     for (const id of allIds) expect(attempts.get(id)).toBe(failures.includes(id) ? 2 : 1)
   })
